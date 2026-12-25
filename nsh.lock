@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "player-core",
+      "version": "0.1.0",
+      "path": "ext/player-core",
+      "module": "player-core"
+    }
+  ]
+}

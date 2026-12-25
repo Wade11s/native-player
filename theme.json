@@ -1,0 +1,58 @@
+{
+  "name": "NativePlayer",
+  "cssVars": {
+    "theme": {
+      "radius": "0.5rem"
+    },
+    "light": {
+      "background": "oklch(0.985 0 0)",
+      "foreground": "oklch(0.205 0 0)",
+      "card": "oklch(1 0 0)",
+      "card-foreground": "oklch(0.205 0 0)",
+      "popover": "oklch(1 0 0)",
+      "popover-foreground": "oklch(0.205 0 0)",
+      "primary": "oklch(0.55 0.19 258)",
+      "primary-foreground": "oklch(0.985 0 0)",
+      "secondary": "oklch(0.96 0 0)",
+      "secondary-foreground": "oklch(0.235 0 0)",
+      "muted": "oklch(0.96 0 0)",
+      "muted-foreground": "oklch(0.52 0 0)",
+      "accent": "oklch(0.94 0.01 258)",
+      "accent-foreground": "oklch(0.235 0 0)",
+      "destructive": "oklch(0.577 0.245 27.3)",
+      "destructive-foreground": "oklch(0.985 0 0)",
+      "border": "oklch(0.91 0 0)",
+      "input": "oklch(0.91 0 0)",
+      "ring": "oklch(0.55 0.19 258)",
+      "video-bg": "oklch(0.13 0 0)",
+      "overlay-surface": "oklch(0 0 0 / 55%)",
+      "overlay-text": "oklch(0.98 0 0)",
+      "overlay-accent": "oklch(0.65 0.16 258)"
+    },
+    "dark": {
+      "background": "oklch(0.16 0 0)",
+      "foreground": "oklch(0.96 0 0)",
+      "card": "oklch(0.205 0 0)",
+      "card-foreground": "oklch(0.96 0 0)",
+      "popover": "oklch(0.205 0 0)",
+      "popover-foreground": "oklch(0.96 0 0)",
+      "primary": "oklch(0.68 0.15 258)",
+      "primary-foreground": "oklch(0.16 0 0)",
+      "secondary": "oklch(0.24 0 0)",
+      "secondary-foreground": "oklch(0.96 0 0)",
+      "muted": "oklch(0.24 0 0)",
+      "muted-foreground": "oklch(0.68 0 0)",
+      "accent": "oklch(0.28 0.02 258)",
+      "accent-foreground": "oklch(0.96 0 0)",
+      "destructive": "oklch(0.704 0.191 22.2)",
+      "destructive-foreground": "oklch(0.985 0 0)",
+      "border": "oklch(1 0 0 / 10%)",
+      "input": "oklch(1 0 0 / 15%)",
+      "ring": "oklch(0.6 0.13 258)",
+      "video-bg": "oklch(0.09 0 0)",
+      "overlay-surface": "oklch(0 0 0 / 55%)",
+      "overlay-text": "oklch(0.98 0 0)",
+      "overlay-accent": "oklch(0.68 0.15 258)"
+    }
+  }
+}

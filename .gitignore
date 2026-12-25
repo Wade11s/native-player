@@ -23,3 +23,6 @@ dist/
 build/
 *.app
 *.dmg
+
+# Secrets / local environment
+.env

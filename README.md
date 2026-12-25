@@ -15,6 +15,8 @@ Inspired by — and behaviorally compatible with local playback features of — 
 | GitHub Milestones | [All Milestones](https://github.com/Wade11s/native-player/milestones) |
 | SPEC Sub-issue Index | [SPEC §13.2](docs/SPEC.md#132-sub-issue-index) |
 | Agent & Execution Rules (models, testing, review, auto-merge) | [`AGENTS.md`](AGENTS.md) |
+| Design System & Motion Inventories | [`DESIGN.md`](DESIGN.md) |
+| Local Development Guide | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) |
 
 ## Scope at a Glance
 
@@ -34,6 +36,19 @@ Inspired by — and behaviorally compatible with local playback features of — 
 2. **Phase 1 · Local Multi-Video MVP** ([Milestone 2](https://github.com/Wade11s/native-player/milestone/2)) — playback state engine, `.gpls` codec & parity tests, local folders/lists, grid layout & drag-and-drop, geometry parity, adaptive overlay, menus/keymaps, macOS window/power/cursor, settings persistence.
 3. **Phase 2 · Precision, Parameters & macOS Experience** ([Milestone 3](https://github.com/Wade11s/native-player/milestone/3)) — exact seek / frame step / `TimeAhead` loops, parameters tabs, sync & offsets, bookmarks/chapters/marks, snapshots, Now Playing, hardware decoding path, legacy settings import.
 4. **Phase 3 · Advanced Layouts, Polish & Release** ([Milestone 4](https://github.com/Wade11s/native-player/milestone/4)) — Free Tiles/Mosaic parity, templates & grid editing, shortcut/gesture editors, i18n, bookmark/list tools, Checkup & logs, MPVKit notarized DMG, release CI & updates.
+
+## Development Quick Start
+
+Requires macOS 14+, the pinned `nsh` **0.10.1** CLI and a Rust stable toolchain (see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for the full loop):
+
+```sh
+nsh check   # type checks TSX against the declarations generated from Rust
+nsh build   # bundle; treat every warning as a finding
+nsh test    # cargo test + headless TSX tests
+nsh run     # open the AppKit app interactively
+```
+
+The first build compiles NSH's hosts and takes minutes; later runs are cached.
 
 ## License & Attribution
 
