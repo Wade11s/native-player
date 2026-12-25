@@ -172,7 +172,7 @@ export function KeyRecorderDialog(props: KeyRecorderDialogProps): JSX.Element {
         </If>
 
         <Text class="text-xs text-muted-foreground">
-          Escape cancels. Press Escape twice — or Bind Escape — to bind the Escape key itself.
+          Escape clears and arms (does not close). Two Escapes or Bind Escape sets Escape; Cancel closes.
         </Text>
 
         {props.harness}

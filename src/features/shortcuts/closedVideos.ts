@@ -233,7 +233,7 @@ export function createClosedVideosStore(deps: ClosedVideosDeps): ClosedVideosSto
   const menuTitleOf = (group: readonly ClosedVideoEntry[]): string => {
     const video = group[0]?.video;
     if (video === undefined) return "";
-    let name = video.title !== "" ? video.title : video.uriName;
+    let name = typeof video.title === "string" && video.title !== "" ? video.title : (video.uriName ?? "");
 
     if (group.length > 1) {
       name = translate("{NAME} and {COUNT} more")

@@ -468,3 +468,23 @@ test("Only overridden narrows the list to what the user changed", async () => {
   await app.press("id:keymap-only-overridden");
   await app.waitFor("id:keymap-row-file-openFiles");
 });
+test("Add opens the recorder from the Add button with a truthful Escape hint, and Cancel writes nothing", async () => {
+  const app = await openPreview();
+  await openEditor(app);
+  await search(app, "play/pause");
+
+  await record(app, "playback.playPause", "add");
+  expect(line(app, "recording=")).toBe("true");
+  expect(line(app, "bound=")).toBe("false");
+
+  const hint = "Escape clears and arms (does not close). Two Escapes or Bind Escape sets Escape; Cancel closes.";
+  const texts = app.texts();
+  expect(texts).toContain(hint);
+  expect(texts.some((text) => text.includes("Escape cancels."))).toBe(false);
+
+  await app.press("id:keymap-record-cancel");
+  await app.waitFor("text:Keyboard Shortcuts");
+  expect(line(app, "recording=")).toBe("false");
+  expect(json<Record<string, string[]>>(app, "overrides=")).toEqual({});
+  expect(json<{ bindings: string[] }>(app, "pause=").bindings).toEqual(["Space", "Click"]);
+});

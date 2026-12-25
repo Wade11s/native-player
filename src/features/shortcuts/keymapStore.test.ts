@@ -13,7 +13,7 @@
 import { expect, test } from "nsh/test";
 import { SettingsStore } from "player-core";
 
-import { dispatchAction } from "../../runtime/actions";
+import { dispatchAction, KEYMAP_DEVIATIONS } from "../../runtime/actions";
 import {
   defaultCellActionState,
   emptyActionContextState,
@@ -693,15 +693,8 @@ test("the oracle's upstream defaults agree with what Reset restores", () => {
   // and which is not a documented deviation, holds upstream's exact list —
   // including the extra chords `EXTRA_DEFAULT_BINDINGS` carries.
   const upstream = KEYMAP_GESTURES_ORACLE.constants.default_keymap_upstream_full;
-  const deviations = new Set([
-    "file.openFiles",
-    "file.openFolder",
-    "file.openPlaylist",
-    "file.settings",
-    "file.about",
-    "file.quit",
-    "playback.playPause",
-  ]);
+  // Derived from the registry's single deviation table so it can never drift.
+  const deviations = new Set<string>(Object.keys(KEYMAP_DEVIATIONS));
   const defaults = localDefaults();
   let compared = 0;
   let deviationCount = 0;

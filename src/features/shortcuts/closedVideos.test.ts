@@ -368,3 +368,20 @@ test("time and count formatting match upstream's helpers", () => {
   expect(countTxt(40_000)).toBe("40,000");
   expect(countTxt(1_234_567)).toBe("1,234,567");
 });
+test("menu titles from hand-edited fromJSON entries fall back to uriName when title is null or missing", () => {
+  const h = harness();
+  const nullTitle = { ...video("movie.mp4"), title: null } as unknown as Record<string, unknown>;
+  const missingTitle = { ...video("other.mp4") } as Record<string, unknown>;
+  delete missingTitle.title;
+
+  h.store.fromJSON([
+    [{ video: nullTitle, mediaList: null, place: null }],
+    [{ video: missingTitle, mediaList: null, place: null }],
+  ]);
+
+  const titles = h.store.menuGenerator().map((item) => item.title);
+  expect(titles).toEqual(["other.mp4", "movie.mp4"]);
+  for (const title of titles) {
+    expect(title.includes("undefined")).toBe(false);
+  }
+});

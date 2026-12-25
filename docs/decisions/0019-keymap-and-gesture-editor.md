@@ -34,8 +34,9 @@ format, and what is deferred to the shell and to the cloud CI VM.
 was produced by executing those upstream functions **verbatim** (AST-extracted)
 against real PyQt6 value types in an isolated `QT_QPA_PLATFORM=offscreen`
 process that never created a `QCoreApplication`, so no AppKit object was ever
-initialized. `keymapRules.test.ts` replays **all 21 buckets** — 1,721 cases,
-the 10 wheel sequences holding 41 steps between them — and its first test pins
+initialized. `keymapRules.test.ts` replays **all 21 case buckets** — 1,726 entries
+(1,716 non-wheel case rows plus the 10 wheel sequence rows, which hold 41 wheel steps
+between them) — and its first test pins
 every bucket's length against `oracle.counts` so no case can be skipped
 silently. The committed JSON
 is byte-identical, and the typed literal the tests read
@@ -411,6 +412,13 @@ buttons are disabled — a visible, honest gap rather than a broken panel.
 | Light/dark screenshots of the editor | The owner's temporary rule forbids `nsh test --target` and `nsh run` on this machine, and `app.screenshot` works only on a native target. **No screenshot was captured and none is fabricated.** The theme tokens, layout classes and text are asserted headlessly. | Cloud `native-cloud` artifacts. |
 
 ---
+
+
+- Also verified on that cloud VM: with the recorder's capture `View` focused (as on
+  open), the first bare `Escape` reaches the capture handler (`captureKeys="all"`)
+  rather than the native dialog's Escape dismissal — so the on-screen hint
+  (`Escape clears and arms...; Cancel closes.`) matches the host's actual consumer.
+
 
 ## 13. Shell wiring (the snippet the shell PR follows)
 
