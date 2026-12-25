@@ -15,7 +15,8 @@ permissions:
 # Cancel superseded runs on the same PR/branch (prevents queued backlog under fast autopilot pushes).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep running main jobs alive so actions/cache post-save updates main cache.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # NSH builds its generated host workspace (`.nsh/rust`) through Cargo;
@@ -28,7 +29,7 @@ jobs:
     name: check
     # An arm64 runner: the pinned NSH release archive is macos-arm64, and
     # the install step asserts the architecture anyway.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       # actions/checkout v7.0.1

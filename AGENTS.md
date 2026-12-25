@@ -35,22 +35,30 @@ Use the `pi-rex-subagent` extension's accounting-aware **tools** (`rex_spawn`, `
 - Attach the issue brief file via `files` (write `gh issue view <N> --json body --jq .body` plus relevant `docs/SPEC.md` excerpts into a file under `/tmp/np-prompts/` and pass its path in `files`).
 - Specify `provider: "magpie"`, `model`, and `thinking` explicitly from the pool in §2.3 (children must not use models outside the approved pool).
 
-### 2.3 Subagent model assignment (owner-updated policy — supersedes earlier pool table)
+### 2.3 Subagent model assignment (owner-updated policy — supersedes earlier model tables)
 
-Owner-assigned roles (all use `provider: "magpie"` passed explicitly in `rex_spawn`):
+All subagent models use `provider: "magpie"` passed explicitly in `rex_spawn`.
 
 1. **Primary development model — most development tasks**: `model: "mistral-vibe/deepseek-v4-1-flash-1017"`
-   - Carries **the large majority of implementation work** (Rust, FFI, TSX UI, state machines, codecs, layout, tests, tooling).
+   - Carries the large majority of implementation work (Rust, FFI, TSX UI, state machines, codecs, layout, tests, tooling).
    - `thinking` chosen by orchestrator per task complexity: `"medium"` for standard implementation, `"high"` for complex Rust/FFI/concurrency/geometry/algorithmic or debugging-heavy tasks.
-2. **Primary review model — reviews**: `model: "mistral-vibe/zai-glm-5-3"` (GLM 5.3 full)
-   - Performs `open-code-review-delegate` reviews (and focused re-reviews).
-   - `thinking`: `"high"` by default for reviews (`"medium"` acceptable only for tiny docs/config-only diffs). Reviewer gets read-only tools (`tools: "read,bash,grep,find"`).
-   - Since DeepSeek implements and GLM reviews by default, reviewer and implementer are naturally from different model families (cross-family review satisfied).
-3. **Backup-only pool models** (use only when a primary model errors, rate-limits, or repeatedly fails to progress):
-   - Backup reviewer when review target was written by GLM: `model: "mistral-vibe/mistral-5-flash"` (`thinking: "high"`/`"medium"`).
-   - Backup implementer: `model: "mistral-vibe/mistral-5-flash"` or `model: "mistral-vibe/zai-glm-5-3-flash"` (if implementer is GLM-family `zai-glm-5-3-flash` and a second backup reviewer is needed, prefer `mistral-vibe/mistral-5-flash`; default review remains `zai-glm-5-3`).
+   - Backup implementer (only if DeepSeek errors, rate-limits, or repeatedly fails to progress): `model: "mistral-vibe/mistral-5-flash"` or `model: "mistral-vibe/zai-glm-5-3-flash"`.
 
-Parent orchestrator decides `thinking` within the guidance above (`"low"` only for trivial mechanical edits).
+2. **Rotating review models by Issue (owner rule: 轮流进行 code review)** — reviewers rotate among three models, all in the `magpie` provider:
+   - `mistral-vibe/zai-glm-5-3` (GLM 5.3 full — `reasoning: true`)
+   - `zhipu/glm-5.3-flash` (Zhipu GLM 5.3 Flash — `reasoning: true`, explicit owner-approved addition to the review pool)
+   - `mistral-vibe/mistral-5-flash` (Mistral 5 Flash — `reasoning: true`)
+
+   **Deterministic rotation assignment** (stateless across context compaction — use exact formula):
+   - Let `r = issue_number % 3`:
+     - `r == 0` → `model: "mistral-vibe/zai-glm-5-3"`
+     - `r == 1` → `model: "zhipu/glm-5.3-flash"`
+     - `r == 2` → `model: "mistral-vibe/mistral-5-flash"`
+   - Sequential Issue numbers naturally take turns across the three reviewers (`issue N`, `N+1`, `N+2` map to three different models).
+   - `thinking` chosen by orchestrator per review complexity: `"high"` by default for logic/playback/FFI/format/concurrency reviews; `"medium"` for straightforward UI/docs-only reviews (all three models support `reasoning: true`).
+   - **Same-issue focused re-review** reuses that issue's assigned reviewer model (or its existing handle if retained for follow-up) to preserve review context; if that model errors or rate-limits repeatedly, fall back to the next model in the rotation list.
+   - Reviewer subagents get **read-only tools** (`tools: "read,bash,grep,find"`), never edit code. With DeepSeek implementer and these reviewers, cross-family or cross-deployment review independence is maintained by separate context.
+   - **Review report persistence**: every reviewer subagent must also write its full verbatim Markdown report to `/tmp/np-review-reports/pr-<PR-or-issue>-review.md` (or `...-r<round>.md` on follow-up rounds) via single-quoted bash heredoc (`<<'EOF'`) before finishing, so the orchestrator can `read` the complete report without log truncation and fixers can consume exact line-level details. Orchestrator verifies the file exists and is complete (ends with `VERDICT:`) before `rex_stop`.
 
 ### 2.4 Required prompt contents for every delegated task
 
@@ -62,6 +70,13 @@ Every child prompt must explicitly state all four blocks (per global rules):
 4. **Carried-forward rules**: the key rules from this file (model/tool constraints, no nested spawning, no `agent-desktop`, headless test policy, worktree boundaries, no force-push, no `main` pushes/merges, NSH coding rules, safety red lines) and the instruction to follow root `AGENTS.md`.
 
 ### 2.5 Verification and lifecycle cleanup
+
+**Orchestration operational lessons (learned on the live runs — follow strictly):**
+- **Reconcile handles with `rex_list` regularly**: handles that completed earlier rounds stay alive and idle until `rex_stop(remove: true)` — count ALL unremoved handles (idle included) toward the hard cap of 3. Before every `rex_spawn`, check live unremoved count (via `rex_list` or ledger verified with `rex_list`); stop/remove completed idle handles in a **separate preceding tool batch** before spawning replacements so two parallel tool calls can never transiently reach 4 handles.
+- **Never race file/dir creation with `rex_spawn`**: never call `write` (of a `files` attachment) or `bash` (creating a worktree `cwd`) in the same parallel tool batch as `rex_spawn` that depends on it. Run preparation tool(s) in one turn, verify paths exist, then `rex_spawn` in the next turn. Also never run `write`/`edit` on a source file in parallel with a `bash` compile/test of that file.
+- **Avoid push-churn on branches**: `concurrency` cancels superseded in-progress runs on the same branch. Batch integration commits locally and push **once** before review/CI; never fire rapid consecutive pushes of tiny commits on one branch (cancelling runs starves them of runner slots and cache saves).
+- **Fast safe searches only**: never run recursive bash `grep -rn` over directories that may contain build outputs (`ext/`, `target/`, `.nsh/`, project root) — multi-GB `target/` files hang commands past timeout. Use the git-aware `grep` tool (ignores gitignored build dirs) or `git grep` (tracked files only).
+- **Branch protection + required checks**: `pull_request` GitHub merge-ref jobs can stall in GitHub's PR queue — CI uses branch `push` runs whose `check` job name satisfies branch protection on the commit SHA. CI runner label is **`macos-26`** (arm64 — verified healthy availability when `macos-15` arm64 pool queues for 15 min and times out job dispatch).
 
 - **Never treat a child's summary as proof.** After `rex_wait`, read `rex_logs` (full transcript or sufficient tail to read the final result completely; never leave an empty/missing result uninspected) and independently verify deliverables yourself: inspect `git diff`/`git log` in the worktree and rerun the required tests yourself.
 - Steer running children with `rex_send` (`delivery: "steer"` to adjust approach, `"queue"` to queue a dependent follow-up, `"interrupt"` only when genuinely off-track/stuck).
@@ -89,7 +104,7 @@ Every child prompt must explicitly state all four blocks (per global rules):
 
 ### 3.3 Mandatory independent review (`open-code-review-delegate`)
 
-Every review task — direct or delegated — **must read and follow** `~/.agents/skills/open-code-review-delegate/SKILL.md`. Reviewer subagents get **read-only tools** (`tools: "read,bash,grep,find"`), never edit code, and use the primary review model **`magpie/mistral-vibe/zai-glm-5-3`** (per owner policy; with DeepSeek implementer this is automatically cross-family).
+Every review task — direct or delegated — **must read and follow** `~/.agents/skills/open-code-review-delegate/SKILL.md` (orchestrator direct reviews of small deltas run `ocr delegate preview`/`rule` and read the full diff/rule groups themselves following Steps 1–6, and save their report to `/tmp/np-review-reports/`). Reviewer subagents get **read-only tools** (`tools: "read,bash,grep,find"`), never edit code, and use the **per-Issue rotating review model assigned by §2.3** (`mistral-vibe/zai-glm-5-3` / `zhipu/glm-5.3-flash` / `mistral-vibe/mistral-5-flash` by `issue_number % 3`).
 
 Reviewer workflow:
 
