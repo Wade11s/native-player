@@ -59,6 +59,11 @@ pub mod overlay;
 /// seek/rate/volume steps — pure Rust, behind the `ActionCommands` nshm.
 pub mod actions;
 
+/// Video snapshots (P2.6, issue #21): a cell's clean frame from
+/// `screenshot-raw`, encoded to PNG/JPEG and saved atomically, plus the
+/// pasteboard and Finder intents — behind the `Snapshot` nshm.
+pub mod snapshot;
+
 /// Settings (P1.9, issue #15): the persisted app settings with atomic writes
 /// and corrupt-file recovery, the three-tier default precedence
 /// (`_PlaylistSettings` semantics), the recent lists and the `.gpls` document
@@ -100,6 +105,7 @@ fn native(registry: &mut Registry) {
     // directory, atomic `settings.json` writes, recent lists, keymap
     // overrides — and `PlaylistSettings` — opening/saving a `.gpls` with its
     // playlist overrides and the three-tier resolution.
+    registry.module::<snapshot::Snapshot>();
     registry.module::<settings::SettingsStore>();
     registry.module::<settings::PlaylistSettings>();
 }
