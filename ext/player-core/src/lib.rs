@@ -71,6 +71,12 @@ pub mod settings;
 /// language matching — pure Rust behind the `AudioSubParams` nshm.
 pub mod avparams;
 
+/// The legacy GridPlayer settings import (P2.9, issue #24): Qt `QSettings`
+/// INI and plist reading, upstream's legacy-key migrations, the validated
+/// mapping onto this build's settings schema, the one-time first-launch offer
+/// and the manual import's backup — pure Rust behind the `LegacyImport` nshm.
+pub mod settings_import;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -113,6 +119,10 @@ fn native(registry: &mut Registry) {
     // tracks/labels, sidecar discovery and the `execute` that routes through
     // `PlayerSession`'s lock.
     registry.module::<avparams::AudioSubParams>();
+    // The legacy GridPlayer settings import (P2.9, issue #24):
+    // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
+    // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
+    registry.module::<settings_import::bridge::LegacyImport>();
 }
 
 /// The crate's version, as the shell shows it.

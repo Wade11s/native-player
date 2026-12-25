@@ -27,6 +27,12 @@ serde_json = "1.0.157"
 thiserror = "2.0.24"
 uuid = { version = "1.30.0", features = ["serde", "v4"] }
 
+# Reading the legacy GridPlayer settings (P2.9, issue #24): Qt's macOS
+# NativeFormat is a property list, and this crate reads both its XML and its
+# binary encoding with no Qt, Python or `defaults` process. Only `plist::Value`
+# is used, so the `serde` feature stays off.
+plist = { version = "1", default-features = false }
+
 # Target-only, pinned to the same exact NSH version: the native components,
 # panels and dialogs of the later phases register through it.
 [target.'cfg(target_os = "macos")'.dependencies]
