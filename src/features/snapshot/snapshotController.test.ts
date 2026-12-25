@@ -122,10 +122,10 @@ function make(
   return { controller, recorded, clock };
 }
 
-test("a save shows one non-modal toast with a Show in Finder action", () => {
+test("a save shows one non-modal toast with a Show in Finder action", async () => {
   const { controller, recorded, clock } = make();
 
-  const result = controller.takeToFile("cell-a");
+  const result = await controller.takeToFile("cell-a");
 
   expect(result.ok).toBe(true);
   expect(result.path).toBe(SHOT_PATH);
@@ -147,9 +147,9 @@ test("a save shows one non-modal toast with a Show in Finder action", () => {
   expect(controller.liveTimerCount()).toBe(1);
 });
 
-test("Show in Finder reveals the exact path, spaces and non-ASCII intact", () => {
+test("Show in Finder reveals the exact path, spaces and non-ASCII intact", async () => {
   const { controller, recorded } = make();
-  controller.takeToFile("cell-a");
+  await controller.takeToFile("cell-a");
 
   controller.showInFinder(SHOT_PATH);
 
@@ -158,10 +158,10 @@ test("Show in Finder reveals the exact path, spaces and non-ASCII intact", () =>
   expect(recorded.opened.length).toBe(0);
 });
 
-test("a copy captures a PNG and puts that file on the clipboard", () => {
+test("a copy captures a PNG and puts that file on the clipboard", async () => {
   const { controller, recorded } = make();
 
-  const result = controller.takeToClipboard("cell-a");
+  const result = await controller.takeToClipboard("cell-a");
 
   expect(result.ok).toBe(true);
   expect(recorded.captures.length).toBe(1);
@@ -175,12 +175,12 @@ test("a copy captures a PNG and puts that file on the clipboard", () => {
   expect(toast.actionLabel).toBe(SNAPSHOT_TEXT.showInFinder);
 });
 
-test("a failed save is an error toast carrying the error, never a throw", () => {
+test("a failed save is an error toast carrying the error, never a throw", async () => {
   const { controller } = make({
     result: { ok: false, error: "permission denied writing /tmp/我的 shots" },
   });
 
-  const result = controller.takeToFile("cell-a");
+  const result = await controller.takeToFile("cell-a");
 
   expect(result.ok).toBe(false);
   const toast = controller.toasts()[0];
@@ -190,10 +190,10 @@ test("a failed save is an error toast carrying the error, never a throw", () => 
   expect(toast.actionLabel).toBeUndefined();
 });
 
-test("the quiet mode of [ALL] reports a brief warning, never a modal", () => {
+test("the quiet mode of [ALL] reports a brief warning, never a modal", async () => {
   const { controller } = make({ result: { ok: false, error: "no frame" } });
 
-  const results = controller.takeAllToFile(["cell-a", "cell-b"]);
+  const results = await controller.takeAllToFile(["cell-a", "cell-b"]);
 
   expect(results.length).toBe(2);
   expect(results.every((result) => !result.ok)).toBe(true);
@@ -215,16 +215,16 @@ test("Open Screenshots Folder opens the resolved folder", () => {
   expect(recorded.revealed.length).toBe(0);
 });
 
-test("dismissing a toast cancels its timer; a fired timer removes it", () => {
+test("dismissing a toast cancels its timer; a fired timer removes it", async () => {
   const { controller, clock } = make();
-  controller.takeToFile("cell-a");
+  await controller.takeToFile("cell-a");
   const id = controller.toasts()[0].id;
 
   controller.dismissToast(id);
   expect(controller.toasts().length).toBe(0);
   expect(controller.liveTimerCount()).toBe(0);
 
-  controller.takeToFile("cell-a");
+  await controller.takeToFile("cell-a");
   expect(controller.toasts().length).toBe(1);
   expect(clock.size()).toBe(1);
 
@@ -232,10 +232,10 @@ test("dismissing a toast cancels its timer; a fired timer removes it", () => {
   expect(controller.toasts().length).toBe(0);
 });
 
-test("dispose cancels every pending timer and later calls refuse", () => {
+test("dispose cancels every pending timer and later calls refuse", async () => {
   const { controller, clock, recorded } = make();
-  controller.takeToFile("cell-a");
-  controller.takeToClipboard("cell-a");
+  await controller.takeToFile("cell-a");
+  await controller.takeToClipboard("cell-a");
   expect(controller.liveTimerCount()).toBe(2);
 
   controller.dispose();
@@ -247,7 +247,7 @@ test("dispose cancels every pending timer and later calls refuse", () => {
 
   // A timer that somehow fired after dispose cannot bring a toast back: the
   // scheduler was cancelled through the controller's own cancels.
-  const afterDispose = controller.takeToFile("cell-a");
+  const afterDispose = await controller.takeToFile("cell-a");
   expect(afterDispose.ok).toBe(false);
   expect(afterDispose.error).toBe(SNAPSHOT_TEXT.disposed);
   expect(controller.toasts().length).toBe(0);
@@ -392,6 +392,73 @@ test("an intent runs only for an active cell that has a video", () => {
   runSnapshotAction("openScreenshotsFolder", handlers);
 
   expect(calls).toEqual(["file:a", "copy:a", "all:a,b", "folder"]);
+});
+
+test("an async capture port raises its toast when the worker answers", async () => {
+  // The production shape: `Snapshot.captureToFile` runs on NSH's blocking
+  // pool, so the controller must never assume the answer is already there —
+  // and it must not block on it either.
+  const recorded = { captures: 0, copied: 0 };
+  const controller = createSnapshotController({
+    capture: {
+      async captureToFile(_cellId, settings) {
+        recorded.captures += 1;
+        return {
+          ok: true,
+          path: SHOT_PATH,
+          width: 160,
+          height: 120,
+          format: settings.format,
+        };
+      },
+    },
+    clipboard: {
+      async writePngFile(path) {
+        recorded.copied += 1;
+        return { ok: true, path };
+      },
+    },
+    finder: { revealInFinder: () => {}, openFolder: () => {} },
+    settings: () => ({ ...SNAPSHOT_DEFAULTS }),
+    screenshotsFolder: () => "/tmp/我的 shots",
+  });
+
+  const pending = controller.takeToFile("cell-a");
+  // Nothing has answered yet, so nothing has been announced: the caller is
+  // free to keep painting while the worker runs.
+  expect(controller.toasts().length).toBe(0);
+
+  const result = await pending;
+  expect(result.ok).toBe(true);
+  expect(result.path).toBe(SHOT_PATH);
+  expect(recorded.captures).toBe(1);
+  expect(controller.toasts()[0].message).toBe(SNAPSHOT_TEXT.saved);
+
+  const copied = await controller.takeToClipboard("cell-a");
+  expect(copied.ok).toBe(true);
+  expect(recorded.copied).toBe(1);
+  expect(controller.toasts()[1].message).toBe(SNAPSHOT_TEXT.copied);
+
+  controller.dispose();
+});
+
+test("an async capture that rejects is a toast, never a throw", async () => {
+  const controller = createSnapshotController({
+    capture: {
+      captureToFile: () => Promise.reject(new Error("mpv refused the command")),
+    },
+    clipboard: { writePngFile: (path) => ({ ok: true, path }) },
+    finder: { revealInFinder: () => {}, openFolder: () => {} },
+    settings: () => ({ ...SNAPSHOT_DEFAULTS }),
+  });
+
+  const result = await controller.takeToFile("cell-a");
+  expect(result.ok).toBe(false);
+  expect(result.error).toContain("mpv refused");
+  expect(controller.toasts().length).toBe(1);
+  expect(controller.toasts()[0].kind).toBe("error");
+
+  controller.dispose();
 });
 
 test("the toast lifetime is a reading pause, not a motion token", () => {

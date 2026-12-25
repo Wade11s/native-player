@@ -18,6 +18,7 @@ import {
   type SnapshotModule,
   type SnapshotNow,
 } from "./snapshotBridge";
+import { SNAPSHOT_DEFAULTS } from "./types";
 
 const TARGET_ONLY_ERROR = "is not available in the test file under --target";
 
@@ -124,19 +125,41 @@ test("the real Rust defaults and constants are upstream's numbers", () => {
   expect(constants.captureBudgetMs).toBeGreaterThanOrEqual(1000);
 });
 
-test("the bridge maps a malformed Rust answer to a failure, never a throw", () => {
-  const broken: SnapshotModule = {
-    renderFilename: () => "{",
-    screenshotsDir: () => '{"ok":false,"error":"the data folder is empty"}',
+/** A fake `Snapshot` module: every member answers a fixed envelope. */
+function stubModule(overrides: Partial<SnapshotModule> = {}): SnapshotModule {
+  return {
+    renderFilename: () => '{"ok":true,"value":"clip"}',
+    // The same rule Rust applies: empty or blank means the data folder's
+    // `screenshots` subfolder.
+    screenshotsDir: (settingValue: string, defaultBase: string) => {
+      const trimmed = settingValue.trim();
+      const resolved =
+        trimmed.length === 0 ? `${defaultBase}/screenshots` : trimmed;
+      return JSON.stringify({ ok: true, value: resolved });
+    },
     unknownSpecifiers: () => [],
     hasCounter: () => false,
     positionTxt: () => "",
+    defaults: () => "{}",
+    constants: () => "{}",
+    captureToFile: async () => '{"ok":false,"error":"unused"}',
+    writeClipboardFile: async () => '{"ok":true}',
+    revealInFinder: () => '{"ok":true}',
+    openFolder: () => '{"ok":true}',
+    ...overrides,
+  };
+}
+
+test("the bridge maps a malformed Rust answer to a failure, never a throw", async () => {
+  const broken: SnapshotModule = stubModule({
+    renderFilename: () => "{",
+    screenshotsDir: () => '{"ok":false,"error":"the data folder is empty"}',
     defaults: () => "{",
     constants: () => "{",
-    writeClipboardFile: () => '{"ok":false,"error":"no such file"}',
+    writeClipboardFile: async () => '{"ok":false,"error":"no such file"}',
     revealInFinder: () => '{"ok":false,"error":"open exited with 1"}',
     openFolder: () => '{"ok":false,"error":"open exited with 1"}',
-  };
+  });
 
   const ports = rustSnapshotPorts(broken);
 
@@ -159,7 +182,7 @@ test("the bridge maps a malformed Rust answer to a failure, never a throw", () =
     jpgQuality: 90,
   });
 
-  const written = ports.clipboard.writePngFile("/tmp/x.png");
+  const written = await ports.clipboard.writePngFile("/tmp/x.png");
   expect(written.ok).toBe(false);
   expect(written.error).toContain("no such file");
 
@@ -171,6 +194,89 @@ test("the bridge maps a malformed Rust answer to a failure, never a throw", () =
     expect(String(error)).toContain("open exited");
   }
   expect(threw).toBe(true);
+});
+
+test("the real capture port asks Rust for the session's frame", async () => {
+  const requests: { session: string; body: Record<string, unknown> }[] = [];
+  const module = stubModule({
+    captureToFile: async (session, json) => {
+      requests.push({ session, body: JSON.parse(json) });
+      return JSON.stringify({
+        ok: true,
+        value: {
+          path: "/tmp/我的 shots/clip_00-00-01.000.png",
+          width: 160,
+          height: 120,
+          format: "png",
+        },
+      });
+    },
+  });
+
+  const ports = rustSnapshotPorts(module, {
+    sessionId: (cellId) => (cellId === "cell-a" ? "session-7" : null),
+    dataDir: () => "/mock/appdata",
+    now: () => new Date(2026, 8, 24, 13, 5, 9),
+  });
+
+  const result = await ports.capture.captureToFile("cell-a", { ...SNAPSHOT_DEFAULTS });
+  expect(result.ok).toBe(true);
+  expect(result.path).toBe("/tmp/我的 shots/clip_00-00-01.000.png");
+  expect(result.width).toBe(160);
+  expect(result.height).toBe(120);
+
+  expect(requests.length).toBe(1);
+  expect(requests[0].session).toBe("session-7");
+  expect(requests[0].body.template).toBe("%F_%P");
+  // An empty `screenshots/dir` goes to the data folder's `screenshots`, as
+  // upstream's default does.
+  expect(requests[0].body.directory).toBe("/mock/appdata/screenshots");
+  expect(requests[0].body.format).toBe("png");
+  expect(requests[0].body.jpg_quality).toBe(90);
+  expect(requests[0].body.now).toEqual({
+    year: 2026,
+    month: 9,
+    day: 24,
+    hour: 13,
+    minute: 5,
+    second: 9,
+  });
+
+  // A cell with no session never reaches Rust: the port answers the readable
+  // failure the controller shows.
+  const missing = await ports.capture.captureToFile("cell-z", { ...SNAPSHOT_DEFAULTS });
+  expect(missing.ok).toBe(false);
+  expect(missing.error).toContain("no playing session");
+  expect(requests.length).toBe(1);
+});
+
+test("a refused capture, or a rejected one, is a failure result", async () => {
+  const refused = rustSnapshotPorts(
+    stubModule({
+      captureToFile: async () => '{"ok":false,"error":"there is no video frame"}',
+    }),
+    { dataDir: () => "/mock/appdata" },
+  );
+  const answer = await refused.capture.captureToFile("cell-a", { ...SNAPSHOT_DEFAULTS });
+  expect(answer.ok).toBe(false);
+  expect(answer.error).toContain("no video frame");
+
+  const rejected = rustSnapshotPorts(
+    stubModule({
+      captureToFile: () => Promise.reject(new Error("the blocking pool is gone")),
+    }),
+    { dataDir: () => "/mock/appdata" },
+  );
+  const failed = await rejected.capture.captureToFile("cell-a", { ...SNAPSHOT_DEFAULTS });
+  expect(failed.ok).toBe(false);
+  expect(failed.error).toContain("blocking pool is gone");
+
+  // Without a data folder an empty setting cannot resolve, so the port refuses
+  // instead of writing somewhere unknown.
+  const noDataDir = rustSnapshotPorts(stubModule());
+  const empty = await noDataDir.capture.captureToFile("cell-a", { ...SNAPSHOT_DEFAULTS });
+  expect(empty.ok).toBe(false);
+  expect(empty.error).toContain("could not be resolved");
 });
 
 test("nowFields is the request's clock shape", () => {

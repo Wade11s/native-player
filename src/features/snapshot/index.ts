@@ -9,10 +9,19 @@
 // Wiring, in the shell (documented in
 // `docs/decisions/0016-snapshot-capture-and-naming.md`):
 //
+// Wiring, in the shell (documented in
+// `docs/decisions/0016-snapshot-capture-and-naming.md`):
+//
 // ```tsx
-// const native = rustSnapshotPorts();        // naming, clipboard, Finder
+// const native = rustSnapshotPorts(Snapshot, {
+//   // The shell's cell -> session map: the id `engineCommands.createSession`
+//   // returned for that cell (the roster `engineAccessors()` reads is the
+//   // same engine). Without it the cell id itself is taken as the session id.
+//   sessionId: (cellId) => cellSessionId(cellId),
+//   dataDir: () => dataDir,
+// });
 // const snapshots = createSnapshotController({
-//   capture: shellCapturePort,                // Rust capture, off the UI thread
+//   capture: native.capture,                   // Rust: capture + encode + write
 //   clipboard: native.clipboard,
 //   finder: native.finder,
 //   settings: () => snapshotSettingsFromStore(store.get),
@@ -58,6 +67,7 @@ export {
   parseSnapshotEnvelope,
   rustSnapshotPorts,
   snapshotSettingsFromStore,
+  type RustSnapshotOptions,
   type RustSnapshotPorts,
   type SnapshotConstants,
   type SnapshotEnvelope,

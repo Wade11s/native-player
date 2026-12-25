@@ -7,8 +7,11 @@
 // the user's clipboard, Finder, a process, or libmpv.
 //
 // Threading: the capture port is the Rust worker (mpv command + encode + atomic
-// write, off the UI thread); this file only formats the answer into a toast.
-// It never sees a pixel.
+// write) reached through NSH's blocking pool — `Snapshot.captureToFile` is an
+// async export, so the JS thread is never parked on the 10 s capture budget —
+// and this file only formats the answer into a toast. It never sees a pixel. A
+// port may answer a value (the tests' recording fakes, which raise their toast
+// in the same turn) or a promise (production); both are handled.
 //
 // Toasts are **non-blocking and never modal** (upstream's `Screenshot saved`
 // appears on the cell, never in a dialog), carry a "Show in Finder" action
@@ -45,12 +48,21 @@ export interface SnapshotActionOptions {
 export interface SnapshotController {
   /** The live toast stack (an accessor: read it in JSX). */
   toasts: Accessor<SnapshotToast[]>;
-  /** Capture `cellId`'s frame and save it as the settings say. */
-  takeToFile(cellId: string, options?: SnapshotActionOptions): SnapshotResult;
+  /**
+   * Capture `cellId`'s frame and save it as the settings say.
+   *
+   * The capture runs on Rust's blocking pool, so the answer arrives a turn
+   * later in production; a synchronous port (the tests) still raises its toast
+   * in the same turn.
+   */
+  takeToFile(cellId: string, options?: SnapshotActionOptions): Promise<SnapshotResult>;
   /** Capture the frame as a PNG and put that file on the clipboard. */
-  takeToClipboard(cellId: string, options?: SnapshotActionOptions): SnapshotResult;
+  takeToClipboard(
+    cellId: string,
+    options?: SnapshotActionOptions,
+  ): Promise<SnapshotResult>;
   /** The `[ALL]` batch: every cell, quietly (upstream's `Take Screenshot [ALL]`). */
-  takeAllToFile(cellIds: string[]): SnapshotResult[];
+  takeAllToFile(cellIds: string[]): Promise<SnapshotResult[]>;
   /** Reveal `path` in Finder. */
   showInFinder(path: string): void;
   /** Open the resolved screenshots folder in Finder. */
@@ -79,6 +91,20 @@ function realScheduler(): SnapshotScheduler {
       };
     },
   };
+}
+
+/** Whether a port answered a promise rather than a value. */
+function isPromise<T>(value: T | Promise<T>): value is Promise<T> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
+/** A port's rejection as a readable failure, never a throw at the caller. */
+function portFailure(error: unknown): SnapshotResult {
+  return snapshotFailure(String(error));
 }
 
 /**
@@ -168,27 +194,75 @@ export function createSnapshotController(
     return snapshotFailure(SNAPSHOT_TEXT.disposed);
   }
 
-  function takeToFile(
+  /** Report one capture answer, on the file or the clipboard path. */
+  function report(
+    result: SnapshotResult,
+    action: "file" | "clipboard",
+    quiet: boolean,
+  ): SnapshotResult {
+    if (result.ok) {
+      successToast(result, action, quiet);
+    } else {
+      failureToast(result, action, quiet);
+    }
+    return result;
+  }
+
+  /** The file capture, answering a value when the port answered one. */
+  function fileOutcome(
     cellId: string,
     options: SnapshotActionOptions = {},
-  ): SnapshotResult {
+  ): SnapshotResult | Promise<SnapshotResult> {
     if (disposed) return disposedFailure();
     const quiet = options.silent === true;
 
-    const result = deps.capture.captureToFile(cellId, settings());
-    if (result.ok) {
-      successToast(result, "file", quiet);
-    } else {
-      failureToast(result, "file", quiet);
+    const capture = deps.capture.captureToFile(cellId, settings());
+    if (!isPromise(capture)) {
+      // A synchronous port: the toast is raised in this turn, exactly as the
+      // mounted tests expect, and the caller still gets a promise.
+      return report(capture, "file", quiet);
     }
-    return result;
+
+    return Promise.resolve(capture).then(
+      (result) => report(result, "file", quiet),
+      (error) => report(portFailure(error), "file", quiet),
+    );
+  }
+
+  function takeToFile(
+    cellId: string,
+    options: SnapshotActionOptions = {},
+  ): Promise<SnapshotResult> {
+    const outcome = fileOutcome(cellId, options);
+    return isPromise(outcome) ? outcome : Promise.resolve(outcome);
+  }
+
+  /** Put the captured file on the clipboard, which may answer a promise. */
+  function copyToClipboard(
+    capture: SnapshotResult,
+    quiet: boolean,
+  ): SnapshotResult | Promise<SnapshotResult> {
+    if (!capture.ok || capture.path === undefined) {
+      failureToast(capture, "clipboard", quiet);
+      return capture;
+    }
+
+    const path = capture.path;
+    const written = deps.clipboard.writePngFile(path);
+    const finish = (answer: SnapshotResult): SnapshotResult =>
+      report({ ...answer, path }, "clipboard", quiet);
+
+    if (!isPromise(written)) return finish(written);
+    return Promise.resolve(written).then(finish, (error) =>
+      finish(portFailure(error)),
+    );
   }
 
   function takeToClipboard(
     cellId: string,
     options: SnapshotActionOptions = {},
-  ): SnapshotResult {
-    if (disposed) return disposedFailure();
+  ): Promise<SnapshotResult> {
+    if (disposed) return Promise.resolve(disposedFailure());
     const quiet = options.silent === true;
 
     // The clipboard item is a PNG, so a JPEG setting is overridden for this
@@ -197,19 +271,16 @@ export function createSnapshotController(
       ...settings(),
       format: "png",
     });
-    if (!capture.ok || capture.path === undefined) {
-      failureToast(capture, "clipboard", quiet);
-      return capture;
+
+    if (!isPromise(capture)) {
+      const outcome = copyToClipboard(capture, quiet);
+      return isPromise(outcome) ? outcome : Promise.resolve(outcome);
     }
 
-    const written = deps.clipboard.writePngFile(capture.path);
-    if (!written.ok) {
-      failureToast({ ...written, path: capture.path }, "clipboard", quiet);
-      return written;
-    }
-
-    successToast({ ...written, path: capture.path }, "clipboard", quiet);
-    return { ...written, path: capture.path };
+    return Promise.resolve(capture).then(
+      (result) => copyToClipboard(result, quiet),
+      (error) => copyToClipboard(portFailure(error), quiet),
+    );
   }
 
   return {
@@ -220,10 +291,34 @@ export function createSnapshotController(
     takeToClipboard,
 
     takeAllToFile(cellIds) {
-      if (disposed) return cellIds.map(() => disposedFailure());
+      if (disposed) return Promise.resolve(cellIds.map(() => disposedFailure()));
+
       // Every cell at once would be a warning per cell, all for the same
       // reason more often than not (upstream's `is_quiet` rule).
-      return cellIds.map((cellId) => takeToFile(cellId, { silent: true }));
+      //
+      // One capture at a time for an asynchronous port, so a batch never puts
+      // four decodes in flight; a synchronous port runs the whole batch here,
+      // in this turn, which is what the mounted tests read.
+      const results: SnapshotResult[] = [];
+      let index = 0;
+
+      const step = (): SnapshotResult[] | Promise<SnapshotResult[]> => {
+        while (index < cellIds.length) {
+          const outcome = fileOutcome(cellIds[index], { silent: true });
+          index += 1;
+          if (isPromise(outcome)) {
+            return outcome.then((result) => {
+              results.push(result);
+              return step();
+            });
+          }
+          results.push(outcome);
+        }
+        return results;
+      };
+
+      const answer = step();
+      return isPromise(answer) ? answer : Promise.resolve(answer);
     },
 
     showInFinder(path) {

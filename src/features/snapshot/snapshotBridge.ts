@@ -7,10 +7,15 @@
 //
 // What crosses:
 //
+// - the **capture** — `Snapshot.captureToFile(sessionId, request)` looks the
+//   live `PlayerEngine` session up, takes its handle under the session's
+//   command lock, and runs `screenshot-raw video` + encode + atomic write on
+//   NSH's blocking pool. It is **async**, so the UI thread never waits the
+//   capture budget out; only the path, the size and the failure ever come
+//   back, never a pixel;
 // - the **pure naming rules** (the Rust port of upstream's
 //   `utils/screenshots.py`), so a previewed filename is the one Rust would
-//   write — the screenshot itself is captured, encoded and written entirely in
-//   Rust on a worker thread, and never passes pixels through TSX;
+//   write;
 // - the **platform intents** — the PNG on the clipboard and the Finder reveal
 //   — which production backs with the `Snapshot` module and tests back with a
 //   recording port.
@@ -23,6 +28,7 @@
 import { Snapshot as NativeSnapshot } from "player-core";
 
 import type {
+  SnapshotCapturePort,
   SnapshotClipboardPort,
   SnapshotFinderPort,
   SnapshotFormat,
@@ -41,7 +47,10 @@ export interface SnapshotModule {
   positionTxt(positionMs: number, withMs: boolean): string;
   defaults(): string;
   constants(): string;
-  writeClipboardFile(path: string): string;
+  /** Capture a live session's frame and save it (NSH blocking pool: async). */
+  captureToFile(sessionId: string, requestJson: string): Promise<string>;
+  /** Put a PNG file on the clipboard (NSH blocking pool: async). */
+  writeClipboardFile(path: string): Promise<string>;
   revealInFinder(path: string): string;
   openFolder(path: string): string;
 }
@@ -148,11 +157,38 @@ export interface SnapshotNamingPort {
   constants(): SnapshotConstants;
 }
 
-/** The ports the shell wires: naming, clipboard, Finder. */
+/** What the real ports need from the shell to reach a cell's session. */
+export interface RustSnapshotOptions {
+  /**
+   * The `PlayerEngine` session playing in a cell — the shell's session store
+   * (the same map `engineStore` holds: cell id → session id). Defaults to the
+   * cell id itself, which is what a preview or a one-cell shell passes.
+   */
+  sessionId?: (cellId: string) => string | null;
+  /**
+   * The app data folder an empty `screenshots/dir` falls back to
+   * (`<data>/screenshots`). Defaults to `""`, which makes an empty setting a
+   * readable failure instead of a write into an unknown folder.
+   */
+  dataDir?: () => string;
+  /** The wall clock the filename rules read (default: `new Date()`). */
+  now?: () => Date;
+}
+
+/** The ports the shell wires: capture, naming, clipboard, Finder. */
 export interface RustSnapshotPorts {
+  capture: SnapshotCapturePort;
   naming: SnapshotNamingPort;
   clipboard: SnapshotClipboardPort;
   finder: SnapshotFinderPort;
+}
+
+/** What `captureToFile` answers inside `{ok: true, value: …}`. */
+interface CaptureAnswer {
+  path?: string;
+  width?: number;
+  height?: number;
+  format?: string;
 }
 
 /**
@@ -164,7 +200,12 @@ export interface RustSnapshotPorts {
  */
 export function rustSnapshotPorts(
   module: SnapshotModule = NativeSnapshot,
+  options: RustSnapshotOptions = {},
 ): RustSnapshotPorts {
+  const sessionOf = options.sessionId ?? ((cellId: string) => cellId);
+  const dataDir = options.dataDir ?? (() => "");
+  const now = options.now ?? (() => new Date());
+
   const naming: SnapshotNamingPort = {
     renderFilename(request) {
       const answer = parseSnapshotEnvelope<string>(
@@ -258,12 +299,84 @@ export function rustSnapshotPorts(
     },
   };
 
+  /**
+   * The capture port: the one that reaches libmpv.
+   *
+   * The folder is resolved here (the settings store's `screenshots/dir` plus
+   * the app data folder), the filename and the encode happen in Rust, and the
+   * export runs on NSH's blocking pool — so this port answers a promise and
+   * the UI thread never waits for the capture. An `{ok: false}` envelope
+   * becomes a failure result, never a throw.
+   */
+  const capture: SnapshotCapturePort = {
+    async captureToFile(cellId, settings) {
+      const sessionId = sessionOf(cellId);
+      if (sessionId === null || sessionId.length === 0) {
+        return snapshotFailure(
+          "the cell has no playing session to take a screenshot of",
+        );
+      }
+
+      // An empty `screenshots/dir` means "the data folder's screenshots", so
+      // it needs a data folder to mean anything; the resolution itself is
+      // Rust's own rule, asked for here so the request carries the final path.
+      const base = dataDir();
+      if (settings.dir.trim().length === 0 && base.trim().length === 0) {
+        return snapshotFailure(
+          "the screenshots folder could not be resolved: the setting is empty and no data folder was given",
+        );
+      }
+
+      const directory = naming.screenshotsDir(settings.dir, base);
+      if (directory.length === 0) {
+        return snapshotFailure("the screenshots folder could not be resolved");
+      }
+
+      let answer: string;
+      try {
+        answer = await module.captureToFile(
+          sessionId,
+          JSON.stringify({
+            template: settings.filenameTemplate,
+            directory,
+            format: settings.format,
+            jpg_quality: settings.jpgQuality,
+            now: nowFields(now()),
+          }),
+        );
+      } catch (error) {
+        return snapshotFailure(`the capture failed: ${String(error)}`);
+      }
+
+      const envelope = parseSnapshotEnvelope<CaptureAnswer>(answer);
+      if (!envelope.ok) {
+        return snapshotFailure(envelope.error ?? "the capture failed");
+      }
+
+      const value = envelope.value ?? {};
+      return {
+        ok: true,
+        path: value.path,
+        width: value.width,
+        height: value.height,
+        format: asFormat(value.format) ?? settings.format,
+      };
+    },
+  };
+
   const clipboard: SnapshotClipboardPort = {
-    writePngFile(path) {
-      const answer = parseSnapshotEnvelope<unknown>(module.writeClipboardFile(path));
-      return answer.ok
+    async writePngFile(path) {
+      let answer: string;
+      try {
+        answer = await module.writeClipboardFile(path);
+      } catch (error) {
+        return snapshotFailure(`the clipboard refused the image: ${String(error)}`);
+      }
+
+      const envelope = parseSnapshotEnvelope<unknown>(answer);
+      return envelope.ok
         ? { ok: true, path }
-        : snapshotFailure(answer.error ?? "the clipboard refused the image");
+        : snapshotFailure(envelope.error ?? "the clipboard refused the image");
     },
   };
 
@@ -278,7 +391,7 @@ export function rustSnapshotPorts(
     },
   };
 
-  return { naming, clipboard, finder };
+  return { capture, naming, clipboard, finder };
 }
 
 /**

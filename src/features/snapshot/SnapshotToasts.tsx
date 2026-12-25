@@ -20,6 +20,7 @@
 import { Text, View } from "nsh";
 
 import { Button } from "../../ui";
+import { SNAPSHOT_TEXT } from "./labels";
 import type { SnapshotController } from "./snapshotController";
 import type { SnapshotToastKind } from "./types";
 
@@ -97,7 +98,7 @@ export function SnapshotToasts(props: SnapshotToastsProps) {
               testID={`snapshot-dismiss-${toast.id}`}
               onPress={() => props.controller.dismissToast(toast.id)}
             >
-              <Text>Dismiss</Text>
+              <Text>{SNAPSHOT_TEXT.dismiss}</Text>
             </Button>
           </View>
         );

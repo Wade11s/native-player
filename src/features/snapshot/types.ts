@@ -72,18 +72,27 @@ export interface SnapshotToast {
 
 /**
  * Captures a cell's current frame and saves it. Production is Rust's
- * `screenshot-raw` + encode + atomic write on a worker thread; tests pass a
- * recording fake.
+ * `screenshot-raw` + encode + atomic write on a worker thread, reached through
+ * an **async** `player-core` export (`Snapshot.captureToFile`), because the
+ * capture happens on NSH's blocking pool and the UI thread must never wait for
+ * it; tests pass a recording fake, which may answer directly.
+ *
+ * A port may therefore answer a value or a promise, and the controller handles
+ * both: a synchronous answer raises its toast in the same turn (what the
+ * mounted tests rely on), an asynchronous one when the worker is done.
  */
 export interface SnapshotCapturePort {
   /** Capture `cellId`'s frame and write it under `settings`. */
-  captureToFile(cellId: string, settings: SnapshotSettings): SnapshotResult;
+  captureToFile(
+    cellId: string,
+    settings: SnapshotSettings,
+  ): SnapshotResult | Promise<SnapshotResult>;
 }
 
 /** Puts an encoded PNG file on the system clipboard (Rust's pasteboard). */
 export interface SnapshotClipboardPort {
   /** Put the PNG at `path` on the clipboard. */
-  writePngFile(path: string): SnapshotResult;
+  writePngFile(path: string): SnapshotResult | Promise<SnapshotResult>;
 }
 
 /** The Finder intents, as an argv-array runner behind a port. */
