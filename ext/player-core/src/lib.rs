@@ -26,6 +26,9 @@ pub mod playlist;
 /// The playback engine (P1.1, issue #7): one libmpv session per cell, owned
 /// by Rust module scope so TSX hot reload never interrupts playback.
 pub mod engine;
+/// Picture geometry (P1.5, issue #11): the pure port of upstream's
+/// `aspect_calc.py`, for the renderer and the engine.
+pub mod geometry;
 /// The native file panels and the platform research helpers (P0.5, issue
 /// #6): `Panel.pickVideos(...)` and friends answer absolute paths, never
 /// file bytes (SPEC §10.4).

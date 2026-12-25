@@ -1,0 +1,10 @@
+{
+ "distinct_target_rects": 43,
+ "distinct_source_rects": 82,
+ "fit_vs_fill_pairs_compared": 16,
+ "fit_vs_fill_pairs_differing": 13,
+ "fit_vs_fill_differing_share": 0.8125,
+ "cases_with_non_zero_crop": 40,
+ "cases_with_scale_not_1": 26,
+ "cases_with_non_zero_shift": 52
+}

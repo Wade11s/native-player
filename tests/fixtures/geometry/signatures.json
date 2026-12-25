@@ -1,0 +1,893 @@
+{
+ "upstream_sha": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+ "functions": {
+  "calc_crop_region": {
+   "signature": "calc_crop_region(video_dimensions: tuple[int, int], crop: gridplayer.params.static.VideoCrop) -> tuple[int, int, int, int]",
+   "parameters": [
+    {
+     "name": "video_dimensions",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "crop",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'VideoCrop'>"
+    }
+   ],
+   "returns": "tuple[int, int, int, int]"
+  },
+  "calc_view_placement": {
+   "signature": "calc_view_placement(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.utils.aspect_calc.ViewPlacement | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "ViewPlacement | None"
+  },
+  "calc_view_geometry": {
+   "signature": "calc_view_geometry(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[str, str]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[str, str]"
+  },
+  "calc_picture_rect": {
+   "signature": "calc_picture_rect(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[float, float, float, float] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, float, float, float] | None"
+  },
+  "calc_picture_shape": {
+   "signature": "calc_picture_shape(frame_size: tuple[int, int], crop: gridplayer.params.static.VideoCrop, transform: gridplayer.params.static.VideoTransform | None, pixel_aspect: float = 1.0) -> float | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "crop",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'VideoCrop'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "float | None"
+  },
+  "parse_aspect_ratio": {
+   "signature": "parse_aspect_ratio(text: str) -> float | None",
+   "parameters": [
+    {
+     "name": "text",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'str'>"
+    }
+   ],
+   "returns": "float | None"
+  },
+  "calc_shown_pixel_aspect": {
+   "signature": "calc_shown_pixel_aspect(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, aspect_ratio: str, pixel_aspect: float = 1.0) -> float",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "aspect_ratio",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'str'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'float'>"
+  },
+  "calc_ratio_crop": {
+   "signature": "calc_ratio_crop(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, crop_ratio: str, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoCrop",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "crop_ratio",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'str'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoCrop'>"
+  },
+  "calc_view_borders": {
+   "signature": "calc_view_borders(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoCrop",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoCrop'>"
+  },
+  "calc_frame_pixel_shape": {
+   "signature": "calc_frame_pixel_shape(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, pixel_aspect: float = 1.0) -> tuple[float, float]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, float]"
+  },
+  "calc_full_pixel_shape": {
+   "signature": "calc_full_pixel_shape(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, pixel_aspect: float = 1.0) -> tuple[float, float]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, float]"
+  },
+  "calc_full_size": {
+   "signature": "calc_full_size(picture_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, pixel_aspect: float = 1.0) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "picture_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[int, int]"
+  },
+  "calc_render_size": {
+   "signature": "calc_render_size(picture_size: tuple[int, int], placement: gridplayer.utils.aspect_calc.ViewPlacement, device_ratio: float = 1.0, pixel_aspect: float = 1.0, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, sharp_in: tuple[int, int] | None = None) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "picture_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "placement",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewPlacement'>"
+    },
+    {
+     "name": "device_ratio",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "sharp_in",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "None",
+     "annotation": "tuple[int, int] | None"
+    }
+   ],
+   "returns": "tuple[int, int]"
+  },
+  "calc_whole_placement": {
+   "signature": "calc_whole_placement(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.utils.aspect_calc.ViewPlacement | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "ViewPlacement | None"
+  },
+  "calc_whole_geometry": {
+   "signature": "calc_whole_geometry(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, is_turned: bool = False, *, pixel_aspect: float = 1.0) -> tuple[str, str] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "is_turned",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "False",
+     "annotation": "<class 'bool'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[str, str] | None"
+  },
+  "calc_view_shift": {
+   "signature": "calc_view_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoShift",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoShift'>"
+  },
+  "calc_shift_range": {
+   "signature": "calc_shift_range(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[gridplayer.params.static.VideoShift, gridplayer.params.static.VideoShift]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[VideoShift, VideoShift]"
+  },
+  "calc_view_step": {
+   "signature": "calc_view_step(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[int, int]"
+  },
+  "calc_moved_shift": {
+   "signature": "calc_moved_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, steps: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoShift",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "steps",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoShift'>"
+  },
+  "calc_dragged_shift": {
+   "signature": "calc_dragged_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, moved: tuple[float, float], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[gridplayer.params.static.VideoShift, tuple[float, float]]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "moved",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[float, float]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[VideoShift, tuple[float, float]]"
+  },
+  "calc_zoomed_shift": {
+   "signature": "calc_zoomed_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, scale: float, focus: tuple[float, float], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, kept: tuple[float | None, float | None] = (None, None), *, pixel_aspect: float = 1.0) -> tuple[gridplayer.params.static.VideoShift, tuple[float | None, float | None]]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "scale",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "focus",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[float, float]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "kept",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "(None, None)",
+     "annotation": "tuple[float | None, float | None]"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[VideoShift, tuple[float | None, float | None]]"
+  },
+  "calc_selection_zoom": {
+   "signature": "calc_selection_zoom(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, selection: tuple[float, float, float, float], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, max_scale: float = 10.0, room: tuple[float, float] | None = None, *, pixel_aspect: float = 1.0) -> tuple[float, gridplayer.params.static.VideoShift] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "selection",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[float, float, float, float]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "max_scale",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "10.0",
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "room",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "None",
+     "annotation": "tuple[float, float] | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, VideoShift] | None"
+  },
+  "calc_shared_view": {
+   "signature": "calc_shared_view(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.utils.aspect_calc.SharedView | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "SharedView | None"
+  },
+  "calc_followed_view": {
+   "signature": "calc_followed_view(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, shared: gridplayer.utils.aspect_calc.SharedView, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.ViewParams | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "shared",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'SharedView'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "ViewParams | None"
+  },
+  "calc_vlc_picture": {
+   "signature": "calc_vlc_picture(frame_size: tuple[int, int], geometry: tuple[str, str], window_size: tuple[int, int]) -> tuple[int, int, int, int] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "geometry",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[str, str]"
+    },
+    {
+     "name": "window_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    }
+   ],
+   "returns": "tuple[int, int, int, int] | None"
+  },
+  "_shape_override": {
+   "signature": "_shape_override(shape_w: int, shape_h: int, frame_size: tuple[int, int], region_size: tuple[int, int]) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "shape_w",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'int'>"
+    },
+    {
+     "name": "shape_h",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'int'>"
+    },
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "region_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    }
+   ],
+   "returns": "tuple[int, int]"
+  }
+ }
+}
