@@ -17,7 +17,7 @@
 //! `.mp2` is sound, though both are also video containers) and the rule that
 //! a `.strm` file is a video whatever its one link points at.
 
-/// Upstream `SUPPORTED_VIDEO_EXT` (VLC's list, 67 containers), lower case.
+/// Upstream `SUPPORTED_VIDEO_EXT` (VLC's list, 66 containers), lower case.
 pub const SUPPORTED_VIDEO_EXT: &[&str] = &[
     "3g2", "3gp", "3gp2", "3gpp", "amv", "asf", "avi", "bik", "crf", "divx", "drc", "dv", "dvr-ms",
     "evo", "f4v", "flv", "gvi", "gxf", "h265", "hevc", "iso", "m1v", "m2t", "m2ts", "m2v", "m4v",
@@ -27,7 +27,7 @@ pub const SUPPORTED_VIDEO_EXT: &[&str] = &[
     "wtv", "xesc",
 ];
 
-/// Upstream `SUPPORTED_AUDIO_EXT` (VLC's list, 58 containers), lower case.
+/// Upstream `SUPPORTED_AUDIO_EXT` (VLC's list, 56 containers), lower case.
 pub const SUPPORTED_AUDIO_EXT: &[&str] = &[
     "3ga", "669", "a52", "aac", "ac3", "adt", "adts", "aif", "aifc", "aiff", "amb", "amr", "aob",
     "ape", "au", "awb", "caf", "dts", "flac", "it", "kar", "m4a", "m4b", "m4p", "m5p", "mka",
