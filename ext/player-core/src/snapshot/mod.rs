@@ -30,6 +30,13 @@
 //! Nothing here runs on the UI thread: a capture is a worker thread whose
 //! result arrives as an encoded file, and the raw `RGBA8` buffer never
 //! crosses into TSX (SPEC §8, issue #21).
+//!
+//! The live-session seam is
+//! [`crate::engine::session::PlayerSession::capture_handle`] (an add-only
+//! engine accessor that takes the session's command lock and checks
+//! `is_closing` inside it), and [`bridge::capture_to_file_with`] is the job
+//! `Snapshot::capture_to_file` runs on NSH's blocking pool: session id →
+//! handle → `screenshot-raw video` → encode → atomic write → path.
 
 pub mod bridge;
 pub mod capture;
@@ -42,7 +49,7 @@ pub mod naming;
 pub mod pasteboard_macos;
 pub mod pixels;
 
-pub use bridge::Snapshot;
+pub use bridge::{Snapshot, capture_to_file_with};
 pub use capture::{
     CAPTURE_BUDGET, capture_and_save_on_worker, capture_frame, capture_on_worker, screenshot_argv,
     screenshot_node,

@@ -20,6 +20,8 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::ffi::MpvHandle;
+
 use super::model::{MediaSource, TrackKind};
 
 pub use super::model::BackendError;
@@ -151,6 +153,15 @@ pub trait MpvBackend: Send + Sync + std::fmt::Debug {
     /// Like [`MpvBackend::shutdown`] but must return immediately (quit path,
     /// SPEC §7.3.6).
     fn shutdown_nonblocking(&self) {}
+    /// The session's live libmpv handle, for a frame capture (P2.6, issue
+    /// #21) — `None` for a backend that has none (the fake).
+    ///
+    /// [`super::session::PlayerSession::capture_handle`] calls this with the
+    /// session's command lock held and `is_closing` already checked inside it
+    /// (SPEC §7.3.1), so a capture can never be handed a destroyed handle.
+    fn capture_handle(&self) -> Option<Arc<MpvHandle>> {
+        None
+    }
     /// Whether the player can still accept commands.
     fn is_alive(&self) -> bool {
         true

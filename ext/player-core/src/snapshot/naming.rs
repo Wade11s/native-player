@@ -539,8 +539,22 @@ pub fn screenshots_dir_with(
     expand_user(trimmed, home)
 }
 
-/// Upstream's `expanduser` for the only form a setting is written in (`~` or
-/// `~/…`); everything else is the path as written.
+/// Upstream's `expanduser` for the only forms a setting is written in.
+///
+/// Two forms expand, exactly as the oracle's four folder rows require:
+///
+/// - `~` alone becomes the home folder, and
+/// - `~/…` becomes the home folder joined with the rest.
+///
+/// **`~someone/…` is deliberately left literal.** Python's
+/// `Path.expanduser()` also resolves another user's home by asking the
+/// password database (`getpwnam`); this port adds no `libc` call for that,
+/// because the only shape the `screenshots/dir` setting takes is the user's
+/// own folder. An exotic value therefore stays a path under `~`, which is a
+/// visible, harmless divergence rather than a silent one — and
+/// `another_users_tilde_stays_literal` pins it.
+///
+/// A path that is not `~`-prefixed at all is the path as written.
 fn expand_user(value: &str, home: Option<&Path>) -> PathBuf {
     if value == "~" {
         if let Some(home) = home {
@@ -822,6 +836,22 @@ mod tests {
         assert_eq!(
             screenshots_dir_with("~/Shots", base, Some(Path::new("/home/me"))),
             PathBuf::from("/home/me/Shots")
+        );
+    }
+
+    #[test]
+    fn another_users_tilde_stays_literal() {
+        // Documented divergence from Python's `Path.expanduser()`, which would
+        // ask `getpwnam` for another user's home. No `libc` lookup is added:
+        // the setting is the user's own folder, and a literal path is visible.
+        let base = Path::new("/mock/appdata");
+        assert_eq!(
+            screenshots_dir_with("~someone/Shots", base, Some(Path::new("/home/me"))),
+            PathBuf::from("~someone/Shots")
+        );
+        assert_eq!(
+            screenshots_dir_with("~", base, Some(Path::new("/home/me"))),
+            PathBuf::from("/home/me")
         );
     }
 

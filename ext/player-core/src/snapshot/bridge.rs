@@ -23,13 +23,15 @@ use nsh_core::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::capture::{CAPTURE_BUDGET, SCREENSHOT_MODE_VIDEO};
+use crate::engine::{Engine, engine_handle};
+
+use super::capture::{CAPTURE_BUDGET, SCREENSHOT_MODE_VIDEO, capture_and_save_on_worker};
 use super::finder::{OpenCommandLauncher, open_folder, reveal_in_finder};
 use super::naming::{
     DEFAULT_STEM, LocalDateTime, MAX_EXTENSION_LENGTH, MAX_NAME_TRIES, MAX_STEM_LENGTH,
-    MAX_TITLE_LENGTH, SCREENSHOTS_DIR_NAME, SCREENSHOT_FORMATS, ScreenshotDefaults,
-    ScreenshotFormat, has_counter, position_txt, render_filename, screenshots_dir,
-    unknown_specifiers,
+    MAX_TITLE_LENGTH, SCREENSHOTS_DIR_NAME, SCREENSHOT_FORMATS, SaveRequest, ScreenshotDefaults,
+    ScreenshotFormat, ScreenshotName, has_counter, position_txt, render_filename,
+    screenshots_dir, unknown_specifiers,
 };
 use super::pixels::{FORMAT_BGR0, FORMAT_BGRA, FORMAT_RGB0, FORMAT_RGBA};
 
@@ -98,6 +100,114 @@ struct FilenameRequest {
 
 fn default_number() -> u32 {
     1
+}
+
+/// One capture request: where the file goes, what it is called, and how it is
+/// encoded. The frame itself never appears here — it is decoded, encoded and
+/// written entirely inside Rust.
+#[derive(Debug, Clone, Deserialize)]
+struct CaptureRequest {
+    /// The `screenshots/filename_template` value.
+    template: String,
+    /// The folder, already resolved by TSX (an empty setting goes to the
+    /// default folder there, where the data folder is known).
+    directory: String,
+    #[serde(default)]
+    format: Option<String>,
+    #[serde(default)]
+    jpg_quality: Option<i64>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    position_ms: Option<i64>,
+    #[serde(default)]
+    now: Option<NowFields>,
+}
+
+/// The capture job behind `captureToFile`, with the engine supplied so
+/// `cargo test` can drive it against an engine of its own (never the app's
+/// singleton, never a TSX thread).
+///
+/// The whole path is here: look the session up, take its live
+/// `Arc<MpvHandle>` under the session's command lock with `is_closing`
+/// checked (`engine::session::PlayerSession::capture_handle`), then run the
+/// `screenshot-raw video` + encode + atomic write on a capture worker inside
+/// the caller's blocking-pool thread. Answers the `{ok, value}` envelope with
+/// the path and the written size — never a pixel.
+pub fn capture_to_file_with(engine: &Engine, session_id: &str, request_json: &str) -> String {
+    let request: CaptureRequest = match serde_json::from_str(request_json) {
+        Ok(request) => request,
+        Err(error) => {
+            return failure(format!("the capture request is not valid JSON: {error}"));
+        }
+    };
+
+    let format = match request.format.as_deref() {
+        None => ScreenshotFormat::Png,
+        Some(value) => match ScreenshotFormat::parse(value) {
+            Some(format) => format,
+            None => {
+                return failure(format!(
+                    "`{value}` is not a screenshot format (png or jpg)"
+                ));
+            }
+        },
+    };
+
+    let directory = request.directory.trim();
+    if directory.is_empty() {
+        return failure("the screenshots folder is empty");
+    }
+
+    let session = match engine.session(session_id) {
+        Ok(session) => session,
+        Err(error) => return failure(error.to_string()),
+    };
+
+    let handle = match engine.session_handle(session_id) {
+        Ok(handle) => handle,
+        Err(error) => return failure(error),
+    };
+
+    // The title and the position come from the session itself when the
+    // request does not override them, so `%F` and `%P` name the file the
+    // frame came from.
+    let shown = session.snapshot();
+    let save = SaveRequest {
+        directory: std::path::PathBuf::from(directory),
+        name: ScreenshotName {
+            template: request.template,
+            title: request.title.unwrap_or(shown.title),
+            position_ms: request.position_ms.unwrap_or(shown.live_position_ms),
+            now: request
+                .now
+                .as_ref()
+                .map(NowFields::to_datetime)
+                .unwrap_or_else(LocalDateTime::now),
+        },
+        format,
+        jpg_quality: request
+            .jpg_quality
+            .unwrap_or(ScreenshotDefaults::JPG_QUALITY)
+            .clamp(1, 100),
+        view: None,
+    };
+    // A `%n` template counts from `0001` and the atomic reservation picks
+    // the first free one, so successive captures number themselves; a template
+    // without `%n` gets the bare stem and then " (2)", " (3)" (upstream).
+    match capture_and_save_on_worker(handle, save) {
+        Ok(saved) => json!({
+            "ok": true,
+            "value": {
+                "path": saved.path.display().to_string(),
+                "width": saved.width,
+                "height": saved.height,
+                "format": saved.format.as_str(),
+            },
+        })
+        .to_string(),
+        Err(error) => failure(error.to_string()),
+    }
 }
 
 /// The TSX-facing module.
@@ -192,22 +302,39 @@ impl Snapshot {
         .to_string()
     }
 
+    /// Capture a live session's current frame and save it (P2.6, issue #21).
+    ///
+    /// `session_id` is a `PlayerEngine` session (the one playing in the cell);
+    /// `request_json` is `{template, directory, format, jpg_quality, title?,
+    /// position_ms?, now?}`. The answer is `{ok: true, value: {path, width,
+    /// height, format}}` or `{ok: false, error}` — never a pixel.
+    ///
+    /// **Never runs on the JS thread.** The body — the session lookup, the
+    /// handle, `screenshot-raw video`, the encode and the atomic write — runs
+    /// on NSH's blocking pool through `blocking(...)` (the same idiom as
+    /// `Library::scan_folder`, `library/bridge.rs:215`), so the UI keeps
+    /// painting even when a 4K grab and a JPEG encode take 200 ms; the pool
+    /// thread waits on the capture worker's channel, bounded by
+    /// `capture::CAPTURE_BUDGET`.
+    pub async fn capture_to_file(session_id: String, request_json: String) -> String {
+        blocking(move || capture_to_file_with(engine_handle(), &session_id, &request_json))
+            .await
+            .unwrap_or_else(|error| failure(format!("the capture task failed: {error}")))
+    }
+
     /// Put the PNG at `path` on the general pasteboard (production; no test
     /// calls this — the private-pasteboard test proves the same code path).
     ///
     /// A JPEG is decoded and re-encoded as PNG first, because the pasteboard
-    /// item is `public.png`.
+    /// item is `public.png`. The read, the decode and the re-encode run on
+    /// NSH's blocking pool (`blocking(...)`, the same idiom as
+    /// `library/bridge.rs:240`), so a large JPEG's tens of milliseconds never
+    /// sit on the JS thread.
     #[cfg(target_os = "macos")]
-    pub fn write_clipboard_file(path: String) -> String {
-        let png = match read_png(&path) {
-            Ok(png) => png,
-            Err(error) => return failure(error),
-        };
-
-        match write_png_to_general_pasteboard(&png) {
-            Ok(()) => json!({ "ok": true, "bytes": png.len() }).to_string(),
-            Err(error) => failure(error),
-        }
+    pub async fn write_clipboard_file(path: String) -> String {
+        blocking(move || write_clipboard_file_now(&path))
+            .await
+            .unwrap_or_else(|error| failure(format!("the clipboard task failed: {error}")))
     }
 
     /// Show `path` in a Finder window (production; no test calls this).
@@ -227,29 +354,147 @@ impl Snapshot {
     }
 }
 
+/// `write_clipboard_file`'s job, on the blocking pool.
+#[cfg(target_os = "macos")]
+fn write_clipboard_file_now(path: &str) -> String {
+    let png = match read_png(path) {
+        Ok(png) => png,
+        Err(error) => return failure(error),
+    };
+
+    match write_png_to_general_pasteboard(&png) {
+        Ok(()) => json!({ "ok": true, "bytes": png.len() }).to_string(),
+        Err(error) => failure(error),
+    }
+}
+
 /// The PNG bytes of the image at `path` (a JPEG is converted).
 #[cfg(target_os = "macos")]
 fn read_png(path: &str) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
+    png_bytes_for_pasteboard(&bytes).map_err(|error| format!("{path}: {error}"))
+}
 
+/// The bytes a pasteboard item needs: a PNG passes through untouched, and
+/// anything else this build reads is decoded and re-encoded as PNG.
+///
+/// Split out of `read_png` so the decode-and-re-encode path (the slow half of
+/// the clipboard write) is unit-tested without a file or a pasteboard.
+#[cfg(target_os = "macos")]
+fn png_bytes_for_pasteboard(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
-        return Ok(bytes);
+        return Ok(bytes.to_vec());
     }
 
-    let image = image::load_from_memory(&bytes)
-        .map_err(|error| format!("{path} is not an image this build reads: {error}"))?;
+    let image = image::load_from_memory(bytes)
+        .map_err(|error| format!("not an image this build reads: {error}"))?;
     let rgba = image.to_rgba8();
-    super::encode::encode_png(&super::pixels::CapturedFrame::from_rgba(
+    let frame = super::pixels::CapturedFrame::from_rgba(
         rgba.width(),
         rgba.height(),
         rgba.into_raw(),
-    ).map_err(|error| error.to_string())?)
-    .map_err(|error| error.to_string())
+    )
+    .map_err(|error| error.to_string())?;
+
+    super::encode::encode_png(&frame).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_capture_of_an_unknown_session_is_a_failure_envelope() {
+        // No session and no libmpv: the lookup refuses before any player is
+        // touched (the live-session path is `tests/snapshot_session.rs`).
+        let engine = Engine::new();
+        let request = json!({
+            "template": "%F_%P",
+            "directory": "/tmp/never-written",
+        })
+        .to_string();
+
+        let answer: Value =
+            serde_json::from_str(&capture_to_file_with(&engine, "no-such-id", &request))
+                .expect("json");
+        assert_eq!(answer["ok"], false);
+        assert!(
+            answer["error"]
+                .as_str()
+                .is_some_and(|error| error.contains("no session with id")),
+            "{answer}"
+        );
+    }
+
+    #[test]
+    fn a_capture_request_that_makes_no_sense_is_a_failure_envelope() {
+        let engine = Engine::new();
+
+        let broken: Value =
+            serde_json::from_str(&capture_to_file_with(&engine, "id", "{")).expect("json");
+        assert_eq!(broken["ok"], false);
+        assert!(
+            broken["error"]
+                .as_str()
+                .is_some_and(|error| error.contains("not valid JSON")),
+            "{broken}"
+        );
+
+        let format = json!({
+            "template": "%F",
+            "directory": "/tmp/never-written",
+            "format": "webp",
+        })
+        .to_string();
+        let answered: Value =
+            serde_json::from_str(&capture_to_file_with(&engine, "id", &format)).expect("json");
+        assert_eq!(answered["ok"], false);
+        assert!(
+            answered["error"]
+                .as_str()
+                .is_some_and(|error| error.contains("is not a screenshot format")),
+            "{answered}"
+        );
+
+        let folder = json!({ "template": "%F", "directory": "   " }).to_string();
+        let answered: Value =
+            serde_json::from_str(&capture_to_file_with(&engine, "id", &folder)).expect("json");
+        assert_eq!(answered["ok"], false);
+        assert!(
+            answered["error"]
+                .as_str()
+                .is_some_and(|error| error.contains("screenshots folder is empty")),
+            "{answered}"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_jpeg_is_re_encoded_as_a_png_for_the_pasteboard() {
+        // The slow half of `writeClipboardFile` (decode + re-encode) is pure
+        // and proved here; the pasteboard write itself is the private-
+        // pasteboard test's job (`pasteboard_macos`), never `generalPasteboard`.
+        let frame = super::super::pixels::CapturedFrame::from_rgba(
+            2,
+            2,
+            vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255],
+        )
+        .expect("a 2x2 frame");
+
+        let jpeg = super::super::encode::encode_jpeg(&frame, 95).expect("a jpeg");
+        assert!(!jpeg.starts_with(&[0x89, b'P', b'N', b'G']));
+
+        let png = png_bytes_for_pasteboard(&jpeg).expect("a png");
+        assert!(png.starts_with(&[0x89, b'P', b'N', b'G']));
+        let decoded = image::load_from_memory(&png)
+            .expect("a decodable png")
+            .to_rgba8();
+        assert_eq!((decoded.width(), decoded.height()), (2, 2));
+
+        // An already-PNG file passes through byte for byte.
+        let original = super::super::encode::encode_png(&frame).expect("a png");
+        assert_eq!(png_bytes_for_pasteboard(&original).expect("a png"), original);
+    }
 
     #[test]
     fn the_defaults_match_upstreams_settings() {
