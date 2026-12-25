@@ -396,6 +396,13 @@ impl GpuRenderer for VideoGpuRenderer {
                 let state = draws_by_source
                     .entry(cell.source_id.clone())
                     .or_default();
+                if state.texture.is_none() {
+                    // A view mounted on a paused (or just opened) source has
+                    // nothing to upload yet: ask for one render of the current
+                    // frame instead of waiting for the next one, which a
+                    // paused source never sends (P1.1 remounts paused cells).
+                    source.request_redraw();
+                }
                 if state.texture.is_none() || state.uploaded_seq != latest.seq {
                     upload(device, queue, gpu, state, &latest);
                     state.uploaded_seq = latest.seq;

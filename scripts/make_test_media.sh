@@ -18,6 +18,11 @@ width="${3:-1920}"
 height="${4:-1080}"
 rate="${5:-30}"
 
+command -v ffmpeg >/dev/null 2>&1 || {
+    echo "error: ffmpeg is not on PATH (SPEC §4.5 generates test media with it)" >&2
+    exit 1
+}
+
 cd "$(dirname "$0")/.."
 out_dir="testdata"
 mkdir -p "$out_dir"
