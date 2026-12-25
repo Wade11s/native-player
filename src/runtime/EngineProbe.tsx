@@ -63,6 +63,9 @@ function EngineProbe() {
         <Text testID="probe-roster" class="text-xs text-muted-foreground">
           {`sessions: ${accessors()?.roster().sessions.length ?? -1}`}
         </Text>
+        <Text testID="probe-revision" class="text-xs text-muted-foreground">
+          {`revision: ${accessors()?.roster().revision ?? -1}`}
+        </Text>
         <Text testID="probe-last" class="text-xs text-foreground">
           {lastCall()}
         </Text>
@@ -183,6 +186,39 @@ function EngineProbe() {
             }}
           >
             <Text>Start pump</Text>
+          </Button>
+          {/*
+            Close-all is deliberately the real engine call (not a stand-in):
+            it empties nothing here, but it bumps the roster revision and
+            wakes the pump queue, which is the engine change the pump test
+            follows. It never marks the engine shutting down, so a test file
+            ordered after this one can still open sessions.
+          */}
+          <Button
+            testID="close-all"
+            variant="ghost"
+            onPress={() => {
+              engineCommands.closeAll();
+              record("closed all");
+            }}
+          >
+            <Text>Close all</Text>
+          </Button>
+          {/*
+            The quit hook is stubbed in the headless test: calling the real
+            `PlayerEngine.shutdownNonblocking()` latches the process-wide
+            `OnceLock<Engine>` and poisons every later test file in the same
+            runner process (see `docs/DEVELOPMENT.md`).
+          */}
+          <Button
+            testID="shutdown"
+            variant="destructive"
+            onPress={() => {
+              engineCommands.shutdown();
+              record("shutdown requested");
+            }}
+          >
+            <Text>Shutdown</Text>
           </Button>
           <Button
             testID="close-session"

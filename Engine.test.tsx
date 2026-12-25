@@ -11,8 +11,16 @@
 // stubbed: a stand-in cannot be an accessor (`mixed.md`), so the probe gets the
 // real crate's signals — empty, because no session is opened. That also proves
 // the store acquires them from the real crate exactly once.
+//
+// **Never call the real `PlayerEngine.shutdownNonblocking()` from a test.**
+// Test files in one runner chunk share one OS process
+// (`nsh-testing-0.10.1 src/run.rs`), so the process-wide `OnceLock<Engine>`
+// would stay latched and every later file that opens a session would get
+// `ShuttingDown` for no visible reason. The quit hook is exercised through its
+// stand-in here; the real behaviour is proved on an isolated `Engine` in
+// `ext/player-core/tests/session_engine.rs`. `closeAll()` is safe: it is the
+// real, non-latching engine call the pump test uses as its change.
 import { type App, expect, type OpenOptions, open, test } from "nsh/test";
-import { PlayerEngine } from "player-core";
 
 /** One recorded bridge call: the export name and its arguments. */
 interface RecordedCall {
@@ -47,6 +55,7 @@ function bridgeStubs() {
       "PlayerEngine.setRate": record("setRate", undefined),
       "PlayerEngine.setEndAction": record("setEndAction", undefined),
       "PlayerEngine.closeSession": record("closeSession", undefined),
+      "PlayerEngine.shutdownNonblocking": record("shutdownNonblocking", undefined),
     },
   };
   return { calls, modules };
@@ -54,6 +63,14 @@ function bridgeStubs() {
 
 /** The `open` option's stand-in map, as the harness types it. */
 type Modules = NonNullable<OpenOptions["modules"]>;
+
+/** The roster revision the probe currently shows. */
+function revisionOf(app: App): number {
+  const prefix = "revision: ";
+  const text = app.texts().find((entry) => entry.startsWith(prefix));
+  if (text === undefined) throw new Error("the probe does not show a revision");
+  return Number(text.slice(prefix.length));
+}
 
 /** Open the probe page, or report that this run cannot (`--target`). */
 async function openProbe(modules: Modules): Promise<App | null> {
@@ -141,6 +158,20 @@ test("transport commands address the right session with typed arguments (headles
   await app.waitFor("text:closed");
 });
 
+test("the store's quit hook dispatches PlayerEngine.shutdownNonblocking (headless)", async () => {
+  const stubs = bridgeStubs();
+  const app = await openProbe(stubs.modules);
+  if (app === null) return;
+  await app.waitFor("text:sessions: 0");
+
+  await app.press("id:shutdown");
+  await app.waitFor("text:shutdown requested");
+  expect(stubs.calls).toEqual([{ name: "shutdownNonblocking", args: [] }]);
+  // The stand-in answered, so this process's real engine was never marked
+  // shutting down: a test file ordered after this one can still open sessions.
+  expect(app.texts()).toContain("engine accepting");
+});
+
 test("the pump task delivers an engine change to the accessor binding (headless)", async () => {
   const stubs = bridgeStubs();
   const app = await openProbe(stubs.modules);
@@ -152,11 +183,16 @@ test("the pump task delivers an engine change to the accessor binding (headless)
   // `Send`, so this is the only sound path from a working thread to TSX.
   await app.press("id:start-pump");
   await app.waitFor("text:pump running");
+  const before = revisionOf(app);
 
-  // A real (mpv-free) engine change: the quit hook marks the engine, notifies
-  // that queue, and the accessor's binding must follow without any polling in
-  // TSX. This test is the last one in the file: the hook is process-wide.
-  PlayerEngine.shutdownNonblocking();
-  await app.waitFor("text:engine shutting down");
-  expect(app.texts()).not.toContain("engine accepting");
+  // A real engine change (no session, no libmpv, no latch): `closeAll` bumps
+  // the roster revision and notifies the pump queue. The binding reading
+  // `roster().revision` must follow without any polling in TSX.
+  await app.press("id:close-all");
+  await app.waitFor(`text:revision: ${before + 1}`);
+  expect(revisionOf(app)).toBe(before + 1);
+  expect(app.texts()).toContain("pump running");
+  // Nothing went through the quit hook, so the engine still accepts work.
+  expect(app.texts()).toContain("engine accepting");
+  expect(stubs.calls.some((call) => call.name === "shutdownNonblocking")).toBe(false);
 });

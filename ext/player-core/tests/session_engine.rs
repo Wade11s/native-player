@@ -432,6 +432,34 @@ fn the_shutting_down_flag_reaches_the_roster() {
 }
 
 #[test]
+fn a_roster_change_always_wakes_the_pump_queue() {
+    // This is the Rust half of `Engine.test.tsx`'s pump test: the store's pump
+    // loop only re-runs a TSX binding because the engine notifies this queue
+    // and bumps the revision the roster view carries.
+    let harness = Harness::new();
+    assert_eq!(harness.engine.queue().pending(), 0, "a fresh engine owes no wake");
+
+    let id = harness
+        .engine
+        .open_session(source("/tmp/clip.mp4"), true)
+        .expect("open");
+    let after_open = harness.engine.queue().pending();
+    assert!(after_open >= 1, "opening a session wakes the pump");
+
+    let revision = harness.engine.roster().revision;
+    harness.engine.close_all();
+    assert!(
+        harness.engine.queue().pending() > after_open,
+        "closing wakes the pump again"
+    );
+    assert!(
+        harness.engine.roster().revision > revision,
+        "and the revision TSX can read moved"
+    );
+    assert!(harness.engine.session(&id).is_err(), "the session is gone");
+}
+
+#[test]
 fn a_position_tick_is_published_at_most_once_per_two_hundred_milliseconds() {
     let harness = Harness::new();
     let id = harness
