@@ -16,7 +16,8 @@
 // showed one would hang forever. `inspect*` builds and reads the panel only.
 import { expect, open, test } from "nsh/test";
 
-test("panel helpers and configuration cross the bridge in both modes", async () => {
+/** Opens the probe entry and waits until it has drawn its read-back. */
+async function openProbe() {
   const app = await open("./tests/panel-probe.tsx", {
     platform: "macos",
     width: 900,
@@ -25,14 +26,14 @@ test("panel helpers and configuration cross the bridge in both modes", async () 
   // The probe draws its read-back once both panels are configured; until then
   // the line says `pending`.
   await app.waitFor("text:/save kind=(save|-)/");
+  return app;
+}
 
-  const texts = app.texts();
+test("the path and media conventions cross the bridge", async () => {
+  const app = await openProbe();
   const line = (prefix: string) =>
-    texts.find((text) => text.startsWith(prefix)) ?? "";
-  const openLine = line("open kind=");
-  const saveLine = line("save kind=");
+    app.texts().find((text) => text.startsWith(prefix)) ?? "";
 
-  // 1. The pure conventions, through the real crate's module.
   expect(line("uri=")).toBe("uri=file:///Users/a/My%20Movies/x%20%231.mp4");
   expect(line("path=")).toBe("path=/Users/a/My Movies/x #1.mp4");
   expect(line("plain=")).toBe("plain=/Users/a/x.mp4");
@@ -41,8 +42,15 @@ test("panel helpers and configuration cross the bridge in both modes", async () 
   expect(line("media=")).toBe("media=yes,yes,no");
   expect(line("extensions=")).toContain("mp4,m4v,mov,mkv,avi,webm");
   expect(line("extensions=")).not.toContain("gpls");
+});
 
-  // 2. The AppKit configuration read-back.
+test("the panel configuration is read back without showing a panel", async () => {
+  const app = await openProbe();
+  const line = (prefix: string) =>
+    app.texts().find((text) => text.startsWith(prefix)) ?? "";
+  const openLine = line("open kind=");
+  const saveLine = line("save kind=");
+
   expect(openLine.length > 0).toBe(true);
   expect(saveLine.length > 0).toBe(true);
   if (openLine.includes("appRunning=yes")) {
