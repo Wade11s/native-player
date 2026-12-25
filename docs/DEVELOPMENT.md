@@ -37,6 +37,8 @@ cargo test --manifest-path ext/player-core/Cargo.toml   # crate unit tests
 | `src/ui/gallery.test.tsx` | both modes | The whole `src/ui` layer via the gallery: reactive Button variant / Icon tone restyling after mount, Select open/choose, Dialog open/cancel/Escape/confirm, Field edit/submit with object payloads |
 | `PlaylistCodec.test.tsx` | both modes (`nsh test` proves the bridge; on a target it skips itself, see below) | `PlaylistCodec.inspect(text)` across the TSX → Rust bridge: JSON and legacy `#GRIDPLAYER` recognition, the summary shape, and the canonical error codes/messages |
 | `MpvLibrary.test.tsx` | `nsh test` (asserts); `nsh test --target macos --headless` (skips the module calls — native module functions are only callable from a test file in a headless run) | The `player-core` libmpv diagnostics module across the Rust → TSX bridge: required client API, `locate()` and `probe()` status shape and consistency, with or without libmpv installed |
+| `Engine.test.tsx` | `nsh test` only (skips itself on a target) | `src/runtime/engineStore.ts` against `PlayerEngine`: the two accessors are acquired once (the real crate's signals; a stand-in cannot be an accessor), every command dispatches with the engine's id and the exact typed arguments, and the pump task delivers a real (non-latching) engine change — `closeAll()`'s revision bump — to a JSX binding; the quit hook goes through its stand-in |
+| `Panel.test.tsx` | both modes | The `Panel` module's path/media helpers and the AppKit panel read-back, asserted **through the probe entry** `tests/panel-probe.tsx` (a native module is only reachable from a component under `--target`): `fileUri`/`pathFromFileUri` round trips, the extension list, and the real `NSOpenPanel`/`NSSavePanel` properties read back **without presenting a panel** |
 
 **Never switch the macOS system appearance in tests**: `open`'s `colorScheme`
 option and `app.setColorScheme` change the OS appearance on a target; the
@@ -143,6 +145,38 @@ Both scripts set a temporary `HOME`, `GP_USER_DATA_DIR` and an offscreen Qt
 platform, so the developer's real GridPlayer preferences are never read or
 written.
 
+### Picture-geometry oracle
+
+`tests/fixtures/geometry/` holds 1,571 input→output cases from **upstream's own**
+`gridplayer/utils/aspect_calc.py` at the same pinned commit, for the 26 pure
+fitting/crop/anchor/shift/zoom/VLC-geometry functions the Rust port in
+`ext/player-core/src/geometry/` reproduces. Each case stores the arguments by
+their Python signature names and the encoded result (`manifest.json` and
+`README.md` explain the encoding and the units); `errors.json` records the three
+inputs that make upstream raise, which the port answers instead of panicking.
+
+`ext/player-core/tests/geometry_parity.rs` runs every case through the Rust
+function of the same name and compares field by field — whole numbers, strings
+and `null` exactly, floats within 1e-6 (the largest difference seen is 4.5e-13).
+A function or case the harness does not know how to encode fails the test, so
+nothing is silently skipped.
+
+```sh
+# regenerate from upstream and prove the committed data is what it produces
+uv run --isolated --python 3.12 scripts/parity/export_geometry_oracle.py \
+    --out /tmp/np-geometry-oracle --upstream .cache/gridplayer-upstream
+diff -r /tmp/np-geometry-oracle tests/fixtures/geometry \
+    --exclude=replay_oracle.py
+
+# or check the committed bundle against upstream, without writing anything
+uv run --isolated --python 3.12 tests/fixtures/geometry/replay_oracle.py \
+    --bundle tests/fixtures/geometry --upstream .cache/gridplayer-upstream
+```
+
+The geometry's coordinate basis, the squeeze model for rotations and the
+subtitle-safe turn/flip filter rule are recorded in
+[`decisions/0004-picture-geometry.md`](decisions/0004-picture-geometry.md).
+
 ## libmpv (playback engine)
 
 The engine is libmpv loaded at runtime; the crate **never** links it
@@ -181,6 +215,63 @@ run on machines without mpv. See
   ./scripts/verify_mpv_ffi_layout.sh --check  # fails when it is stale
   ```
 
+## Playback engine sessions (P1.1, issue #7)
+
+`ext/player-core/src/engine/` owns one libmpv **session per cell** in Rust
+module scope (`PlayerEngine`, a `#[module]` over a `OnceLock<Engine>`), so a TSX
+hot reload, an overlay re-render or a layout reshuffle never touches playback.
+The design and its reasons are in
+[`docs/decisions/0005-session-engine-bridge.md`](decisions/0005-session-engine-bridge.md).
+
+- **Commands** (`src/runtime/engineStore.ts` wraps them): `createSession(uri,
+  optionsJson?)` → id (a Rust UUID), `createSessionPaused`, `closeSession`,
+  `closeAll`, `play`, `pause`, `togglePause`, `stop`, `seekAbsolute`,
+  `seekRelative`, `reload`, `setVolumePercent` / `setVolumeMultiplier` /
+  `setVolumeMax`, `setMuted`, `toggleMute`, `setRate`, `setLoopRange`,
+  `clearLoop`, `setEndAction`, `selectTrack`, `shutdownNonblocking`. Every one
+  takes the session id, checks `is_closing` under the session's lock, and
+  throws a friendly `Error` when refused.
+- **Reading state**: `PlayerEngine.roster()` and `PlayerEngine.progress()` are
+  `cx`-taking accessors (`Promise<Accessor<…>>`). Acquire them **once**
+  (`engineAccessors()`), never in a component body, and read them in JSX
+  bindings. Progress is throttled to 5 Hz while playing (upstream
+  `TIME_REPORT_MS = 200`) and flushed on pause/play, seek, rate change, load and
+  end of file.
+- **The pump must run** for the screen to follow playback: call
+  `startEnginePump()` once from the root. It loops `PlayerEngine.pump()`, an
+  `async` module function that awaits the engine's cross-thread queue on the
+  engine thread and writes the two signals there. An mpv event thread never
+  writes a signal (signals are not `Send`, and NSH's graph is thread-local).
+- **Quit**: `PlayerEngine.shutdownNonblocking()` marks every session closing,
+  posts teardown and returns in well under 5 ms — inside NSH's 200 ms
+  `Application.on("quit")` budget. The shell (issue #15) calls it; nothing waits
+  on libmpv there. Teardown is bounded on **both** paths (blocking close and
+  the quit thread): a hung `mpv_terminate_destroy` is abandoned after 5 s and
+  the loop moves on to the next cell.
+- **Test isolation (never break this)**: `nsh test` runs one runner chunk's
+  files sequentially **in one OS process**, so the `OnceLock<Engine>` is shared
+  by every test file in that chunk. Never call the real
+  `PlayerEngine.shutdownNonblocking()` (or anything else that latches
+  process-wide state) from a `*.test.tsx`: a later file would get
+  `ShuttingDown` with no clue why. `Engine.test.tsx` proves the quit-hook
+  binding through a `modules` stand-in; the real pump/queue/shutdown semantics
+  are `cargo test`'s job on isolated `Engine` instances
+  (`tests/session_engine.rs`, `src/engine/queue.rs`). `closeAll()` is safe —
+  it does not latch shutdown.
+- **Deliberately deferred**: opening a session is synchronous on the engine
+  thread (dlopen + `mpv_initialize`). It is bounded (`load-scripts=no`, no
+  config loading, upstream initializes on its main thread too), but an **async
+  open** belongs to later engine wiring (`Engine::factory` already hands back
+  the backend before the session joins the roster). Recorded in ADR 0005.
+- **Tests**: `cargo test` runs the whole state machine over `FakeMpvBackend`
+  (`src/engine/session/tests.rs`, `tests/session_engine.rs`): command ordering,
+  the closing guard, stale-generation discards, the 200 ms throttle, volume-cap
+  behaviour, rate bounds, the per-cell end actions, concurrent close, the
+  quit path and the pump-queue wake on every roster change.
+  `tests/real_session.rs` drives the real library with `ao=null` and a
+  generated PCM WAV (silent by construction) and self-skips when no libmpv is
+  installed.
+
 ## Video `gpuView` bridge (P0.3)
 
 `ext/player-core/src/render/` renders libmpv's software frames into NSH
@@ -214,6 +305,53 @@ in [`docs/spike/p0.3-render-benchmark.md`](spike/p0.3-render-benchmark.md) and
   `NATIVEPLAYER_SOAK=1` via `VideoGrid.benchPlan()`). Both run off screen in the
   native host.
 
+## Native panels and the VideoToolbox spike (P0.5)
+
+`ext/player-core/src/platform/` answers paths, never bytes:
+
+- `paths.rs` / `media.rs` — `file://` URI ↔ absolute POSIX path (RFC 3986
+  percent-encoding), extension rules, the file types the panels enable.
+- `spec.rs` — a panel request as data (`PanelSpec`) and the property read-back
+  (`PanelConfig`); the macOS layer only applies and reports.
+- `panel.rs` — the `Panel` module (`Panel.pickVideos(true)`,
+  `Panel.pickFolder()`, `Panel.pickPlaylist()`, `Panel.savePlaylist(name)`,
+  `Panel.saveSnapshot(name)`), all `Promise`s that resolve to paths and never
+  throw. Cancel is `[]` (open panels) or `null` (save panels).
+- `macos/panels.rs` — real `NSOpenPanel`/`NSSavePanel` as sheets of the current
+  NSH window (`nsh_platform_macos::presenting_view`, run through
+  `run_on_main_thread`), the answer bridged by a one-shot future. Without a
+  running `NSApplication` (the headless runner) nothing is created and the
+  methods answer "cancelled".
+- `macos/videotoolbox.rs` — `classify(requested, current)` turns
+  `hwdec-current` into `Software` / `HardwareOnGpu` / `HardwareCopyBack` and
+  the one fallback notice P2.8 needs.
+
+**Never present a panel from a test.** A panel waits for a human click, so a
+test that showed one would hang. `Panel.inspectOpenPanelDefaults()` /
+`inspectSavePanelDefaults(name)` build, configure, read back and drop a real
+panel on the native host; `Panel.test.tsx` asserts those values off screen and
+opens no dialog.
+
+```sh
+nsh test Panel.test.tsx                              # headless: appRunning=no
+nsh test --target macos --headless Panel.test.tsx    # real AppKit read-back
+```
+
+**VideoToolbox research** (measure, then decide — the decision is
+[`docs/decisions/0006-macos-video-pipeline.md`](decisions/0006-macos-video-pipeline.md),
+SPEC §5.2's "ADR 0001", and the raw numbers are in
+[`docs/spike/p0.5-videotoolbox-notes.md`](spike/p0.5-videotoolbox-notes.md)):
+
+```sh
+cargo run --release --manifest-path ext/player-core/Cargo.toml --example vt_probe -- \
+  --clips /tmp/np-vt/h264-1080p.mp4,/tmp/np-vt/hevc10-1080p.mp4 --streams 4 --seconds 8
+```
+
+It is an example, not a test: it needs a libmpv dylib and clips, never runs in
+CI, and plays every stream with `ao=null`. It reports `hwdec-current`, fps,
+playback rate, process CPU and RSS per mode (`no`, `videotoolbox`,
+`videotoolbox-copy`).
+
 ## Project layout
 
 ```text
@@ -226,11 +364,17 @@ src/assets/icons/   the single SVG icon family
 ext/player-core/    the Rust nshm crate (#[native_module("player-core")])
 ext/player-core/src/render/   libmpv SW frames → gpuView (wgpu) bridge
 bench/              the P0.3 benchmark entry and its soak test (not CI)
+ext/player-core/src/engine/     one libmpv playback session per cell (issue #7)
+src/runtime/        the TSX store over player-core (engineStore.ts)
+tests/panel-probe.tsx  the P0.5 panel read-back entry (only a test opens it)
+ext/player-core/src/platform/   native panels + path/media rules (P0.5)
 ext/player-core/src/playlist/   the .gpls codec (issue #8)
-ext/player-core/tests/          the golden oracle suite
+ext/player-core/src/geometry/   the picture-geometry port (issue #11)
+ext/player-core/tests/          the golden oracle suites
 tests/fixtures/gpls/            upstream-generated .gpls fixtures
+tests/fixtures/geometry/        upstream-generated picture-geometry cases
 tests/fixtures/parity/          settings tables the codec resolves defaults from
-scripts/parity/                 the fixture exporter and the upstream cross-check
+scripts/parity/                 the fixture exporters and the upstream cross-checks
 ```
 
 Design standards, semantic tokens and the per-screen motion inventories live

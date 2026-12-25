@@ -23,6 +23,17 @@ pub mod render;
 /// The `.gpls` playlist codec (P1.2, issue #8).
 pub mod playlist;
 
+/// The playback engine (P1.1, issue #7): one libmpv session per cell, owned
+/// by Rust module scope so TSX hot reload never interrupts playback.
+pub mod engine;
+/// Picture geometry (P1.5, issue #11): the pure port of upstream's
+/// `aspect_calc.py`, for the renderer and the engine.
+pub mod geometry;
+/// The native file panels and the platform research helpers (P0.5, issue
+/// #6): `Panel.pickVideos(...)` and friends answer absolute paths, never
+/// file bytes (SPEC §10.4).
+pub mod platform;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -34,6 +45,11 @@ fn native(registry: &mut Registry) {
     registry.gpu_renderer(render::RENDERER_NAME, render::VideoGpuRenderer::new);
     // The `.gpls` codec (P1.2, issue #8): `PlaylistCodec.inspect(text)`.
     registry.module::<playlist::PlaylistCodec>();
+    // The playback engine (P1.1, issue #7): `PlayerEngine` — session
+    // commands plus the `roster()` / `progress()` accessors.
+    registry.module::<engine::PlayerEngine>();
+    // The native open/save panels (P0.5, issue #6): paths only, no bytes.
+    registry.module::<platform::Panel>();
 }
 
 /// The crate's version, as the shell shows it.
