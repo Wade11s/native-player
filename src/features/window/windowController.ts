@@ -26,18 +26,24 @@
 //   // and on every explicit pause command:
 //   PlayerEngine.pause(cell.id);
 //   controller.noteManualPause(cell.id);
+//   // and whenever a cell opens or closes its engine session, report this
+//   // window's own sessions (minimizing one window never pauses another's):
+//   controller.setWindowSessions(openCells.map((cell) => cell.sessionId));
 //   // and for the grid's layout changes (the cell's `gpuView` `visible` prop):
 //   <gpuView
 //     renderer="nativeplayer/video"
 //     props={{ sourceId: cell.id, visible: controller.cellVisible(cell.id) }}
 //   />
 //   controller.setCellVisible(cell.id, visibleInLayout);
+//   // and when the window closes (unmount) — `shutdown` on quit:
+//   controller.dispose();
 //
 // and the `Window` gets `restoreBounds: true` (already set in `nsh.json`'s
 // `window` section), `onFocusChange` → `controller.onFocusChange`,
 // `onModeChange` → `controller.onModeChange`.
 
 import type { WindowMode, WindowRef } from "nsh/desktop";
+import { signal } from "nsh";
 import {
   type CursorStateView,
   type MinimizeOutcome,
@@ -135,12 +141,40 @@ export class WindowController {
   private disposed = false;
   /** The mode this controller last asked for (a fake window never echoes it). */
   private pendingMode: WindowMode | null = null;
+  /**
+   * The one-shot note a fullscreen request leaves for the event that has not
+   * arrived yet (review N1): the exact mode the event must report and the
+   * windowed mode an exit restores. The playlist's `is_maximized` note used to
+   * be overwritten by the fullscreen event that followed the request, so
+   * leaving full screen returned to `normal` instead of `maximized`.
+   */
+  private pendingFullscreen: {
+    expected: WindowMode;
+    restore: WindowedMode;
+  } | null = null;
   /** The mode the window was in at the last mode change it reported. */
   private lastMode: WindowMode = "normal";
   /** What a fullscreen exit returns to (upstream `_window_was_maximized`). */
   private preFullscreen: WindowedMode = "normal";
-  /** Which cells the layout shows (`gpuView`'s `visible` input). */
-  private readonly layoutVisible = new Map<string, boolean>();
+  /**
+   * The visibility rule's inputs, as one NSH signal (review N6):
+   * `{ away, cells }` where `away` is the window being minimized/hidden and
+   * `cells[cellId]` the layout's own answer. Reading it in JSX (through
+   * [`Self::cellVisible`]) makes a cell's `gpuView` `visible` prop follow both
+   * `setCellVisible` and the window's away transitions.
+   */
+  private readonly visibility = signal<{
+    away: boolean;
+    cells: Readonly<Record<string, boolean>>;
+  }>({ away: false, cells: {} });
+  /**
+   * Whether the cursor context allowed auto-hiding at the last evaluation
+   * (review N2): the edge the idle timer is armed on. A roster refresh that
+   * changes nothing must not restart an armed deadline.
+   */
+  private prevEligible = false;
+  /** The engine sessions this window's cells own (reported to `Windowing`). */
+  private windowSessions: string[] = [];
 
   constructor(window: WindowHandle, options: WindowControllerOptions = {}) {
     this.window = window;
@@ -212,8 +246,19 @@ export class WindowController {
     }
     const current = this.currentMode();
     const mode = nextFullscreenMode(current, this.preFullscreen);
+    // An explicit toggle supersedes any note still waiting for an event (a
+    // playlist's, or a stale one): the note is one-shot and belongs to exactly
+    // one request.
+    this.pendingFullscreen = null;
     if (current !== "fullScreen") {
       this.preFullscreen = windowedModeOf(current);
+      // Remember the mode for the event this request will produce, so the
+      // re-entrant `onModeChange` cannot overwrite it with the event's own
+      // mode (review N1).
+      this.pendingFullscreen = {
+        expected: "fullScreen",
+        restore: this.preFullscreen,
+      };
     }
     this.window.setMode(mode);
     this.pendingMode = mode;
@@ -311,6 +356,15 @@ export class WindowController {
       if (plan.mode === "fullScreen") {
         this.preFullscreen =
           plan.fullscreenRestoreMode ?? windowedModeOf(this.currentMode());
+        // The fullscreen event that follows this request must not be read as a
+        // user-initiated change: keep the note it has to restore (review N1).
+        this.pendingFullscreen = {
+          expected: "fullScreen",
+          restore: this.preFullscreen,
+        };
+      } else {
+        // A windowed plan settles any pending fullscreen note.
+        this.pendingFullscreen = null;
       }
       this.window.setMode(plan.mode);
       this.pendingMode = plan.mode;
@@ -331,15 +385,41 @@ export class WindowController {
   }
 
   /**
+   * The shell reports the engine sessions this window's cells own (review N3).
+   * `Windowing` feeds only these to this window's `pause_minimized` reducer, so
+   * minimizing this window never pauses or resumes another window's cells.
+   * Call it on every cell open and close, and with `[]` when the grid is empty.
+   */
+  setWindowSessions(sessionIds: readonly string[]): void {
+    this.windowSessions = [...sessionIds];
+    Windowing.setWindowSessions(this.windowId, this.windowSessions);
+  }
+
+  /** The sessions this controller last reported for its window (a read-out). */
+  windowSessionIds(): string[] {
+    return [...this.windowSessions];
+  }
+
+  /**
    * The window went away or came back: pauses the cells that were playing,
    * plays only those again on return, and moves the display-sleep assertion
    * between `sleep` (every window away) and `screen` (one in sight). The
-   * cells' `visible` value follows through the same call (`Windowing`).
+   * cells' `visible` value follows through the same call (`Windowing`) and the
+   * controller's own visibility signal, which a `gpuView`'s `visible` prop
+   * reads (review N6).
    */
   setAway(away: boolean): MinimizeOutcome {
     this.inputs.windowAway = away;
+    this.setAwaySignal(away);
     void this.refreshCursor();
     return Windowing.sessionAway(this.windowId, away);
+  }
+
+  private setAwaySignal(away: boolean): void {
+    const current = this.visibility();
+    if (current.away !== away) {
+      this.visibility.set({ away, cells: current.cells });
+    }
   }
 
   /**
@@ -351,8 +431,23 @@ export class WindowController {
    * windowed mode it left, exactly as the toggle does.
    */
   onModeChange(event: { mode: WindowMode; minimized: boolean }): MinimizeOutcome {
-    if (event.mode === "fullScreen" && this.lastMode !== "fullScreen") {
-      this.preFullscreen = windowedModeOf(this.lastMode);
+    const note = this.pendingFullscreen;
+    if (event.mode === "fullScreen") {
+      if (note !== null && note.expected === "fullScreen") {
+        // The event this controller (or the playlist) asked for: consume the
+        // one-shot note and keep the mode the user was in, rather than the
+        // mode the event reports (review N1).
+        this.preFullscreen = note.restore;
+        this.pendingFullscreen = null;
+      } else if (this.lastMode !== "fullScreen") {
+        // A fullscreen change the app did not ask for (the green light, the
+        // Dock's menu): remember what it left.
+        this.preFullscreen = windowedModeOf(this.lastMode);
+      }
+    } else {
+      // A transition into a windowed mode makes a pending fullscreen note
+      // stale; it is never consumed by a later, unrelated event.
+      this.pendingFullscreen = null;
     }
     this.lastMode = event.mode;
     this.pendingMode = null;
@@ -391,12 +486,16 @@ export class WindowController {
    * of the visibility rule: `Windowing.setCellVisibility` combines it with the
    * window's away state and drives the cell's **render** visibility
    * (`skip_rendering`), and [`Self::cellVisible`] is the value the cell's
-   * `gpuView` gets as its `visible` prop (review M5).
+   * `gpuView` gets as its `visible` prop (review M5/N6).
    *
    * Answers the resulting `visible` value.
    */
   setCellVisible(cellId: string, visibleInLayout: boolean): boolean {
-    this.layoutVisible.set(cellId, visibleInLayout);
+    const current = this.visibility();
+    this.visibility.set({
+      away: current.away,
+      cells: { ...current.cells, [cellId]: visibleInLayout },
+    });
     return Windowing.setCellVisibility(
       this.windowId,
       cellId,
@@ -405,11 +504,27 @@ export class WindowController {
   }
 
   /**
-   * Whether a cell is drawn: its layout shows it and its window is not away.
-   * Bind it to the cell's `gpuView` `visible` prop (`cellVisible`).
+   * The effective visibility of a cell, which is what its `gpuView`'s
+   * `visible` prop gets (review N6):
+   *
+   * ```text
+   * effectiveCellVisible(id) = layoutVisible(id) && !windowAway
+   * ```
+   *
+   * - `layoutVisible(id)` is the layout's last `setCellVisible` answer (a cell
+   *   scrolled out of view, a collapsed Single Mode slot, a hidden column);
+   * - `windowAway` is the window being minimized or hidden (`setAway`/
+   *   `onModeChange`), which hides every cell of the window whatever the
+   *   layout says.
+   *
+   * It is the same rule as the Rust `windowing::cell_visible` (so the `visible`
+   * prop and the render worker's `skip_rendering` decision can never disagree)
+   * and it reads the controller's **signal**, so calling it inside JSX makes
+   * the prop follow `setCellVisible` and the window's away transitions.
    */
   cellVisible(cellId: string): boolean {
-    return cellVisible(this.inputs.windowAway, this.layoutVisible.get(cellId) ?? true);
+    const { away, cells } = this.visibility();
+    return cellVisible(away, cells[cellId] ?? true);
   }
 
   // ----------------------------------------------------------------- cursor
@@ -481,6 +596,9 @@ export class WindowController {
     if (this.cursor.restartTimer) {
       this.restartCursorTimer();
     } else {
+      // The hide (or the refusal to hide) settles the timer: an eligible
+      // context with the cursor still shown owes a fresh timeout, a hidden or
+      // ineligible one owes nothing.
       this.syncCursorTimer();
     }
     return this.cursor;
@@ -497,7 +615,10 @@ export class WindowController {
     void this.idleTick();
   }
 
-  /** Whether the context lets the cursor hide once the timeout passes. */
+  /**
+   * Whether the context lets the cursor hide once the timeout passes (a pure
+   * predicate: it reads no timer state and starts nothing).
+   */
   private mayHide(): boolean {
     return (
       this.inputs.playing &&
@@ -510,32 +631,67 @@ export class WindowController {
   }
 
   /**
-   * Arms or stops the idle timer from the inputs now, without waiting for the
-   * module's answer: a transition into an eligible context arms a fresh full
-   * timeout (review M3), and any other transition stops it.
+   * Whether the idle timer may run right now: the setting is on, the cursor is
+   * not hidden and the context allows hiding.
    */
-  private syncCursorTimer(): void {
+  private canAutoHideNow(): boolean {
     if (this.disposed) {
-      return;
+      return false;
     }
     const enabled = this.cursor?.enabled ?? true;
     const hidden = this.cursor?.hidden ?? false;
-    if (!enabled || hidden || !this.mayHide()) {
+    return enabled && !hidden && this.mayHide();
+  }
+
+  /**
+   * Reconciles the timer with the inputs **without moving an armed deadline**
+   * (review N2).
+   *
+   * - An ineligible context stops the timer (a blur, a modal, a minimize, no
+   *   playback, the setting off, a hidden cursor).
+   * - An ineligible→eligible edge arms a **fresh full** timeout: playback
+   *   starting, the pointer entering the video, the focus coming back, a modal
+   *   closing, the kept-overlay controls being left.
+   * - Still eligible with an armed timer: nothing. This is the regression the
+   *   review named: a roster refresh reporting the same `playing: true` (or a
+   *   progress update) every 200 ms used to restart the 5 s deadline forever,
+   *   so the cursor never hid during continuous playback.
+   */
+  private syncCursorTimer(): void {
+    if (this.disposed) {
+      this.prevEligible = false;
+      return;
+    }
+    const eligible = this.canAutoHideNow();
+    const wasEligible = this.prevEligible;
+    this.prevEligible = eligible;
+    if (!eligible) {
       this.stopCursorTimer();
+      return;
+    }
+    if (wasEligible && this.cursorTimer !== undefined) {
       return;
     }
     this.restartCursorTimer();
   }
 
+  /**
+   * Arms a fresh full timeout, whatever the context (activity always does; so
+   * does the kept-overlay loop upstream's `hide_cursor` starts). The timer is
+   * tracked, so `clearTimers`/`shutdown` cancel it.
+   */
   private restartCursorTimer(): void {
     this.stopCursorTimer();
     if (this.disposed) {
       return;
     }
-    const timeout = this.cursor?.timeoutMs ?? 5_000;
-    if (this.cursor !== null && !this.cursor.enabled) {
+    const enabled = this.cursor?.enabled ?? true;
+    if (!enabled) {
+      this.prevEligible = false;
       return;
     }
+    const timeout = this.cursor?.timeoutMs ?? 5_000;
+    this.prevEligible = this.canAutoHideNow();
     this.cursorTimer = this.schedule(() => this.onIdle(), timeout);
   }
 
@@ -585,10 +741,10 @@ export class WindowController {
   // -------------------------------------------------------------- shutdown
 
   /**
-   * Lets go of the power assertion, shows the cursor and cancels every timer.
-   * Call it from the app's `quit` listener: it makes no blocking call (the
-   * 200 ms budget of `Application.on("quit")`). Idempotent: a second call
-   * issues nothing new.
+   * Lets go of the power assertion, shows the cursor, cancels every timer and
+   * forgets this window's per-window state. Call it from the app's `quit`
+   * listener and on window close: it makes no blocking call (the 200 ms budget
+   * of `Application.on("quit")`). Idempotent: a second call issues nothing new.
    */
   shutdown(): Promise<CursorStateView> {
     this.disposed = true;
@@ -599,6 +755,8 @@ export class WindowController {
     return Windowing.shutdown().then((view) => {
       this.cursor = view;
       this.shutdownView = view;
+      // The window's own state goes away with the window (review N4).
+      this.dispose();
       return view;
     });
   }
@@ -606,12 +764,17 @@ export class WindowController {
   private shutdownView: CursorStateView | null = null;
 
   /**
-   * Forgets this window's per-window state (its window closed). The power
-   * assertion and the cursor are process-wide and stay.
+   * Forgets this window's per-window state (its window closed): the title's
+   * change-only memory, the `pause_minimized` reducer, the cells' visibility
+   * and the owned sessions (`Windowing.forgetWindow`) and every timer this
+   * controller owns. Synchronous and idempotent, so a close handler that
+   * cannot await can call it safely after `shutdown()` has run (review N4).
+   * The power assertion and the cursor are process-wide and stay.
    */
   dispose(): void {
     this.disposed = true;
     this.clearTimers();
+    this.windowSessions = [];
     Windowing.forgetWindow(this.windowId);
   }
 }

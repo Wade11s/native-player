@@ -235,6 +235,47 @@ mod tests {
         last
     }
 
+    /// Whether the process runs inside a macOS **App Sandbox** container.
+    ///
+    /// macOS sets `APP_SANDBOX_CONTAINER_ID` only for a sandboxed app (the
+    /// container's identifier), so an unsandboxed process — this dev Mac, a
+    /// GitHub-hosted runner that is not itself sandboxed, a plain shell — has
+    /// no such variable. It is the only proof this test accepts that a
+    /// permission refusal is the sandbox's doing (review N8): `GITHUB_ACTIONS`
+    /// or `CI` alone says nothing about a sandbox and is deliberately not
+    /// accepted.
+    fn in_app_sandbox() -> bool {
+        std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some_and(|value| !value.is_empty())
+    }
+
+    /// Whether a refused create may be reported as skipped rather than failed:
+    /// only the two permission codes (`kIOReturnNotPermitted`,
+    /// `kIOReturnNotPrivileged`) **and** only inside a real App Sandbox
+    /// container. Everything else fails with the numeric code.
+    fn may_skip_permission_refusal(code: i32, sandboxed: bool) -> bool {
+        sandboxed && (code == K_IO_RETURN_NOT_PERMITTED || code == K_IO_RETURN_NOT_PRIVILEGED)
+    }
+
+    #[test]
+    fn only_a_sandboxed_permission_refusal_may_skip() {
+        // The truth table of the rule the live test applies (review N8): the
+        // two real permission codes skip **only** with a verified sandbox,
+        // and every other code always fails.
+        assert!(may_skip_permission_refusal(K_IO_RETURN_NOT_PERMITTED, true));
+        assert!(may_skip_permission_refusal(K_IO_RETURN_NOT_PRIVILEGED, true));
+        assert!(!may_skip_permission_refusal(K_IO_RETURN_NOT_PERMITTED, false));
+        assert!(!may_skip_permission_refusal(K_IO_RETURN_NOT_PRIVILEGED, false));
+        // `kIOReturnError` (0xe00002bc) and `kIOReturnSuccess` are never a
+        // permission refusal, sandboxed or not.
+        assert!(!may_skip_permission_refusal(0xe000_02bcu32 as i32, true));
+        assert!(!may_skip_permission_refusal(0, true));
+        assert!(!may_skip_permission_refusal(0, false));
+        // The codes are the SDK's: `iokit_common_err(0x2e2)`/`(0x2c1)` with
+        // `err_system(0x38)` (`IOReturn.h:101,138`, `mach/error.h:83`).
+        assert_eq!(K_IO_RETURN_NOT_PERMITTED, 0xe000_02e2u32 as i32);
+        assert_eq!(K_IO_RETURN_NOT_PRIVILEGED, 0xe000_02c1u32 as i32);
+    }
+
     /// The one real-machine smoke test: a display assertion appears in
     /// `pmset -g assertions` while held and is gone once released.
     ///
@@ -275,11 +316,12 @@ mod tests {
                 }
             }
             None => {
-                // The only acceptable refusal is the CI runner's own sandbox:
-                // the `IOReturn` code must name a permission refusal, and it
-                // is cited in the message. Any other code (a wrong assertion
-                // string, an ABI regression, `kIOReturnError`) fails loudly
-                // instead of being reported as a skipped success.
+                // A refusal is only a skip for the two permission codes **and**
+                // a verified App Sandbox container; every other case fails
+                // loudly with its `IOReturn` instead of being reported as a
+                // skipped success (review N8). Any other code (a wrong
+                // assertion string, an ABI regression, `kIOReturnError`) is
+                // always a failure.
                 let error = keep_awake
                     .last_error()
                     .expect("a refused create records its IOReturn");
@@ -289,15 +331,17 @@ mod tests {
                          {error}"
                     )
                 });
+                let sandboxed = in_app_sandbox();
                 assert!(
-                    code == K_IO_RETURN_NOT_PERMITTED || code == K_IO_RETURN_NOT_PRIVILEGED,
+                    may_skip_permission_refusal(code, sandboxed),
                     "assertion failed: IOKit refused the display assertion with IOReturn \
-                     {code:#010x}, which is neither kIOReturnNotPermitted (0xe00002e2) nor \
-                     kIOReturnNotPrivileged (0xe00002c1) from IOReturn.h"
+                     {code:#010x} and APP_SANDBOX_CONTAINER_ID set: {sandboxed}; only \
+                     kIOReturnNotPermitted (0xe00002e2) or kIOReturnNotPrivileged \
+                     (0xe00002c1, IOReturn.h:101,138) inside a verified App Sandbox may skip"
                 );
                 eprintln!(
                     "SKIP a_display_assertion_is_listed_while_held_and_gone_after: \
-                     the host's sandbox refused the assertion (IOReturn {code:#010x}, \
+                     the App Sandbox container refused the assertion (IOReturn {code:#010x}, \
                      kIOReturnNotPermitted/kIOReturnNotPrivileged); the state machine \
                      above still holds"
                 );

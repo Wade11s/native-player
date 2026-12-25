@@ -79,6 +79,14 @@ class FakeWindow implements WindowHandle {
     this.recorded.modes.push(mode);
   }
 
+  /**
+   * The window **really** entered `mode` (the platform reporting it, not the
+   * app requesting it): no request is recorded.
+   */
+  report(mode: WindowMode): void {
+    this.mode = mode;
+  }
+
   minimize(): void {
     this.isMinimized = true;
     this.recorded.minimized += 1;
@@ -440,4 +448,209 @@ test("turning the cursor setting off never hides it", async () => {
   expect(controller.cursorTimerArmed()).toBe(false);
   controller.clearTimers();
   await controller.shutdown();
+});
+
+test("a playlist's fullscreen request survives the event that follows it", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  // Review N1: the request asks for full screen and notes "maximized" as the
+  // mode to return to. AppKit then reports the change (`onModeChange`), and the
+  // note must survive that event — it used to be overwritten with
+  // `windowedModeOf(lastMode)`, so the exit returned to `normal`.
+  const window = new FakeWindow("test-win-playlist-event", "normal");
+  const controller = new WindowController(window, {
+    windowId: "test-win-playlist-event",
+  });
+
+  const plan = controller.applyWindowState({
+    isMaximized: true,
+    isFullscreen: true,
+    geometry: "AdnQywADAAAAAAB4AAAAeAAABLAAAAMg",
+  });
+  expect(plan.fullscreenRestoreMode).toBe("maximized");
+  expect(window.recorded.modes).toEqual(["fullScreen"]);
+
+  // The window really entered full screen and says so.
+  window.report("fullScreen");
+  const outcome = controller.onModeChange({ mode: "fullScreen", minimized: false });
+  expect(outcome.away).toBe(false);
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+
+  // Leaving returns to the playlist's saved mode, not to the mode the window
+  // was in when the request was made.
+  expect(controller.toggleFullscreen()).toBe("maximized");
+  expect(window.recorded.modes).toEqual(["fullScreen", "maximized"]);
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+  controller.dispose();
+});
+
+test("a rapid double fullscreen toggle keeps the mode it started from", () => {
+  // Review N1: two presses before any event settles. The second one leaves full
+  // screen, so it must return to the original windowed mode and must not
+  // overwrite the note with `fullScreen`.
+  const maximized = new FakeWindow("test-win-rapid-max", "maximized");
+  const a = new WindowController(maximized, { windowId: "test-win-rapid-max" });
+  expect(a.fullscreenRestoreMode()).toBe("maximized");
+  expect(a.toggleFullscreen()).toBe("fullScreen");
+  expect(a.toggleFullscreen()).toBe("maximized");
+  expect(maximized.recorded.modes).toEqual(["fullScreen", "maximized"]);
+  expect(a.fullscreenRestoreMode()).toBe("maximized");
+
+  // The stale events arrive afterwards: the window reports where it really is.
+  // `onModeChange` also reports the away state through `Windowing`, so this
+  // half needs the module (returning early under `--target`, like the file's
+  // other module tests). The toggle bookkeeping above is pure.
+  if (moduleReachableFromTestFile()) {
+    a.onModeChange({ mode: "maximized", minimized: false });
+    expect(a.fullscreenRestoreMode()).toBe("maximized");
+    // And the next round trip still returns there.
+    expect(a.toggleFullscreen()).toBe("fullScreen");
+    expect(a.toggleFullscreen()).toBe("maximized");
+    a.dispose();
+  }
+
+  const normal = new FakeWindow("test-win-rapid-normal", "normal");
+  const b = new WindowController(normal, { windowId: "test-win-rapid-normal" });
+  expect(b.toggleFullscreen()).toBe("fullScreen");
+  expect(b.toggleFullscreen()).toBe("normal");
+  expect(normal.recorded.modes).toEqual(["fullScreen", "normal"]);
+  expect(b.fullscreenRestoreMode()).toBe("normal");
+  if (moduleReachableFromTestFile()) {
+    b.dispose();
+  }
+});
+
+test("an unrelated mode change makes a pending fullscreen note stale", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  // Review N1: the note is consumed by the matching event only. A fullscreen
+  // request from a normal window notes "normal"; if the window is maximized
+  // (and says so) before it reaches full screen, that note is stale and the
+  // later fullscreen event remembers the maximized mode it really left.
+  const window = new FakeWindow("test-win-note-stale", "normal");
+  const controller = new WindowController(window, {
+    windowId: "test-win-note-stale",
+  });
+  controller.applyWindowState({
+    isMaximized: false,
+    isFullscreen: true,
+    geometry: "AdnQywADAAAAAAB4AAAAeAAABLAAAAMg",
+  });
+  expect(controller.fullscreenRestoreMode()).toBe("normal");
+
+  window.report("maximized");
+  controller.onModeChange({ mode: "maximized", minimized: false });
+  window.report("fullScreen");
+  controller.onModeChange({ mode: "fullScreen", minimized: false });
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+  expect(controller.toggleFullscreen()).toBe("maximized");
+  controller.dispose();
+});
+
+test("each window reports its own sessions and keeps the other window's", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  // Review N3: the controller tells `Windowing` which engine sessions its
+  // window owns, per window. The real-roster pause behavior (window A's away
+  // transition leaving window B's session playing) is driven with real
+  // sessions in `ext/player-core/tests/windowing_sessions.rs`; this asserts the
+  // wrapper's exact arguments and per-window isolation.
+  const first = new WindowController(new FakeWindow("test-win-own-a"), {
+    windowId: "test-win-own-a",
+  });
+  const second = new WindowController(new FakeWindow("test-win-own-b"), {
+    windowId: "test-win-own-b",
+  });
+
+  first.setWindowSessions(["session-a"]);
+  second.setWindowSessions(["session-b"]);
+  expect(Windowing.windowSessions("test-win-own-a")).toEqual(["session-a"]);
+  expect(Windowing.windowSessions("test-win-own-b")).toEqual(["session-b"]);
+  expect(first.windowSessionIds()).toEqual(["session-a"]);
+
+  // Closing a cell replaces this window's set and leaves the other's alone.
+  first.setWindowSessions([]);
+  expect(Windowing.windowSessions("test-win-own-a")).toEqual([]);
+  expect(Windowing.windowSessions("test-win-own-b")).toEqual(["session-b"]);
+  expect(second.windowSessionIds()).toEqual(["session-b"]);
+
+  first.dispose();
+  second.dispose();
+});
+
+test("closing a window forgets its own state and leaves the other's", async () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  // Review N4: `shutdown` (quit, or a window close) ends in `dispose`, which
+  // removes the window from `Windowing`'s per-window maps — a closed window can
+  // no longer keep the display-sleep aggregate awake/away or hold title and
+  // session state.
+  const first = new WindowController(new FakeWindow("test-win-close-a"), {
+    windowId: "test-win-close-a",
+  });
+  const second = new WindowController(new FakeWindow("test-win-close-b"), {
+    windowId: "test-win-close-b",
+  });
+  first.syncTitle(ONE_CELL);
+  second.syncTitle(ONE_CELL);
+  second.setWindowSessions(["session-b"]);
+  first.setAway(true);
+  second.setAway(false);
+
+  expect(Windowing.isAway("test-win-close-a")).toBe(true);
+  expect(Windowing.windowIds()).toContain("test-win-close-a");
+  expect(Windowing.windowIds()).toContain("test-win-close-b");
+
+  await first.shutdown();
+  expect(Windowing.windowIds()).not.toContain("test-win-close-a");
+  expect(Windowing.windowIds()).toContain("test-win-close-b");
+  // A forgotten window is in sight: the away aggregate is computed from the
+  // windows that remain (the bridge's `all_windows_away` is unit-tested for the
+  // same rule).
+  expect(Windowing.isAway("test-win-close-a")).toBe(false);
+  // `dispose` is idempotent, so a close handler can call it after `shutdown`.
+  first.dispose();
+  expect(Windowing.windowIds()).not.toContain("test-win-close-a");
+
+  // The other window kept everything it had.
+  expect(Windowing.displayTitle("test-win-close-b")).toBe("Sunset - NativePlayer");
+  expect(Windowing.windowSessions("test-win-close-b")).toEqual(["session-b"]);
+  second.dispose();
+  expect(Windowing.windowIds()).not.toContain("test-win-close-b");
+});
+
+test("a manual pause is recorded for the controller's window, not the cell", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  // Review N9: the wrapper passes its own window id and the session id. A wrong
+  // window id would show up in `windowIds()`, and the cell id must never become
+  // one (the old bridge silently dropped a note for an unknown window).
+  const controller = new WindowController(new FakeWindow("test-win-manual"), {
+    windowId: "test-win-manual",
+  });
+  controller.setPauseMinimized(true);
+  controller.noteManualPause("cell-1");
+
+  expect(Windowing.windowIds()).toContain("test-win-manual");
+  expect(Windowing.windowIds()).not.toContain("cell-1");
+  expect(Windowing.autoPausedSessions("test-win-manual")).toEqual([]);
+
+  // Nothing is the app's to resume for this window: the away round trip asks
+  // for no resume, which is what keeps a manually paused cell paused. Its real
+  // transport state is asserted with real sessions in `windowing_sessions.rs`.
+  controller.setAway(true);
+  const back = controller.setAway(false);
+  expect(back.resumed).toEqual([]);
+  expect(controller.autoPausedSessions()).toEqual([]);
+  controller.dispose();
 });

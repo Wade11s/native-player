@@ -55,9 +55,19 @@ async function advance(app: App, ms: number): Promise<string> {
   }
   await clock.runFor(ms);
   await app.press("label:Read state");
+  return cursorLine(app);
+}
+
+/** The controller's read-out line, after the last action. */
+function cursorLine(app: App): string {
   const state = app.texts().find((text) => text.startsWith("cursor:"));
   expect(state).toBeDefined();
   return state ?? "";
+}
+
+/** The `hide N` counter in the read-out. */
+function hideCount(line: string): number {
+  return Number(/hide (\d+)/.exec(line)?.[1] ?? -1);
 }
 
 test("a fresh full timeout is armed when playback starts later", async () => {
@@ -200,6 +210,94 @@ test("turning the setting back on arms the timer again", async () => {
   } finally {
     // The module is process-wide: never leave the policy hid for the next
     // test. A failed step must not mask the original assertion error.
+    await app.press("label:Show the cursor now").catch(() => undefined);
+  }
+});
+
+test("unchanged playback ticks never postpone the hide deadline", async () => {
+  if (!pureHeadless()) {
+    return;
+  }
+  // Review N2: the shell reports `playing: true` from the engine roster on
+  // every refresh (and the roster ticks on progress). Those identical updates
+  // used to re-arm the timer, so continuous playback never hid the cursor.
+  const app = await openHost();
+  const clock = app.clock;
+  if (clock === null) {
+    throw new Error("the host was opened without a manual clock");
+  }
+  try {
+    // Eligible at t = 0: a video plays and the pointer rests on it.
+    await app.press("label:The pointer is over the video");
+    await app.press("label:A video is playing");
+    expect(cursorLine(app)).toContain("armed yes");
+
+    // The same `playing: true` arrives every 200 ms, from t = 0.2 s to t = 4.8 s.
+    for (let elapsed = 200; elapsed <= 4_800; elapsed += 200) {
+      await clock.runFor(200);
+      await app.press("label:Report an unchanged playback tick");
+    }
+    await clock.runFor(0);
+    await app.press("label:Read state");
+    // t = 4.8 s: still before the deadline the *first* eligible moment set.
+    expect(cursorLine(app)).toContain("cursor: visible");
+    expect(cursorLine(app)).toContain("armed yes");
+
+    // Past t = 5 s from t = 0 with no real activity: hidden, because none of
+    // the ticks moved the deadline. A resetting timer would still be visible.
+    await clock.runFor(201);
+    await app.press("label:Read state");
+    const hidden = cursorLine(app);
+    expect(hidden).toContain("cursor: hidden");
+    expect(hidden).toContain("armed no");
+
+    // Ticks keep arriving while it is hidden: no second hide, no re-arm.
+    const hides = hideCount(hidden);
+    for (let tick = 0; tick < 5; tick += 1) {
+      await clock.runFor(200);
+      await app.press("label:Report an unchanged playback tick");
+    }
+    await app.press("label:Read state");
+    const stillHidden = cursorLine(app);
+    expect(stillHidden).toContain("cursor: hidden");
+    expect(stillHidden).toContain("armed no");
+    expect(hideCount(stillHidden)).toBe(hides);
+  } finally {
+    await app.press("label:Show the cursor now").catch(() => undefined);
+  }
+});
+
+test("leaving and re-entering the eligible context arms a fresh deadline", async () => {
+  if (!pureHeadless()) {
+    return;
+  }
+  // The other half of review N2: an ineligible→eligible edge *does* arm a fresh
+  // full timeout, measured from the edge rather than from the first moment.
+  const app = await openHost();
+  const clock = app.clock;
+  if (clock === null) {
+    throw new Error("the host was opened without a manual clock");
+  }
+  try {
+    await app.press("label:The pointer is over the video");
+    await app.press("label:A video is playing");
+    // The video pauses at t = 4 s: ineligible, timer stopped, no hide.
+    await clock.runFor(4_000);
+    await app.press("label:A video is playing");
+    await app.press("label:Read state");
+    expect(cursorLine(app)).toContain("cursor: visible");
+    expect(cursorLine(app)).toContain("armed no");
+    // Four more seconds change nothing (no timer, no hide).
+    expect(await advance(app, 4_000)).toContain("cursor: visible");
+    expect(cursorLine(app)).toContain("armed no");
+
+    // Playback returns at t = 8 s: the fresh deadline is t = 8 s + timeout.
+    await app.press("label:A video is playing");
+    await app.press("label:Read state");
+    expect(cursorLine(app)).toContain("armed yes");
+    expect(await advance(app, TIMEOUT_MS - 1)).toContain("cursor: visible");
+    expect(await advance(app, 2)).toContain("cursor: hidden");
+  } finally {
     await app.press("label:Show the cursor now").catch(() => undefined);
   }
 });

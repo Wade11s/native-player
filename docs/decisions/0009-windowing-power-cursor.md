@@ -38,6 +38,18 @@
    (`player/managers/window_state.py:178-191,397-400`). Tested for
    `maximized → fullscreen → exit → maximized`, `normal → … → normal` and the
    playlist round trip.
+   - **The note survives the event it causes** (review N1). A fullscreen
+     request (a playlist's or a toggle's) leaves a **one-shot** note
+     `{ expectedMode: "fullScreen", preFullscreen }`; the `onModeChange` that
+     reports the resulting `fullScreen` consumes it and keeps the mode the
+     window was in, instead of replacing it with `windowedModeOf(lastMode)`
+     (which turned a playlist's `maximized` into `normal`). A transition into
+     any windowed mode clears a note that no longer matches, and an explicit
+     `toggleFullscreen()` supersedes any pending note, so it can never be
+     consumed by an unrelated later event. `windowController.test.tsx` covers
+     playlist → event → exit (`maximized`), a rapid double toggle before the
+     events settle (exit returns to the original mode), and the stale-note
+     case.
 3. **A `.gpls` `window_state` is applied as a mode, never as pixels.** Qt's
    `geometry` is `QWidget.saveGeometry()` bytes in base64: opaque, Qt-specific
    and never parsed. `windowStatePlan` maps `is_fullscreen` (wins) /
@@ -109,6 +121,16 @@
      make every later refresh a no-op and silently stop preventing sleep. The
      `IOReturn` is carried in `PowerError` so the live test can tell a sandbox
      refusal from a real regression (M8).
+   - **Only a verified App Sandbox may skip, only for the two permission
+     codes** (review N8). The live `pmset` test treats
+     `kIOReturnNotPermitted` (`0xe00002e2`, `IOReturn.h:138`) and
+     `kIOReturnNotPrivileged` (`0xe00002c1`, `IOReturn.h:101`) as skips **only
+     when `APP_SANDBOX_CONTAINER_ID` is set and non-empty** — the variable macOS
+     sets only for a sandboxed app. `CI`/`GITHUB_ACTIONS` alone is not accepted
+     (it says nothing about a sandbox); those two codes on an unsandboxed host,
+     and every other code everywhere, fail with the numeric `IOReturn`. The
+     same rule is unit-tested as a truth table
+     (`only_a_sandboxed_permission_refusal_may_skip`).
    - **`SLEEP` vs `SCREEN`:** `SLEEP` for "sound playing with nothing to
      watch" (window minimized or hidden), `SCREEN` for "in sight"
      (`screensaver.py:36-45`). The playing count is upstream's
@@ -121,18 +143,24 @@
    only for an unhide when it hid it; it exposes `hideCalls`/`unhideCalls` and
    the invariant is tested over every context combination (64) and a 2,000-step
    seeded walk.
-   - **The idle timer is re-armed by transitions, not only by activity**
-     (review M3). Every context change (`playing` starting, the pointer
-     entering the video, the focus returning, a modal closing, the controls no
-     longer kept up for the pointer, `misc/mouse_hide` turned back on) arms a
-     **fresh full timeout** while the context allows hiding, and stops the
-     timer otherwise; an idle tick that cannot hide stops it, and the next
-     eligible transition arms it again. Upstream's rule is `show_cursor`
-     resetting the timer on activity; a context becoming eligible again is the
-     same reset. `windowCursorTiming.test.tsx` drives exactly that with a
-     manual clock (< timeout: still visible, ≥ timeout: hidden), including the
-     case the old code left broken: idle with nothing playing, then playback
-     starting with the pointer already over the video.
+   - **The idle timer is armed on edges, not on every state sync** (reviews M3
+     and N2). An **ineligible→eligible** edge arms a **fresh full timeout**
+     (`playing` starting, the pointer entering the video, the focus returning,
+     a modal closing, the controls no longer kept up for the pointer,
+     `misc/mouse_hide` turned back on) and an eligible→ineligible edge stops it;
+     an already armed timer over a still eligible context is **left exactly as
+     it is**, and explicit activity (`noteActivity`: a move, wheel, press, key
+     or context menu) always restarts it. The distinction matters: the shell
+     reports `playing` from the engine roster on every refresh, so the old
+     "restart on every eligible sync" rule moved a 5 s deadline every 200 ms and
+     the cursor never hid during continuous playback.
+     `windowCursorTiming.test.tsx` drives all of it with a manual clock
+     (< timeout: still visible, ≥ timeout: hidden): the re-arm edges, and two
+     cases the old code failed — 200 ms ticks of an **unchanged**
+     `setPlaying(true)` from t = 0.2 s to t = 4.8 s do not move a deadline
+     armed at t = 0 (hidden just past t = 5 s, with no extra hides while it
+     stays hidden), and leaving then re-entering the eligible context arms a
+     fresh deadline measured from the edge.
    - **Rules** (upstream `mouse_hide.py`): hide only while a video plays, the
      pointer is over the video area and idle past the timeout (default 5,000 ms
      from `misc/mouse_hide_timeout: 5`), never with a modal open and never
@@ -149,13 +177,22 @@
      intent instead of hiding, and a task that never ran
      (`MainThreadError::Dropped`) or a call that could not run leaves both sides
      untouched (`needs_reconcile()` stays true, the next cursor call retries).
-     One retry inside `commit_cursor` covers a single dropped dispatch. The
-     executor's `Drop` shows the pointer once if the app hid it (and shows it in
-     the policy too), which is the fallback behind the shell's quit listener for
-     an engine torn down without `shutdown()`. The fake-dispatcher tests in
-     `windowing/cursor.rs` cover a dropped task, a refused call, out-of-order
-     execution and drop, asserting `appkit_hidden == the fake's real state` and
-     `hide_calls == unhide_calls + hidden` after every step.
+     One retry inside `commit_cursor` covers a single dropped dispatch, and a
+     dispatch that never ran is **counted** (`failed_calls`), not discarded
+     (review L2).
+   - **What unhides the pointer, exactly** (review L2): the guaranteed runtime
+     unhide is `WindowController.shutdown()` — called on window close and from
+     `Application.on("quit")` — which calls `Windowing.shutdown()` (release the
+     assertion, `force_show`, commit). The executor's `Drop` balances the
+     counters of an owner it really outlives (a unit test, a non-static
+     executor); the app's executor lives in a process-wide `OnceLock`, which
+     never drops, so `Drop` cannot rescue a crashed app and is not claimed to.
+   - The fake-dispatcher tests in `windowing/cursor.rs` cover a dropped task, a
+     refused call, a counted dispatch failure, out-of-order execution and drop,
+     asserting `appkit_hidden == the fake's real state` and
+     `hide_calls == unhide_calls + hidden` **after every one of the walk's 200
+     steps** (review L1: the balance used to be checked only on the
+     `step % 7 == 6` branch while this document said "after every step").
    - **Main thread:** every AppKit call is queued with
      `nsh_core::prelude::run_on_main_thread` and awaited, and
      `platform/macos/cursor.rs` re-checks `pthread_main_np()` before touching
@@ -169,16 +206,34 @@
      shell's `onMouseMove`/`onWheel`/`onKeyDown`/`onPress`/`onContextMenu` on
      the grid root feed `noteActivity`). That is stricter than upstream's
      screen-space check and cannot disagree with what the user sees.
-7. **Windowing state is per window where the window decides it** (review M4).
-   `WindowTitleController` (its change-only memory) and `PauseMinimized` (away
-   state and the auto-paused set) are keyed by the shell's window id
-   (`WindowController({ windowId })`, `"main"` by default), and the cells'
-   layout visibility is per window too. The display-sleep assertion and the
-   cursor stay **process-wide** by nature: the Mac is one machine (the mode is
-   `SLEEP` while *every* tracked window is away) and `NSCursor`'s hide count is
-   process-wide. Two controllers in one process (a second window, or a test)
-   therefore never overwrite a title or resume another window's cells, and
-   native tests assert counters relative to what they found.
+7. **Windowing state is per window where the window decides it** (reviews M4,
+   N3 and N4). `WindowTitleController` (its change-only memory),
+   `PauseMinimized` (away state and the auto-paused set), the cells' layout
+   visibility and **the set of engine sessions the window owns** are keyed by
+   the shell's window id (`WindowController({ windowId })`, `"main"` by
+   default). `WindowController.setWindowSessions(ids)` reports the window's own
+   sessions on every cell open/close (`Windowing.setWindowSessions`), and
+   `Windowing.sessionAway` feeds its `pause_minimized` reducer **only** those:
+   minimizing window A can neither pause nor resume window B's sessions. A
+   window that never declared its sessions owns none (a silent "all sessions"
+   fallback would be exactly the cross-window bug N3 named). The real-roster
+   proof is in `windowing_sessions.rs`: two windows, one session each —
+   minimizing A pauses only A's and leaves B's playing, restoring A resumes
+   only A's, and B's own round trip leaves A alone. The display-sleep assertion
+   and the cursor stay **process-wide** by nature: the Mac is one machine (the
+   mode is `SLEEP` while *every* tracked window is away) and `NSCursor`'s hide
+   count is process-wide.
+   - **A closed window leaves nothing behind.** `WindowController.dispose()`
+     (synchronous, idempotent; `shutdown()` ends in it) cancels every timer and
+     calls `Windowing.forgetWindow(windowId)`, which removes the window's title
+     memory, reducer, cells and owned sessions and recomputes the away
+     aggregate from the windows that remain. `Windowing.windowIds()` exposes the
+     map for introspection; `windowController.test.tsx` asserts a disposed
+     window is gone while its sibling keeps its title and sessions, and that
+     `isAway` is `false` for a forgotten window (it cannot keep
+     `all_windows_away` true from the grave). The bridge unit test pins the
+     aggregate rule: two windows in sight → not away; one away → not away;
+     only the away one left → away; none left → not away.
 8. **`pause_minimized` pauses only what plays and resumes only what it
    paused.** Upstream's `_update_away` records `video_blocks.unpaused`, pauses
    everything and replays the recorded ones on return
@@ -205,17 +260,23 @@
    frame the moment the cell shows again (`VideoSource::set_visible` →
    `request_redraw`). `windowing::cell_visible` is the one rule shared with
    TSX (`src/features/window/windowPolicy.ts` `cellVisible`) for the `visible`
-   prop. The measured resume is 6 ms (policy: 50 ms, `MPV.md:131-132`).
-   **The path is now connected end to end** (review M5): the grid tells the
+   prop. The measured resume is 1.3–5.1 ms (policy: 50 ms, `MPV.md:131-132`).
+   **The path is connected end to end** (reviews M5, N6, N7): the grid tells the
    controller which cells its layout shows (`setCellVisible`), and
    `Windowing.setCellVisibility` combines that with the window's away state and
    calls `VideoSource::set_visible` — so the controller's state drives the
-   render worker, and `cellVisible(cellId)` is the `visible` prop a per-cell
-   `gpuView` binds (the cell id is its `sourceId`, ADR 0001). Both the layout
-   path and the window-away path are measured through that call in
-   `tests/windowing_hidden_cells.rs` (median 6 ms, every trial < 50 ms), and the
-   native UI drives the same call with real renderer counters. The renderer
-   itself is untouched.
+   render worker, and `cellVisible(cellId)` (the effective rule
+   `layoutVisible(id) && !windowAway`, backed by an NSH signal) is the `visible`
+   prop a per-cell `gpuView` binds (the cell id is its `sourceId`, ADR 0001).
+   `tests/windowing_hidden_cells.rs` measures **3 hide/show cycles through the
+   layout path and 3 minimize/restore cycles through the window path**, and
+   asserts **every sample** `< 50 ms` with a 1 ms wait loop (no poll
+   quantization), so the code and the claim match. The native run mounts a real
+   `gpuView` for the opened source with `visible={controller.cellVisible(id)}`,
+   lets the renderer send that prop to the source every frame, and asserts the
+   counters stop growing while the controller hides the cell (layout and
+   window-away paths) and resume when it shows it again — a prop that did not
+   follow the controller would keep drawing. The renderer itself is untouched.
 10. **NSH 0.10.1 constraints found while building this** (all verified against
    `.nsh/types` and the crate sources):
    - A `#[module]` function that takes `&mut ModuleCx` must be **synchronous**
@@ -231,8 +292,9 @@
      (`desktop.d.ts:624`): the shell's listener is
      `Application.on("quit", async () => { await controller.shutdown(); })` —
      not the arrow that returns `controller.shutdown()`'s `CursorStateView`
-     (review M7). `shutdown()` releases the power assertion, shows the cursor
-     and cancels every timer, without a blocking call.
+     (review M7). `shutdown()` releases the power assertion, shows the cursor,
+     cancels every timer and ends in `dispose()` (which forgets the window's
+     per-window state), without a blocking call.
    - A minimized window's own views cannot be pressed from a test, so the
      preview's "minimize and restore" control schedules the return inside the
      app; the native test reads both states off `windowState()`.
@@ -261,9 +323,15 @@
     await controller.shutdown();
   });
 
+  // The window closing (its view unmounting, before `quit`):
+  controller.dispose();
+
   // Every explicit pause command (the cell's own pause button, the media keys):
   PlayerEngine.pause(cell.id);
   controller.noteManualPause(cell.id);
+
+  // Every cell open/close (the window's own sessions, for `pause_minimized`):
+  controller.setWindowSessions(openCells.map((cell) => cell.sessionId));
 
   // The grid's layout changes and the cells' gpuView `visible` prop. The
   // component is made once at module scope (`gpuView(name, spec)` returns it)
@@ -272,8 +340,10 @@
     "nativeplayer/video",
     { props: ["sourceId", "visible"] },
   );
-  controller.setCellVisible(cell.id, visibleInLayout);
+  // `visible` reads the controller's signal inside JSX, so it follows both
+  // calls (effective rule: `layoutVisible(id) && !windowAway`, review N6).
   <VideoCell sourceId={cell.id} visible={controller.cellVisible(cell.id)} />
+  controller.setCellVisible(cell.id, visibleInLayout);
 
   // Forwarded from the window and the video surface:
   // onFocusChange({ focused }) → controller.onFocusChange(focused)

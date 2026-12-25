@@ -360,6 +360,14 @@ impl<B: CursorBackend> CursorExecutor<B> {
         self.failed_calls
     }
 
+    /// Records a dispatch that never ran (the main-thread task was dropped or
+    /// its function panicked, so [`Self::reconcile`] was never reached). The
+    /// counter is the only evidence such a call left; `needs_reconcile()` still
+    /// says whether an action is owed (review L2).
+    pub fn note_dispatch_failure(&mut self) {
+        self.failed_calls += 1;
+    }
+
     /// Whether AppKit disagrees with the intent (a refused call is owed).
     pub fn needs_reconcile(&self) -> bool {
         self.policy.is_hidden() != self.appkit_hidden
@@ -892,6 +900,33 @@ mod tests {
     }
 
     #[test]
+    fn a_dispatch_that_never_ran_is_counted_as_a_failed_call() {
+        // Review L2: `commit_cursor` used to discard `MainThreadError`, so the
+        // `failedCalls` read-out stayed 0 while every dispatch was dropped.
+        let cursor = FakeCursor::working();
+        let executor = executor_with(cursor.clone());
+
+        // A fresh executor owes nothing and records nothing.
+        assert_eq!(executor.borrow().failed_calls(), 0);
+        assert!(!executor.borrow().needs_reconcile());
+        executor.borrow_mut().note_dispatch_failure();
+        assert_eq!(
+            executor.borrow().failed_calls(),
+            1,
+            "a dropped task is a failed call"
+        );
+        assert!(!cursor.hidden(), "a call that never ran touches no platform");
+
+        // The decision is still owed: the next dispatch applies it and counts
+        // as a call that ran (so the failure count stays at one).
+        executor.borrow_mut().policy_mut().on_idle();
+        assert!(executor.borrow().needs_reconcile());
+        assert_eq!(executor.borrow_mut().reconcile(), CursorReconcile::Applied);
+        assert_eq!(executor.borrow().failed_calls(), 1);
+        assert!(cursor.hidden());
+    }
+
+    #[test]
     fn the_intent_stays_balanced_through_failures_drops_and_out_of_order_tasks() {
         let cursor = FakeCursor::working();
         let executor = executor_with(cursor.clone());
@@ -922,14 +957,7 @@ mod tests {
                     queue.dispatch(&executor);
                 }
                 _ => {
-                    let executor_state = executor.borrow();
-                    let policy = executor_state.policy();
-                    let hidden = u64::from(policy.is_hidden());
-                    assert_eq!(
-                        policy.hide_calls(),
-                        policy.unhide_calls() + hidden,
-                        "the intent is balanced at every step"
-                    );
+                    queue.run_all();
                 }
             }
             steps += 1;
@@ -938,6 +966,15 @@ mod tests {
                 executor_state.appkit_hidden(),
                 cursor.hidden(),
                 "the AppKit shadow never disagrees with the fake's real state"
+            );
+            // Review L1: the balance is asserted on **every** step, not only
+            // on the `step % 7 == 6` branch the walk used to check (the ADR
+            // and the spike said "after every step" — this is that).
+            let policy = executor_state.policy();
+            assert_eq!(
+                policy.hide_calls(),
+                policy.unhide_calls() + u64::from(policy.is_hidden()),
+                "the intent is balanced at step {step}"
             );
         }
 

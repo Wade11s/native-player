@@ -139,6 +139,20 @@ function Host() {
         </Button>
         <Button
           size="sm"
+          accessibilityLabel="Report an unchanged playback tick"
+          onPress={() => {
+            // The shell reports `playing` from the engine roster on every
+            // refresh, and the roster also changes on progress: the same value
+            // arriving again is the regression case (review N2). It is not
+            // activity and must not move an armed deadline.
+            playing.set(true);
+            void controller.setPlaying(true).then(read);
+          }}
+        >
+          <Text>Tick</Text>
+        </Button>
+        <Button
+          size="sm"
           accessibilityLabel="Turn the cursor setting on"
           onPress={() => {
             void controller.configureCursor(true, TIMEOUT_MS).then(read);

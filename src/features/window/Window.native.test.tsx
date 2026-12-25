@@ -98,9 +98,10 @@ async function normalize(app: Preview): Promise<void> {
   // The read-out is at the top of the screen (a short window would otherwise
   // have to scroll to read it) and states every part of the cleanup: the
   // window is not minimized, the cursor is shown in the policy *and* in AppKit,
-  // the sessions are closed and no power assertion is held.
+  // **the preview's own** sessions are gone from the roster (the ids it opened
+  // and closed, review N5) and no power assertion is held.
   await app.waitFor(
-    "text:/cleanup: cursor visible · appkit visible · minimized no · sessions 0 · power none/",
+    "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · power none/",
     { timeout: 3_000 },
   );
 }
@@ -212,7 +213,11 @@ test("real sessions: minimizing pauses the playing cell and restore resumes only
   await withPreview(async (app) => {
     await press(app, "Load a playing session");
     await press(app, "Load a paused session");
-    await app.waitFor("text:/sessions 2 · playing 1 · idle 1/");
+    // The baseline, before minimizing: this is what the window owns (review
+    // N5). Every count below is filtered to the ids this preview opened, so a
+    // session another window (or another run in the same process) holds cannot
+    // disturb the assertions.
+    await app.waitFor("text:/owned sessions 2 · playing 1 · paused 1/");
 
     await app.waitFor("text:/minimized: no/");
     await app.waitFor("text:/away: no/");
@@ -228,14 +233,14 @@ test("real sessions: minimizing pauses the playing cell and restore resumes only
     await app.waitFor("text:/away: yes/");
     // The playing cell really paused; the user-paused one stayed paused; the
     // app remembers exactly one cell to resume.
-    await app.waitFor("text:/sessions 2 · playing 0 · idle 2/");
+    await app.waitFor("text:/owned sessions 2 · playing 0 · paused 2/");
     await app.waitFor("text:/auto-paused: 1/");
 
     // Back: only the auto-paused cell plays again, and nothing is left to
     // resume.
     await app.waitFor("text:/minimized: no/");
     await app.waitFor("text:/away: no/");
-    await app.waitFor("text:/sessions 2 · playing 1 · idle 1/");
+    await app.waitFor("text:/owned sessions 2 · playing 1 · paused 1/");
     await app.waitFor("text:/auto-paused: 0/");
   });
 });
@@ -262,7 +267,7 @@ test("the display sleep mode follows real playback and the window state", async 
     await press(app, "Minimize and restore the window");
     await app.waitFor("text:/minimized: yes/");
     await app.waitFor("text:/away: yes/");
-    await app.waitFor("text:/sessions 1 · playing 1 · idle 0/");
+    await app.waitFor("text:/owned sessions 1 · playing 1 · paused 0/");
     await app.waitFor("text:/Power now: sleep/");
 
     // Back in sight: the screen is held again.
@@ -271,9 +276,9 @@ test("the display sleep mode follows real playback and the window state", async 
     await app.waitFor("text:/Power now: screen/");
 
     // Nothing plays any more: the assertion is released.
-    await press(app, "Close all sessions");
+    await press(app, "Close this preview's sessions");
     await app.waitFor("text:/Power now: none/");
-    await app.waitFor("text:/sessions 0 · playing 0 · idle 0/");
+    await app.waitFor("text:/owned sessions 0 · playing 0 · paused 0/");
 
     // Restore the setting for the next test in this process.
     await press(app, "Toggle pause minimized");
@@ -343,9 +348,35 @@ async function waitForRender(
   throw new Error(`render source: ${description} never happened within ${timeoutMs} ms`);
 }
 
+/**
+ * Presses the refresh control until the source's `rendered` counter stops
+ * moving, and answers it: the steady state of a visibility change (the
+ * controller's answer, the `gpuView` prop and the renderer's `set_visible` all
+ * have to agree before "nothing is drawn while hidden" means anything).
+ */
+async function settleRendered(app: Preview): Promise<number> {
+  let last = renderCounters(app).rendered;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await app.wait(100);
+    await press(app, "Refresh render state");
+    const current = renderCounters(app).rendered;
+    if (current === last) {
+      return current;
+    }
+    last = current;
+  }
+  return last;
+}
+
 test("the controller's cell visibility drives the real renderer", async () => {
   await withPreview(async (app) => {
     await press(app, "Open a render source");
+    // The per-cell `gpuView` really mounted, bound to the opened source and to
+    // the controller's `visible` answer (review N6). The renderer sends that
+    // prop to the source on every frame, so a prop that does not follow
+    // `setCellVisible` would show up as frames that keep being drawn.
+    await app.waitFor("id:preview-cell-view");
+    expect(app.shows("id:preview-stage")).toBe(true);
     // The first frame really decoded and was published (no fake counters).
     await waitForRender(
       app,
@@ -361,16 +392,21 @@ test("the controller's cell visibility drives the real renderer", async () => {
     // called the renderer's existing `set_visible` — no test-side registry.
     await press(app, "Hide the cell in the layout");
     await app.waitFor("text:/cell in the layout: hidden · visible: no/");
-    const hiddenStart = renderCounters(app);
+    // The controller's answer, the `gpuView` `visible` prop and the renderer's
+    // `set_visible` settle a frame or two later (the renderer sends the prop on
+    // every frame): wait for the counters to stop moving, then assert the
+    // steady state — a prop that did not follow the controller would keep the
+    // cell drawing, so `rendered` would keep growing here.
+    const hiddenRendered = await settleRendered(app);
+    const hiddenSkipped = renderCounters(app).skipped;
     await waitForRender(
       app,
       "drained frames while hidden",
-      () => renderCounters(app).skipped > hiddenStart.skipped,
+      () => renderCounters(app).skipped > hiddenSkipped,
       10_000,
     );
     expect(renderCounters(app).visible).toBe(false);
-    const hiddenEnd = renderCounters(app);
-    expect(hiddenEnd.rendered).toBe(hiddenStart.rendered);
+    expect(renderCounters(app).rendered).toBe(hiddenRendered);
 
     // Shown again: a frame is drawn again. The 50 ms policy is measured
     // through this same bridge call in
@@ -381,36 +417,159 @@ test("the controller's cell visibility drives the real renderer", async () => {
     await waitForRender(
       app,
       "a frame drawn again on show",
-      () => renderCounters(app).rendered > hiddenEnd.rendered,
+      () => renderCounters(app).rendered > hiddenRendered,
       1_000,
     );
     expect(renderCounters(app).visible).toBe(true);
 
-    // And the window going away hides the cell whose layout still shows it.
-    // Settle first: a render already in flight when the flag flips may land,
-    // and that one frame is not "drawn while away".
+    // And the window going away hides the cell whose layout still shows it:
+    // the same steady-state assertion, through the same `visible` prop the
+    // window's away state feeds (`controller.cellVisible`), so a frame already
+    // in flight is not counted as "drawn while away" and a cell that kept
+    // drawing would still fail.
     await press(app, "Hide the window and its cells");
     await app.waitFor("text:/cell in the layout: shown · visible: no/");
-    await app.wait(300);
-    const awayStart = renderCounters(app);
-    await app.wait(400);
-    await press(app, "Refresh render state");
-    const awayEnd = renderCounters(app);
-    // The one frame already in flight when the flag flipped may still land;
-    // a cell that keeps drawing would add many in 400 ms (the Rust test
-    // asserts the same tolerance with a settled sample).
-    expect(awayEnd.skipped).toBeGreaterThan(awayStart.skipped);
-    expect(awayEnd.rendered - awayStart.rendered).toBeLessThanOrEqual(1);
+    const awayRendered = await settleRendered(app);
+    const awaySkipped = renderCounters(app).skipped;
+    await waitForRender(
+      app,
+      "drained frames while the window is away",
+      () => renderCounters(app).skipped > awaySkipped,
+      10_000,
+    );
+    expect(renderCounters(app).visible).toBe(false);
+    expect(renderCounters(app).rendered).toBe(awayRendered);
+
     await press(app, "Show the window and its cells");
     await app.waitFor("text:/cell in the layout: shown · visible: yes/");
     await waitForRender(
       app,
       "a frame drawn again on return",
-      () => renderCounters(app).rendered > awayEnd.rendered,
+      () => renderCounters(app).rendered > awayRendered,
       1_000,
     );
   });
-});
+}, 60_000);
+
+test("every control on the screen acts when it is pressed", async () => {
+  // Review N10: the finishing checklist claimed "every control", so this test
+  // presses every visible control by its accessibility label (the label is the
+  // control's accessible name, so this is also how a screen-reader or keyboard
+  // user reaches it) and asserts the state change the press causes. The only
+  // exceptions are named where they are skipped: a minimized window's controls
+  // cannot be pressed from outside, so "Minimize the window" and "Restore the
+  // window" are driven as the one "Minimize and restore the window" round
+  // trip.
+  await withPreview(async (app) => {
+    // Window title: one cell, two cells, a playlist, the unsaved marker and the
+    // video title's switch, both ways.
+    await press(app, "Sync title with one cell");
+    await app.waitFor("text:/Title: Sunset - NativePlayer$/");
+    await press(app, "Sync title with two cells");
+    await app.waitFor("text:/Title: NativePlayer$/");
+    await press(app, "Sync title with a playlist");
+    await app.waitFor("text:/Title: preview\\.gpls$/");
+    await press(app, "Mark the playlist modified");
+    await app.waitFor("text:/Title: preview\\.gpls\\*$/");
+    // One cell again (with two cells the title names no video at all), so the
+    // video-title switch has something to hide and show.
+    await press(app, "Sync title with one cell");
+    await app.waitFor("text:/Title: Sunset - preview\\.gpls\\*$/");
+    await press(app, "Toggle the video title");
+    await app.waitFor("text:/Title: preview\\.gpls\\*$/");
+    await press(app, "Toggle the video title");
+    await app.waitFor("text:/Title: Sunset - preview\\.gpls\\*$/");
+
+    // Chrome and mode: Always on Top both ways, a playlist's window state, and
+    // the minimize/restore round trip on the controller's own timer.
+    await press(app, "Toggle always on top");
+    await app.waitFor("text:/Always on top: on/");
+    await press(app, "Toggle always on top");
+    await app.waitFor("text:/Always on top: off/");
+    await press(app, "Apply a playlist window state");
+    await app.waitFor("text:/Mode: normal/");
+    await app.waitFor("text:/Fullscreen returns to: normal/");
+    await press(app, "Minimize and restore the window");
+    await app.waitFor("text:/minimized: yes/");
+    await app.waitFor("text:/minimized: no/");
+
+    // Display sleep: the refresh, and the simulated away/back pair.
+    await press(app, "Refresh the display sleep policy");
+    await app.waitFor("text:/Power now: none/");
+    await press(app, "Simulate the window going away");
+    await app.waitFor("text:/away: yes/");
+    await press(app, "Simulate the window coming back");
+    await app.waitFor("text:/away: no/");
+
+    // Playback sessions: two real silent sessions, the `pause_minimized`
+    // switch both ways, the manual pause and the preview's own close.
+    await press(app, "Load a playing session");
+    await press(app, "Load a paused session");
+    await app.waitFor("text:/owned sessions 2 · playing 1 · paused 1/");
+    await press(app, "Toggle pause minimized");
+    await app.waitFor("text:/pause_minimized: off/");
+    await press(app, "Toggle pause minimized");
+    await app.waitFor("text:/pause_minimized: on/");
+    await press(app, "Pause the auto-paused cell (manual)");
+    await app.waitFor("text:/owned sessions 2 · playing 0 · paused 2/");
+    await press(app, "Close this preview's sessions");
+    await app.waitFor("text:/owned sessions 0 · playing 0 · paused 0/");
+
+    // Cell visibility: the real source mounts a real `gpuView`, and every
+    // visibility control changes the cell's state.
+    await press(app, "Open a render source");
+    await app.waitFor("id:preview-cell-view");
+    await press(app, "Hide the cell in the layout");
+    await app.waitFor("text:/cell in the layout: hidden · visible: no/");
+    await press(app, "Show the cell in the layout");
+    await app.waitFor("text:/cell in the layout: shown · visible: yes/");
+    await press(app, "Refresh render state");
+    await app.waitFor("text:/render source: rendered/");
+    await press(app, "Hide the window and its cells");
+    await app.waitFor("text:/cell in the layout: shown · visible: no/");
+    await press(app, "Show the window and its cells");
+    await app.waitFor("text:/cell in the layout: shown · visible: yes/");
+
+    // Cursor: both switches and every button. The idle tick hides, activity
+    // shows, and the four context controls (focus lost/gained, modal
+    // opened/closed) each leave the pointer shown.
+    await press(app, "A video is playing");
+    await press(app, "The pointer is over the video");
+    await press(app, "Run the cursor idle tick");
+    await app.waitFor("text:/Cursor: hidden/");
+    await press(app, "Note pointer activity");
+    await app.waitFor("text:/Cursor: visible/");
+    await press(app, "Show the cursor now");
+    await app.waitFor("text:/Cursor: visible/");
+    await press(app, "Lose the window focus");
+    await app.waitFor("text:/Cursor: visible/");
+    await press(app, "Regain the window focus");
+    await app.waitFor("text:/Cursor: visible/");
+    await press(app, "Open a modal");
+    await app.waitFor("text:/Cursor: visible/");
+    await press(app, "Close the modal");
+    await app.waitFor("text:/Cursor: visible/");
+    await press(app, "A video is playing");
+    await press(app, "The pointer is over the video");
+
+    // Appearance: exact, before and after each press, through the app's own
+    // theme (`setColorScheme`), never the macOS system appearance.
+    const before = app.texts().find((text) => text.startsWith("Appearance: "));
+    expect(before).toBeDefined();
+    const opposite = (before ?? "").includes("Light")
+      ? "Appearance: Dark"
+      : "Appearance: Light";
+    await press(app, "Toggle appearance");
+    await app.waitFor(`text:${opposite}`);
+    await press(app, "Toggle appearance");
+    await app.waitFor(`text:${before ?? ""}`);
+
+    // Normalize: the window restored, not away, this preview's sessions gone,
+    // the cursor shown.
+    await press(app, "Normalize the window and the app");
+    await app.waitFor("text:/cleanup: cursor visible/");
+  });
+}, 120_000);
 
 test("the preview stays usable at larger text and the minimum window size", async () => {
   // The app's own `fontScale` launch option (larger text) and `nsh.json`'s
@@ -436,15 +595,24 @@ test("the preview stays usable at larger text and the minimum window size", asyn
     await app.waitFor("text:/Title: Sunset - NativePlayer$/");
 
     // The bottom of the screen is reachable by scrolling, and its control
-    // works (the theme is the app's own).
+    // works (the theme is the app's own `setColorScheme`, never the system's).
+    // The appearance is asserted **exactly** before and after each toggle: the
+    // old `(Light|Dark)` pattern accepted either value and proved nothing
+    // (review N10).
     await app.scroll("id:preview-scroll", 1_200);
+    if (app.texts().some((text) => text.includes("Appearance: Dark"))) {
+      await press(app, "Toggle appearance");
+    }
+    await app.waitFor("text:/Appearance: Light$/");
     await press(app, "Toggle appearance");
-    await app.waitFor("text:/Appearance: (Light|Dark)/");
+    await app.waitFor("text:/Appearance: Dark$/");
+    await press(app, "Toggle appearance");
+    await app.waitFor("text:/Appearance: Light$/");
 
     // And the cleanup control at the top is reachable again.
     await press(app, "Normalize the window and the app");
     await app.waitFor(
-      "text:/cleanup: cursor visible · appkit visible · minimized no · sessions 0 · power none/",
+      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · power none/",
       { timeout: 3_000 },
     );
   } catch (error) {
@@ -482,9 +650,19 @@ test("the preview keeps working with reduced motion", async () => {
     await app.waitFor("text:/Always on top: on/");
     await press(app, "Toggle always on top");
     await app.waitFor("text:/Always on top: off/");
+    // The cursor's state transitions are not animations and reach the same
+    // end states with Reduce Motion on (the exact fact `DESIGN.md` claims).
+    await press(app, "A video is playing");
+    await press(app, "The pointer is over the video");
+    await press(app, "Run the cursor idle tick");
+    await app.waitFor("text:/Cursor: hidden/");
+    await press(app, "Note pointer activity");
+    await app.waitFor("text:/Cursor: visible/");
+    await press(app, "A video is playing");
+    await press(app, "The pointer is over the video");
     await press(app, "Normalize the window and the app");
     await app.waitFor(
-      "text:/cleanup: cursor visible · appkit visible · minimized no · sessions 0 · power none/",
+      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · power none/",
       { timeout: 3_000 },
     );
   } catch (error) {

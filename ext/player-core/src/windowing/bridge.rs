@@ -9,12 +9,17 @@
 //! engine's, and every transition answers the *actions* it decided on, so
 //! TSX only applies them to its windows.
 //!
-//! What is **per window** and what is **process-wide** (issue #14 review M4):
+//! What is **per window** and what is **process-wide** (issue #14 reviews M4
+//! and N3/N4):
 //!
 //! - per window (`window_id`, the shell's `Window` id, `"main"` by default):
 //!   the title controller (its own change-only memory and `[*]` state), the
-//!   `pause_minimized` reducer (away state and the auto-paused set) and the
-//!   cells' layout visibility;
+//!   `pause_minimized` reducer (away state and the auto-paused set), the
+//!   cells' layout visibility and **the sessions this window owns** (the cell
+//!   sessions the shell reports with [`Windowing::set_window_sessions`]; the
+//!   reducer sees only those, so minimizing one window never pauses or resumes
+//!   another's). A window with no declared ownership owns none — a silent
+//!   "all sessions" fallback is exactly the cross-window bug N3 named;
 //! - process-wide: the display-sleep assertion (the Mac is one machine; the
 //!   mode is `SLEEP` while *every* tracked window is away) and the cursor
 //!   accounting (`NSCursor`'s hide count is process-wide by definition).
@@ -33,7 +38,7 @@
 //! and each task reconciles to the **latest** intent, so a hide queued before
 //! a newer show cannot hide the pointer behind it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
@@ -88,6 +93,10 @@ struct WindowState {
     /// The cells the layout shows (`cell id` → visible in the layout). The cell
     /// id is the `sourceId` its per-cell `gpuView` binds (ADR 0001).
     cells: BTreeMap<String, bool>,
+    /// The engine sessions this window's cells own. The shell reports them with
+    /// [`Windowing::set_window_sessions`] whenever a cell opens or closes a
+    /// session; the `pause_minimized` reducer is fed only these.
+    owned_sessions: BTreeSet<String>,
 }
 
 impl WindowState {
@@ -96,8 +105,32 @@ impl WindowState {
             title: WindowTitleController::new(app_name),
             pause: PauseMinimized::default(),
             cells: BTreeMap::new(),
+            owned_sessions: BTreeSet::new(),
         }
     }
+}
+
+/// The sessions of `owned` only (review N3): the reducer's view of the roster
+/// for one window. A window that never declared its sessions owns none, so its
+/// away transition cannot pause or resume another window's cells.
+fn sessions_of_window(
+    owned: &BTreeSet<String>,
+    sessions: Vec<SessionPlayback>,
+) -> Vec<SessionPlayback> {
+    sessions
+        .into_iter()
+        .filter(|session| owned.contains(&session.id))
+        .collect()
+}
+
+/// Whether *no* window of `windows` is in sight: the display-sleep machine's
+/// "away" (with no windows at all, nothing is away — the app is starting, and
+/// a window that is forgotten leaves the aggregate honest, review N4).
+fn all_windows_away(windows: &BTreeMap<String, WindowState>) -> bool {
+    !windows.is_empty()
+        && windows
+            .values()
+            .all(|window| window.pause.is_away())
 }
 
 /// The whole windowing state, owned by this module for the app's life.
@@ -161,14 +194,9 @@ impl WindowingState {
             .is_some_and(|window| window.pause.is_away())
     }
 
-    /// Whether *no* tracked window is in sight: the display-sleep machine's
-    /// "away" (with no windows at all, nothing is away — the app is starting).
+    /// Whether *no* tracked window is in sight (see [`all_windows_away`]).
     fn all_windows_away(&self) -> bool {
-        !self.windows.is_empty()
-            && self
-                .windows
-                .values()
-                .all(|window| window.pause.is_away())
+        all_windows_away(&self.windows)
     }
 
     /// Applies the display-sleep policy for the playing count and the window
@@ -272,11 +300,18 @@ async fn commit_cursor() -> CursorStateView {
         if !state().cursor.needs_reconcile() {
             break;
         }
-        let _ = run_on_main_thread(|| {
+        let dispatched = run_on_main_thread(|| {
             let mut st = state();
             st.cursor.reconcile()
         })
         .await;
+        // A task that never ran (`MainThreadError::Dropped`, or the main
+        // thread's function panicked) is a failed call, not a silent success:
+        // `CursorStateView.failedCalls` must reflect it instead of staying 0
+        // (review L2).
+        if dispatched.is_err() {
+            state().cursor.note_dispatch_failure();
+        }
     }
     CursorStateView::of(&state().cursor)
 }
@@ -352,13 +387,25 @@ impl Windowing {
         state().window(&window_id).title.display_title()
     }
 
-    /// Forgets one window's title and `pause_minimized` state (its window
-    /// closed). The power assertion and the cursor stay process-wide.
+    /// Forgets one window's per-window state (its window closed, review N4):
+    /// the title's change-only memory, the `pause_minimized` reducer, the
+    /// cells' visibility and the owned sessions all go, and the display-sleep
+    /// aggregate is recomputed without it. A forgotten window is in sight
+    /// (`is_away` answers `false`), so it can never keep `all_windows_away`
+    /// true from the grave. The power assertion and the cursor stay
+    /// process-wide (the Mac is still one machine).
     pub fn forget_window(window_id: String) {
+        let playing_count = playing_sessions();
         let mut st = state();
         st.windows.remove(&window_id);
-        let playing_count = playing_sessions();
         st.refresh_power(playing_count);
+    }
+
+    /// The window ids `Windowing` still holds per-window state for, sorted
+    /// (review N4): what a leak shows up as. A window's entry appears on its
+    /// first per-window call and goes with [`Self::forget_window`].
+    pub fn window_ids() -> Vec<String> {
+        state().windows.keys().cloned().collect()
     }
 
     // ---------------------------------------------------------------- power
@@ -483,17 +530,41 @@ impl Windowing {
             .is_some_and(|window| window.pause.enabled())
     }
 
+    /// The shell reports the engine sessions this window's cells own (review
+    /// N3). Replaces the set; an empty list means the window owns none. The
+    /// `pause_minimized` reducer only ever sees these sessions.
+    pub fn set_window_sessions(window_id: String, session_ids: Vec<String>) {
+        let playing_count = playing_sessions();
+        let mut st = state();
+        st.window(&window_id).owned_sessions = session_ids.into_iter().collect();
+        // A window created here is in sight, which can change the aggregate
+        // the display-sleep policy counts.
+        st.refresh_power(playing_count);
+    }
+
+    /// The sessions this window owns (its own view of the roster), sorted.
+    pub fn window_sessions(window_id: String) -> Vec<String> {
+        state()
+            .windows
+            .get(&window_id)
+            .map(|window| window.owned_sessions.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
     /// The window went away or came back (`away_changed` upstream): pauses the
-    /// cells that were playing and remembers them, then plays only those again
-    /// on return. Also moves the display-sleep assertion between `sleep` (every
-    /// window away) and `screen` (one in sight), and applies the cells'
-    /// visibility for this window.
+    /// cells **this window owns** that were playing and remembers them, then
+    /// plays only those again on return. Another window's sessions are never
+    /// touched (review N3). Also moves the display-sleep assertion between
+    /// `sleep` (every window away) and `screen` (one in sight), and applies the
+    /// cells' visibility for this window.
     pub fn session_away(window_id: String, is_away: bool) -> MinimizeOutcome {
-        let sessions = session_playbacks();
+        let all_sessions = session_playbacks();
 
         let outcome = {
             let mut st = state();
-            let outcome = st.window(&window_id).pause.on_away(is_away, &sessions);
+            let window = st.window(&window_id);
+            let sessions = sessions_of_window(&window.owned_sessions, all_sessions);
+            let outcome = window.pause.on_away(is_away, &sessions);
             st.apply_cell_visibility(&window_id);
             outcome
         };
@@ -539,10 +610,14 @@ impl Windowing {
     /// Every explicit pause in the shell goes through here (review M10), so a
     /// cell the app paused when the window went away stays paused if the user
     /// paused it again while minimized.
+    /// The note registers the window like every other per-window call: the
+    /// window id is the one thing this call has to get right, and `windowIds()`
+    /// reports where the note went (review N9).
     pub fn note_manual_pause(window_id: String, session_id: String) {
-        if let Some(window) = state().windows.get_mut(&window_id) {
-            window.pause.on_manual_pause(&session_id);
-        }
+        let playing_count = playing_sessions();
+        let mut st = state();
+        st.window(&window_id).pause.on_manual_pause(&session_id);
+        st.refresh_power(playing_count);
     }
 
     /// Forgets what was auto-paused for this window: nothing starts again on
@@ -600,9 +675,12 @@ impl Windowing {
     /// Lets go of everything the app holds: the power assertion and the cursor.
     /// Call it from the app's `quit` listener; it makes no blocking call.
     ///
-    /// The executor's `Drop` is the fallback behind this call for an engine
-    /// torn down without it (review H1): whoever owns the state shows the
-    /// pointer once when going away.
+    /// The guaranteed runtime unhide is **this** call, made by
+    /// `WindowController.shutdown()` on window close and from
+    /// `Application.on("quit")`. The executor's `Drop` balances the counters of
+    /// an owner it really outlives (unit tests, a non-static executor), but the
+    /// process-wide `OnceLock` executor lives as long as the process, so its
+    /// `Drop` never runs and cannot rescue a crashed app (review L2).
     pub async fn shutdown() -> CursorStateView {
         {
             let mut st = state();
@@ -665,6 +743,84 @@ mod tests {
         );
         assert_eq!(first.title.display_title(), "Sunset - NativePlayer");
         assert_eq!(second.title.display_title(), "NativePlayer");
+    }
+
+    #[test]
+    fn a_window_only_sees_the_sessions_it_owns() {
+        // Review N3: the reducer's roster is filtered by the window's owned
+        // sessions, so minimizing one window can never pause or resume another
+        // window's cells. An undeclared window owns none.
+        let all = sessions(&[("s1", true), ("s2", true)]);
+        let w1_owned: BTreeSet<String> = ["s1".to_owned()].into_iter().collect();
+        let w2_owned: BTreeSet<String> = ["s2".to_owned()].into_iter().collect();
+
+        assert_eq!(
+            sessions_of_window(&w1_owned, all.clone()),
+            sessions(&[("s1", true)])
+        );
+        assert_eq!(
+            sessions_of_window(&w2_owned, all.clone()),
+            sessions(&[("s2", true)])
+        );
+        assert!(
+            sessions_of_window(&BTreeSet::new(), all.clone()).is_empty(),
+            "a window that never declared its sessions owns none"
+        );
+
+        // Two windows' reducers over the same roster: each pauses only its own
+        // playing session, and neither touches the other's auto-paused set.
+        let mut w1 = PauseMinimized::new(true);
+        let mut w2 = PauseMinimized::new(true);
+        let w1_out = w1.on_away(true, &sessions_of_window(&w1_owned, all.clone()));
+        assert_eq!(w1_out.paused, ["s1"]);
+        assert!(w2.auto_paused().is_empty(), "w2 never went away");
+
+        let w2_out = w2.on_away(true, &sessions_of_window(&w2_owned, all.clone()));
+        assert_eq!(w2_out.paused, ["s2"]);
+        assert_eq!(w1.auto_paused(), ["s1"], "w2's away changed nothing for w1");
+
+        // Coming back resumes each window's own session only.
+        let w1_back = w1.on_away(false, &sessions(&[("s1", false), ("s2", false)]));
+        assert_eq!(w1_back.resumed, ["s1"]);
+        assert_eq!(w2.auto_paused(), ["s2"]);
+    }
+
+    #[test]
+    fn forgetting_a_window_leaves_the_away_aggregate_honest() {
+        // Review N4: `forget_window` removes the window from the map the
+        // display-sleep policy reads, so a closed window can neither keep the
+        // Mac awake nor keep "every window away" true from the grave.
+        fn window(away: bool) -> WindowState {
+            let mut pause = PauseMinimized::new(true);
+            pause.on_away(away, &sessions(&[]));
+            WindowState {
+                pause,
+                ..WindowState::new("NativePlayer")
+            }
+        }
+
+        let mut windows = BTreeMap::new();
+        windows.insert("w1".to_owned(), window(false));
+        windows.insert("w2".to_owned(), window(false));
+        assert!(!all_windows_away(&windows), "both windows are in sight");
+
+        // w1 goes away while w2 is still in sight: not "every window away".
+        windows.insert("w1".to_owned(), window(true));
+        assert!(!all_windows_away(&windows));
+
+        // Closing the in-sight w2 leaves only the away w1: now every window is
+        // away (the aggregate recomputes from what remains).
+        windows.remove("w2");
+        assert!(
+            all_windows_away(&windows),
+            "the only remaining window is away"
+        );
+
+        // Closing that one too leaves no window at all: nothing is away, so the
+        // display-sleep machine's away flag is false (the app owns no window).
+        windows.remove("w1");
+        assert!(windows.is_empty());
+        assert!(!all_windows_away(&windows), "no windows, nothing is away");
     }
 
     #[test]

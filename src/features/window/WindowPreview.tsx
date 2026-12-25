@@ -19,12 +19,15 @@
 // by the pure policy and the controller's unit test.
 //
 // Cleanup: `Application.on("quit")` shuts the controller down (power released,
-// cursor shown, timers cancelled), and the "Normalize" control is what a
-// native test's `finally` presses — restore the window, come back from away,
-// show the cursor, close the sessions and the render source.
+// cursor shown, timers cancelled, per-window state forgotten), and the
+// "Normalize" control is what a native test's `finally` presses — restore the
+// window, come back from away, close **this preview's own** sessions and its
+// render source, show the cursor. The sessions and the source are tracked by
+// id: a run in a shared process never closes another run's work (review N5).
 import {
   colorScheme,
   type JSX,
+  gpuView,
   mount,
   Scroll,
   setColorScheme,
@@ -40,6 +43,18 @@ import {
   type TitleGrid,
   WindowController,
 } from "./index";
+
+/**
+ * The real per-cell video surface (`player-core`'s renderer, ADR 0001): the
+ * `sourceId` is the cell's id and `visible` is the controller's own answer, so
+ * the off-screen host drives exactly the prop the app's grid drives (review
+ * N6). The renderer sends that value to the source on every frame, which is
+ * what makes a stale prop observable in the native counters.
+ */
+type VideoCellView = { sourceId: string; cells: never[]; visible: boolean };
+const VideoView = gpuView<VideoCellView, {}>("nativeplayer/video", {
+  props: ["sourceId", "cells", "visible"],
+});
 
 // ---- the app's one controller, created when the window opens --------------
 
@@ -73,7 +88,7 @@ const overVideo = signal(false);
 const powerMode = signal("none");
 const awayText = signal("no");
 const autoPaused = signal(0);
-const sessionState = signal("sessions 0 · playing 0 · paused 0");
+const sessionState = signal("owned sessions 0 · playing 0 · paused 0 · all 0");
 const sessionId = signal("no session");
 const cellState = signal("one cell in the layout · visible");
 const cleanupState = signal("cleanup: not run");
@@ -92,13 +107,27 @@ const SAVED_WINDOW_STATE: PlaylistWindowState = {
 };
 
 /**
- * The render source this preview opened, if any. A cell's id **is** the
- * `sourceId` its per-cell `gpuView` binds (ADR 0001), which is why the
- * controller's visibility call reaches the renderer's source directly.
+ * The render source this preview opened (its id is the cell id its `gpuView`
+ * binds), as a signal so mounting the view follows opening it.
  */
-let renderSourceId: string | null = null;
+const renderSource = signal<string | null>(null);
+/** Whether the controller exists yet (the `ref` callback runs once it does). */
+const controllerReady = signal(false);
 /** Whether the layout shows that cell (the `gpuView` `visible` input). */
-let cellVisibleInLayout = true;
+const cellVisibleInLayout = signal(true);
+/**
+ * The engine sessions **this preview** opened (review N5). Only these are
+ * reported to the controller (`setWindowSessions`), counted in the read-out and
+ * closed on cleanup — never `PlayerEngine.closeAll()`, which would close a
+ * session another window (or another test in the same process) owns.
+ */
+let ownedSessions: string[] = [];
+/**
+ * The ids the last cleanup closed (its proof of absence): the read-out filters
+ * the engine's roster by these, so `owned sessions 0` means "the roster no
+ * longer holds any of them", not "the array was cleared".
+ */
+let closedSessions: string[] = [];
 
 /** Reads the controller's state into the preview's signals. */
 function refresh(): void {
@@ -123,18 +152,57 @@ function refresh(): void {
   refreshSessions();
 }
 
-/** Reads the engine's roster into the preview's signals. */
+/** Reads the engine's roster into the preview's signals, for **its** sessions. */
 function refreshSessions(): void {
-  const sessions = PlayerEngine.snapshot();
-  const playingCount = sessions.filter((session) => session.playback === "playing").length;
+  const all = PlayerEngine.snapshot();
+  const owned = all.filter((session) => ownedSessions.includes(session.id));
+  const playingCount = owned.filter((session) => session.playback === "playing").length;
   // A session opened paused reports `stopped` until mpv says otherwise, so
-  // "idle" is "not playing" — the same thing the roster means by a cell the
-  // app or the user is not playing.
-  const idleCount = sessions.length - playingCount;
+  // "paused" is "not playing" — the same thing the roster means by a cell the
+  // app or the user is not playing. `all` is a diagnostic only: the assertions
+  // read the owned counts, which unrelated sessions cannot disturb (N5).
+  const pausedCount = owned.length - playingCount;
   sessionState.set(
-    `sessions ${sessions.length} · playing ${playingCount} · idle ${idleCount}`,
+    `owned sessions ${owned.length} · playing ${playingCount} · paused ${pausedCount}` +
+      ` · all ${all.length}`,
   );
-  sessionId.set(sessions[0]?.id ?? "no session");
+  sessionId.set(owned[0]?.id ?? "no session");
+}
+
+/** Opens one real, silent session and reports it as this window's own. */
+function openSession(paused: boolean): void {
+  // A real, silent `PlayerEngine` session on a generated clip: `ao=null` and
+  // no volume, so nothing can be heard.
+  const clip = VideoGrid.testMedia()[0];
+  if (clip === undefined) {
+    sessionState.set("no test clips (run scripts/make_test_media.sh)");
+    return;
+  }
+  const id = paused
+    ? PlayerEngine.createSessionPaused(clip, SILENT_OPTIONS)
+    : PlayerEngine.createSession(clip, SILENT_OPTIONS);
+  ownedSessions = [...ownedSessions, id];
+  // The window owns exactly these sessions: its `pause_minimized` reducer
+  // never sees another window's (review N3).
+  controller?.setWindowSessions(ownedSessions);
+  controller?.refreshPower(true);
+  refresh();
+}
+
+/** Closes this preview's own sessions, and only those (review N5). */
+function closeOwnedSessions(): void {
+  const closing = ownedSessions;
+  for (const id of closing) {
+    try {
+      PlayerEngine.closeSession(id);
+    } catch {
+      // Already closed (an end-of-file action, or a previous cleanup): the
+      // roster is the truth and the read-out below reports it.
+    }
+  }
+  ownedSessions = [];
+  closedSessions = closing;
+  controller?.setWindowSessions([]);
 }
 
 /** The grid the title is composed from, as the shell would report it. */
@@ -155,6 +223,27 @@ function grid(): TitleGrid {
     playlistPath: playlist() ? "/tmp/NativePlayer/preview.gpls" : null,
     isModified: modified(),
   };
+}
+
+/**
+ * The cell's real surface: the opened source (its id is the cell id) and the
+ * controller's own `visible` answer. Reading `cellVisible` here is what makes
+ * the prop follow `setCellVisible` and the window's away state (review N6).
+ */
+function renderCellView(): JSX.Element {
+  const id = renderSource();
+  if (id === null) {
+    return <View class="flex-1" />;
+  }
+  return (
+    <VideoView
+      sourceId={id}
+      cells={[]}
+      visible={controller?.cellVisible(id) ?? false}
+      class="flex-1"
+      testID="preview-cell-view"
+    />
+  );
 }
 
 function Row(props: { children?: JSX.Element }) {
@@ -384,16 +473,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Load a playing session"
             onPress={() => {
-              // A real, silent `PlayerEngine` session on a generated clip:
-              // `ao=null` and no volume, so nothing can be heard.
-              const clip = VideoGrid.testMedia()[0];
-              if (clip === undefined) {
-                sessionState.set("no test clips (run scripts/make_test_media.sh)");
-                return;
-              }
-              PlayerEngine.createSession(clip, SILENT_OPTIONS);
-              controller?.refreshPower(true);
-              refresh();
+              openSession(false);
             }}
           >
             <Text>Load a playing session</Text>
@@ -402,14 +482,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Load a paused session"
             onPress={() => {
-              const clip = VideoGrid.testMedia()[0];
-              if (clip === undefined) {
-                sessionState.set("no test clips (run scripts/make_test_media.sh)");
-                return;
-              }
-              PlayerEngine.createSessionPaused(clip, SILENT_OPTIONS);
-              controller?.refreshPower(true);
-              refresh();
+              openSession(true);
             }}
           >
             <Text>Load a paused session</Text>
@@ -423,9 +496,16 @@ function Preview() {
               // hears about it (`noteManualPause`), so the app no longer
               // resumes it when the window comes back (a minimized window's
               // controls are all paused already, so this is the only cell whose
-              // pause matters).
-              const id = Windowing.autoPausedSessions(WINDOW_ID)[0] ?? sessionId();
-              if (id === "no session") {
+              // pause matters). With nothing auto-paused (the window is not
+              // away) the control pauses this preview's first **playing**
+              // session, which is the same "explicit pause" the shell sends.
+              const roster = PlayerEngine.snapshot();
+              const owned = roster.filter((session) => ownedSessions.includes(session.id));
+              const id =
+                Windowing.autoPausedSessions(WINDOW_ID)[0] ??
+                owned.find((session) => session.playback === "playing")?.id ??
+                owned[0]?.id;
+              if (id === undefined) {
                 return;
               }
               PlayerEngine.pause(id);
@@ -448,14 +528,16 @@ function Preview() {
           </Button>
           <Button
             size="sm"
-            accessibilityLabel="Close all sessions"
+            accessibilityLabel="Close this preview's sessions"
             onPress={() => {
-              PlayerEngine.closeAll();
+              // Only this preview's own sessions (review N5): a shared process
+              // keeps every other window's work.
+              closeOwnedSessions();
               controller?.refreshPower(true);
               refresh();
             }}
           >
-            <Text>Close all sessions</Text>
+            <Text>Close this preview's sessions</Text>
           </Button>
         </Row>
       </Section>
@@ -467,12 +549,24 @@ function Preview() {
         <Text testID="preview-render" class="text-xs text-muted-foreground">
           {renderState()}
         </Text>
+        {/* The real per-cell surface (review N6): its `visible` prop is the
+            controller's answer, read through the controller's signal, so
+            `setCellVisible` and the window's away state both reach the
+            renderer through the prop the app's grid uses. */}
+        <View
+          class="h-40 overflow-hidden rounded-(--radius) border border-border bg-video-bg"
+          testID="preview-stage"
+        >
+          <If when={controllerReady() && renderSource() !== null}>
+            {() => renderCellView()}
+          </If>
+        </View>
         <Row>
           <Button
             size="sm"
             accessibilityLabel="Open a render source"
             onPress={() => {
-              if (renderSourceId !== null) {
+              if (renderSource() !== null) {
                 return;
               }
               const clip = VideoGrid.testMedia()[0];
@@ -480,8 +574,9 @@ function Preview() {
                 renderState.set("no test clips (run scripts/make_test_media.sh)");
                 return;
               }
-              renderSourceId = VideoGrid.openSource(clip, true);
-              controller?.setCellVisible(renderSourceId, cellVisibleInLayout);
+              const id = VideoGrid.openSource(clip, true);
+              renderSource.set(id);
+              controller?.setCellVisible(id, cellVisibleInLayout());
               refreshRender();
             }}
           >
@@ -491,7 +586,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Hide the cell in the layout"
             onPress={() => {
-              cellVisibleInLayout = false;
+              cellVisibleInLayout.set(false);
               applyCell();
               refreshRender();
             }}
@@ -502,7 +597,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Show the cell in the layout"
             onPress={() => {
-              cellVisibleInLayout = true;
+              cellVisibleInLayout.set(true);
               applyCell();
               refreshRender();
             }}
@@ -663,10 +758,11 @@ function Preview() {
 
 /**
  * Puts the app back to a neutral state after a test (or a person): window
- * restored, not away, every session closed, the render source closed, the
+ * restored, not away, **this preview's** sessions and render source closed, the
  * cursor shown and the timers cancelled. It is idempotent, and a test calls it
  * from `finally` so a failed assertion never leaves the machine's pointer
- * hidden or the window minimized.
+ * hidden or the window minimized. It never closes another window's work
+ * (review N5).
  */
 async function normalize(): Promise<void> {
   if (controller === null) {
@@ -677,10 +773,12 @@ async function normalize(): Promise<void> {
   if (Windowing.isAway(WINDOW_ID)) {
     controller.setAway(false);
   }
-  PlayerEngine.closeAll();
-  if (renderSourceId !== null) {
-    VideoGrid.closeSource(renderSourceId);
-    renderSourceId = null;
+  closeOwnedSessions();
+  const source = renderSource();
+  if (source !== null) {
+    VideoGrid.closeSource(source);
+    renderSource.set(null);
+    cellVisibleInLayout.set(true);
   }
   await controller.setPlaying(false);
   await controller.onFocusChange(true);
@@ -695,33 +793,46 @@ async function normalize(): Promise<void> {
     `cleanup: cursor ${cursor.hidden ? "hidden" : "visible"}` +
       ` · appkit ${cursor.appkitHidden ? "hidden" : "visible"}` +
       ` · minimized ${windowMinimized() ? "yes" : "no"}` +
-      ` · sessions ${PlayerEngine.snapshot().length}` +
+      ` · owned sessions ${ownedSessionsCount()}` +
       ` · power ${Windowing.powerMode()}`,
   );
 }
 
+/**
+ * How many of this preview's sessions the engine's roster still holds. After
+ * cleanup this is 0 for the ids the preview opened and closed — a real check of
+ * the roster, not of an array it just emptied (review N5).
+ */
+function ownedSessionsCount(): number {
+  const roster = PlayerEngine.snapshot();
+  const tracked = new Set([...ownedSessions, ...closedSessions]);
+  return roster.filter((session) => tracked.has(session.id)).length;
+}
+
 /** Applies the layout's visibility to the open render source, if any. */
 function applyCell(): void {
-  if (renderSourceId === null) {
+  const source = renderSource();
+  if (source === null) {
     return;
   }
-  controller?.setCellVisible(renderSourceId, cellVisibleInLayout);
+  controller?.setCellVisible(source, cellVisibleInLayout());
 }
 
 /** Reads the render source's state into the preview's signals. */
 function refreshRender(): void {
-  if (renderSourceId === null) {
+  const source = renderSource();
+  if (source === null) {
     cellState.set("no render cell");
     renderState.set("no render source");
     return;
   }
-  const visible = controller?.cellVisible(renderSourceId) ?? false;
+  const visible = controller?.cellVisible(source) ?? false;
   cellState.set(
-    `cell in the layout: ${cellVisibleInLayout ? "shown" : "hidden"} · visible: ${
+    `cell in the layout: ${cellVisibleInLayout() ? "shown" : "hidden"} · visible: ${
       visible ? "yes" : "no"
     }`,
   );
-  const metrics = VideoGrid.metrics().find((entry) => entry.id === renderSourceId);
+  const metrics = VideoGrid.metrics().find((entry) => entry.id === source);
   renderState.set(
     metrics === undefined
       ? "render source: no metrics"
@@ -746,6 +857,8 @@ mount(() => (
     defaultSize={{ width: 900, height: 760 }}
     ref={(windowRef) => {
       controller = new WindowController(windowRef, { windowId: WINDOW_ID });
+      controllerReady.set(true);
+      controller.setWindowSessions(ownedSessions);
       void controller.configureCursor(true, 5_000).then(refresh);
       refresh();
       refreshRender();
@@ -765,7 +878,8 @@ mount(() => (
 ));
 
 // The app-quit cleanup the shell's `App.tsx` gets too: the display-sleep
-// assertion is released, a hidden cursor is shown and the timers stop even
+// assertion is released, a hidden cursor is shown, the timers stop and this
+// window's per-window state is forgotten (`shutdown` ends in `dispose`), even
 // when a test never ran its own `finally`.
 Application.on("quit", async () => {
   await controller?.shutdown();

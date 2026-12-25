@@ -279,8 +279,10 @@ mod tests {
         fail: Rc<RefCell<bool>>,
     }
 
-    /// The `IOReturn` a sandboxed host answers (not a real refusal code, only
-    /// a value the fake can be told to return).
+    /// The real `kIOReturnNotPermitted` (`IOReturn.h:138`,
+    /// `iokit_common_err(0x2e2)` = `0xe00002e2`), the code a sandboxed host
+    /// answers a refused assertion with. The fake returns it so the failure
+    /// path runs against the value the platform really produces (review L3).
     const FAKE_REFUSAL: i32 = 0xe000_02e2u32 as i32;
 
     impl FakePower {

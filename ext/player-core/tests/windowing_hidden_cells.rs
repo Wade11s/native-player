@@ -14,6 +14,11 @@
 //!   hides the cell whose layout still shows it, and restoring it shows the
 //!   cell again — no layout change involved.
 //!
+//! Both paths are measured: three layout hide/show cycles **and** three
+//! minimize/restore cycles, and **every** sample is asserted `< 50 ms` (review
+//! N7). The wait loop ticks at 1 ms so its own quantization is not part of the
+//! measurement.
+//!
 //! Cleanup is an RAII guard: every source this test opens is closed by its
 //! `Drop`, so a panic in a middle assertion never leaves an mpv handle or a
 //! render context behind (review M9). The sources are only opened after the
@@ -36,15 +41,19 @@ use player_core::render::{SourceMetrics, sources};
 use player_core::windowing::Windowing;
 
 /// The resume policy: a cell that comes back on screen owes a frame within
-/// this (SPEC §8.5, `windowing::RESUME_BUDGET_MS`). The measured resume on the
-/// dev machine is ~12 ms; the measurement below is the median of three
-/// trials, so one scheduler preemption cannot hide a renderer that really
-/// waits for mpv's next frame.
+/// this (SPEC §8.5, `windowing::RESUME_BUDGET_MS`). Every measured sample on
+/// both paths is asserted against it, and the observed samples sit an order of
+/// magnitude below it (~5–15 ms), so a scheduler preemption cannot hide a
+/// renderer that really waits for mpv's next frame.
 const RESUME_BOUND: Duration = Duration::from_millis(50);
 
 /// How many hide/show cycles measure the resume; every one must be inside
 /// [`RESUME_BOUND`].
 const RESUME_TRIALS: usize = 3;
+
+/// How many minimize/restore cycles measure the resume through the window path;
+/// every one must be inside [`RESUME_BOUND`] too (review N7).
+const WINDOW_TRIALS: usize = 3;
 
 /// How long the first picture may take to decode.
 const FIRST_FRAME_BOUND: Duration = Duration::from_secs(20);
@@ -158,18 +167,19 @@ where
         if condition() {
             return true;
         }
-        std::thread::sleep(Duration::from_millis(5));
+        // 1 ms, not 5–20 ms: the measured resume is wakeup-to-first-frame and
+        // a coarse poll would add its own quantization to the sample (N7).
+        std::thread::sleep(Duration::from_millis(1));
     }
     condition()
 }
 
-/// Hides the cell and waits for the frame already in flight to land, so the
-/// counters settle before the next sample.
+/// Hides the cell **through the app's bridge** (`Windowing.setCellVisibility`)
+/// and waits for the frame already in flight to land, so the counters settle
+/// before the next sample. Review N7: the layout hide used to call
+/// `VideoSource::set_visible` directly, which is not the path the app takes.
 fn hide_and_settle(id: &str) {
-    sources()
-        .get(id)
-        .expect("the source is open")
-        .set_visible(false);
+    Windowing::set_cell_visibility(TEST_WINDOW.to_owned(), id.to_owned(), false);
     std::thread::sleep(Duration::from_millis(200));
 }
 
@@ -230,47 +240,66 @@ fn a_hidden_cell_skips_frames_and_draws_again_when_shown() {
     let layout_visible = Windowing::cell_visibility(TEST_WINDOW.to_owned(), id.clone());
     assert!(layout_visible);
 
-    Windowing::session_away(TEST_WINDOW.to_owned(), true);
-    std::thread::sleep(Duration::from_millis(200));
-    let away_start = metrics_of(&id);
-    assert!(
-        !away_start.visible,
-        "{test_name}: a minimized window's cell is not visible"
-    );
-    std::thread::sleep(Duration::from_millis(400));
-    let away_end = metrics_of(&id);
-    assert!(
-        away_end.frames_skipped > away_start.frames_skipped,
-        "{test_name}: the hidden cell drains frames with skip_rendering: {} → {}",
-        away_start.frames_skipped,
-        away_end.frames_skipped
-    );
-    assert_eq!(
-        away_end.frames_rendered, away_start.frames_rendered,
-        "{test_name}: nothing is drawn or uploaded while the window is away"
-    );
+    // ---- the window path: three minimize/restore cycles, every restore
+    // inside the same 50 ms policy. Review N7: the window restore used to
+    // allow 200 ms and assert nothing, so it could not fail.
+    let mut window_resumes = Vec::with_capacity(WINDOW_TRIALS);
+    for trial in 0..WINDOW_TRIALS {
+        Windowing::session_away(TEST_WINDOW.to_owned(), true);
+        std::thread::sleep(Duration::from_millis(150));
+        let away_start = metrics_of(&id);
+        assert!(
+            !away_start.visible,
+            "{test_name}: window trial {trial}: a minimized window's cell is not visible"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+        let away_end = metrics_of(&id);
+        assert!(
+            away_end.frames_skipped > away_start.frames_skipped,
+            "{test_name}: window trial {trial}: the hidden cell drains frames with \
+             skip_rendering: {} → {}",
+            away_start.frames_skipped,
+            away_end.frames_skipped
+        );
+        assert_eq!(
+            away_end.frames_rendered, away_start.frames_rendered,
+            "{test_name}: window trial {trial}: nothing is drawn while the window is away"
+        );
 
-    // Restoring the window brings the cell back at once, with no layout change
-    // and no windowing fake in the way.
-    let mut resumes = Vec::with_capacity(RESUME_TRIALS);
-    let restored_at = Instant::now();
-    Windowing::session_away(TEST_WINDOW.to_owned(), false);
-    let restored = wait_for(
-        || frames_rendered(&id) > away_end.frames_rendered,
-        RESUME_BOUND * 4,
-    );
-    let restore_resume = restored_at.elapsed();
-    assert!(
-        restored,
-        "{test_name}: the restored window's cell draws again (measured {restore_resume:?})"
-    );
-    resumes.push(restore_resume);
-    assert!(
-        Windowing::cell_visibility(TEST_WINDOW.to_owned(), id.clone()),
-        "{test_name}: the cell reports visible again"
-    );
+        // Restoring the window brings the cell back at once, with no layout
+        // change and no windowing fake in the way. `set_visible(true)` pokes
+        // the render worker (`request_redraw` + `notify`), so this measures the
+        // real wakeup-to-first-frame latency, and the 1 ms wait loop does not
+        // quantize it (N7).
+        let before = frames_rendered(&id);
+        let shown_at = Instant::now();
+        Windowing::session_away(TEST_WINDOW.to_owned(), false);
+        let drew = wait_for(|| frames_rendered(&id) > before, RESUME_BOUND * 4);
+        let resume = shown_at.elapsed();
+        assert!(
+            drew,
+            "{test_name}: window trial {trial} draws again within {:?} (measured {resume:?})",
+            RESUME_BOUND * 4
+        );
+        assert!(
+            resume < RESUME_BOUND,
+            "{test_name}: window trial {trial} resume {resume:?} is outside the {} ms policy",
+            RESUME_BOUND.as_millis()
+        );
+        assert!(
+            Windowing::cell_visibility(TEST_WINDOW.to_owned(), id.clone()),
+            "{test_name}: window trial {trial}: the cell reports visible again"
+        );
+        eprintln!(
+            "hidden-cell window-away resume trial {trial}: {resume:?} via \
+             Windowing.sessionAway(false) (policy: {} ms)",
+            RESUME_BOUND.as_millis()
+        );
+        window_resumes.push(resume);
+    }
 
     // ---- the layout path: three hide/show cycles, every resume inside 50 ms
+    let mut layout_resumes = Vec::with_capacity(RESUME_TRIALS);
     for trial in 0..RESUME_TRIALS {
         hide_and_settle(&id);
         let hidden_start = metrics_of(&id);
@@ -286,13 +315,13 @@ fn a_hidden_cell_skips_frames_and_draws_again_when_shown() {
             "{test_name}: trial {trial} drew nothing while hidden"
         );
 
-        let visible_flag =
-            Windowing::set_cell_visibility(TEST_WINDOW.to_owned(), id.clone(), true);
-        assert!(visible_flag, "{test_name}: trial {trial} reports the cell visible");
         let before = frames_rendered(&id);
         let shown_at = Instant::now();
+        let visible_flag =
+            Windowing::set_cell_visibility(TEST_WINDOW.to_owned(), id.clone(), true);
         let drew = wait_for(|| frames_rendered(&id) > before, RESUME_BOUND * 4);
         let resume = shown_at.elapsed();
+        assert!(visible_flag, "{test_name}: trial {trial} reports the cell visible");
         assert!(
             drew,
             "{test_name}: trial {trial} drew again within {:?} (measured {resume:?})",
@@ -304,32 +333,46 @@ fn a_hidden_cell_skips_frames_and_draws_again_when_shown() {
             RESUME_BOUND.as_millis()
         );
         eprintln!(
-            "hidden-cell resume trial {trial}: {resume:?} via Windowing.setCellVisibility \
-             (policy: {} ms)",
+            "hidden-cell layout resume trial {trial}: {resume:?} via \
+             Windowing.setCellVisibility (policy: {} ms)",
             RESUME_BOUND.as_millis()
         );
-        resumes.push(resume);
+        layout_resumes.push(resume);
 
         // Back into the layout-hidden state for the next trial.
         Windowing::set_cell_visibility(TEST_WINDOW.to_owned(), id.clone(), false);
     }
 
-    resumes.sort();
-    let median = resumes[resumes.len() / 2];
-    assert!(
-        median < RESUME_BOUND,
-        "{test_name}: the median resume {median:?} is outside the {} ms policy",
-        RESUME_BOUND.as_millis()
-    );
+    // Every measured sample — window path and layout path alike — is asserted
+    // `< 50 ms`, which is exactly what the spike document claims (N7). The
+    // median and the maximum are reported for the record.
+    let mut samples: Vec<Duration> = window_resumes
+        .iter()
+        .chain(layout_resumes.iter())
+        .copied()
+        .collect();
+    for (index, sample) in samples.iter().enumerate() {
+        assert!(
+            *sample < RESUME_BOUND,
+            "{test_name}: resume sample {index} ({sample:?}) is outside the {} ms policy",
+            RESUME_BOUND.as_millis()
+        );
+    }
+    assert_eq!(samples.len(), WINDOW_TRIALS + RESUME_TRIALS);
+    samples.sort();
+    let median = samples[samples.len() / 2];
+    let maximum = *samples.last().expect("at least one sample");
     eprintln!(
-        "hidden-cell resumes: {resumes:?} (median {median:?}, policy {} ms)",
+        "hidden-cell resumes: {WINDOW_TRIALS} window-path + {RESUME_TRIALS} layout-path \
+         samples: {samples:?} (median {median:?}, max {maximum:?}, policy {} ms; every \
+         sample asserted below it)",
         RESUME_BOUND.as_millis()
     );
 
     // The counters never run backwards and the last frame is kept for the way
     // back.
     let final_metrics = metrics_of(&id);
-    assert!(final_metrics.frames_skipped >= away_end.frames_skipped);
+    assert!(final_metrics.frames_skipped > 0);
     assert!(
         sources().get(&id).expect("open").latest().is_some(),
         "the last frame taken stays for the way back"

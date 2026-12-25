@@ -133,6 +133,48 @@ fn wait_for_playback(id: &str, expected: PlaybackState) -> bool {
     playback_of(id) == expected
 }
 
+/// Waits until the session **really** plays: a fresh autoplay session starts
+/// optimistically `Playing` while it is still `Loading` (`engine/session.rs`,
+/// the `Core` a new session starts with), so a single `Playing` observation can
+/// be that optimistic value rather than mpv's. Three consecutive `Playing`
+/// observations 20 ms apart mean the roster really says so, which is what the
+/// `pause_minimized` snapshot reads a moment later.
+fn wait_for_stable_playing(id: &str, test_name: &str) {
+    let mut consecutive = 0;
+    let started = Instant::now();
+    while consecutive < 3 && started.elapsed() < STATE_BOUND {
+        if playback_of(id) == PlaybackState::Playing {
+            consecutive += 1;
+        } else {
+            consecutive = 0;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        consecutive >= 3,
+        "{test_name}: session {id} keeps playing (the roster reports {:?})",
+        playback_of(id)
+    );
+}
+
+/// Whether the engine still has `id` (its roster is the one source of truth).
+fn session_is_open(id: &str) -> bool {
+    engine_handle().session(id).is_ok()
+}
+
+/// Waits for a closed session to leave the engine's roster, then asserts it
+/// did: `close_session` shuts the backend down with a bounded wait.
+fn wait_for_closed(id: &str, test_name: &str) {
+    let started = Instant::now();
+    while started.elapsed() < STATE_BOUND && session_is_open(id) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !session_is_open(id),
+        "{test_name}: session {id} left the roster after close_session"
+    );
+}
+
 fn test_clip(test_name: &str) -> Option<String> {
     let clip = sources().test_media().first().cloned();
     if clip.is_none() {
@@ -165,20 +207,29 @@ fn minimizing_pauses_real_sessions_and_resumes_only_what_it_paused() {
 
     minimize_matrix(&clip, test_name);
     manual_pause_while_away(&clip, test_name);
+    two_windows_pause_their_own_sessions(&clip, test_name);
 }
 
 fn minimize_matrix(clip: &str, test_name: &str) {
     let mut sessions = TestSessions::new();
     let playing = sessions.open(clip, true, test_name);
     let paused = sessions.open(clip, false, test_name);
-    assert!(
-        wait_for_playback(&playing, PlaybackState::Playing),
-        "{test_name}: the first session really plays"
-    );
+    wait_for_stable_playing(&playing, test_name);
     assert_ne!(
         playback_of(&paused),
         PlaybackState::Playing,
         "{test_name}: the second session is the user's, not playing"
+    );
+
+    // The shell reports the sessions this window's cells own (review N3): the
+    // `pause_minimized` reducer only ever sees these.
+    Windowing::set_window_sessions(TEST_WINDOW.to_owned(), sessions.ids.clone());
+    let mut owned = sessions.ids.clone();
+    owned.sort();
+    assert_eq!(
+        Windowing::window_sessions(TEST_WINDOW.to_owned()),
+        owned,
+        "{test_name}: the window owns exactly the sessions it reported"
     );
 
     Windowing::set_pause_minimized(TEST_WINDOW.to_owned(), true);
@@ -256,8 +307,10 @@ fn minimize_matrix(clip: &str, test_name: &str) {
     // Nothing plays any more: the assertion is let go.
     for id in sessions.ids.clone() {
         let _ = engine_handle().close_session(&id);
+        wait_for_closed(&id, test_name);
     }
     sessions.ids.clear();
+    Windowing::set_window_sessions(TEST_WINDOW.to_owned(), Vec::new());
     assert_eq!(
         Windowing::power_refresh(true),
         "none",
@@ -270,14 +323,16 @@ fn manual_pause_while_away(clip: &str, test_name: &str) {
     // M10: the app pauses the cell when the window goes away, the user pauses
     // it again while minimized (an explicit pause command in the shell), and
     // the window coming back must leave it paused.
+    //
+    // N9: the sessions this phase opens are closed by the guard's `Drop`, and
+    // the test asserts they really left the roster — no `ids.clear()` that
+    // throws away the only handle to a live session.
     let window = "rust-test-sessions-manual";
     let mut sessions = TestSessions::new();
     let playing = sessions.open(clip, true, test_name);
-    assert!(
-        wait_for_playback(&playing, PlaybackState::Playing),
-        "{test_name}: the session really plays"
-    );
+    wait_for_stable_playing(&playing, test_name);
     Windowing::set_pause_minimized(window.to_owned(), true);
+    Windowing::set_window_sessions(window.to_owned(), vec![playing.clone()]);
 
     let away = Windowing::session_away(window.to_owned(), true);
     assert_eq!(away.paused, [playing.clone()]);
@@ -304,7 +359,90 @@ fn manual_pause_while_away(clip: &str, test_name: &str) {
     );
 
     Windowing::forget_window(window.to_owned());
-    sessions.ids.clear();
+    // The guard closes the session it opened (no `clear()`): assert the close
+    // really happened, in the roster, after the guard goes away.
+    drop(sessions);
+    wait_for_closed(&playing, test_name);
+}
+
+fn two_windows_pause_their_own_sessions(clip: &str, test_name: &str) {
+    // Review N3: two windows, two sessions, one owner each. Minimizing window
+    // A pauses only A's session and leaves B's playing; restoring A resumes
+    // only A's; B's own away transition still works and never touched A's.
+    let window_a = "rust-test-sessions-window-a";
+    let window_b = "rust-test-sessions-window-b";
+    let mut sessions = TestSessions::new();
+    let first = sessions.open(clip, true, test_name);
+    let second = sessions.open(clip, true, test_name);
+    wait_for_stable_playing(&first, test_name);
+    wait_for_stable_playing(&second, test_name);
+
+    Windowing::set_pause_minimized(window_a.to_owned(), true);
+    Windowing::set_pause_minimized(window_b.to_owned(), true);
+    Windowing::set_window_sessions(window_a.to_owned(), vec![first.clone()]);
+    Windowing::set_window_sessions(window_b.to_owned(), vec![second.clone()]);
+
+    // A goes away: only A's session pauses.
+    let away_a = Windowing::session_away(window_a.to_owned(), true);
+    assert_eq!(
+        away_a.paused,
+        [first.clone()],
+        "{test_name}: window A pauses exactly its own session"
+    );
+    assert!(
+        wait_for_playback(&first, PlaybackState::Paused),
+        "{test_name}: window A's session really paused"
+    );
+    assert_eq!(
+        playback_of(&second),
+        PlaybackState::Playing,
+        "{test_name}: window B's session keeps playing while A is away"
+    );
+    assert_eq!(
+        Windowing::auto_paused_sessions(window_a.to_owned()),
+        [first.clone()]
+    );
+    assert!(
+        Windowing::auto_paused_sessions(window_b.to_owned()).is_empty(),
+        "{test_name}: window B has nothing to resume"
+    );
+
+    // A comes back: only A's session resumes.
+    let back_a = Windowing::session_away(window_a.to_owned(), false);
+    assert_eq!(back_a.resumed, [first.clone()]);
+    assert!(
+        wait_for_playback(&first, PlaybackState::Playing),
+        "{test_name}: window A's session really plays again"
+    );
+    assert_eq!(
+        playback_of(&second),
+        PlaybackState::Playing,
+        "{test_name}: window B's session was untouched by A's round trip"
+    );
+
+    // B's own away transition works and leaves A alone.
+    let away_b = Windowing::session_away(window_b.to_owned(), true);
+    assert_eq!(away_b.paused, [second.clone()]);
+    assert!(
+        wait_for_playback(&second, PlaybackState::Paused),
+        "{test_name}: window B's session really paused"
+    );
+    assert_eq!(
+        playback_of(&first),
+        PlaybackState::Playing,
+        "{test_name}: window A's session keeps playing while B is away"
+    );
+    assert_eq!(
+        Windowing::session_away(window_b.to_owned(), false).resumed,
+        [second.clone()]
+    );
+
+    Windowing::forget_window(window_a.to_owned());
+    Windowing::forget_window(window_b.to_owned());
+    // The guard closes both; assert the roster no longer holds them.
+    drop(sessions);
+    wait_for_closed(&first, test_name);
+    wait_for_closed(&second, test_name);
 }
 
 impl TestSessions {
