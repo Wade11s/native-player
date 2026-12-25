@@ -4,9 +4,12 @@ on:
   # Trigger on branch pushes (all branches): `push` jobs get macOS runners in
   # seconds here, whereas `pull_request` merge-ref jobs were stuck in GitHub's
   # PR queue. Branch protection matches the `check` job name on the commit SHA.
+  # Run on branch pushes (PR heads) but skip automatic main pushes so merged
+  # main runs do not starve PR check runs on the scarce macOS runner pool.
   push:
     branches:
       - "**"
+      - "!main"
   workflow_dispatch:
 
 permissions:
