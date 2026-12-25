@@ -41,6 +41,17 @@ option and `app.setColorScheme` change the OS appearance on a target; the
 tests use the app's own toggle (`setColorScheme` from `nsh` is surface-local)
 instead. `reducedMotion` in `open` is an app-engine launch option and safe.
 
+**Overlays on a real host show asynchronously**: a `Select` popup (or any
+overlay window) is a platform window of its own, and the trigger's press
+step can resolve before its rows are on screen. Always `app.waitFor` an
+option's text before pressing it (with an explicit `timeout` — a real host
+under load can take seconds), the pattern every later issue's Selects
+(`Settings`, `Parameters`) should follow. The `nsh/base` `Select` renders
+its rows as ordinary views (reachable by `text:`/`label:`), so no special
+step is needed once it is shown; on macOS its popup opens with the chosen
+row over the trigger (`cover` default), matching the system's pop-up
+buttons.
+
 `open`'s `modules` stand-ins are **headless-only**: under `--target` the
 option is rejected with `ERR_NSH_TEST_UNSUPPORTED`, which
 `App.stubs.test.tsx` catches to skip itself. Keep it that way: files that

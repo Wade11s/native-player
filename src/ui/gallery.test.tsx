@@ -32,6 +32,11 @@ test("the select opens, chooses an option, and follows the value", async () => {
   const app: App = await openGallery();
   expect(app.texts()).toContain("Quality: high");
   await app.press("label:Playback quality");
+  // On a real host the popup is a platform window of its own that shows
+  // after the trigger's press step has resolved; wait for the option to
+  // be on screen before pressing it (headless shows it at once). A real
+  // host under load can take seconds, hence the explicit timeout.
+  await app.waitFor("text:Best", { timeout: 15_000 });
   await app.press("text:Best");
   await app.waitFor("text:Quality: best");
   // Choosing closed the popup: the trigger holds the chosen title.
@@ -41,23 +46,25 @@ test("the select opens, chooses an option, and follows the value", async () => {
 
 test("the dialog opens, cancels, reopens, and confirms", async () => {
   const app: App = await openGallery();
+  // Like the Select popup, a dialog is a platform window that shows after
+  // the opening press step has resolved; every appearance is waited for.
   await app.press("text:Show dialog");
-  await app.waitFor("text:Reset settings?");
+  await app.waitFor("text:Reset settings?", { timeout: 15_000 });
   expect(app.texts()).toContain("The action cannot be undone.");
   // Cancel closes it and resets nothing.
   await app.press("role:button[Cancel]");
-  await app.waitFor("text:Reset settings?", { state: "gone" });
+  await app.waitFor("text:Reset settings?", { state: "gone", timeout: 15_000 });
   expect(app.shows("id:gallery-reset")).toBe(false);
   // Escape closes it too.
   await app.press("text:Show dialog");
-  await app.waitFor("text:Reset settings?");
+  await app.waitFor("text:Reset settings?", { timeout: 15_000 });
   await app.keyboard.press("escape");
-  await app.waitFor("text:Reset settings?", { state: "gone" });
+  await app.waitFor("text:Reset settings?", { state: "gone", timeout: 15_000 });
   // Confirm resets.
   await app.press("text:Show dialog");
-  await app.waitFor("text:Reset settings?");
+  await app.waitFor("text:Reset settings?", { timeout: 15_000 });
   await app.press("role:button[Reset]");
-  await app.waitFor("id:gallery-reset");
+  await app.waitFor("id:gallery-reset", { timeout: 15_000 });
   expect(app.texts()).toContain("Settings were reset.");
 });
 

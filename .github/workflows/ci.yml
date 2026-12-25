@@ -10,9 +10,8 @@ permissions:
 
 env:
   # NSH builds its generated host workspace (`.nsh/rust`) through Cargo;
-  # a shared target dir keeps every build in one cacheable place. Standard
-  # Cargo honors it (verified locally with rustup's cargo; the huacnlee
-  # fork ignores it, which is harmless in CI).
+  # a shared target dir keeps every build in one cacheable place
+  # (verified: standard Cargo honors it for the NSH host workspace).
   CARGO_TARGET_DIR: ${{ github.workspace }}/.nsh/cargo-target
 
 jobs:
@@ -61,7 +60,7 @@ jobs:
             ~/.cargo/registry
           key: rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-${{ hashFiles('ext/player-core/Cargo.lock', 'ext/player-core/Cargo.toml', 'nsh.lock') }}
           restore-keys: |
-            rust-${{ runner.OS }}-${{ runner.arch }}-nsh-0.10.1-
+            rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-
 
       # One script runs check + build + tests and fails on any warning the
       # tools print (they exit 0 on warnings themselves).
