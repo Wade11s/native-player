@@ -10,6 +10,7 @@ import {
   ALWAYS_ON_TOP_LEVEL,
   alwaysOnTopLevel,
   cellVisible,
+  countOwnedInRoster,
   nextFullscreenMode,
   windowStatePlan,
   windowStateToSave,
@@ -109,4 +110,34 @@ test("a cell is drawn only while its layout and its window say so", () => {
   expect(cellVisible(false, false)).toBe(false);
   expect(cellVisible(true, true)).toBe(false);
   expect(cellVisible(true, false)).toBe(false);
+});
+
+test("the roster absence check counts the ids that were opened, not an emptied array", () => {
+  // Review R3-M2: the preview used to overwrite its closed-id list on every
+  // cleanup, so a second cleanup made `owned sessions 0` a tautology. The
+  // check filters the **roster** by every id the preview ever opened.
+  const tracked = ["s1", "s2"];
+
+  // (a) A close that did nothing leaves the id in the roster: the answer is
+  // non-zero (the leak this test exists to catch), not `0`.
+  expect(countOwnedInRoster(tracked, ["s1", "s9"])).toBe(1);
+  expect(countOwnedInRoster(tracked, ["s1", "s2"])).toBe(2);
+
+  // (b) Both really closed: the roster no longer holds them.
+  expect(countOwnedInRoster(tracked, [])).toBe(0);
+  expect(countOwnedInRoster(tracked, ["s9"])).toBe(0);
+
+  // (c) A repeated cleanup does not erase what was tracked: the same list
+  // still answers `0` only because the roster is empty, and it keeps its
+  // length (the read-out's `tracked` count). A cleanup that reassigned the
+  // list to `[]` would answer `0` for the wrong reason.
+  const allOpened: string[] = [...tracked];
+  const cleanup = (): number => countOwnedInRoster(allOpened, []);
+  expect(cleanup()).toBe(0);
+  expect(cleanup()).toBe(0);
+  expect(allOpened.length).toBe(2);
+  expect(countOwnedInRoster(allOpened, ["s2"])).toBe(1);
+
+  // An id tracked twice is one session, not two.
+  expect(countOwnedInRoster(["s1", "s1"], ["s1"])).toBe(1);
 });

@@ -12,6 +12,7 @@ export {
   ALWAYS_ON_TOP_LEVEL,
   alwaysOnTopLevel,
   cellVisible,
+  countOwnedInRoster,
   nextFullscreenMode,
   type PlaylistWindowState,
   type WindowStatePlan,

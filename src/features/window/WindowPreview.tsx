@@ -19,12 +19,18 @@
 // by the pure policy and the controller's unit test.
 //
 // Cleanup: `Application.on("quit")` shuts the controller down (power released,
-// cursor shown, timers cancelled, per-window state forgotten), and the
-// "Normalize" control is what a native test's `finally` presses — restore the
-// window, come back from away, close **this preview's own** sessions and its
-// render source, show the cursor. The sessions and the source are tracked by
-// id: a run in a shared process never closes another run's work (review N5).
+// cursor shown, timers cancelled, per-window state forgotten), the `Preview`
+// component registers `cleanup(...)` so a window that closes or unmounts
+// **without** the app quitting forgets its per-window state too (review
+// R3-M1), and the "Normalize" control is what a native test's `finally`
+// presses — restore the window, come back from away, close **this preview's
+// own** sessions and its render source, show the cursor, then `dispose()` the
+// window's per-window state. The sessions and the source are tracked by id: a
+// run in a shared process never closes another run's work (review N5), and the
+// ids it opened are kept until the read-out proves they left the roster, even
+// across repeated cleanup (review R3-M2).
 import {
+  cleanup,
   colorScheme,
   type JSX,
   gpuView,
@@ -39,6 +45,7 @@ import { Application, Window, windowState } from "nsh/desktop";
 import { PlayerEngine, VideoGrid, Windowing } from "player-core";
 import { Button, Switch } from "../../ui";
 import {
+  countOwnedInRoster,
   type PlaylistWindowState,
   type TitleGrid,
   WindowController,
@@ -94,6 +101,16 @@ const cellState = signal("one cell in the layout · visible");
 const cleanupState = signal("cleanup: not run");
 const renderState = signal("no render source");
 const pauseMinimized = signal(true);
+/** Whether the cursor's idle deadline is pending (review R3-M3). */
+const cursorTimerArmed = signal(false);
+/** Whether the policy was told a modal is open (review R3-M3). */
+const modalOpen = signal(false);
+/**
+ * Whether `Windowing` still holds this window's per-window state (review
+ * R3-M1): `no` after `dispose()`, which is what a leaked close would leave
+ * `yes`.
+ */
+const windowInBridge = signal(false);
 
 /** The session the pause control acts on. */
 const SAVED_WINDOW_STATE: PlaylistWindowState = {
@@ -123,15 +140,26 @@ const cellVisibleInLayout = signal(true);
  */
 let ownedSessions: string[] = [];
 /**
- * The ids the last cleanup closed (its proof of absence): the read-out filters
- * the engine's roster by these, so `owned sessions 0` means "the roster no
- * longer holds any of them", not "the array was cleared".
+ * Every session id this preview **ever** opened, in order, never cleared
+ * (review R3-M2). Cleanup's proof of absence filters the engine's roster by
+ * this list, so a second cleanup (the body's "Close", then `finally`'s
+ * "Normalize") cannot make `owned sessions 0` a tautology about an array it
+ * just emptied: `tracked` stays, and only a roster that really dropped them
+ * answers `in roster 0`.
  */
-let closedSessions: string[] = [];
+let allOpenedSessionIds: string[] = [];
+/**
+ * Whether this preview already disposed its window's per-window state (review
+ * R3-M1). The ref callback, `refresh()` and the quit listener keep running
+ * after a close, so every bridge call that would re-create the forgotten
+ * window is skipped once this is set (a closed window must not resurrect
+ * itself just to fill a read-out).
+ */
+let previewDisposed = false;
 
 /** Reads the controller's state into the preview's signals. */
 function refresh(): void {
-  if (controller === null) {
+  if (controller === null || previewDisposed) {
     return;
   }
   titleText.set(controller.currentTitle());
@@ -144,11 +172,14 @@ function refresh(): void {
     onMainThread.set(view.lastApplyOnMainThread);
     appkitHidden.set(view.appkitHidden);
   }
+  cursorTimerArmed.set(controller.isCursorTimerArmed());
+  modalOpen.set(controller.isModalOpen());
   alwaysOnTop.set(controller.isAlwaysOnTop());
   powerMode.set(Windowing.powerMode());
   awayText.set(Windowing.isAway(WINDOW_ID) ? "yes" : "no");
   autoPaused.set(Windowing.autoPausedSessions(WINDOW_ID).length);
   pauseMinimized.set(Windowing.isPauseMinimized(WINDOW_ID));
+  windowInBridge.set(Windowing.windowIds().includes(WINDOW_ID));
   refreshSessions();
 }
 
@@ -162,9 +193,17 @@ function refreshSessions(): void {
   // app or the user is not playing. `all` is a diagnostic only: the assertions
   // read the owned counts, which unrelated sessions cannot disturb (N5).
   const pausedCount = owned.length - playingCount;
+  // `tracked` is every id this preview opened (never cleared, review R3-M2)
+  // and `in roster` is how many of those the engine still holds: the pair is
+  // the assertion that a close really closed, even when a second cleanup runs.
+  const tracked = allOpenedSessionIds.length;
+  const remaining = countOwnedInRoster(
+    allOpenedSessionIds,
+    all.map((session) => session.id),
+  );
   sessionState.set(
     `owned sessions ${owned.length} · playing ${playingCount} · paused ${pausedCount}` +
-      ` · all ${all.length}`,
+      ` · tracked ${tracked} · in roster ${remaining} · all ${all.length}`,
   );
   sessionId.set(owned[0]?.id ?? "no session");
 }
@@ -182,6 +221,7 @@ function openSession(paused: boolean): void {
     ? PlayerEngine.createSessionPaused(clip, SILENT_OPTIONS)
     : PlayerEngine.createSession(clip, SILENT_OPTIONS);
   ownedSessions = [...ownedSessions, id];
+  allOpenedSessionIds = [...allOpenedSessionIds, id];
   // The window owns exactly these sessions: its `pause_minimized` reducer
   // never sees another window's (review N3).
   controller?.setWindowSessions(ownedSessions);
@@ -201,7 +241,8 @@ function closeOwnedSessions(): void {
     }
   }
   ownedSessions = [];
-  closedSessions = closing;
+  // `allOpenedSessionIds` is **not** touched: it is the proof of absence and
+  // erasing it here is exactly the tautology R3-M2 named.
   controller?.setWindowSessions([]);
 }
 
@@ -262,6 +303,15 @@ function Section(props: { heading: string; children?: JSX.Element }) {
 }
 
 function Preview() {
+  // A window that closes or unmounts **without** the app quitting forgets its
+  // per-window state here (review R3-M1): the bridge's title memory, the
+  // `pause_minimized` reducer, the cells and the owned sessions go with the
+  // window, so a closed window can never keep the away aggregate (or the
+  // display-sleep mode) from the grave. `dispose()` is synchronous and
+  // idempotent, so the quit listener that follows changes nothing.
+  cleanup(() => {
+    disposePreviewWindow();
+  });
   return (
     <View class="flex-1 gap-3 bg-background p-5">
       <Text role="header" class="text-base font-semibold text-foreground">
@@ -407,7 +457,8 @@ function Preview() {
           </Button>
         </Row>
         <Text testID="preview-mode" class="text-xs text-muted-foreground">
-          {`Mode: ${windowMode()} · minimized: ${windowMinimized() ? "yes" : "no"}`}
+          {`Mode: ${windowMode()} · minimized: ${windowMinimized() ? "yes" : "no"}` +
+            ` · window in bridge: ${windowInBridge() ? "yes" : "no"}`}
         </Text>
         <Text testID="preview-fullscreen-restore" class="text-xs text-muted-foreground">
           {`Fullscreen returns to: ${controller?.fullscreenRestoreMode() ?? "normal"}`}
@@ -643,7 +694,9 @@ function Preview() {
           {`Cursor: ${cursorHidden() ? "hidden" : "visible"} · hide ${hideCalls()}` +
             ` · unhide ${unhideCalls()} · applies ${applyCount()}` +
             ` · main thread: ${onMainThread() ? "yes" : "no"}` +
-            ` · appkit: ${appkitHidden() ? "hidden" : "visible"}`}
+            ` · appkit: ${appkitHidden() ? "hidden" : "visible"}` +
+            ` · timer: ${cursorTimerArmed() ? "armed" : "off"}` +
+            ` · modal: ${modalOpen() ? "yes" : "no"}`}
         </Text>
         <Row>
           <Switch
@@ -788,25 +841,64 @@ async function normalize(): Promise<void> {
   controller.refreshPower(true);
   refresh();
   refreshRender();
+  // Last, so every state above was still applied by the live controller: the
+  // window's per-window state goes away with it (review R3-M1). `dispose()`
+  // recomputes the display-sleep aggregate without this window, which is why
+  // the "power" part of the read-out is read after it. Idempotent, so the
+  // `finally` that presses Normalize again (or a close that already disposed)
+  // issues nothing new.
+  disposePreviewWindow();
+  cleanupState.set(cleanupLine());
+}
+
+/**
+ * The cleanup read-out: the cursor and AppKit agree, the window is restored,
+ * **this preview's own** sessions are gone from the engine's roster (counted
+ * from every id it opened, review R3-M2), the bridge no longer holds the
+ * window's per-window state (review R3-M1) and no power assertion is held.
+ */
+function cleanupLine(): string {
   const cursor = Windowing.cursorState();
-  cleanupState.set(
+  return (
     `cleanup: cursor ${cursor.hidden ? "hidden" : "visible"}` +
-      ` · appkit ${cursor.appkitHidden ? "hidden" : "visible"}` +
-      ` · minimized ${windowMinimized() ? "yes" : "no"}` +
-      ` · owned sessions ${ownedSessionsCount()}` +
-      ` · power ${Windowing.powerMode()}`,
+    ` · appkit ${cursor.appkitHidden ? "hidden" : "visible"}` +
+    ` · minimized ${windowMinimized() ? "yes" : "no"}` +
+    ` · owned sessions ${ownedSessionsCount()}` +
+    ` · tracked ${allOpenedSessionIds.length}` +
+    ` · in roster ${remainingInRoster()}` +
+    ` · window in bridge ${Windowing.windowIds().includes(WINDOW_ID) ? "yes" : "no"}` +
+    ` · power ${Windowing.powerMode()}`
   );
+}
+
+/**
+ * Forgets this window's per-window state in the bridge (review R3-M1): the
+ * window closed, unmounted, or the test's Normalize ended the run. Also the
+ * last read-out update, so the screen says `window in bridge: no` without
+ * asking the bridge for the window it just forgot.
+ */
+function disposePreviewWindow(): void {
+  previewDisposed = true;
+  controller?.dispose();
+  windowInBridge.set(Windowing.windowIds().includes(WINDOW_ID));
+  cursorTimerArmed.set(controller?.isCursorTimerArmed() ?? false);
 }
 
 /**
  * How many of this preview's sessions the engine's roster still holds. After
  * cleanup this is 0 for the ids the preview opened and closed — a real check of
- * the roster, not of an array it just emptied (review N5).
+ * the roster, not of an array it just emptied (reviews N5/R3-M2).
  */
 function ownedSessionsCount(): number {
-  const roster = PlayerEngine.snapshot();
-  const tracked = new Set([...ownedSessions, ...closedSessions]);
-  return roster.filter((session) => tracked.has(session.id)).length;
+  return remainingInRoster();
+}
+
+/** The roster absence check itself (see [`countOwnedInRoster`]). */
+function remainingInRoster(): number {
+  return countOwnedInRoster(
+    allOpenedSessionIds,
+    PlayerEngine.snapshot().map((session) => session.id),
+  );
 }
 
 /** Applies the layout's visibility to the open render source, if any. */

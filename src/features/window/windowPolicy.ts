@@ -141,3 +141,32 @@ export function cellVisible(
 ): boolean {
   return !windowAway && visibleInLayout;
 }
+
+/**
+ * How many of the session ids `trackedIds` the engine's roster still holds
+ * (review R3-M2).
+ *
+ * Cleanup proves absence with the ids it **opened**, not with the array it just
+ * emptied: a read-out that filtered an array the cleanup itself cleared would
+ * answer `0` whether or not the sessions were really closed. Tracking the ids
+ * cumulatively and filtering the roster by them keeps the check non-vacuous
+ * across repeated cleanup (a test's "Close", then "Normalize" in `finally`):
+ * a roster that still holds one of them answers `1` or more, which a leak (or
+ * a `closeSession` that did nothing) cannot hide.
+ *
+ * Ids are counted once each, so a tracked list that repeats an id cannot
+ * inflate the answer.
+ */
+export function countOwnedInRoster(
+  trackedIds: readonly string[],
+  rosterIds: readonly string[],
+): number {
+  const roster = new Set(rosterIds);
+  let count = 0;
+  for (const id of new Set(trackedIds)) {
+    if (roster.has(id)) {
+      count += 1;
+    }
+  }
+  return count;
+}

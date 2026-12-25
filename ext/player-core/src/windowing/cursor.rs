@@ -360,12 +360,25 @@ impl<B: CursorBackend> CursorExecutor<B> {
         self.failed_calls
     }
 
-    /// Records a dispatch that never ran (the main-thread task was dropped or
-    /// its function panicked, so [`Self::reconcile`] was never reached). The
-    /// counter is the only evidence such a call left; `needs_reconcile()` still
-    /// says whether an action is owed (review L2).
-    pub fn note_dispatch_failure(&mut self) {
-        self.failed_calls += 1;
+    /// Records the outcome of one main-thread dispatch and answers its value
+    /// when the task really ran (review R3-L1).
+    ///
+    /// This is the **single** place a dispatched task's result is reported
+    /// back: production's `bridge::commit_cursor` awaits `run_on_main_thread`
+    /// and passes that `Result` here, so a task that never ran
+    /// (`MainThreadError::Dropped`) or panicked counts as a failed call
+    /// instead of being discarded — and the intent stays owed, because
+    /// [`Self::reconcile`] was never reached. The counter is the caller's
+    /// evidence that such a call happened; `needs_reconcile()` still says
+    /// whether an action is owed.
+    pub fn handle_dispatch_outcome<T, E>(&mut self, outcome: Result<T, E>) -> Option<T> {
+        match outcome {
+            Ok(value) => Some(value),
+            Err(_) => {
+                self.failed_calls += 1;
+                None
+            }
+        }
     }
 
     /// Whether AppKit disagrees with the intent (a refused call is owed).
@@ -901,21 +914,42 @@ mod tests {
 
     #[test]
     fn a_dispatch_that_never_ran_is_counted_as_a_failed_call() {
-        // Review L2: `commit_cursor` used to discard `MainThreadError`, so the
-        // `failedCalls` read-out stayed 0 while every dispatch was dropped.
+        // Reviews L2 and R3-L1: `commit_cursor` used to discard
+        // `MainThreadError`, so the `failedCalls` read-out stayed 0 while every
+        // dispatch was dropped. The test drives the **same handler** production
+        // uses (`CursorExecutor::handle_dispatch_outcome`, called from
+        // `bridge::commit_cursor` with the `run_on_main_thread` result) with the
+        // platform's own error type, so the Err → failed-call mapping is the one
+        // the app runs, not a counter poked by hand.
+        use nsh_core::main_thread::MainThreadError;
+
         let cursor = FakeCursor::working();
         let executor = executor_with(cursor.clone());
 
         // A fresh executor owes nothing and records nothing.
         assert_eq!(executor.borrow().failed_calls(), 0);
         assert!(!executor.borrow().needs_reconcile());
-        executor.borrow_mut().note_dispatch_failure();
+
+        // The surface went away before the task ran: the dispatch answered
+        // `Err(Dropped)`, the outcome production passes in.
+        let dropped: Result<CursorReconcile, MainThreadError> = Err(MainThreadError::Dropped);
+        let value = executor.borrow_mut().handle_dispatch_outcome(dropped);
+        assert!(value.is_none(), "a task that never ran has no value");
         assert_eq!(
             executor.borrow().failed_calls(),
             1,
             "a dropped task is a failed call"
         );
         assert!(!cursor.hidden(), "a call that never ran touches no platform");
+
+        // A dispatch that ran (the shape a successful task answers) is not a
+        // failure, and its value is handed back.
+        let ran: Result<CursorReconcile, MainThreadError> = Ok(CursorReconcile::Consistent);
+        assert_eq!(
+            executor.borrow_mut().handle_dispatch_outcome(ran),
+            Some(CursorReconcile::Consistent)
+        );
+        assert_eq!(executor.borrow().failed_calls(), 1, "a call that ran counts once");
 
         // The decision is still owed: the next dispatch applies it and counts
         // as a call that ran (so the failure count stays at one).

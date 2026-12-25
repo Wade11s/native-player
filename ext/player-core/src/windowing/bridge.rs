@@ -308,10 +308,10 @@ async fn commit_cursor() -> CursorStateView {
         // A task that never ran (`MainThreadError::Dropped`, or the main
         // thread's function panicked) is a failed call, not a silent success:
         // `CursorStateView.failedCalls` must reflect it instead of staying 0
-        // (review L2).
-        if dispatched.is_err() {
-            state().cursor.note_dispatch_failure();
-        }
+        // (reviews L2 and R3-L1). Every dispatch's outcome goes through the
+        // executor's one handler, which is also what the unit test drives with
+        // a failing `Result`.
+        let _ = state().cursor.handle_dispatch_outcome(dispatched);
     }
     CursorStateView::of(&state().cursor)
 }
@@ -803,24 +803,54 @@ mod tests {
         windows.insert("w1".to_owned(), window(false));
         windows.insert("w2".to_owned(), window(false));
         assert!(!all_windows_away(&windows), "both windows are in sight");
+        // Two playing sessions and every window in sight: the screen is held.
+        // This is the value `WindowingState::refresh_power` feeds to
+        // `KeepAwake::set_mode` (`keep_awake_mode(setting, playing, away)`), so
+        // the mode below is the firmware-level answer for this window set.
+        assert_eq!(
+            keep_awake_mode(true, 2, all_windows_away(&windows)),
+            KeepAwakeMode::Screen
+        );
 
         // w1 goes away while w2 is still in sight: not "every window away".
         windows.insert("w1".to_owned(), window(true));
         assert!(!all_windows_away(&windows));
+        assert_eq!(
+            keep_awake_mode(true, 2, all_windows_away(&windows)),
+            KeepAwakeMode::Screen
+        );
 
         // Closing the in-sight w2 leaves only the away w1: now every window is
-        // away (the aggregate recomputes from what remains).
+        // away (the aggregate recomputes from what remains) and the mode really
+        // recomputes with it — the system stays awake, the screen may sleep.
         windows.remove("w2");
         assert!(
             all_windows_away(&windows),
             "the only remaining window is away"
         );
+        assert_eq!(
+            keep_awake_mode(true, 2, all_windows_away(&windows)),
+            KeepAwakeMode::Sleep,
+            "forgetting the in-sight window recomputes the held mode, not just the flag"
+        );
 
         // Closing that one too leaves no window at all: nothing is away, so the
-        // display-sleep machine's away flag is false (the app owns no window).
+        // display-sleep machine's away flag is false (the app owns no window),
+        // and the mode then follows playback alone — a closed window leaves no
+        // mode of its own behind.
         windows.remove("w1");
         assert!(windows.is_empty());
         assert!(!all_windows_away(&windows), "no windows, nothing is away");
+        assert_eq!(
+            keep_awake_mode(true, 2, all_windows_away(&windows)),
+            KeepAwakeMode::Screen,
+            "no window away, videos playing: the screen is still held"
+        );
+        assert_eq!(
+            keep_awake_mode(true, 0, all_windows_away(&windows)),
+            KeepAwakeMode::None,
+            "nothing plays and no window is away"
+        );
     }
 
     #[test]

@@ -211,7 +211,25 @@ export class WindowController {
 
   /** Whether the cursor's idle timer is armed (a diagnostic). */
   cursorTimerArmed(): boolean {
+    return this.isCursorTimerArmed();
+  }
+
+  /**
+   * Whether the cursor's idle timer is armed **right now** (the preview's
+   * read-out, review R3-M3): `true` only while a tracked deadline is pending,
+   * so a control that arms, disarms or leaves an armed deadline alone is
+   * observable on the screen rather than inferred.
+   */
+  isCursorTimerArmed(): boolean {
     return this.cursorTimer !== undefined;
+  }
+
+  /**
+   * Whether the policy was last told a modal dialog is open (review R3-M3):
+   * the input that disarms auto-hiding while a modal is up.
+   */
+  isModalOpen(): boolean {
+    return this.inputs.modalOpen;
   }
 
   /** The mode a fullscreen exit would return to (a diagnostic). */

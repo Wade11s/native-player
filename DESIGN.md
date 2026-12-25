@@ -167,7 +167,7 @@ appearance).
 | Always on Top level change (`floating` / `normal`) | **None**: the window's level is set | Same | `windowController.test.tsx` + native run (levels requested and read back) |
 | Cell hidden by the layout or the window (visibility change) | **None**: the cell stops drawing (`skip_rendering`); it owes a frame at once on the way back (every measured sample 1–5.1 ms across runs, policy 50 ms — not an animation) | Same | `windowing_hidden_cells.rs` (real libmpv counters: 3 window-path + 3 layout-path hide/show cycles, **every** sample asserted `< 50 ms`) + native run: a real `gpuView` mounts the opened source with `visible={controller.cellVisible(id)}` and the counters stop/resume when the controller changes it |
 | Display-sleep assertion changes | **No visual motion**: an IOKit assertion is taken or released; nothing on screen | Same | `windowing_behavior.rs` matrix, the live `pmset` test, and the real-session bridge test (`windowing_sessions.rs`, two windows owning one session each) |
-| Cleanup after a test or on quit (window restored, cursor shown, per-window state forgotten) | **None**: instant state restoration, timers cancelled, `dispose()` synchronous | Same | Native run's `finally` reads `cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · power none` (the count filters the engine roster by the ids the preview opened, so it is not an emptied array); `windowController.test.tsx` asserts `dispose`/`shutdown` remove the window from `Windowing.windowIds()` |
+| Cleanup after a test or on quit (window restored, cursor shown, per-window state forgotten) | **None**: instant state restoration, timers cancelled, `dispose()` synchronous | Same | Native run's `finally` reads `cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked N · in roster 0 · window in bridge no · power none`: `tracked` counts **every** session id the preview opened (never cleared) and `in roster 0` filters the engine's roster by them, so the absence check is not an emptied array and survives a second cleanup; `window in bridge no` is `Windowing.windowIds()` after `dispose()`, and the close path disposes through the component's `cleanup(...)` hook. `windowController.test.tsx` asserts `dispose`/`shutdown` remove the window from `Windowing.windowIds()` |
 
 Finishing checklist for this screen (`WindowPreview.tsx`), verified rather than
 claimed:
@@ -182,7 +182,16 @@ claimed:
   minimize/restore round trip, the display-sleep refresh and away/back, both
   session loads, both `pause_minimized` states, the manual pause, the preview's
   own session close, the render source with every visibility control, both
-  cursor switches and all six cursor buttons, and the appearance toggle.
+  cursor switches and all six cursor buttons, and the appearance toggle. The
+  cursor controls are asserted **from a precondition that makes the press
+  observable**, not from an already-visible pointer: the screen shows
+  `timer: armed|off` and `modal: yes|no` beside the hide/unhide counts, so
+  "Show cursor" and "Activity" each prove one balanced unhide from a hidden
+  pointer, "Blur" proves visible plus a disarmed timer, "Focus" a fresh armed
+  deadline, "Modal" `modal: yes` with the timer off, "No modal" `modal: no`
+  with it armed again, and each pointer/playback switch proves the timer's
+  armed↔off flip in both directions. A no-op handler leaves the previous line
+  intact and fails the wait.
 - **Keyboard activation is not claimed as measured**: NSH's test API sends keys
   to `onKeyCommand`, the menu or a focused *input* (`test.d.ts`
   `Keyboard.press`) and exposes no focused-element query, so this screen's

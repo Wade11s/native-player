@@ -98,11 +98,14 @@ async function normalize(app: Preview): Promise<void> {
   // The read-out is at the top of the screen (a short window would otherwise
   // have to scroll to read it) and states every part of the cleanup: the
   // window is not minimized, the cursor is shown in the policy *and* in AppKit,
-  // **the preview's own** sessions are gone from the roster (the ids it opened
-  // and closed, review N5) and no power assertion is held.
+  // **the preview's own** sessions are gone from the roster (counted from every
+  // id it opened, review N5/R3-M2 — `in roster 0` with a non-zero `tracked` is
+  // the assertion, never `0` out of `0`), the bridge no longer holds this
+  // window's per-window state (review R3-M1: `window in bridge no`) and no
+  // power assertion is held.
   await app.waitFor(
-    "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · power none/",
-    { timeout: 3_000 },
+    "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked \\d+ · in roster 0 · window in bridge no · power none/",
+    { timeout: 15_000 },
   );
 }
 
@@ -140,6 +143,16 @@ function cursorCounters(app: Preview): { hides: number; unhides: number } {
   expect(hides).not.toBe(null);
   expect(unhides).not.toBe(null);
   return { hides: Number(hides?.[1] ?? 0), unhides: Number(unhides?.[1] ?? 0) };
+}
+
+/**
+ * Waits for on-screen text with a generous budget: the off-screen host runs
+ * real mpv sessions and a real renderer, and this machine may be busy, so a
+ * fixed 5 s is not enough for a frame that has to be committed under load
+ * (review R3 runs saw a 5 s wait expire while the host was still catching up).
+ */
+async function waitForText(app: Preview, selector: string): Promise<void> {
+  await app.waitFor(selector, { timeout: 15_000 });
 }
 
 /** The render source read-out's counters. */
@@ -242,6 +255,43 @@ test("real sessions: minimizing pauses the playing cell and restore resumes only
     await app.waitFor("text:/away: no/");
     await app.waitFor("text:/owned sessions 2 · playing 1 · paused 1/");
     await app.waitFor("text:/auto-paused: 0/");
+  });
+});
+
+test("closing the preview's sessions then normalizing keeps the proof they are gone", async () => {
+  await withPreview(async (app) => {
+    // The bridge holds this window's per-window state while the window lives
+    // (review R3-M1), reported without asking a second time.
+    await app.waitFor("text:/window in bridge: yes/");
+
+    await press(app, "Load a playing session");
+    await press(app, "Load a paused session");
+    // Two real ids opened, both still in the engine's roster.
+    await app.waitFor(
+      "text:/owned sessions 2 · playing 1 · paused 1 · tracked 2 · in roster 2/",
+      { timeout: 15_000 },
+    );
+    // Let the two silent sessions settle before closing them: a close is
+    // cheapest (and the read-out most deterministic) once mpv has loaded the
+    // clip, and this test is about the proof of absence, not about teardown
+    // during load.
+    await app.wait(300);
+
+    // Close, then let the mandatory cleanup close again with nothing open: the
+    // ids the preview opened survive both cleanups, so `in roster 0` filters a
+    // non-empty list — a `closeSession` that did nothing would answer `2` here,
+    // and a cleanup that erased the list would report `tracked 0` (review
+    // R3-M2).
+    await press(app, "Close this preview's sessions");
+    await app.waitFor(
+      "text:/owned sessions 0 · playing 0 · paused 0 · tracked 2 · in roster 0/",
+      { timeout: 15_000 },
+    );
+    await press(app, "Normalize the window and the app");
+    await app.waitFor(
+      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked 2 · in roster 0 · window in bridge no · power none/",
+      { timeout: 15_000 },
+    );
   });
 });
 
@@ -512,8 +562,13 @@ test("every control on the screen acts when it is pressed", async () => {
     await app.waitFor("text:/pause_minimized: on/");
     await press(app, "Pause the auto-paused cell (manual)");
     await app.waitFor("text:/owned sessions 2 · playing 0 · paused 2/");
+    // Closing proves the sessions left the **roster**, counted from the ids the
+    // preview opened (`tracked 2` stays after the close, so `in roster 0` is
+    // not `0` out of `0`, review R3-M2).
     await press(app, "Close this preview's sessions");
-    await app.waitFor("text:/owned sessions 0 · playing 0 · paused 0/");
+    await app.waitFor(
+      "text:/owned sessions 0 · playing 0 · paused 0 · tracked 2 · in roster 0/" ,
+    );
 
     // Cell visibility: the real source mounts a real `gpuView`, and every
     // visibility control changes the cell's state.
@@ -530,27 +585,88 @@ test("every control on the screen acts when it is pressed", async () => {
     await press(app, "Show the window and its cells");
     await app.waitFor("text:/cell in the layout: shown · visible: yes/");
 
-    // Cursor: both switches and every button. The idle tick hides, activity
-    // shows, and the four context controls (focus lost/gained, modal
-    // opened/closed) each leave the pointer shown.
+    // Cursor: both switches and every button, each with its **own**
+    // precondition and its **own** outcome (review R3-M3). The read-out carries
+    // the idle timer's state and the policy's modal input, so a press that did
+    // nothing would be caught: no-op handlers leave the previous line intact.
     await press(app, "A video is playing");
     await press(app, "The pointer is over the video");
+    // An eligible context (playing + pointer over the video + focused) arms the
+    // idle deadline; nothing is hidden yet and no modal is up.
+    await waitForText(app, "text:/Cursor: visible/");
+    await waitForText(app, "text:/timer: armed/");
+    await waitForText(app, "text:/modal: no/");
+
+    // Idle tick from the eligible context: hides the pointer, the AppKit call
+    // ran on the main thread, and the settled timer is off.
     await press(app, "Run the cursor idle tick");
-    await app.waitFor("text:/Cursor: hidden/");
-    await press(app, "Note pointer activity");
-    await app.waitFor("text:/Cursor: visible/");
+    await waitForText(app, "text:/Cursor: hidden/");
+    await waitForText(app, "text:/appkit: hidden/");
+    await waitForText(app, "text:/timer: off/");
+
+    // Show cursor from the **hidden** state: exactly one balanced unhide, no
+    // extra hide, and the eligible context re-arms the deadline. A no-op
+    // handler would fail the visible state and both counts.
+    const hiddenCounters = cursorCounters(app);
     await press(app, "Show the cursor now");
-    await app.waitFor("text:/Cursor: visible/");
+    await waitForText(app, "text:/Cursor: visible/");
+    await waitForText(app, "text:/appkit: visible/");
+    const shownCounters = cursorCounters(app);
+    expect(shownCounters.unhides - hiddenCounters.unhides).toBe(1);
+    expect(shownCounters.hides).toBe(hiddenCounters.hides);
+    await waitForText(app, "text:/timer: armed/");
+
+    // Pointer activity from a hidden pointer: the other way to show it, and it
+    // restarts the deadline (one more balanced unhide, no extra hide).
+    await press(app, "Run the cursor idle tick");
+    await waitForText(app, "text:/Cursor: hidden/");
+    const beforeActivity = cursorCounters(app);
+    await press(app, "Note pointer activity");
+    await waitForText(app, "text:/Cursor: visible/");
+    await waitForText(app, "text:/timer: armed/");
+    const afterActivity = cursorCounters(app);
+    expect(afterActivity.unhides - beforeActivity.unhides).toBe(1);
+    expect(afterActivity.hides).toBe(beforeActivity.hides);
+
+    // Blur from a hidden pointer: the window losing the focus shows it at once
+    // (one balanced unhide) and disarms auto-hiding (`mayHide` is false while
+    // the window is unfocused).
+    await press(app, "Run the cursor idle tick");
+    await waitForText(app, "text:/Cursor: hidden/");
+    const beforeBlur = cursorCounters(app);
     await press(app, "Lose the window focus");
-    await app.waitFor("text:/Cursor: visible/");
+    await waitForText(app, "text:/Cursor: visible/");
+    await waitForText(app, "text:/timer: off/");
+    expect(cursorCounters(app).unhides - beforeBlur.unhides).toBe(1);
+
+    // Focus again with the pointer over a playing video: the ineligible→
+    // eligible edge arms a fresh deadline (the timer was off, so a no-op
+    // handler would leave it off).
     await press(app, "Regain the window focus");
-    await app.waitFor("text:/Cursor: visible/");
+    await waitForText(app, "text:/timer: armed/");
+    await waitForText(app, "text:/modal: no/");
+
+    // A modal disarms the timer and leaves the pointer shown; closing it
+    // re-arms the deadline. Both directions are exact, distinct transitions.
     await press(app, "Open a modal");
-    await app.waitFor("text:/Cursor: visible/");
+    await waitForText(app, "text:/modal: yes/");
+    await waitForText(app, "text:/timer: off/");
+    await waitForText(app, "text:/Cursor: visible/");
     await press(app, "Close the modal");
-    await app.waitFor("text:/Cursor: visible/");
+    await waitForText(app, "text:/modal: no/");
+    await waitForText(app, "text:/timer: armed/");
+
+    // The two cursor switches, each pressed both ways with its own outcome:
+    // playback off disarms, playback on (pointer still over the video) arms,
+    // then the pointer leaving disarms and coming back arms.
     await press(app, "A video is playing");
+    await waitForText(app, "text:/timer: off/");
+    await press(app, "A video is playing");
+    await waitForText(app, "text:/timer: armed/");
     await press(app, "The pointer is over the video");
+    await waitForText(app, "text:/timer: off/");
+    await press(app, "The pointer is over the video");
+    await waitForText(app, "text:/timer: armed/");
 
     // Appearance: exact, before and after each press, through the app's own
     // theme (`setColorScheme`), never the macOS system appearance.
@@ -567,7 +683,10 @@ test("every control on the screen acts when it is pressed", async () => {
     // Normalize: the window restored, not away, this preview's sessions gone,
     // the cursor shown.
     await press(app, "Normalize the window and the app");
-    await app.waitFor("text:/cleanup: cursor visible/");
+    await waitForText(
+      app,
+      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked 2 · in roster 0 · window in bridge no · power none/",
+    );
   });
 }, 120_000);
 
@@ -611,9 +730,9 @@ test("the preview stays usable at larger text and the minimum window size", asyn
 
     // And the cleanup control at the top is reachable again.
     await press(app, "Normalize the window and the app");
-    await app.waitFor(
-      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · power none/",
-      { timeout: 3_000 },
+    await waitForText(
+      app,
+      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked \\d+ · in roster 0 · window in bridge no · power none/",
     );
   } catch (error) {
     bodyFailed = true;
@@ -661,9 +780,9 @@ test("the preview keeps working with reduced motion", async () => {
     await press(app, "A video is playing");
     await press(app, "The pointer is over the video");
     await press(app, "Normalize the window and the app");
-    await app.waitFor(
-      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · power none/",
-      { timeout: 3_000 },
+    await waitForText(
+      app,
+      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked \\d+ · in roster 0 · window in bridge no · power none/",
     );
   } catch (error) {
     bodyFailed = true;

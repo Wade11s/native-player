@@ -178,8 +178,10 @@
      (`MainThreadError::Dropped`) or a call that could not run leaves both sides
      untouched (`needs_reconcile()` stays true, the next cursor call retries).
      One retry inside `commit_cursor` covers a single dropped dispatch, and a
-     dispatch that never ran is **counted** (`failed_calls`), not discarded
-     (review L2).
+     dispatch that never ran is **counted** (`failed_calls`), not discarded —
+     every dispatch's `Result` goes through the executor's one
+     `handle_dispatch_outcome`, which is also what the unit test drives with
+     `Err(MainThreadError::Dropped)` (reviews L2 and R3-L1).
    - **What unhides the pointer, exactly** (review L2): the guaranteed runtime
      unhide is `WindowController.shutdown()` — called on window close and from
      `Application.on("quit")` — which calls `Windowing.shutdown()` (release the
@@ -227,13 +229,20 @@
      (synchronous, idempotent; `shutdown()` ends in it) cancels every timer and
      calls `Windowing.forgetWindow(windowId)`, which removes the window's title
      memory, reducer, cells and owned sessions and recomputes the away
-     aggregate from the windows that remain. `Windowing.windowIds()` exposes the
-     map for introspection; `windowController.test.tsx` asserts a disposed
-     window is gone while its sibling keeps its title and sessions, and that
-     `isAway` is `false` for a forgotten window (it cannot keep
-     `all_windows_away` true from the grave). The bridge unit test pins the
-     aggregate rule: two windows in sight → not away; one away → not away;
-     only the away one left → away; none left → not away.
+     aggregate — and the display-sleep mode with it — from the windows that
+     remain. The preview reaches it from **three** places (review R3-M1): the
+     `Preview` component's `cleanup(...)` hook (a window that closes or
+     unmounts without the app quitting), the `Normalize` control that a native
+     test's `finally` presses, and `Application.on("quit")` through
+     `shutdown()`. `Windowing.windowIds()` exposes the map for introspection;
+     the native cleanup line reads `window in bridge no` after `Normalize` and
+     `window in bridge: yes` while the window lives, `windowController.test.tsx`
+     asserts a disposed window is gone while its sibling keeps its title and
+     sessions, and that `isAway` is `false` for a forgotten window (it cannot
+     keep `all_windows_away` true from the grave). The bridge unit test pins
+     the aggregate rule **and the mode each step computes**: two windows in
+     sight → not away, `screen`; one away → not away, `screen`; only the away
+     one left → away, `sleep`; none left → not away, `none`.
 8. **`pause_minimized` pauses only what plays and resumes only what it
    paused.** Upstream's `_update_away` records `video_blocks.unpaused`, pauses
    everything and replays the recorded ones on return
