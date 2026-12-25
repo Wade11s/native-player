@@ -30,14 +30,20 @@ pub struct MpvHandle {
     api: Arc<LibmpvInner>,
     raw: NonNull<MpvHandleOpaque>,
     initialized: bool,
+    /// Set by [`MpvHandle::terminate_destroy`] so `Drop` does not call
+    /// `mpv_destroy` on a pointer libmpv already freed.
+    destroyed: bool,
 }
 
 // SAFETY: libmpv documents the client API as thread safe apart from
-// `mpv_wait_event`, which only one thread may call at a time. The session
-// layer (P1.1) owns that discipline: commands are serialized behind its
-// command mutex, properties are read/written from the same mutex, and a
-// single event thread calls `wait_event` (SPEC §7.3). Sharing `&MpvHandle`
-// between threads is therefore sound for the calls this wrapper exposes.
+// `mpv_wait_event`, which only one thread may call per handle. That discipline
+// is an explicit obligation of the session layer (P1.1, SPEC §7.3, and
+// `docs/decisions/0000-libmpv-dynamic-loading.md` §10): exactly one event-wait
+// thread calls `wait_event`, one render thread drives each
+// `MpvRenderContext`, and every other call goes through the session's command
+// mutex with the `is_closing` check made after acquiring it. Sharing
+// `&MpvHandle` between threads is sound under those rules for the calls this
+// wrapper exposes.
 unsafe impl Send for MpvHandle {}
 unsafe impl Sync for MpvHandle {}
 
@@ -62,6 +68,7 @@ impl MpvHandle {
                 api: inner,
                 raw,
                 initialized: false,
+                destroyed: false,
             }),
             None => Err(MpvError::new(
                 abi::error::NOMEM,
@@ -459,19 +466,45 @@ impl MpvHandle {
     /// Consumes the handle, so no code can touch the pointer afterwards
     /// (SPEC §7.3 close order). Blocks until the core is down — call it on a
     /// background thread, never on the UI thread.
-    pub fn terminate_destroy(self) {
-        let this = std::mem::ManuallyDrop::new(self);
-        // SAFETY: the handle is still owned (Drop is suppressed) and this is
-        // the only terminate call.
-        unsafe { (this.api.symbols.terminate_destroy)(this.raw_ptr()) };
+    ///
+    /// The `mpv_handle` is freed by libmpv here; the owning
+    /// `Arc<LibmpvInner>` (and so the last reference to the dylib) is released
+    /// by the normal `Drop` that follows, which is why `terminate_destroy`
+    /// does **not** suppress the drop: wrapping `self` in `ManuallyDrop` would
+    /// leak one strong reference — and keep the library mapped — per closed
+    /// cell.
+    pub fn terminate_destroy(mut self) {
+        // SAFETY: `self` still owns the handle and this is the only terminate
+        // call; `destroyed` makes the following `Drop` skip `mpv_destroy`.
+        unsafe { (self.api.symbols.terminate_destroy)(self.raw_ptr()) };
+        self.destroyed = true;
+    }
+
+    /// The number of strong references to the shared library state, including
+    /// this handle's own. Test-only: it proves `terminate_destroy` releases
+    /// the reference instead of leaking it.
+    #[cfg(test)]
+    pub(crate) fn api_strong_count(&self) -> usize {
+        Arc::strong_count(&self.api)
+    }
+
+    /// A test-only clone of the shared library state, so a test can observe
+    /// the reference count after the handle is gone.
+    #[cfg(test)]
+    pub(crate) fn api_arc(&self) -> Arc<LibmpvInner> {
+        Arc::clone(&self.api)
     }
 }
 
 impl Drop for MpvHandle {
     fn drop(&mut self) {
-        // SAFETY: `terminate_destroy` consumes the handle and suppresses
-        // this `Drop`, so a live handle is destroyed exactly once here.
-        unsafe { (self.api.symbols.destroy)(self.raw_ptr()) };
+        // SAFETY: `terminate_destroy` set `destroyed`, so this only runs for a
+        // handle libmpv has not freed yet, and it runs exactly once. The
+        // compiler-generated field drop then releases `api` (the `Arc` that
+        // keeps the dylib mapped) and every other field.
+        if !self.destroyed {
+            unsafe { (self.api.symbols.destroy)(self.raw_ptr()) };
+        }
     }
 }
 
@@ -784,5 +817,89 @@ mod tests {
         let second = intern_property_name("time-pos");
         assert_eq!(first, "time-pos");
         assert!(std::ptr::eq(first, second), "the same name reuses one copy");
+    }
+
+    /// Load the real library, or skip on a machine that has none (CI).
+    ///
+    /// Unlike `tests/mpv_ffi.rs` this stays lenient about a broken install:
+    /// that suite is the one that fails loudly when libmpv is present but
+    /// unusable; this test only needs a handle to count references.
+    fn loaded_libmpv_or_skip(test_name: &str) -> Option<LoadedLibmpv> {
+        match LoadedLibmpv::load() {
+            Ok(library) => Some(library),
+            Err(error) => {
+                assert!(
+                    matches!(
+                        error,
+                        super::super::LibLoadError::LibraryNotFound { .. }
+                            | super::super::LibLoadError::LibraryLoadFailed { .. }
+                    ),
+                    "{test_name}: unexpected load failure: {error:?}"
+                );
+                eprintln!(
+                    "SKIP {test_name}: libmpv unavailable ({}): {error}",
+                    error.problem_kind()
+                );
+                None
+            }
+        }
+    }
+
+    /// `terminate_destroy` must not leak the `Arc<LibmpvInner>` it owns.
+    ///
+    /// Regression guard for the `ManuallyDrop` version, which suppressed the
+    /// whole struct's drop: one strong reference (and the mapped dylib) leaked
+    /// for every terminated handle, so a closed cell never released anything.
+    /// The `probe` clone lets the count be observed after the handle is gone;
+    /// on the buggy code the count after `terminate_destroy` stays 3.
+    #[test]
+    fn terminate_destroy_releases_the_inner_library_reference() {
+        let Some(library) =
+            loaded_libmpv_or_skip("terminate_destroy_releases_the_inner_library_reference")
+        else {
+            return;
+        };
+        let handle = library
+            .create_silent_probe_handle()
+            .expect("create a silent probe handle");
+
+        // Three strong references: the `LoadedLibmpv`, the handle, and this
+        // probe clone.
+        let probe = handle.api_arc();
+        assert_eq!(handle.api_strong_count(), 3);
+        assert_eq!(Arc::strong_count(&probe), 3);
+
+        handle.terminate_destroy();
+
+        // The handle's reference is gone; only the library and the probe hold
+        // the shared state.
+        assert_eq!(
+            Arc::strong_count(&probe),
+            2,
+            "terminate_destroy leaked its Arc<LibmpvInner> reference"
+        );
+
+        // Dropping the library releases the dylib itself: nothing else holds
+        // the shared state now, so the probe is the last owner.
+        drop(library);
+        assert_eq!(Arc::strong_count(&probe), 1);
+    }
+
+    /// The implicit `Drop` path must also release the reference (and still
+    /// call `mpv_destroy`, never `mpv_terminate_destroy`).
+    #[test]
+    fn dropping_a_handle_also_releases_the_inner_library_reference() {
+        let Some(library) =
+            loaded_libmpv_or_skip("dropping_a_handle_also_releases_the_inner_library_reference")
+        else {
+            return;
+        };
+        let handle = library
+            .create_silent_probe_handle()
+            .expect("create a silent probe handle");
+        let probe = handle.api_arc();
+        assert_eq!(Arc::strong_count(&probe), 3);
+        drop(handle);
+        assert_eq!(Arc::strong_count(&probe), 2);
     }
 }
