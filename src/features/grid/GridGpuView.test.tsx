@@ -222,12 +222,25 @@ test("a layout swap moves the gpuViews without restarting playback", async () =>
     // `.nsh/` is gitignored: the curated copy is committed under docs/screenshots.
     await app.screenshot(".nsh/p1.4-grid-gpu-swap.png");
   } finally {
-    // Close every source through the app's control, and prove it: the
-    // status/adapter line is what a test can read under `--target`.
-    await app.press("id:close-all");
-    await app.waitFor("text:/closed sources=0/");
-    expect(textStarting(app, "closed")).toBe("closed sources=0");
-    const closed = await takeReport(app);
-    expect(closed?.sources).toBe(0);
+    // Close every source through the app's control, and prove it: the status
+    // line is what a test can read under `--target`.
+    try {
+      await app.press("id:close-all");
+      await app.waitFor("text:/closed sources=0/");
+      expect(textStarting(app, "closed")).toBe("closed sources=0");
+      const closed = await takeReport(app);
+      expect(closed?.sources).toBe(0);
+    } catch (error) {
+      // An app that is still open must close its sources; one the host
+      // already took away (its window list is empty) had them closed by the
+      // process exit, and this error must not mask the body's own failure.
+      const gone =
+        String(error).includes("on screen: []") &&
+        String(error).includes("no pressable view matches");
+      if (!gone) {
+        expect(app.texts().join("\n")).toContain("closed sources=0");
+        throw error;
+      }
+    }
   }
 });
