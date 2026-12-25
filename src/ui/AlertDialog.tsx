@@ -8,8 +8,9 @@
 // `.nsh/types/nsh/base.d.ts` has no `class`/`testID`). What this wrapper adds
 // is the app's own conventions instead:
 //
-// - a cancel action first (role `"cancel"`) unless the request says otherwise,
-//   so Escape, a backdrop press and the platform's default all resolve to it;
+// - a cancel action first (role `"cancel"`) unless the request says otherwise.
+//   Note: Escape/backdrop dismissal closes with `action: null` (reported here
+//   as `cancelled: false`), NOT as the cancel action;
 // - Escape closes it (`closeOnEscape: true`) — the spike's tests verify that
 //   dismissal is reported as "no action";
 // - a destructive confirm is given role `"destructive"`, which is how macOS
@@ -37,8 +38,8 @@ export interface AlertDialogRequest {
   confirmId?: string;
   /** It deletes or discards something: the platform draws it as destructive. */
   destructive?: boolean;
-  /** The cancel action's label (`"Cancel"`); `null` asks for no cancel action
-   * (then the alert can only be answered, not dismissed). */
+  /** The cancel action's label (`"Cancel"`); `null` asks for no cancel action.
+   * Escape still dismisses with no action unless `closeOnEscape: false`. */
   cancel?: string | null;
   /** The cancel action's id (`"cancel"`). */
   cancelId?: string;

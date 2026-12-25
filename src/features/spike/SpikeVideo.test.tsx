@@ -473,8 +473,9 @@ test("four real clips play under the overlays: native decode, pixels, menu matri
     }
 
     // The `src/ui` Dialog over the playing picture (still without the
-    // diagnostics pane), then its Escape close: the surface above the video is
-    // lighter than the video around it, which the sampled patch asserts.
+    // diagnostics pane), then its Escape close. Presence and visibility are
+    // proven by `waitFor("id:spike-dialog")` and the saved screenshot; the
+    // sampled patch below only asserts nonblank pixels at the dialog area.
     await app.press("id:open-dialog");
     await app.waitFor("id:spike-dialog");
     const dialogShot = await app.screenshot(".nsh/p0.4-dialog-video.png");
