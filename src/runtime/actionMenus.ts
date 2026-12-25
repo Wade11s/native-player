@@ -17,8 +17,9 @@
 //
 // Menu-owned globals (Open/Save/Settings/Quit) carry their `shortcut` and
 // dispatch from the item itself; transport keys are owned by
-// `actionKeymap.ts` and their menu items carry the same shortcut **for
-// display only**, with `when: "notEditing"`. Measured on NSH 0.10.1 (P0.4,
+// `actionKeymap.ts` (with `when: "notEditing"`) and their menu items omit
+// `shortcut` because macOS menus have no display-only shortcut field.
+// Measured on NSH 0.10.1 (P0.4,
 // `docs/spike/p0.4-input-and-overlay.md` §5): a `keymap.bind` handler wins
 // over a menu item with the same shortcut, so pressing Space dispatches
 // exactly once, through the keymap.

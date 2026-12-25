@@ -265,7 +265,12 @@ export interface ActionEngine {
   togglePause(id: string): void;
   /** Stop, keeping the file loaded. */
   stop(id: string): void;
-  /** Seek by a relative number of milliseconds. */
+  /**
+   * Seek by a relative number of milliseconds (`deltaMs` is ms, never seconds).
+   * The shell adapter owning a session must forward `exact` explicitly to
+   * `PlayerEngine.seekRelative(id, deltaMs, exact)`: pass `false` for upstream's
+   * keyframe-relative default seek and `true` only for exact seeks.
+   */
   seekRelative(id: string, deltaMs: number): void;
   /** Set the requested volume in percent. */
   setVolumePercent(id: string, percent: number): void;

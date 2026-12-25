@@ -82,7 +82,7 @@ export function defaultKeyBindings(): Record<string, string[]> {
  *
  * A keystroke NSH rejects (a malformed persisted override) is logged and
  * skipped, never silently rebound to something else; the defaults all pass
- * `keymap.bind` (proven by `ActionKeymap.test.tsx`).
+ * `keymap.bind` (proven by `Actions.test.tsx`).
  */
 export function bindActionKeymap(
   ctx: ActionContext,

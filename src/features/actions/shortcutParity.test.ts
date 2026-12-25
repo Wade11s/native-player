@@ -64,6 +64,7 @@ test("every manifest entry mirrors a real upstream action and shortcut", () => {
   let exact = 0;
   let deviations = 0;
   let upstreamless = 0;
+  let noUpstreamChord = 0;
 
   for (const def of ACTIONS) {
     if (def.upstreamKey === undefined) {
@@ -104,8 +105,9 @@ test("every manifest entry mirrors a real upstream action and shortcut", () => {
     }
 
     if (def.defaultKey === undefined) {
-      // No upstream default chord and no local invention.
+      // Mapped to an upstream action that has no keyboard chord, and no local invention.
       expect(upstream.keyboardKeys).toEqual([]);
+      noUpstreamChord += 1;
       continue;
     }
 
@@ -114,11 +116,16 @@ test("every manifest entry mirrors a real upstream action and shortcut", () => {
     exact += 1;
   }
 
-  // The local subset really is mostly upstream-exact; the documented macOS
-  // App/File deviations are the only exceptions.
-  expect(exact).toBeGreaterThan(15);
-  expect(deviations).toBe(Object.keys(KEYMAP_DEVIATIONS).length);
-  expect(upstreamless).toBeGreaterThan(20);
+  // Exact partition of the 102-entry manifest:
+  // 22 exact chord matches + 7 documented deviations + 51 upstream-named entries
+  // with no keyboard chord = 80 upstream-mapped entries, plus 22 local-only entries.
+  expect(exact).toBe(22);
+  expect(deviations).toBe(7);
+  expect(Object.keys(KEYMAP_DEVIATIONS).length).toBe(7);
+  expect(noUpstreamChord).toBe(51);
+  expect(upstreamless).toBe(22);
+  expect(exact + deviations + noUpstreamChord + upstreamless).toBe(ACTIONS.length);
+  expect(ACTIONS.length).toBe(102);
 });
 
 test("the documented deviations cover the exact upstream actions intended", () => {

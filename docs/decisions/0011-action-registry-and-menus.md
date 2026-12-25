@@ -38,11 +38,11 @@ unchanged from `/tmp/np-actions-oracle/actions_oracle.json` (SHA-256
 | Group | Actions | Upstream keys used |
 |---|---:|---|
 | File / App | 10 | `Add - Files`, `Add - Folder`, `Open Playlist`, `Save Playlist`, `Save Playlist As`, `Close`, `Close Playlist`, `Settings`, `About`, `Quit` |
-| Playback | 26 | `Play / Pause`, `Play [ALL]`, `Pause [ALL]`, `Stop`, `Play Next File`, `Play Previous File`, the six `±5s/±15s/±30s` seek entries, `Faster`, `Slower`, `Normal`, `When Finished Loop File`, `Set Loop Start`, `Set Loop End`, `Loop Reset`, the three `Sync …` toggles, `Single Mode ON / OFF`, `Fullscreen` |
+| Playback | 25 | `Play / Pause`, `Play [ALL]`, `Pause [ALL]`, `Stop`, `Play Next File`, `Play Previous File`, the six `±5s/±15s/±30s` seek entries, `Faster`, `Slower`, `Normal`, `When Finished Loop File`, `Set Loop Start`, `Set Loop End`, `Loop Reset`, the three `Sync …` toggles, `Single Mode ON / OFF` |
 | Video | 32 | `View Mode Fill/Fit/Stretch`, `Aspect Ratio …` (9), the eight `Transform` entries, the nine `Align …` anchors, `Zoom In/Out/Reset` |
 | Audio | 9 | `Audio Volume - Increase/Decrease`, `Audio Volume - Mute / Unmute`, `Maximum Volume 100/150/200%`, plus local `trackSelect`, `trackOff`, `cycleTrack` |
 | Subtitles | 4 | local `trackSelect`, `trackOff`, `cycleTrack`, `loadExternal` |
-| Window | 3 | local Minimize, Zoom, Always on Top |
+| Window | 4 | `Fullscreen`, local Minimize, Zoom, Always on Top |
 | View / grid | 13 | `Show Grid Lines`, `Show Overlay Border`, `Overlay When Pointer Stops/Always/Never`, plus grid mode/size/fit/lock |
 | Playlist | 3 | `Seek Sync (Disabled/Percent/Timecode)` |
 | Help | 2 | local Check for Updates, Report Issue |
@@ -282,6 +282,15 @@ coordinator lands in P2.4. Loop start/end use the real
   border colors; no screenshot is fabricated. The CI-required gate
   (`scripts/ci-verify.sh`: `nsh check`, `nsh build`, pure headless `nsh test`,
   `cargo test --locked`) is run locally.
+
+### 6. Shell adapter `seekRelative` `exact` seam
+
+`ActionEngine.seekRelative(id, deltaMs)` passes `deltaMs` in **milliseconds**
+(never seconds). `PlayerEngine.seekRelative(sessionId, deltaMs, exact)` also
+takes an `exact` flag: when wiring the shell adapter that owns sessions,
+forward `exact = false` for upstream's default keyframe-relative seek (the
+manifest's `±5s/±15s/±30s` commands) and reserve `exact = true` for explicit
+exact-seek callers — never leave the third argument implicit at the seam.
 
 ## Consequences
 
