@@ -1,0 +1,62 @@
+{
+ "count": 3,
+ "notes": [
+  {
+   "match": "calc_full_size / ZeroDivisionError / pixel_aspect 0.0",
+   "note": "calc_frame_pixel_shape -> calc_full_pixel_shape divides by unit_x = pixel_aspect, so pixel_aspect=0 raises ZeroDivisionError. calc_view_placement guards it (_Fit.of returns None for pixel_aspect <= 0), calc_full_size does not. Rust must decide on a documented behaviour (upstream raises)."
+  },
+  {
+   "match": "_shape_override / ZeroDivisionError / shape_h 0",
+   "note": "The docstring says a degenerate shape returns (0,0), but Fraction(shape_w * region_y, shape_h * region_x) raises ZeroDivisionError first. In practice callers always pass max(round(...), 1), so this path is unreachable through calc_view_geometry. Recorded so the port does not 'fix' it silently."
+  }
+ ],
+ "errors": [
+  {
+   "function": "calc_full_size",
+   "kwargs": {
+    "picture_size": [
+     1920,
+     1080
+    ],
+    "transform": "none",
+    "pixel_aspect": 0.0
+   },
+   "error_type": "ZeroDivisionError",
+   "error": "float division by zero"
+  },
+  {
+   "function": "_shape_override",
+   "kwargs": {
+    "shape_w": 1600,
+    "shape_h": 0,
+    "frame_size": [
+     1920,
+     1080
+    ],
+    "region_size": [
+     1920,
+     1080
+    ]
+   },
+   "error_type": "ZeroDivisionError",
+   "error": "Fraction(1728000, 0)"
+  },
+  {
+   "function": "_shape_override",
+   "kwargs": {
+    "shape_w": 0,
+    "shape_h": 0,
+    "frame_size": [
+     1920,
+     1080
+    ],
+    "region_size": [
+     1920,
+     1080
+    ]
+   },
+   "error_type": "ZeroDivisionError",
+   "error": "Fraction(0, 0)"
+  }
+ ]
+}

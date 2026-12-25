@@ -1,0 +1,1325 @@
+[
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1600,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 2.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1920,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.5,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1920,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    3840,
+    2160
+   ]
+  },
+  "expected": [
+   1600,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   1600,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 3.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    7680,
+    4320
+   ]
+  },
+  "expected": [
+   4800,
+   2700
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1600,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 2.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1920,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.5,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1920,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    3840,
+    2160
+   ]
+  },
+  "expected": [
+   1600,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   1600,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     1600.0,
+     900.0
+    ]
+   },
+   "device_ratio": 3.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    7680,
+    4320
+   ]
+  },
+  "expected": [
+   4800,
+   2700
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   800,
+   600
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 2.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1600,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.5,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1200,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    3840,
+    2160
+   ]
+  },
+  "expected": [
+   800,
+   600
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   800,
+   600
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 3.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    7680,
+    4320
+   ]
+  },
+  "expected": [
+   2400,
+   1800
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   800,
+   600
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 2.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1600,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.5,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1200,
+   900
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    3840,
+    2160
+   ]
+  },
+  "expected": [
+   800,
+   600
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   800,
+   600
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     0.0,
+     800.0,
+     600.0
+    ]
+   },
+   "device_ratio": 3.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    7680,
+    4320
+   ]
+  },
+  "expected": [
+   2400,
+   1800
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   100,
+   56
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 2.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   200,
+   112
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.5,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   150,
+   84
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    3840,
+    2160
+   ]
+  },
+  "expected": [
+   100,
+   56
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   100,
+   56
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 3.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    7680,
+    4320
+   ]
+  },
+  "expected": [
+   300,
+   169
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   100,
+   56
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 2.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   200,
+   112
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.5,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   150,
+   84
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    3840,
+    2160
+   ]
+  },
+  "expected": [
+   100,
+   56
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   100,
+   56
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     0.0,
+     1920.0,
+     1080.0
+    ],
+    "target": [
+     0.0,
+     1.875,
+     100.0,
+     56.25
+    ]
+   },
+   "device_ratio": 3.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    7680,
+    4320
+   ]
+  },
+  "expected": [
+   300,
+   169
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1080,
+    1920
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     555.0,
+     1080.0,
+     810.0
+    ],
+    "target": [
+     0.0,
+     0,
+     800.0,
+     600
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   800,
+   1422
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1080,
+    1920
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     555.0,
+     1080.0,
+     810.0
+    ],
+    "target": [
+     0.0,
+     0,
+     800.0,
+     600
+    ]
+   },
+   "device_ratio": 2.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1080,
+   1920
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1080,
+    1920
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     555.0,
+     1080.0,
+     810.0
+    ],
+    "target": [
+     0.0,
+     0,
+     800.0,
+     600
+    ]
+   },
+   "device_ratio": 1.5,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": null
+  },
+  "expected": [
+   1080,
+   1920
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1080,
+    1920
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     555.0,
+     1080.0,
+     810.0
+    ],
+    "target": [
+     0.0,
+     0,
+     800.0,
+     600
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    2160,
+    3840
+   ]
+  },
+  "expected": [
+   800,
+   1422
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1080,
+    1920
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     555.0,
+     1080.0,
+     810.0
+    ],
+    "target": [
+     0.0,
+     0,
+     800.0,
+     600
+    ]
+   },
+   "device_ratio": 1.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    1080,
+    1920
+   ]
+  },
+  "expected": [
+   800,
+   1422
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1080,
+    1920
+   ],
+   "placement": {
+    "source": [
+     0.0,
+     555.0,
+     1080.0,
+     810.0
+    ],
+    "target": [
+     0.0,
+     0,
+     800.0,
+     600
+    ]
+   },
+   "device_ratio": 3.0,
+   "pixel_aspect": 1.0,
+   "transform": "none",
+   "sharp_in": [
+    4320,
+    7680
+   ]
+  },
+  "expected": [
+   2400,
+   4267
+  ]
+ }
+]
