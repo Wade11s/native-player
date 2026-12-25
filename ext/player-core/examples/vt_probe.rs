@@ -2,7 +2,7 @@
 //! #6): the `hwdec=no` baseline the app ships versus `hwdec=videotoolbox`
 //! and `hwdec=videotoolbox-copy`.
 //!
-//! This is the measurement behind `docs/decisions/0004-macos-video-pipeline.md`
+//! This is the measurement behind `docs/decisions/0006-macos-video-pipeline.md`
 //! (Path A / Path A2) and the numbers the P2.8 hardware path (#23) starts from.
 //! It plays real clips with the **same options the app's render worker uses**
 //! (`player_core::render::playback_options`, `hwdec` swapped), renders into the

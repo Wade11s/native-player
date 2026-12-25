@@ -179,7 +179,7 @@ fn sheet(window: &NSWindow, panel: &NSSavePanel, handler: &RcBlock<dyn Fn(NSModa
 /// for the native test to assert. AppKit still honors the property (it is the
 /// same call NSH's own file panels make). Migrating to `allowedContentTypes`
 /// belongs with declaring a real `gpls` UTI in the bundle — recorded as a
-/// consequence in `docs/decisions/0004-macos-video-pipeline.md`.
+/// consequence in `docs/decisions/0006-macos-video-pipeline.md`.
 #[allow(deprecated)]
 fn apply_shared(spec: &PanelSpec, panel: &NSSavePanel) {
     panel.setTitle(Some(&NSString::from_str(&spec.title)));

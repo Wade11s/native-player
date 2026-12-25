@@ -1,4 +1,4 @@
-# 0004 — The macOS video pipeline: SW render baseline, VideoToolbox, and the zero-copy window
+# 0006 — The macOS video pipeline: SW render baseline, VideoToolbox, and the zero-copy window
 
 > **Numbering.** SPEC §5.2 reserves the name "`0001` pipeline" for this
 > decision. In `docs/decisions/` the number `0001` is already the P0.3

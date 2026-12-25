@@ -11,7 +11,7 @@
 //! - `videotoolbox` — VideoToolbox decoded with the frames kept on the GPU:
 //!   only possible with the OpenGL 3.2 Core render context (SPEC §8.7;
 //!   measured in `docs/spike/p0.5-videotoolbox-notes.md` and decided in
-//!   `docs/decisions/0004-macos-video-pipeline.md`).
+//!   `docs/decisions/0006-macos-video-pipeline.md`).
 //!
 //! [`classify`] maps that property (plus what was requested) into the small
 //! decision the engine needs: whether hardware decode is active, whether

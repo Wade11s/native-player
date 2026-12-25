@@ -248,7 +248,7 @@ nsh test --target macos --headless Panel.test.tsx    # real AppKit read-back
 ```
 
 **VideoToolbox research** (measure, then decide — the decision is
-[`docs/decisions/0004-macos-video-pipeline.md`](decisions/0004-macos-video-pipeline.md),
+[`docs/decisions/0006-macos-video-pipeline.md`](decisions/0006-macos-video-pipeline.md),
 SPEC §5.2's "ADR 0001", and the raw numbers are in
 [`docs/spike/p0.5-videotoolbox-notes.md`](spike/p0.5-videotoolbox-notes.md)):
 
