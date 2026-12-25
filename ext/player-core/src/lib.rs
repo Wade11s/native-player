@@ -31,6 +31,10 @@ pub mod library;
 /// The playback engine (P1.1, issue #7): one libmpv session per cell, owned
 /// by Rust module scope so TSX hot reload never interrupts playback.
 pub mod engine;
+
+/// The grid layout engine (P1.4, issue #10): upstream GridPlayer's layout
+/// geometry and the state machine TSX draws, pure and oracle-tested.
+pub mod layout;
 /// Picture geometry (P1.5, issue #11): the pure port of upstream's
 /// `aspect_calc.py`, for the renderer and the engine.
 pub mod geometry;
@@ -53,6 +57,9 @@ fn native(registry: &mut Registry) {
     // The playback engine (P1.1, issue #7): `PlayerEngine` — session
     // commands plus the `roster()` / `progress()` accessors.
     registry.module::<engine::PlayerEngine>();
+    // The grid layout engine (P1.4, issue #10): `GridEngine` — a layout
+    // handle, snapshots as JSON, and the reducer actions TSX applies.
+    registry.module::<layout::GridEngine>();
     // The native open/save panels (P0.5, issue #6): paths only, no bytes.
     registry.module::<platform::Panel>();
     // Local media (P1.3, issue #9): `Library.scanFolder(...)`,
