@@ -21,20 +21,40 @@
 // never reaches the hit layer's press handler. `ProbeCell` has no hit layer:
 // its handlers sit on the container, directly under the `gpuView`, which is
 // exactly the arrangement whose event delivery this spike measures.
+//
+// Everything expensive or process-wide is behind an explicit action:
+// libmpv/clip probing (`./videoSession`), source open/close, the native
+// `AlertDialog` (a `src/ui` wrapper, review L1), and the app-owned light theme
+// (`./lightTheme`, review M9). Importing this module must never load libmpv —
+// 20-odd idle UI tests open it.
 
-import { computed, effect, gpuView, keymap, Scroll, signal, Text, View } from "nsh";
+import { computed, effect, gpuView, keymap, Scroll, setTheme, signal, Text, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
-import { AlertDialog } from "nsh/base";
-import { VideoGrid } from "player-core";
-import { Button, Dialog, Slider, Switch } from "../../ui";
+import { Button, Dialog, showAlert, Slider, Switch } from "../../ui";
 import { type ClickDisambiguator, createClickDisambiguator } from "./clickDisambiguator";
 import { describeDroppedPaths, extractDroppedLocalPaths } from "./dropPaths";
+import { DARK_THEME, LIGHT_THEME } from "./themes";
+import {
+  closeAllSpikeVideos,
+  openSpikeSources,
+  planLine,
+  registryCount,
+  sampleVideos,
+  samplingActive,
+  spikeClips,
+  startSampling,
+  stopSampling,
+  videoStatus,
+} from "./videoSession";
 import { applyPinchZoom } from "./zoom";
 
-/** The four cells, fixed ids: a cell's component never remounts, so a
- * mounted `gpuView` (and the source it shows) keeps its identity. */
+/** The four cells, fixed ids: a cell's component never remounts while its
+ * slot stays mounted, so a mounted `gpuView` (and the source it shows) keeps
+ * its identity. */
 const CELL_IDS = ["1", "2", "3", "4"] as const;
 const PROBE_ID = "probe";
+/** The grid background outside the cells: the empty-space file-drop target. */
+const GRID_ID = "grid";
 
 /** A cell of the grid: the state the overlay controls read. */
 interface CellState {
@@ -77,8 +97,9 @@ interface CellStats {
   single: number;
   /** Double clicks the disambiguator ran. */
   double: number;
-  /** `onContextMenu` payloads. */
+  /** `onContextMenu` payloads, and where the last one asked for its menu. */
   ctx: number;
+  ctxAt: string;
   /** `onAuxClick` payloads, and the last button seen. */
   aux: number;
   auxButton: string;
@@ -102,10 +123,12 @@ interface CellStats {
   dragEnter: number;
   dragLeave: number;
   drop: number;
-  /** External file drop: count, decoded local paths, link count, position. */
+  /** External file drop: count, decoded local paths, link count, how many
+   * `files` entries the payload carried (0 off the web), where it landed. */
   fileDrop: number;
   filePaths: string;
   fileLinks: number;
+  fileFiles: number;
   dropAt: string;
 }
 
@@ -116,6 +139,7 @@ function emptyStats(): CellStats {
     single: 0,
     double: 0,
     ctx: 0,
+    ctxAt: "-",
     aux: 0,
     auxButton: "-",
     wheel: 0,
@@ -136,6 +160,7 @@ function emptyStats(): CellStats {
     fileDrop: 0,
     filePaths: "-",
     fileLinks: 0,
+    fileFiles: 0,
     dropAt: "-",
   };
 }
@@ -146,6 +171,7 @@ const initialStats: Record<string, CellStats> = {
   "3": emptyStats(),
   "4": emptyStats(),
   [PROBE_ID]: emptyStats(),
+  [GRID_ID]: emptyStats(),
   pan: emptyStats(),
 };
 
@@ -164,14 +190,7 @@ const VideoCell = gpuView<
   {}
 >("nativeplayer/video", { props: ["sourceId", "cells", "visible"] });
 
-/** This machine's libmpv and the generated test clips, read once when the
- * screen mounts (loading libmpv is idempotent and silent). */
-const engine = VideoGrid.engine();
-const clips = VideoGrid.testMedia();
-const videoAvailable = engine.available && clips.length > 0;
-
 const status = signal("idle");
-const videoStatus = signal("frames=0 pos=0 errors=0 loaded=0");
 const popupClosed = signal(0);
 const menuPicked = signal("-");
 const keySpace = signal(0);
@@ -180,8 +199,13 @@ const menuToggle = signal(0);
 const alertResult = signal("none");
 const dialogOpen = signal(false);
 const showDiagnostics = signal(true);
+/** The cell shown large (`Double Click` / Single Mode), `null` for the grid. */
 const expanded = signal<string | null>(null);
 const zoom = signal(1);
+/** The app-owned theme in use: `"built"` (the build's own, whatever
+ * appearance the machine is in), `"light"` or `"dark"` (the explicit token
+ * maps). It says what the app set, never the system's appearance (M9). */
+const themeMode = signal<"built" | "light" | "dark">("built");
 
 /** The cell with `id`, or the first cell for an unknown id (never happens:
  * ids are the fixed `CELL_IDS`). */
@@ -213,7 +237,7 @@ const disambiguators = new Map<string, ClickDisambiguator>(
         bump(id, (s) => ({ ...s, single: s.single + 1 }));
       },
       // A double click is upstream's `Double Click`: Single Mode (here, the
-      // expanded cell), and it must not leave playback toggled.
+      // cell shown large), and it must not leave playback toggled.
       onDoubleClick: () => {
         expanded.set(expanded() === id ? null : id);
         bump(id, (s) => ({ ...s, double: s.double + 1 }));
@@ -221,6 +245,30 @@ const disambiguators = new Map<string, ClickDisambiguator>(
     }),
   ]),
 );
+
+/** Drops a pending single click for one cell (review M2): every transition
+ * that takes a cell's hit layer away — Close, the Remove menu item, a source
+ * reset — calls it, so a click that arrived before the cell went away can
+ * never toggle playback afterwards. */
+export function cancelCellDisambiguator(id: string): void {
+  disambiguators.get(id)?.cancel();
+}
+
+/** Drops every pending single click (Close videos, and any app-level reset).
+ * NSH's TSX has no `useEffect`/unmount hook (`.nsh/types/nsh/index.d.ts`
+ * declares signals, `effect` and `computed`, no React hooks), so the spike
+ * calls this explicitly on the paths that unmount cells instead of relying on
+ * a cleanup callback that does not exist. */
+export function cancelAllDisambiguators(): void {
+  for (const disambiguator of disambiguators.values()) disambiguator.cancel();
+}
+
+/** Closes a cell: the pending click goes first, then the state (review M2). */
+function closeCell(id: string) {
+  cancelCellDisambiguator(id);
+  if (expanded() === id) expanded.set(null);
+  replaceCell(id, (c) => ({ ...c, closed: true }));
+}
 
 /** The cell's context menu, built at open time from **that cell's** state
  * (the closure captures the id, never a shared "current cell" lookup). */
@@ -241,15 +289,16 @@ function cellMenuItems(id: string): MenuItem[] {
     {
       label: "Remove",
       disabled: cell.pinned,
-      onSelect: () => replaceCell(id, (c) => ({ ...c, closed: true })),
+      onSelect: () => closeCell(id),
     },
   ];
 }
 
-function openCellMenu(id: string, at: { x: number; y: number }) {
-  bump(id, (s) => ({ ...s, ctx: s.ctx + 1 }));
+/** Shows a menu of `items` at `at` and counts its resolution (`Menu.popup`
+ * resolves on choose and on dismiss). */
+function popupAt(items: MenuItem[], at: { x: number; y: number }) {
   menuPicked.set("-");
-  void Menu.popup(cellMenuItems(id), at).then(
+  void Menu.popup(items, at).then(
     () => {
       popupClosed.set(popupClosed() + 1);
     },
@@ -257,6 +306,17 @@ function openCellMenu(id: string, at: { x: number; y: number }) {
       menuPicked.set(`popup-error:${String(error)}`);
     },
   );
+}
+
+/** Opens a cell's context menu where the pointer asked for it and records
+ * that position (the tests compare it with the cell's frame). */
+function openCellMenu(id: string, at: { x: number; y: number }) {
+  bump(id, (s) => ({
+    ...s,
+    ctx: s.ctx + 1,
+    ctxAt: `${Math.round(at.x)},${Math.round(at.y)}`,
+  }));
+  popupAt(cellMenuItems(id), at);
 }
 
 /** Internal drag: a cell token is dropped on another cell, which swaps their
@@ -279,6 +339,10 @@ function dropCellToken(targetId: string, value: unknown, at: { x: number; y: num
   const toTitle = cellById(targetId).title;
   replaceCell(sourceId, (c) => ({ ...c, title: toTitle }));
   replaceCell(targetId, (c) => ({ ...c, title: fromTitle }));
+  // A drag that ends as a drop is not a click: the source's pending click (if
+  // the drag started from a press) must not run afterwards (review M2).
+  cancelCellDisambiguator(sourceId);
+  cancelCellDisambiguator(targetId);
   bump(targetId, (s) => ({
     ...s,
     drop: s.drop + 1,
@@ -299,9 +363,16 @@ function wheelOn(id: string, delta: { x: number; y: number }, deltaMode: "lines"
   }));
 }
 
-/** External file drop on a cell: decode `file:` URLs to paths (spaces, `#`,
- * non-ASCII) and classify web links apart (SPEC §10.5). */
-function fileDropOn(id: string, event: Parameters<typeof extractDroppedLocalPaths>[0] & { pagePosition?: { x: number; y: number } }) {
+/** External file drop on a cell (or the grid's empty space): decode `file:`
+ * URLs to paths (spaces, `#`, non-ASCII) and classify web links apart
+ * (SPEC §10.5). */
+function fileDropOn(
+  id: string,
+  event: Parameters<typeof extractDroppedLocalPaths>[0] & {
+    pagePosition?: { x: number; y: number };
+    files?: readonly unknown[] | null;
+  },
+) {
   const dropped = extractDroppedLocalPaths(event);
   const at = event.pagePosition;
   bump(id, (s) => ({
@@ -309,69 +380,57 @@ function fileDropOn(id: string, event: Parameters<typeof extractDroppedLocalPath
     fileDrop: s.fileDrop + 1,
     filePaths: describeDroppedPaths(dropped),
     fileLinks: dropped.links.length,
+    fileFiles: event.files?.length ?? 0,
     dropAt: at ? `${Math.round(at.x)},${Math.round(at.y)}` : "none",
   }));
 }
 
-/** Samples the render path while clips are open (one timer, cleared by
- * `closeVideos`): on a target the app is never "quiet" while video plays, so
- * the tests read these counters with `waitUntil`. */
-let sampleTimer: ReturnType<typeof setInterval> | null = null;
-
-function stopSampling() {
-  if (sampleTimer !== null) {
-    clearInterval(sampleTimer);
-    sampleTimer = null;
-  }
-}
-
-/** Opens the four test clips (silent: `ao=null`). A machine without libmpv or
- * without generated clips reports why and opens nothing. */
+/** Opens the four test clips (silent: `ao=null`). This is the first place a
+ * run touches libmpv or `testdata/` (`ensureVideoPlan`), and the only place
+ * that opens sources; a machine without either reports exactly why and opens
+ * nothing (review M1). */
 function openVideos() {
-  if (!videoAvailable) {
-    status.set(`videos unavailable (libmpv ${engine.available ? "loaded" : "missing"}, clips ${clips.length})`);
+  const result = openSpikeSources(CELL_IDS);
+  if (result.error !== "") {
+    sources.set({});
+    status.set(`videos unavailable (${result.error})`);
     return;
   }
-  try {
-    const next: Record<string, string> = {};
-    CELL_IDS.forEach((id, index) => {
-      next[id] = VideoGrid.openSource(clips[index % clips.length], true);
-    });
-    sources.set(next);
-    status.set(`opened ${CELL_IDS.length} silent sources`);
-    stopSampling();
-    sampleTimer = setInterval(sampleVideos, 500);
-  } catch (error) {
-    status.set(`open error: ${String(error)}`);
-  }
+  sources.set(result.ids);
+  status.set(`opened ${CELL_IDS.length} silent sources in ${result.openMs} ms`);
+  startSampling();
+  sampleVideos();
 }
 
+/** Closes every source through the native module (no UI button, so nothing a
+ * menu or dialog covers can block it) and drops pending clicks (review H2/M2). */
 function closeVideos() {
-  stopSampling();
-  try {
-    VideoGrid.closeAll();
-  } catch (error) {
-    status.set(`close error: ${String(error)}`);
-    return;
-  }
+  cancelAllDisambiguators();
+  const result = closeAllSpikeVideos();
   sources.set({});
-  status.set("closed all sources");
-}
-
-/** Samples the real render path: frames published and `time-pos` advanced
- * prove that video crossed libmpv → `gpuView`. */
-function sampleVideos() {
-  const metrics = VideoGrid.metrics();
-  const frames = metrics.reduce((total, source) => total + source.framesRendered, 0);
-  const timePos = metrics.reduce((total, source) => total + source.timePosMs, 0);
-  const loaded = metrics.filter((source) => source.loaded).length;
-  const errors = metrics.filter((source) => source.error !== "").map((source) => source.error);
-  videoStatus.set(`frames=${frames} pos=${timePos} errors=${errors.length} loaded=${loaded}${errors.length > 0 ? ` ${errors.join("; ")}` : ""}`);
+  status.set(
+    result.error === ""
+      ? `closed all sources in ${result.closeMs} ms (remaining ${result.remaining})`
+      : `close error: ${result.error}`,
+  );
 }
 
 /** The diagnostics line for a cell (parsed by the tests). */
 function statsLine(id: string): string {
   return `${id}|${JSON.stringify(stats()[id] ?? emptyStats())}`;
+}
+
+/** A cell's playback state as one JSON line (`state-<id>`): the context-menu
+ * tests assert that only the clicked cell changed. */
+function stateLine(id: string): string {
+  const cell = cellById(id);
+  return `state-${id}|${JSON.stringify({
+    playing: cell.playing,
+    muted: cell.muted,
+    speed: cell.speed,
+    position: cell.position,
+    closed: cell.closed,
+  })}`;
 }
 
 function titleOf(id: string): string {
@@ -404,7 +463,7 @@ function CellControls(props: { id: string }) {
           size="sm"
           testID={`close-${id}`}
           accessibilityLabel={`Close cell ${id}`}
-          onPress={() => replaceCell(id, (c) => ({ ...c, closed: true }))}
+          onPress={() => closeCell(id)}
         >
           <Text>Close</Text>
         </Button>
@@ -443,12 +502,13 @@ function CellControls(props: { id: string }) {
 }
 
 /** One grid cell: the video surface, the transparent hit layer and the
- * overlay controls. */
-function GridCell(props: { id: string }) {
+ * overlay controls. `large` is Single Mode: the cell fills the grid's width
+ * and grows (the other cells unmount, so this is a real layout change). */
+function GridCell(props: { id: string; large: boolean }) {
   const id = props.id;
   return (
     <View
-      class="relative h-52 flex-1 overflow-hidden rounded-(--radius) border border-border bg-video-bg"
+      class={`relative ${props.large ? "h-96" : "h-52"} min-w-0 flex-1 overflow-hidden rounded-(--radius) border border-border bg-video-bg`}
       testID={`cell-${id}`}
       onPress={() => bump(id, (s) => ({ ...s, press: s.press + 1 }))}
     >
@@ -517,6 +577,19 @@ function GridCell(props: { id: string }) {
   );
 }
 
+/** One cell's slot in the grid: mounted while the grid shows or this cell is
+ * the large one. The expanded cell keeps its own slot, so its `gpuView` is
+ * never remounted by entering or leaving Single Mode; the other cells unmount
+ * (that is the real layout change the tests measure). */
+function CellSlot(props: { id: string }) {
+  const id = props.id;
+  return (
+    <If when={expanded() === null || expanded() === id}>
+      <GridCell id={id} large={expanded() === id} />
+    </If>
+  );
+}
+
 /** The control experiment: every handler sits on the container **under** the
  * `gpuView`, with no hit layer above it. If `gpuView` swallowed pointer
  * events, this cell would hear none of them. */
@@ -527,9 +600,12 @@ function ProbeCell() {
       testID="probe"
       onPress={() => bump(PROBE_ID, (s) => ({ ...s, press: s.press + 1, hit: s.hit + 1 }))}
       onContextMenu={(e) => {
-        bump(PROBE_ID, (s) => ({ ...s, ctx: s.ctx + 1 }));
-        menuPicked.set("-");
-        void Menu.popup(cellMenuItems("1"), e.pagePosition).then(() => popupClosed.set(popupClosed() + 1));
+        bump(PROBE_ID, (s) => ({
+          ...s,
+          ctx: s.ctx + 1,
+          ctxAt: `${Math.round(e.pagePosition.x)},${Math.round(e.pagePosition.y)}`,
+        }));
+        popupAt(cellMenuItems("1"), e.pagePosition);
       }}
       onWheel={(e) => wheelOn(PROBE_ID, e.delta, e.deltaMode, e.modifiers.control)}
       onMouseEnter={() => bump(PROBE_ID, (s) => ({ ...s, enter: s.enter + 1 }))}
@@ -554,10 +630,10 @@ function Diagnostics() {
   return (
     <View class="gap-1 p-2" testID="diagnostics">
       <Text class="text-[10px] text-muted-foreground">
-        stats keys: press hit single double ctx aux auxButton wheel wheelMode wheelDelta wheelCtrl pinch enter leave move movePressed up panStart panEnd dragEnter dragLeave drop fileDrop filePaths fileLinks dropAt
+        stats keys: press hit single double ctx ctxAt aux auxButton wheel wheelMode wheelDelta wheelCtrl pinch enter leave move movePressed up panStart panEnd dragEnter dragLeave drop fileDrop filePaths fileLinks fileFiles dropAt
       </Text>
       <View class="flex-row flex-wrap gap-x-4">
-        <Each of={[...CELL_IDS, PROBE_ID, "pan"]} key={(id) => id}>
+        <Each of={[...CELL_IDS, PROBE_ID, GRID_ID, "pan"]} key={(id) => id}>
           {(id) => (
             <Text testID={`stats-${id()}`} class="text-[10px] text-foreground">
               {statsLine(id())}
@@ -566,20 +642,42 @@ function Diagnostics() {
         </Each>
       </View>
       <View class="flex-row flex-wrap gap-x-4">
-        <Text testID="engine" class="text-[10px] text-foreground">{`engine=${engine.available ? "on" : "off"} clips=${clips.length} client=${engine.clientApi}`}</Text>
-        <Text testID="video-plan" class="text-[10px] text-foreground">{`videoAvailable=${videoAvailable ? "yes" : "no"} clips=${clips.length}`}</Text>
-        <Text testID="videos" class="text-[10px] text-foreground">{`videos=${Object.keys(sources()).length} order=${order().join(",")}`}</Text>
-        <Text testID="video-status" class="text-[10px] text-foreground">{videoStatus()}</Text>
-        <Text testID="clip-path" class="text-[10px] text-foreground">{`clip=${clips[0] ?? "none"}`}</Text>
+        <Each of={[...CELL_IDS]} key={(id) => id}>
+          {(id) => (
+            <Text testID={`state-${id()}`} class="text-[10px] text-foreground">
+              {stateLine(id())}
+            </Text>
+          )}
+        </Each>
+      </View>
+      <View class="flex-row flex-wrap gap-x-4">
+        <Text testID="video-plan" class="text-[10px] text-foreground">{planLine()}</Text>
+        <Text testID="clip-path" class="text-[10px] text-foreground">{`clip=${spikeClips()[0] ?? "none"}`}</Text>
         <Text testID="menu-events" class="text-[10px] text-foreground">{`popupClosed=${popupClosed()} picked=${menuPicked()}`}</Text>
         <Text testID="shortcut-counts" class="text-[10px] text-foreground">{`key=${keySpace()} menu=${menuSpace()} toggle=${menuToggle()}`}</Text>
         <Text testID="alert-result" class="text-[10px] text-foreground">{`alert=${alertResult()}`}</Text>
         <Text testID="dialog-state" class="text-[10px] text-foreground">{`dialog=${dialogOpen() ? "open" : "closed"}`}</Text>
         <Text testID="expanded" class="text-[10px] text-foreground">{`expanded=${expanded() ?? "none"}`}</Text>
+        <Text testID="theme-mode" class="text-[10px] text-foreground">{`theme=${themeMode()}`}</Text>
         <Text testID="zoom-value" class="text-[10px] text-foreground">{`zoom=${zoom().toFixed(3)}`}</Text>
       </View>
     </View>
   );
+}
+
+/** The app-owned light appearance (review M9): `setTheme` replaces the app's
+ * theme tokens inside its window. Nothing here touches the system's
+ * appearance — `open`'s `colorScheme`/`app.setColorScheme()` are never used. */
+function applyLightTheme() {
+  setTheme(LIGHT_THEME);
+  themeMode.set("light");
+}
+
+/** The app-owned dark appearance: the explicit `theme.json` dark tokens (not
+ * `setTheme(null)`, so the result is the same on a light-mode machine). */
+function applyDarkTheme() {
+  setTheme(DARK_THEME);
+  themeMode.set("dark");
 }
 
 /**
@@ -653,8 +751,18 @@ export function SpikeScreen() {
     { when: "notEditing", overFocused: "pointer" },
   );
 
+  // Escape leaves Single Mode (the app's own handler; `passThrough` keeps it
+  // from taking the key away from a dialog that closes on Escape).
+  keymap.bind(
+    "escape",
+    () => {
+      if (expanded() !== null) expanded.set(null);
+    },
+    { when: "notEditing", passThrough: true },
+  );
+
   return (
-    <View class="flex-1 flex-col bg-background">
+    <View testID="spike-root" class="flex-1 flex-col bg-background">
       <View class="gap-2 border-b border-border p-2">
         <View class="flex-row flex-wrap items-center gap-1.5">
           <Text role="header" class="mr-2 text-sm font-semibold text-foreground">
@@ -669,6 +777,18 @@ export function SpikeScreen() {
           <Button variant="secondary" size="sm" testID="sample-videos" accessibilityLabel="Sample video metrics" onPress={sampleVideos}>
             <Text>Sample</Text>
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            testID="toggle-sampling"
+            accessibilityLabel="Toggle the render sampler"
+            onPress={() => {
+              if (samplingActive()) stopSampling();
+              else startSampling();
+            }}
+          >
+            <Text>Sampler</Text>
+          </Button>
           <Button variant="outline" size="sm" testID="open-dialog" accessibilityLabel="Open cell dialog" onPress={() => dialogOpen.set(true)}>
             <Text>Dialog</Text>
           </Button>
@@ -678,18 +798,53 @@ export function SpikeScreen() {
             testID="show-alert"
             accessibilityLabel="Show alert dialog"
             onPress={() => {
-              void AlertDialog.show({
+              // The `src/ui` wrapper (review L1): a semantic request, the
+              // platform's alert. `showAlert` never rejects for a user action.
+              void showAlert({
                 title: "Remove cell Two?",
                 description: "The spike asks over playing video.",
-                actions: [
-                  { label: "Cancel", role: "cancel", id: "cancel" },
-                  { label: "Remove", role: "destructive", id: "remove" },
-                ],
+                confirm: "Remove",
+                confirmId: "remove",
+                destructive: true,
+                cancel: "Cancel",
+                cancelId: "cancel",
                 closeOnEscape: true,
-              }).then((result) => alertResult.set(result.action ?? "none"));
+              }).then(
+                (outcome) => alertResult.set(outcome.action ?? "none"),
+                (error) => alertResult.set(`error:${String(error)}`),
+              );
             }}
           >
             <Text>Alert</Text>
+          </Button>
+          <If when={expanded() !== null}>
+            <Button
+              variant="secondary"
+              size="sm"
+              testID="close-large"
+              accessibilityLabel="Leave the large cell"
+              onPress={() => expanded.set(null)}
+            >
+              <Text>Grid</Text>
+            </Button>
+          </If>
+          <Button
+            variant="secondary"
+            size="sm"
+            testID="theme-light"
+            accessibilityLabel="Use the app's light theme"
+            onPress={applyLightTheme}
+          >
+            <Text>Light</Text>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            testID="theme-dark"
+            accessibilityLabel="Use the app's dark theme"
+            onPress={applyDarkTheme}
+          >
+            <Text>Dark</Text>
           </Button>
           <Button
             variant="secondary"
@@ -704,21 +859,39 @@ export function SpikeScreen() {
             {status()}
           </Text>
         </View>
+        {/* Always visible (also in the screenshot evidence): what the render
+            path published and how many sources are registered. */}
+        <View class="flex-row flex-wrap gap-x-4">
+          <Text testID="video-status" class="text-[10px] text-muted-foreground">{videoStatus()}</Text>
+          <Text testID="videos" class="text-[10px] text-muted-foreground">
+            {`videos=${Object.keys(sources()).length} order=${order().join(",")} registry=${registryCount()} sampling=${samplingActive() ? "on" : "off"}`}
+          </Text>
+        </View>
         <If when={showDiagnostics()}>
           <Diagnostics />
         </If>
       </View>
 
       <Scroll testID="outer-scroll" class="flex-1">
-        <View class="gap-2 p-2">
+        {/* The grid background: a drop here (outside any cell) is the
+            "empty space" case of issue #5. `grid-empty` carries no handler of
+            its own, so NSH gives the drop to this nearest listening
+            ancestor, which reports it as target `grid`. */}
+        <View testID="grid" class="gap-2 p-2" onFileDrop={(e) => fileDropOn(GRID_ID, e)}>
           <View class="flex-row gap-2">
-            <GridCell id="1" />
-            <GridCell id="2" />
+            <CellSlot id="1" />
+            <CellSlot id="2" />
           </View>
           <View testID="scroll-gap" class="h-1" />
           <View class="flex-row gap-2">
-            <GridCell id="3" />
-            <GridCell id="4" />
+            <CellSlot id="3" />
+            <CellSlot id="4" />
+          </View>
+          <View
+            testID="grid-empty"
+            class="h-20 items-center justify-center rounded-(--radius) border border-dashed border-border"
+          >
+            <Text class="text-xs text-muted-foreground">grid empty space (drop files, folders or links here)</Text>
           </View>
           <ProbeCell />
           {/* Drag-to-pan: no `dragValue`, so a drag is pointer input and the
