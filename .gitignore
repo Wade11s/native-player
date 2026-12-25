@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Native Shell build artifacts and generated types
+.nsh/
+
+# Rust
+target/
+**/*.rs.bk
+
+# Node / bundler scratch
+node_modules/
+
+# Local caches, test media, and downloaded SDKs
+.cache/
+testdata/
+packaging/.env
+packaging/vendor/
+dist/
+build/
+*.app
+*.dmg
