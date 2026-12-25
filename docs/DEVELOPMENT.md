@@ -37,6 +37,7 @@ cargo test --manifest-path ext/player-core/Cargo.toml   # crate unit tests
 | `src/ui/gallery.test.tsx` | both modes | The whole `src/ui` layer via the gallery: reactive Button variant / Icon tone restyling after mount, Select open/choose, Dialog open/cancel/Escape/confirm, Field edit/submit with object payloads |
 | `PlaylistCodec.test.tsx` | both modes (`nsh test` proves the bridge; on a target it skips itself, see below) | `PlaylistCodec.inspect(text)` across the TSX → Rust bridge: JSON and legacy `#GRIDPLAYER` recognition, the summary shape, and the canonical error codes/messages |
 | `MpvLibrary.test.tsx` | `nsh test` (asserts); `nsh test --target macos --headless` (skips the module calls — native module functions are only callable from a test file in a headless run) | The `player-core` libmpv diagnostics module across the Rust → TSX bridge: required client API, `locate()` and `probe()` status shape and consistency, with or without libmpv installed |
+| `Engine.test.tsx` | `nsh test` only (skips itself on a target) | `src/runtime/engineStore.ts` against `PlayerEngine`: the two accessors are acquired once (the real crate's signals; a stand-in cannot be an accessor), and every command dispatches with the engine's id and the exact typed arguments, recorded by the `modules` stand-ins |
 
 **Never switch the macOS system appearance in tests**: `open`'s `colorScheme`
 option and `app.setColorScheme` change the OS appearance on a target; the
@@ -181,6 +182,45 @@ run on machines without mpv. See
   ./scripts/verify_mpv_ffi_layout.sh --check  # fails when it is stale
   ```
 
+## Playback engine sessions (P1.1, issue #7)
+
+`ext/player-core/src/engine/` owns one libmpv **session per cell** in Rust
+module scope (`PlayerEngine`, a `#[module]` over a `OnceLock<Engine>`), so a TSX
+hot reload, an overlay re-render or a layout reshuffle never touches playback.
+The design and its reasons are in
+[`docs/decisions/0002-session-engine-bridge.md`](decisions/0002-session-engine-bridge.md).
+
+- **Commands** (`src/runtime/engineStore.ts` wraps them): `createSession(uri,
+  optionsJson?)` → id (a Rust UUID), `createSessionPaused`, `closeSession`,
+  `closeAll`, `play`, `pause`, `togglePause`, `stop`, `seekAbsolute`,
+  `seekRelative`, `reload`, `setVolumePercent` / `setVolumeMultiplier` /
+  `setVolumeMax`, `setMuted`, `toggleMute`, `setRate`, `setLoopRange`,
+  `clearLoop`, `setEndAction`, `selectTrack`, `shutdownNonblocking`. Every one
+  takes the session id, checks `is_closing` under the session's lock, and
+  throws a friendly `Error` when refused.
+- **Reading state**: `PlayerEngine.roster()` and `PlayerEngine.progress()` are
+  `cx`-taking accessors (`Promise<Accessor<…>>`). Acquire them **once**
+  (`engineAccessors()`), never in a component body, and read them in JSX
+  bindings. Progress is throttled to 5 Hz while playing (upstream
+  `TIME_REPORT_MS = 200`) and flushed on pause/play, seek, rate change, load and
+  end of file.
+- **The pump must run** for the screen to follow playback: call
+  `startEnginePump()` once from the root. It loops `PlayerEngine.pump()`, an
+  `async` module function that awaits the engine's cross-thread queue on the
+  engine thread and writes the two signals there. An mpv event thread never
+  writes a signal (signals are not `Send`, and NSH's graph is thread-local).
+- **Quit**: `PlayerEngine.shutdownNonblocking()` marks every session closing,
+  posts teardown and returns in well under 5 ms — inside NSH's 200 ms
+  `Application.on("quit")` budget. The shell (issue #15) calls it; nothing waits
+  on libmpv there.
+- **Tests**: `cargo test` runs the whole state machine over `FakeMpvBackend`
+  (`src/engine/session/tests.rs`, `tests/session_engine.rs`): command ordering,
+  the closing guard, stale-generation discards, the 200 ms throttle, volume-cap
+  behaviour, rate bounds, the per-cell end actions, concurrent close and the
+  quit path. `tests/real_session.rs` drives the real library with `ao=null` and
+  a generated PCM WAV (silent by construction) and self-skips when no libmpv is
+  installed.
+
 ## Video `gpuView` bridge (P0.3)
 
 `ext/player-core/src/render/` renders libmpv's software frames into NSH
@@ -226,6 +266,8 @@ src/assets/icons/   the single SVG icon family
 ext/player-core/    the Rust nshm crate (#[native_module("player-core")])
 ext/player-core/src/render/   libmpv SW frames → gpuView (wgpu) bridge
 bench/              the P0.3 benchmark entry and its soak test (not CI)
+ext/player-core/src/engine/     one libmpv playback session per cell (issue #7)
+src/runtime/        the TSX store over player-core (engineStore.ts)
 ext/player-core/src/playlist/   the .gpls codec (issue #8)
 ext/player-core/tests/          the golden oracle suite
 tests/fixtures/gpls/            upstream-generated .gpls fixtures
