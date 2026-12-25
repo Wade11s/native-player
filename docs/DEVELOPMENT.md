@@ -35,6 +35,7 @@ cargo test --manifest-path ext/player-core/Cargo.toml   # crate unit tests
 | `App.test.tsx` | `nsh test` **and** `nsh test --target macos --headless` | Rendering, the Rust version string, theme toggle, `ui` Switch/Slider interaction, reduced motion, and off-screen light + dark screenshots through the app's own toggle (real pixels on the target; headless skips the capture — it draws nothing) |
 | `App.stubs.test.tsx` | `nsh test` only (skips itself on a target) | `open`'s `modules` stand-ins replacing `PlayerCore.version` |
 | `src/ui/gallery.test.tsx` | both modes | The whole `src/ui` layer via the gallery: reactive Button variant / Icon tone restyling after mount, Select open/choose, Dialog open/cancel/Escape/confirm, Field edit/submit with object payloads |
+| `MpvLibrary.test.tsx` | `nsh test` (asserts); `nsh test --target macos --headless` (skips the module calls — native module functions are only callable from a test file in a headless run) | The `player-core` libmpv diagnostics module across the Rust → TSX bridge: required client API, `locate()` and `probe()` status shape and consistency, with or without libmpv installed |
 
 **Never switch the macOS system appearance in tests**: `open`'s `colorScheme`
 option and `app.setColorScheme` change the OS appearance on a target; the
@@ -64,6 +65,44 @@ and nothing the run started is left running after it. Smoke screenshots the
 tests write go to gitignored `.nsh/` (`p0.1-light.png`, `p0.1-dark.png`);
 curated screenshots for PRs are copied (resized ≤ 1600 px wide with `sips`)
 into `docs/screenshots/p0.1/` and committed.
+
+## libmpv (playback engine)
+
+The engine is libmpv loaded at runtime; the crate **never** links it
+(`ext/player-core` has no `build.rs` and no `#[link]`), so `cargo test` and CI
+run on machines without mpv. See
+[`docs/decisions/0000-libmpv-dynamic-loading.md`](decisions/0000-libmpv-dynamic-loading.md).
+
+- **Search order** (SPEC §7.1): `NATIVEPLAYER_LIBMPV` → the bundle's
+  `Contents/Frameworks/libmpv.2.dylib` → `/opt/homebrew/lib` →
+  `/usr/local/lib` → `libmpv.2.dylib` by `dlopen` search.
+- **`NATIVEPLAYER_LIBMPV` is authoritative**: when it is set but missing or
+  unloadable, loading fails with a structured error naming that path and does
+  **not** fall back to Homebrew. Example (all real-libmpv tests then self-skip
+  with the structured error printed):
+
+  ```sh
+  NATIVEPLAYER_LIBMPV=/nonexistent/libmpv.2.dylib \
+      cargo test --manifest-path ext/player-core/Cargo.toml --test mpv_ffi -- --nocapture
+  ```
+
+- **Tests**: `ext/player-core/tests/mpv_ffi.rs` exercises the real library
+  (versions, 50 create/destroy cycles, async command round-trip, property
+  observation, a software render pass) and **self-skips** when the default
+  search finds no libmpv — but fails loudly on a machine that has libmpv
+  installed and cannot load it. Every handle is created with `ao=null`, so the
+  suite is silent by construction.
+- **C ABI ground truth**: `scripts/verify_mpv_ffi_layout.sh` compiles
+  `scripts/mpv-abi-probe.c` against the installed headers and writes
+  `ext/player-core/tests/fixtures/mpv_abi_layout.json` (struct
+  sizes/alignments/offsets, enum constants, primitive sizes). `cargo test`
+  checks the Rust bindings against that committed fixture, so CI needs neither
+  Homebrew nor the headers. After a libmpv upgrade:
+
+  ```sh
+  ./scripts/verify_mpv_ffi_layout.sh          # regenerate + commit the fixture
+  ./scripts/verify_mpv_ffi_layout.sh --check  # fails when it is stale
+  ```
 
 ## Project layout
 

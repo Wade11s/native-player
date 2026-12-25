@@ -9,10 +9,16 @@
 
 use nsh_core::prelude::*;
 
+/// The dynamically loaded libmpv layer (P0.2): dylib search, client and
+/// render FFI bindings, RAII handles, and the diagnostics module
+/// `MpvLibrary` the shell calls from TSX.
+pub mod ffi;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
     registry.module::<PlayerCore>();
+    registry.module::<ffi::MpvLibrary>();
 }
 
 /// The crate's version, as the shell shows it.
