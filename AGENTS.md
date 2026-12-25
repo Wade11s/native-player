@@ -2,6 +2,12 @@
 
 These rules govern every agent (orchestrator and subagents) working in this repository. They are pre-agreed execution policy with the repository owner and **override conflicting phrasing in older issue bodies or documentation** (for example, interactive `nsh run` verification instructions in older issues are satisfied by the headless/off-screen verification policy in §4 below).
 
+**Current execution mode: `autopilot-full`.** The owner instructed the parent orchestrator to implement **all scheduled sub-issues (#2–#32)** continuously from start to finish without stopping at phase gates or asking for confirmation between issues.
+
+- **Orchestrator-only sections**: §2 (spawning/managing subagents) and §3 (worktree/PR/review/merge mechanics) are executed **only by the parent orchestrator**. Implementer subagents must not spawn children, create other worktrees, merge to `main`, or close other issues. Implementer and reviewer subagents follow §1, §4, §5, §6, and their task brief.
+- **No mid-run user pauses**: under `autopilot-full`, the orchestrator never pauses for user confirmation at phase boundaries and never forwards a subagent's clarifying questions to the user. Resolve questions from `docs/SPEC.md`, `AGENTS.md`, `.nsh/types`, and upstream source. Record meaningful design decisions in ADRs (`docs/decisions/`).
+- **Durable autopilot ledger (context-loss resilience)**: maintain two live state records updated after every wave/merge: (1) gitignored `.autopilot/state.json` in the main checkout, and (2) one dedicated status comment on Tracking Issue #1 (created once, then updated in place via `gh api -X PATCH repos/Wade11s/native-player/issues/comments/<comment_id> -f body=@...` using `--input` JSON file) recording active mode (`autopilot-full`), branch protection status, completed sub-issues with merge SHAs/PRs, open PRs and their branches/worktrees, active Rex child handles and their roles/models, remaining ready queue by DAG, and deferred external-credential items. On session/context restart, the orchestrator first runs `gh pr list` and `rex_list` to reconcile live GitHub/Rex state against that ledger and `.autopilot/state.json` before spawning anything new.
+
 ## 1. Product and Language Baseline
 
 - **Product scope**: NativePlayer is a macOS-only multi-video grid player for **local video/audio files and folders**, compatible with GridPlayer `.gpls` playlists.
@@ -113,14 +119,17 @@ Mechanics:
 
 - Use `gh pr merge <PR> --squash --delete-branch` (with `--auto` when branch protection/auto-merge requires checks to finish: `gh pr merge <PR> --squash --auto --delete-branch`). Delete local branch and worktree after merge, then `git pull --ff-only` in main checkout.
 - Repo settings enabled by owner decision: squash merge, `delete_branch_on_merge`, and `allow_auto_merge`.
-- Branch protection on `main`: configured after P0.1 adds `.github/workflows/ci.yml` and its first run completes, requiring PR and green status checks with `strict: false` (branches need not be strictly up to date before auto-merge). Never bypass branch protection.
+- Branch protection on `main`: configured after P0.1 adds `.github/workflows/ci.yml` (workflow job id/name `check`) and its first run completes, requiring PR and green status check context `check` with `strict: false` (branches need not be strictly up to date before auto-merge). **Do NOT configure `required_pull_request_reviews` (or set it to `null`)** — GitHub approval from another human would deadlock autonomous `--auto` merges. Code review is enforced by our mandatory independent `open-code-review-delegate` subagent review before `gh pr merge`. Keep `enforce_admins: false` (for emergency human recovery only; orchestrator never bypasses branch protection).
 
-**Stop and report to the user at these checkpoints** (do not auto-start the next phase):
+**`autopilot-full` phase and external-credential handling (no mid-run stops):**
 
-- End of **Phase 0** (present Spike benchmark results and ADR `docs/decisions/0001-macos-video-pipeline.md` for user review before Phase 1).
-- End of **Phase 1** (MVP exit gate summary and test evidence before Phase 2).
-- End of **Phase 2** (precision/parameters/performance exit gate summary before Phase 3).
-- End of **Phase 3**, and **always before**: setting up Apple signing/notarization credentials, publishing a public GitHub Release, or any destructive/one-way action (`DeleteMode` irreversible behavior, deleting user files, global tool installs).
+- **Phase exit gates are verified and reported, never paused on**: at the end of Phases 0, 1, and 2, verify every phase exit gate in `docs/SPEC.md` §13.3, write a phase exit report (comment on Tracking Issue #1 / closing milestone summary with benchmark/parity results and off-screen screenshot links), and **immediately continue** to the next phase's ready issues without waiting for user input.
+- **External credentials and real-world publishing never block unrelated progress**: never ask for, fabricate, commit, or handle user's Apple ID passwords, `.p12`/`.p8` certificates, or `notarytool` credentials; never publish an official public version release (`gh release create` for `v*` tags or pushing release tags `v*`). For `P3.7` (#31) and `P3.8` (#32):
+  - Implement the complete MPVKit fetch/audit, rpath, codesign, notarization, DMG scripts, CI workflows (`release.yml`), changelog tooling, and update-check UI/logic.
+  - Fully run and verify **ad-hoc** packaging (`SIGN_IDENTITY="-"`), `codesign --verify` on ad-hoc builds, `otool -L` audits, all automated tests, `actionlint`/YAML checks, and non-publishing `workflow_dispatch` dry-runs (ad-hoc artifact, no release tag/release publication).
+  - If Developer ID credentials are not already available in non-interactive environment/keychain, do not run interactive credential prompts. Clearly record which specific acceptance items are credential-gated (e.g. actual Apple notarization / `stapler` / `spctl` notarized-source assessment / published release asset upload) in the PR body, issue comment, and autopilot ledger, and mark those items honestly as unverified-pending-credentials (never claim they passed). Close code-complete issues with that explicit note and **continue to remaining issues without pausing**.
+- **Local TCC permissions for `e2e` also never block**: run `npx e2e doctor` when `e2e` is first set up. If Accessibility/Screen Recording permission is missing on the host, log exact user grant instructions once in the status comment and continue using headless/off-screen `nsh test` verification and permission-free `e2e` checks (`npx e2e list` starts no app/engine/worker and validates config and test collection without TCC permissions) without pausing implementation.
+- **Final report**: deliver the single comprehensive final report to the user only after all 31 sub-issues have been implemented and merged (or closed with explicitly documented external-credential-only verification items).
 
 ## 4. Testing and Verification Policy (No `agent-desktop`)
 
