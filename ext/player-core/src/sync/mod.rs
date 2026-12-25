@@ -8,16 +8,24 @@
 //!   (`shared_time(t) = t - offset`, `target = shared + own_offset`), the
 //!   `MAX_OFFSET_MS` clamp, the first-frame/last-frame holds with
 //!   `END_HOLD_MS = 250`, `forget_offset` on another file, the `reloaded` hold,
-//!   the catch-up and hold watchers, and the cell's offset note (`offset_txt`).
-//! - [`manager`] — the `VideoBlocksManager` seek-sync methods: percent and
-//!   timecode seeks that never re-seek the leader, mode changes that let go of
-//!   holds, `line_up_offsets`, `has_offsets`, `_is_lined_up_on_play`, the frame
-//!   step's pause and seek, and the silent playlist load.
+//!   the catch-up and hold watchers (kept as **due times** in the caller's
+//!   clock, never a real timer), and the cell's offset note (`offset_txt`).
+//! - [`manager`] — the `VideoBlocksManager` methods: percent and timecode seeks
+//!   that never re-seek the leader, mode changes that let go of holds,
+//!   `line_up_offsets`, `has_offsets`, `_is_lined_up_on_play`, the frame step's
+//!   pause and seek, the silent playlist load, the continuous-clock pass
+//!   ([`manager::SyncModel::follow_clock`], upstream `video_blocks.py:781-810`),
+//!   the loop-end hold ([`manager::SyncModel::hold_at_end`]) and the timer tick
+//!   ([`manager::SyncModel::tick`]).
 //! - [`coordinator`] — the one mediator: `execute(action, origin)` with the
 //!   [`coordinator::BroadcastToken`] anti-feedback guard, pause/rate/view
 //!   broadcast, the scrub rule, the offset commands and the load-time offset
 //!   reset, behind the [`coordinator::SessionSink`] and
-//!   [`coordinator::ViewSyncSink`] seams.
+//!   [`coordinator::ViewSyncSink`] seams — plus the three **drivers** that make
+//!   the continuous-clock half reachable: [`coordinator::SyncCoordinator::
+//!   follow_clock`] (every position report), [`coordinator::SyncCoordinator::
+//!   tick`] (the shell's timer, `now_ms` injected) and
+//!   [`coordinator::SyncCoordinator::note_end_reached`] (the loop/end seam).
 //! - [`bridge`] — `Sync`, the nshm module TSX imports (JSON envelopes).
 //!
 //! What is proved where:
@@ -28,11 +36,16 @@
 //! - `tests/sync_coordinator.rs` proves the anti-feedback guard with 8 cells
 //!   (one viewer action, exactly one command per target, bounded termination),
 //!   the pause/rate/view broadcasts, the internal-pause rule, the silent
-//!   playlist load, and the offset reset on another file.
+//!   playlist load, the offset reset on another file, and the three drivers
+//!   (`follow_clock`, `tick`, `note_end_reached`).
 //! - `tests/sync_playlist.rs` round-trips the sync settings and per-video
 //!   offsets through the real `.gpls` codec.
 //! - `tests/sync_offset_rules.rs` ports upstream's own concrete
 //!   `tests/test_sync_offset.py` cases (sign convention, holds, frames, loops).
+//! - `tests/sync_driver.rs` drives the continuous-clock half end to end through
+//!   `SyncCoordinator::follow_clock` / `tick` / `note_end_reached`: a held cell
+//!   released by the shared clock, a timed start fired at its exact boundary, a
+//!   late follower caught up, and `hold_at_end` on a loop wrap.
 //!
 //! The architecture, every upstream citation and the shell wiring are in
 //! [`docs/decisions/0015-multi-video-sync.md`](../../../docs/decisions/0015-multi-video-sync.md).
@@ -47,7 +60,8 @@ pub use bridge::Sync;
 pub use control::{
     offset_txt, CATCH_UP_AHEAD_MAX_MS, CATCH_UP_GUESS_MAX_MS, CATCH_UP_MS, CATCH_UP_REPORTS,
     CATCH_UP_TRIES, CATCH_UP_WITHIN_MS, CLOCK_REACH_MS, END_HOLD_MS, HOLD_CHECKS, HOLD_CHECK_MS,
-    HOLD_OFF_MS, HOLD_SEEKS, START_REACH_MS, SyncCell, VideoParams,
+    HOLD_OFF_MS, HOLD_SEEKS, SEEK_ARRIVAL_MS, SEEK_LANDING_MS, START_REACH_MS, SyncCell,
+    VideoParams,
 };
 pub use coordinator::{
     dispatch, SessionSink, SyncCellView, SyncCoordinator, SyncStateView, ViewSyncSink,

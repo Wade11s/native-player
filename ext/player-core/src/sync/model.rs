@@ -381,6 +381,40 @@ pub enum SyncAction {
         /// What changed.
         patch: ViewPatch,
     },
+    /// "Sync Others (Timecode)": the others to the moment this one is at, by
+    /// its time, each as far into its file as its offset says
+    /// (`sync_others_time` → `seek_others_timecode`, `video_block.py:1115-1118`,
+    /// `video_blocks.py:1105-1106`).
+    ///
+    /// The leader is not moved (it is already there). Where seeks do not go by
+    /// the time, the others get the raw moment with **no** offsets
+    /// (`video_blocks.py:595-598`), and a live stream is never sent anywhere.
+    UserSeekOthersTimecode {
+        /// The cell the viewer is on.
+        cell: String,
+        /// The moment to send, in milliseconds; `null`/absent means the
+        /// leader's own `arriving_time` — which is what upstream's action
+        /// computes (`int(length * position)`).
+        #[serde(default)]
+        position_ms: Option<i64>,
+    },
+    /// "Seek Others (Percent)": **every** cell, the leader included, to the
+    /// same share of its own duration (`sync_others_percent` →
+    /// `all_seek_percent` → every block's `seek_percent`,
+    /// `video_block.py:1110-1113`, `video_blocks.py:1105,1119`).
+    ///
+    /// Unlike `Seek Sync (Percent)`, which skips the leader (already on its
+    /// way), this one-shot sends **every** cell to the share, the leader
+    /// included: that is what upstream's `all_seek_percent` signal is
+    /// connected to, and a player already there simply lands where it is.
+    UserSeekOthersPercent {
+        /// The cell the viewer is on.
+        cell: String,
+        /// The share of each duration (`0.0`..=`1.0`); `null`/absent means the
+        /// leader's own share of its duration (upstream's `self.position`).
+        #[serde(default)]
+        fraction: Option<f64>,
+    },
     /// The viewer chose a seek sync mode.
     SetSeekSyncMode {
         /// The mode.
@@ -532,6 +566,39 @@ impl SyncCommand {
     }
 }
 
+impl SyncAction {
+    /// The cell the action names, if it names one: its own command is the
+    /// viewer's, not the broadcast's.
+    pub fn cell(&self) -> Option<&str> {
+        match self {
+            SyncAction::UserPause { cell, .. }
+            | SyncAction::UserSeek { cell, .. }
+            | SyncAction::UserScrub { cell, .. }
+            | SyncAction::UserSeekPercent { cell, .. }
+            | SyncAction::UserSeekOthersPercent { cell, .. }
+            | SyncAction::UserSeekOthersTimecode { cell, .. }
+            | SyncAction::UserSeekStep { cell, .. }
+            | SyncAction::UserRate { cell, .. }
+            | SyncAction::UserView { cell, .. }
+            | SyncAction::UserViewOnce { cell, .. }
+            | SyncAction::SetOffset { cell, .. }
+            | SyncAction::ShiftOffset { cell, .. }
+            | SyncAction::ShiftOffsetFrames { cell, .. }
+            | SyncAction::ResetOffset { cell }
+            | SyncAction::FrameStep { cell }
+            | SyncAction::FileChanged { cell, .. } => Some(cell),
+            SyncAction::SetSeekSyncMode { .. }
+            | SyncAction::SetPauseSync { .. }
+            | SyncAction::SetRateSync { .. }
+            | SyncAction::SetViewSync { .. }
+            | SyncAction::SetSeekSteps { .. }
+            | SyncAction::ResetAllOffsets
+            | SyncAction::LineUpHere
+            | SyncAction::ApplyLoadedPlaylist { .. } => None,
+        }
+    }
+}
+
 /// A cell known to the coordinator: what it plays and where it is.
 ///
 /// The shell registers one per open session and updates it with
@@ -564,6 +631,18 @@ pub struct CellDescriptor {
     pub is_live: bool,
     /// Whether single mode keeps it paused out of sight.
     pub is_hidden: bool,
+    /// Whether it is a still picture (`is_still`, `video_block.py:467-471`): no
+    /// time to it, nothing to seek in.
+    #[serde(default)]
+    pub is_still: bool,
+    /// Whether Play/Pause may change it (upstream `is_pausable`,
+    /// `video_block.py:1563-1570`: a still that stays, not yet paused, is not).
+    #[serde(default = "is_true")]
+    pub is_pausable: bool,
+    /// Whether it has video tracks (`bool(video_tracks)`, `video_block.py:1095`):
+    /// an audio-only cell's frame step pauses nobody.
+    #[serde(default = "is_true")]
+    pub has_video: bool,
     /// Milliseconds per frame, for frame-relative offsets.
     pub ms_per_frame: f64,
     /// The file it plays (a load into another file resets its offset).
@@ -592,6 +671,9 @@ impl CellDescriptor {
             is_seekable: true,
             is_live: false,
             is_hidden: false,
+            is_still: false,
+            is_pausable: true,
+            has_video: true,
             ms_per_frame: 1000.0 / 25.0,
             uri: String::new(),
             loop_start_ms: None,
@@ -603,6 +685,12 @@ impl CellDescriptor {
     pub fn session(&self) -> &str {
         self.session_id.as_deref().unwrap_or(&self.cell)
     }
+}
+
+/// `#[serde(default = "is_true")]`'s answer: the upstream default for a cell
+/// whose descriptor predates the field.
+fn is_true() -> bool {
+    true
 }
 
 /// One engine report, as the coordinator keeps it (a subset of
@@ -650,6 +738,13 @@ pub struct SyncOutcome {
     /// The broadcast the commands belong to, when the action broadcast.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<BroadcastToken>,
+    /// The cell the viewer acted on, when the action named one.
+    ///
+    /// Its own command is the viewer's (**`Direct`**), not the broadcast's: the
+    /// leader is never a target of its own action (upstream #164), so a sink
+    /// applies it as a direct command and its report is not an echo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// Whether a re-entrant broadcast was refused (the anti-feedback guard).
     pub suppressed: bool,
 }

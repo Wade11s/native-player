@@ -13,7 +13,16 @@
 //!   arrival less the first (active) cell's shared time, so what each shows now
 //!   is the same moment; seeks are then synced by the time;
 //! - `has_offsets` (`:657-658`) and `_is_lined_up_on_play` (`:778-779`);
+//! - `follow_clock` (`:781-810`): the continuous-clock pass — the reporting
+//!   cell's own time is noted **unconditionally first**, then (timecode mode,
+//!   seekable, not held, not paused, no seek on its way) every other cell that
+//!   is held follows the clock, and every other cell is measured against it
+//!   when it is one to be caught up to (`is_clock_to_catch_up_to`);
 //! - `sync_frame_step_pause` (`:812-817`) and `sync_frame_step` (`:819-834`).
+//!
+//! The `hold_at_end` seam (`:792` upstream is `manual_seek`'s neighbour in
+//! `widgets/video_block.py:1956,2013`) and the timer tick are here too, because
+//! they are per-grid decisions: which cells participate is the manager's.
 //!
 //! The model owns the cells and their shared synchronization state; a caller
 //! drains the [`SyncEffect`]s it made. `SyncCoordinator` is the production
@@ -91,6 +100,14 @@ impl SyncModel {
     /// The index of `id`, if registered.
     pub fn index_of(&self, id: &str) -> Option<usize> {
         self.cells.iter().position(|cell| cell.id == id)
+    }
+
+    /// Set every cell's caller clock (`monotonic()`, in milliseconds): the
+    /// injected `now_ms` the timer paths compare against.
+    pub fn set_now_ms(&mut self, now_ms: i64) {
+        for cell in &mut self.cells {
+            cell.now_ms = now_ms;
+        }
     }
 
     /// Drain what the rules made, the model's own effects first.
@@ -266,6 +283,131 @@ impl SyncModel {
                 }
             }
             SeekSyncMode::Disabled => {}
+        }
+    }
+
+    /// "Seek Others (Percent)" (`sync_others_percent` → `all_seek_percent`,
+    /// `video_block.py:1110-1113`, `video_blocks.py:1105,1119`): **every**
+    /// cell, the leader included, to the same share of its own duration —
+    /// whatever the seek sync mode says (`all_seek_percent` is connected to
+    /// each block's `seek_percent` with no mode gate).
+    pub fn seek_all_percent(&mut self, fraction: f64) {
+        for cell in &mut self.cells {
+            cell.seek_percent(fraction);
+        }
+    }
+
+    // The continuous-clock half ------------------------------------------------
+
+    /// `follow_clock` (`:781-810`): a time one playing is at, on every report.
+    ///
+    /// Upstream's order is exact and load-bearing:
+    ///
+    /// 1. `clock.sync.note_own_time(time_ms)` — **unconditionally first**, even
+    ///    when the pass then returns: the reporting cell's own catch-up is
+    ///    measured from every report, whatever the mode;
+    /// 2. the early return — not by the time, not seekable, held, paused, or a
+    ///    seek still on its way: it says where it was until it lands;
+    /// 3. `is_caught_up_to = is_clock_to_catch_up_to and not is_live`;
+    /// 4. for every cell but the reporting one: held cells go back into the
+    ///    shared time (`vb.sync.follow_clock`), and when the clock is one to be
+    ///    caught up to, the rest are measured against it (`vb.sync.note_clock`).
+    ///
+    /// Returns whether any other cell was touched (the bridge's `touched`).
+    pub fn follow_clock(&mut self, clock_index: usize, time_ms: i64) -> bool {
+        let Some(clock) = self.cells.get(clock_index).cloned() else {
+            return false;
+        };
+
+        // 1. The reporting cell's own time, first and always.
+        self.cells[clock_index].note_own_time(time_ms);
+
+        // 2. Upstream's early return.
+        if self.seek_sync_mode != SeekSyncMode::Timecode
+            || !clock.is_seekable
+            || clock.is_held()
+            || clock.params.is_paused
+            || clock.is_seek_on_its_way
+        {
+            return false;
+        }
+
+        // 3. Whether its time is one to catch others up to.
+        let is_caught_up_to = clock.is_clock_to_catch_up_to() && !clock.is_live;
+
+        // 4. Held cells follow it; the rest measure against it.
+        let mut touched = false;
+        for (index, cell) in self.cells.iter_mut().enumerate() {
+            if index == clock_index {
+                continue;
+            }
+            if cell.is_held() {
+                cell.follow_clock(&clock, time_ms);
+                touched = true;
+            } else if is_caught_up_to {
+                cell.note_clock(&clock, time_ms);
+                touched = true;
+            }
+        }
+        touched
+    }
+
+    /// `hold_at_end` (`video_block_sync.py:288-330`) for the cell at `index`,
+    /// told whether another cell is a clock to follow.
+    ///
+    /// Upstream's callers are the loop and the end action
+    /// (`video_block.py:1956` in `_loop_wrapped`, `:2013` in
+    /// `loop_end_action`'s `LOOP_FILE` branch): played to its end, looping,
+    /// while another it follows by the time plays on, it is held on its last
+    /// frame in place of starting over out of step.
+    pub fn hold_at_end(&mut self, index: usize) -> bool {
+        if index >= self.cells.len() {
+            return false;
+        }
+        let others: Vec<SyncCell> = self
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .map(|(_, cell)| cell.clone())
+            .collect();
+        let others: Vec<&SyncCell> = others.iter().collect();
+        self.cells[index].hold_at_end(&others)
+    }
+
+    /// The timer tick: every start, hold check and catch-up seek that is due at
+    /// `now_ms` fires, in the order upstream's timers would in one turn of the
+    /// event loop.
+    ///
+    /// - the catch-up's seek first: its timer is a 0 ms single shot, made "once
+    ///   the report that called for it is done with";
+    /// - then the start timer (`_start_on_time`);
+    /// - then the hold watcher (`_check_hold`, every `HOLD_CHECK_MS`).
+    pub fn tick(&mut self, now_ms: i64) {
+        self.set_now_ms(now_ms);
+
+        for index in 0..self.cells.len() {
+            if self.cells[index].catch_up_timer_due_ms.is_some() {
+                self.cells[index].seek_to_catch_up();
+            }
+        }
+
+        for index in 0..self.cells.len() {
+            let due = self.cells[index].start_timer_due_ms;
+            if due.is_some_and(|due| due <= now_ms) {
+                let clock = self.cells[index]
+                    .clock
+                    .clone()
+                    .and_then(|id| self.cell(&id).cloned());
+                self.cells[index].fire_start_timer(clock.as_ref());
+            }
+        }
+
+        for index in 0..self.cells.len() {
+            let due = self.cells[index].hold_timer_due_ms;
+            if due.is_some_and(|due| due <= now_ms) {
+                self.cells[index].check_hold();
+            }
         }
     }
 

@@ -16,7 +16,11 @@
 //!
 //! Everything synchronous is here, with no session, no timer thread and no
 //! wall clock: `now_ms` is set by the caller (a deterministic constant in the
-//! oracle replay), so every rule is reproducible.
+//! oracle replay), so every rule is reproducible. Upstream's three `QTimer`s
+//! (`_start_timer`, `_hold_timer`, the catch-up's 0 ms single shot) are kept as
+//! **due times** in the caller's clock, and `SyncCoordinator::tick` fires the
+//! ones that are due — the same three entry points upstream's timer slots call
+//! (`_start_on_time`, `_check_hold`, `_seek_to_catch_up`).
 
 use crate::sync::model::{round_half_even, SyncEffect, SyncHold, MAX_OFFSET_MS};
 
@@ -50,6 +54,17 @@ pub const HOLD_CHECKS: u32 = 8;
 pub const HOLD_OFF_MS: i64 = 500;
 /// Twice at most.
 pub const HOLD_SEEKS: u32 = 2;
+/// This far short of where a seek was aimed, the video still counts as on its
+/// way there (`vlc_player/static.py:49`: `SEEK_LANDING_MS`).
+///
+/// Upstream's `arriving_time(seek_target, time_ms)` (`:82-92`) answers the
+/// target while `0 <= target - time <= SEEK_LANDING_MS`, and `_follow_seek`
+/// (`video_block.py:1842-1908`) drops `_seek_target` only once the time is seen
+/// at, past, or far short of the aim — never on a first intermediate report.
+pub const SEEK_LANDING_MS: i64 = 20_000;
+/// How far past where a seek was aimed it can first be seen and still be that
+/// seek arriving, at normal speed (`vlc_player/static.py:55`).
+pub const SEEK_ARRIVAL_MS: i64 = 5_000;
 
 /// A moment as the cell's bar and status line write it: `0:00`, `+0:03`,
 /// `-1:00`, `+0:00.100` — signed, milliseconds only where there are some
@@ -158,6 +173,15 @@ pub struct SyncCell {
     pub is_seek_on_its_way: bool,
     /// Whether single mode keeps it paused out of sight.
     pub is_hidden: bool,
+    /// The session id, when it differs from the cell id (`CellDescriptor`):
+    /// the id the shell's commands are applied by.
+    pub session_id: Option<String>,
+    /// Whether it has video tracks (`bool(video_tracks)`, `video_block.py:1095`):
+    /// an audio-only cell's frame step pauses nobody.
+    pub has_video: bool,
+    /// Whether Play/Pause may change it (upstream `is_pausable`,
+    /// `video_block.py:1563-1570`: a still that stays is not pausable).
+    pub is_pausable: bool,
     /// Its last reported time (`block.time`).
     pub time_ms: i64,
     /// Where a seek on its way is going (`going_to`).
@@ -179,8 +203,8 @@ pub struct SyncCell {
     is_paused_after: bool,
     /// Tries left to be caught up.
     catch_up_tries: u32,
-    /// Until when it may be caught up (`monotonic` seconds).
-    catch_up_until: f64,
+    /// Until when it may be caught up, in the caller's milliseconds.
+    catch_up_until_ms: i64,
     /// How far ahead the last try was aimed.
     catch_up_ahead_ms: Option<i64>,
     /// How long a seek takes it, playing, as learned.
@@ -189,8 +213,8 @@ pub struct SyncCell {
     gaps: Vec<f64>,
     /// Its last time reported playing.
     own_ms: Option<i64>,
-    /// The shared time one playing last said, when, at what rate.
-    clock_said: Option<(i64, f64, f64)>,
+    /// The shared time one playing last said, when (caller's ms), at what rate.
+    clock_said: Option<(i64, i64, f64)>,
     /// Whether it was left out of step.
     is_left_out_of_step: bool,
     /// The catch-up seek made once the report is done with.
@@ -204,14 +228,21 @@ pub struct SyncCell {
     /// The cell it is timed to start by.
     pub clock: Option<String>,
 
-    /// When the start timer was asked to fire, in milliseconds.
-    pub start_timer_ms: Option<i64>,
-    /// Whether the hold watcher is running.
-    pub hold_timer_active: bool,
-    /// Whether the catch-up timer is running.
-    pub catch_up_timer_active: bool,
-    /// The caller's clock in seconds (`monotonic()`).
-    pub now_ms: f64,
+    /// When the start timer is due, in the caller's clock: upstream
+    /// `_start_timer.start(math.ceil(left_ms / rate))`
+    /// (`video_block_sync.py:363-369`).
+    pub start_timer_due_ms: Option<i64>,
+    /// When the hold watcher next checks that it is still where it was held:
+    /// upstream `_hold_timer` every `HOLD_CHECK_MS`
+    /// (`video_block_sync.py:538-576`).
+    pub hold_timer_due_ms: Option<i64>,
+    /// When the catch-up's seek is due: upstream's 0 ms single shot
+    /// (`video_block_sync.py:136-140`), made once the report that asked for it
+    /// is done with.
+    pub catch_up_timer_due_ms: Option<i64>,
+    /// The caller's clock (`monotonic()`), in **milliseconds** — injected,
+    /// never read from the wall clock, so every timer path is deterministic.
+    pub now_ms: i64,
 
     /// What the rules did, for the coordinator or the oracle replay to drain.
     pub effects: Vec<SyncEffect>,
@@ -229,6 +260,9 @@ impl SyncCell {
             is_still: false,
             is_seek_on_its_way: false,
             is_hidden: false,
+            session_id: None,
+            has_video: true,
+            is_pausable: true,
             time_ms: 0,
             going_to: None,
             pause_on_its_way: None,
@@ -242,7 +276,7 @@ impl SyncCell {
             hold: None,
             is_paused_after: true,
             catch_up_tries: 0,
-            catch_up_until: 0.0,
+            catch_up_until_ms: 0,
             catch_up_ahead_ms: None,
             seek_takes_ms: None,
             gaps: Vec::new(),
@@ -254,10 +288,10 @@ impl SyncCell {
             hold_checks: 0,
             hold_seeks: 0,
             clock: None,
-            start_timer_ms: None,
-            hold_timer_active: false,
-            catch_up_timer_active: false,
-            now_ms: 0.0,
+            start_timer_due_ms: None,
+            hold_timer_due_ms: None,
+            catch_up_timer_due_ms: None,
+            now_ms: 0,
             effects: Vec::new(),
         }
     }
@@ -302,9 +336,9 @@ impl SyncCell {
         self.is_paused_after
     }
 
-    /// Whether it is being caught up.
+    /// Whether it is being caught up (`monotonic() < _catch_up_until`).
     pub fn is_catching_up(&self) -> bool {
-        self.now_ms < self.catch_up_until
+        self.now_ms < self.catch_up_until_ms
     }
 
     /// Whether its time is one to catch others up to.
@@ -317,19 +351,39 @@ impl SyncCell {
         self.pause_on_its_way.unwrap_or(self.params.is_paused)
     }
 
-    /// Where a seek on its way is going (`arriving_time`): the target the
-    /// shell noted, else the last time. Upstream's own cell fixture models the
-    /// same thing with its time alone (`tests/test_sync_offset.py:51-55`), and
-    /// so does the oracle replay.
+    /// Where a seek on its way is going (`arriving_time`): the target while it
+    /// is still short of the aim within `SEEK_LANDING_MS`, else the last time —
+    /// upstream `arriving_time(time, seek_target)`
+    /// (`vlc_player/static.py:82-92`).
     pub fn arriving_time(&self) -> i64 {
-        self.going_to.unwrap_or(self.time_ms)
+        match self.going_to {
+            Some(target) if (0..=SEEK_LANDING_MS).contains(&(target - self.time_ms)) => target,
+            _ => self.time_ms,
+        }
     }
 
-    /// A seek is on its way to `position_ms`: the shell's adapter calls this
-    /// when it hands the command to the session, so a later offset change sees
-    /// the target rather than where the player still was.
+    /// A seek is on its way to `position_ms`: the coordinator calls this for
+    /// every `Seek` it plans, so a later offset change sees the target rather
+    /// than where the player still was (`block.arriving_time`).
+    ///
+    /// The target is kept — never dropped by the next report — until the time
+    /// is seen to have landed: at the aim or past it (upstream's `ARRIVED`), or
+    /// so far short that it cannot be this seek (`ASTRAY`, `_follow_seek`
+    /// `video_block.py:1842-1908`).
     pub fn note_seek_issued(&mut self, position_ms: i64) {
         self.going_to = Some(position_ms);
+    }
+
+    /// Its own time reported (`time_changed`): the position, and the seek on its
+    /// way cleared only once the time has landed (`_follow_seek`).
+    pub fn note_reported_time(&mut self, time_ms: i64) {
+        if let Some(target) = self.going_to {
+            let is_landed = time_ms >= target || target - time_ms > SEEK_LANDING_MS;
+            if is_landed {
+                self.going_to = None;
+            }
+        }
+        self.time_ms = time_ms;
     }
 
     /// The time shared by the videos synced, at a time of this one's:
@@ -592,12 +646,12 @@ impl SyncCell {
                 clock.params.rate
             };
             let delay = (left_ms as f64 / rate).ceil() as i64;
-            self.start_timer_ms = Some(delay);
+            self.start_timer_due_ms = Some(self.now_ms + delay);
         }
     }
 
     fn start_on_time(&mut self, clock: Option<&SyncCell>) {
-        self.start_timer_ms = None;
+        self.start_timer_due_ms = None;
         let Some(clock) = clock else {
             self.clock = None;
             return;
@@ -626,7 +680,7 @@ impl SyncCell {
     }
 
     fn try_again_soon(&mut self) {
-        self.catch_up_until = self.now_ms + CATCH_UP_WITHIN_MS as f64 / 1000.0;
+        self.catch_up_until_ms = self.now_ms + CATCH_UP_WITHIN_MS;
         self.gaps.clear();
         self.own_ms = None;
     }
@@ -634,12 +688,12 @@ impl SyncCell {
     /// Where it is now, kept: it leads the others, it is held
     /// (`video_block_sync.py:384-394`).
     pub fn stop_catching_up(&mut self) {
-        self.catch_up_until = 0.0;
+        self.catch_up_until_ms = 0;
         self.catch_up_ahead_ms = None;
         self.gaps.clear();
         self.is_left_out_of_step = false;
         self.catch_up_to_ms = None;
-        self.catch_up_timer_active = false;
+        self.catch_up_timer_due_ms = None;
     }
 
     fn give_up_catching_up(&mut self) {
@@ -650,6 +704,16 @@ impl SyncCell {
     /// Whether it was left out of step.
     pub fn is_left_out_of_step(&self) -> bool {
         self.is_left_out_of_step
+    }
+
+    /// Where the catch-up's seek is aimed, while one waits for its timer.
+    pub fn catch_up_target_ms(&self) -> Option<i64> {
+        self.catch_up_to_ms
+    }
+
+    /// How many hold seeks are left (`HOLD_SEEKS = 2`).
+    pub fn hold_seeks_left(&self) -> u32 {
+        self.hold_seeks
     }
 
     /// Another, playing, at a time of its own: the shared time, for this one
@@ -689,8 +753,8 @@ impl SyncCell {
             return;
         }
 
-        let (clock_shared_ms, said_at, rate) = self.clock_said.unwrap_or((0, 0.0, 1.0));
-        let since_ms = (self.now_ms - said_at) * 1000.0;
+        let (clock_shared_ms, said_at, rate) = self.clock_said.unwrap_or((0, 0, 1.0));
+        let since_ms = (self.now_ms - said_at) as f64;
         if since_ms > CLOCK_REACH_MS as f64 || self.params.rate != rate {
             return;
         }
@@ -740,14 +804,14 @@ impl SyncCell {
         let target_ms = round_half_even(shared_now_ms + self.offset() as f64 + ahead_ms as f64 * rate);
         self.catch_up_ahead_ms = Some(ahead_ms);
         self.catch_up_to_ms = Some(target_ms);
-        self.catch_up_timer_active = true;
+        self.catch_up_timer_due_ms = Some(self.now_ms);
     }
 
     /// The catch-up's seek, made once the report that called for it is done
     /// with (`video_block_sync.py:481-513`).
     pub fn seek_to_catch_up(&mut self) {
         let target_ms = self.catch_up_to_ms.take();
-        self.catch_up_timer_active = false;
+        self.catch_up_timer_due_ms = None;
 
         let Some(target_ms) = target_ms else {
             self.catch_up_ahead_ms = None;
@@ -793,7 +857,7 @@ impl SyncCell {
 
         self.stop_catching_up();
         self.hold = Some(hold);
-        self.start_timer_ms = None;
+        self.start_timer_due_ms = None;
 
         self.seek(time_ms);
         self.watch_hold(time_ms);
@@ -803,13 +867,13 @@ impl SyncCell {
         self.hold_ms = time_ms;
         self.hold_checks = HOLD_CHECKS;
         self.hold_seeks = HOLD_SEEKS;
-        self.hold_timer_active = true;
+        self.hold_timer_due_ms = Some(self.now_ms + HOLD_CHECK_MS);
     }
 
     /// Seen to stay paused where it was held, this often
     /// (`video_block_sync.py:547-575`).
     pub fn check_hold(&mut self) {
-        self.hold_timer_active = false;
+        self.hold_timer_due_ms = None;
 
         if !self.is_held() || self.hold_checks == 0 {
             return;
@@ -818,7 +882,7 @@ impl SyncCell {
         self.hold_checks -= 1;
 
         if !self.is_video_initialized {
-            self.hold_timer_active = true;
+            self.hold_timer_due_ms = Some(self.now_ms + HOLD_CHECK_MS);
             return;
         }
 
@@ -831,7 +895,7 @@ impl SyncCell {
             self.seek(self.hold_ms);
         }
 
-        self.hold_timer_active = true;
+        self.hold_timer_due_ms = Some(self.now_ms + HOLD_CHECK_MS);
     }
 
     /// Back in the shared time: playing again if it was, or if the others it
@@ -851,8 +915,8 @@ impl SyncCell {
     /// Not held any more, left as it is (`video_block_sync.py:587-594`).
     pub fn drop(&mut self) {
         self.hold = None;
-        self.start_timer_ms = None;
-        self.hold_timer_active = false;
+        self.start_timer_due_ms = None;
+        self.hold_timer_due_ms = None;
         self.clock = None;
         self.stop_catching_up();
     }
@@ -863,7 +927,7 @@ impl SyncCell {
         self.is_paused_after = is_paused;
 
         if is_paused {
-            self.start_timer_ms = None;
+            self.start_timer_due_ms = None;
         }
     }
 
@@ -874,7 +938,7 @@ impl SyncCell {
             return;
         }
 
-        self.start_timer_ms = None;
+        self.start_timer_due_ms = None;
         self.clock = None;
         self.set_own_pause(true);
         let hold_ms = self.hold_ms;

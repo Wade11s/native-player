@@ -16,7 +16,17 @@
 //! rules are [`super::manager`] (verbatim `VideoBlocksManager` methods). This
 //! module adds what the issue asks for on top: the origin token, pause/rate/view
 //! broadcast, the scrub rule, the silent playlist load, the load-time offset
-//! reset, and the sink seam.
+//! reset, the sink seam, and the three entry points that **drive** the
+//! continuous-clock half of upstream's sync:
+//!
+//! | entry point | upstream | caller |
+//! |---|---|---|
+//! | [`SyncCoordinator::follow_clock`] | `VideoBlocksManager.follow_clock` (`video_blocks.py:781-810`) | every position report the shell makes (`controller.report`) |
+//! | [`SyncCoordinator::tick`] | `_start_timer`, `_hold_timer`, the catch-up's 0 ms shot (`video_block_sync.py:104-145`) | a UI timer, with `now_ms` the shell's monotonic clock |
+//! | [`SyncCoordinator::note_end_reached`] | `hold_at_end` (`video_block_sync.py:288-330`), called from `_loop_wrapped`/`loop_end_action` (`video_block.py:1956,2013`) | the loop-wrap and end-of-file events of the session |
+//!
+//! All three take `now_ms` **from the caller** and never read the wall clock,
+//! so every timer path is deterministic in `cargo test`.
 
 use std::collections::BTreeMap;
 
@@ -66,10 +76,17 @@ pub fn dispatch(
     sessions: &mut dyn SessionSink,
     views: &mut dyn ViewSyncSink,
 ) {
-    let origin = outcome
+    let broadcast = outcome
         .token
         .map_or(CommandOrigin::Direct, CommandOrigin::SyncBroadcast);
     for command in &outcome.commands {
+        // The cell the viewer acted on carries its own command: a direct one,
+        // never a broadcast's, or its report back would read as an echo.
+        let origin = if outcome.source.as_deref() == Some(command.cell()) {
+            CommandOrigin::Direct
+        } else {
+            broadcast
+        };
         match command {
             SyncCommand::Play { cell } => sessions.play(cell, origin),
             SyncCommand::Pause { cell } => sessions.pause(cell, origin),
@@ -209,6 +226,10 @@ impl SyncCoordinator {
         cell.is_seekable = descriptor.is_seekable;
         cell.is_live = descriptor.is_live;
         cell.is_hidden = descriptor.is_hidden;
+        cell.session_id = descriptor.session_id.clone();
+        cell.is_still = descriptor.is_still;
+        cell.is_pausable = descriptor.is_pausable;
+        cell.has_video = descriptor.has_video;
         cell.uri = descriptor.uri;
         cell.params.loop_start = descriptor.loop_start_ms;
         cell.params.loop_end = descriptor.loop_end_ms;
@@ -235,8 +256,10 @@ impl SyncCoordinator {
         let Some(cell) = self.model.cell_mut(&observation.cell) else {
             return Err(SyncError::UnknownCell(observation.cell));
         };
-        cell.time_ms = observation.position_ms;
-        cell.going_to = None;
+        // The position, and the seek on its way: a target is kept until the time
+        // is seen to have landed (`_follow_seek`, `video_block.py:1842-1908`),
+        // never dropped on the first intermediate report.
+        cell.note_reported_time(observation.position_ms);
         if let Some(duration_ms) = observation.duration_ms {
             cell.length_ms = duration_ms;
         }
@@ -282,7 +305,12 @@ impl SyncCoordinator {
                 .iter()
                 .map(|cell| SyncCellView {
                     cell: cell.id.clone(),
-                    session_id: cell.id.clone(),
+                    // The session the shell applies the commands by, when it is
+                    // not the cell's own id (`CellDescriptor.session_id`).
+                    session_id: cell
+                        .session_id
+                        .clone()
+                        .unwrap_or_else(|| cell.id.clone()),
                     sync_offset_ms: cell.offset(),
                     offset_txt: cell.get_offset(),
                     hold: cell.hold.map(SyncHold::name).map(str::to_owned),
@@ -342,11 +370,17 @@ impl SyncCoordinator {
             return Ok(SyncOutcome::suppressed());
         }
 
-        match action {
+        let mut outcome = match action {
             SyncAction::UserPause { cell, paused } => self.user_pause(cell, *paused),
             SyncAction::UserSeek { cell, position_ms }
             | SyncAction::UserScrub { cell, position_ms } => {
                 self.user_seek_absolute(cell, *position_ms)
+            }
+            SyncAction::UserSeekOthersPercent { cell, fraction } => {
+                self.user_seek_others_percent(cell, *fraction)
+            }
+            SyncAction::UserSeekOthersTimecode { cell, position_ms } => {
+                self.user_seek_others_timecode(cell, *position_ms)
             }
             SyncAction::UserSeekPercent { cell, fraction } => {
                 self.user_seek_percent(cell, *fraction)
@@ -442,13 +476,27 @@ impl SyncCoordinator {
             SyncAction::ApplyLoadedPlaylist { config, offsets_ms } => {
                 self.apply_loaded_playlist(*config, offsets_ms)
             }
-        }
+        }?;
+
+        // The viewer's own cell, whose command is theirs and not the broadcast's
+        // (the leader is never a target of its own action, upstream #164).
+        outcome.source = action.cell().map(str::to_owned);
+        Ok(outcome)
     }
 
     /// The viewer played or paused a cell: `sync_pause`
     /// (`video_blocks.py:749-776`), with the leader's own state first.
     fn user_pause(&mut self, cell: &str, paused: bool) -> Result<SyncOutcome, SyncError> {
         let index = self.index_of(cell)?;
+
+        // `play_pause` (`video_block.py:3271-3288`): a click on a picture that
+        // stays is nothing at all — no local pause, no broadcast.
+        {
+            let target = &self.model.cells[index];
+            if target.is_still && !target.is_pausable && !target.params.is_paused {
+                return Ok(self.finish(None));
+            }
+        }
 
         {
             let target = &mut self.model.cells[index];
@@ -500,6 +548,125 @@ impl SyncCoordinator {
         }
 
         self.broadcast_seek(index);
+        Ok(self.finish(None))
+    }
+
+    /// "Seek Others (Percent)" (`sync_others_percent` → `all_seek_percent`,
+    /// `video_block.py:1110-1113`, `video_blocks.py:1105,1119`): every cell, the
+    /// leader included, to the same share of its own duration.
+    ///
+    /// Upstream's action reads the share off the active cell (`self.position`,
+    /// a fraction of its duration) and emits it to `all_seek_percent`, which
+    /// every block's `seek_percent` is connected to — the leader's too. With no
+    /// duration to take a share of, there is nothing to send.
+    fn user_seek_others_percent(
+        &mut self,
+        cell: &str,
+        fraction: Option<f64>,
+    ) -> Result<SyncOutcome, SyncError> {
+        let index = self.index_of(cell)?;
+
+        // `sync_others_percent` is `@only_initialized @only_seekable`.
+        {
+            let target = &self.model.cells[index];
+            if !target.is_video_initialized || !target.is_seekable {
+                return Ok(self.finish(None));
+            }
+        }
+
+        let fraction = match fraction {
+            Some(fraction) => fraction.clamp(0.0, 1.0),
+            None => {
+                let target = &self.model.cells[index];
+                if target.length_ms <= 0 {
+                    return Ok(self.finish(None));
+                }
+                (target.arriving_time() as f64 / target.length_ms as f64).clamp(0.0, 1.0)
+            }
+        };
+
+        self.model.seek_all_percent(fraction);
+        Ok(self.finish(None))
+    }
+
+    /// "Seek Others (Timecode)" (`sync_others_time` → `seek_others_timecode`,
+    /// `video_block.py:1115-1118`, `video_blocks.py:1105-1106`): the others to
+    /// the leader's moment, raw where seeks are not by the time and each by its
+    /// offset where they are. The leader is never moved by it.
+    fn user_seek_others_timecode(
+        &mut self,
+        cell: &str,
+        position_ms: Option<i64>,
+    ) -> Result<SyncOutcome, SyncError> {
+        let index = self.index_of(cell)?;
+
+        let time_ms = match position_ms {
+            Some(position_ms) => position_ms,
+            None => {
+                let target = &self.model.cells[index];
+                // `sync_others_time` is `@only_initialized @only_seekable` and
+                // reads `int(length * position)` off the active cell.
+                if !target.is_video_initialized || !target.is_seekable {
+                    return Ok(self.finish(None));
+                }
+                target.arriving_time()
+            }
+        };
+
+        self.model.seek_others_timecode(index, time_ms);
+        Ok(self.finish(None))
+    }
+
+    /// A time one playing is at: upstream's `VideoBlocksManager.follow_clock`
+    /// (`video_blocks.py:781-810`), the pass every clock report drives.
+    ///
+    /// The shell calls this from `controller.report` for the cell that reported:
+    /// held cells go back into the shared time when it re-enters their file,
+    /// a cell timed to start has its countdown refreshed and its start timer
+    /// set, and cells that were just put into the shared time are measured
+    /// against the clock (`note_clock`), to be caught up if they started late.
+    ///
+    /// Answers the effects the pass made; the model's own first
+    /// (`note_own_time` runs even when nothing else does).
+    pub fn follow_clock(
+        &mut self,
+        cell: &str,
+        time_ms: i64,
+        now_ms: i64,
+    ) -> Result<SyncOutcome, SyncError> {
+        let index = self.index_of(cell)?;
+        self.model.set_now_ms(now_ms);
+        self.model.follow_clock(index, time_ms);
+        Ok(self.finish(None))
+    }
+
+    /// Every start, hold check and catch-up seek that is due at `now_ms` fires:
+    /// upstream's three timers (`_start_timer`, `_hold_timer`, and the catch-up's
+    /// 0 ms single shot) in one turn of the event loop.
+    ///
+    /// `now_ms` comes from the shell's monotonic clock, so a unit test drives
+    /// the whole hold/start/catch-up machinery with plain numbers.
+    pub fn tick(&mut self, now_ms: i64) -> SyncOutcome {
+        self.model.tick(now_ms);
+        self.finish(None)
+    }
+
+    /// Played to its end while another it follows by the time plays on:
+    /// `hold_at_end` (`video_block_sync.py:288-330`), upstream's callers being
+    /// the loop wrap (`video_block.py:1956`) and the `LOOP_FILE` end action
+    /// (`:2013`).
+    ///
+    /// Answers the hold's seek and note when it took one; nothing when it was
+    /// held already, is a live stream, loops a part of its own, or no other cell
+    /// is a clock to follow.
+    pub fn note_end_reached(
+        &mut self,
+        cell: &str,
+        now_ms: i64,
+    ) -> Result<SyncOutcome, SyncError> {
+        let index = self.index_of(cell)?;
+        self.model.set_now_ms(now_ms);
+        self.model.hold_at_end(index);
         Ok(self.finish(None))
     }
 
@@ -590,18 +757,21 @@ impl SyncCoordinator {
 
     /// `follow_rate` (`video_block.py:3163-3172`): quiet, kept for one still
     /// loading, and never for a live stream.
+    ///
+    /// Upstream applies the rate to **any** non-live block — "one that is not
+    /// playing yet plays at it once it is" — so the command is planned for a
+    /// cell whose player is still loading too. The model keeps the value as
+    /// well, so a later `file_changed` re-applies it.
     fn set_rate_at(&mut self, index: usize, rate: f64) {
         let target = &mut self.model.cells[index];
         if target.is_live {
             return;
         }
         target.params.rate = rate;
-        if target.is_video_initialized && target.is_seekable {
-            target.effects.push(SyncEffect::Rate {
-                cell: target.id.clone(),
-                rate,
-            });
-        }
+        target.effects.push(SyncEffect::Rate {
+            cell: target.id.clone(),
+            rate,
+        });
     }
 
     /// The viewer zoomed or moved a picture: `sync_view` /
@@ -650,7 +820,10 @@ impl SyncCoordinator {
         let index = self.index_of(cell)?;
         let mut token = None;
 
-        if self.model.sync_frame_step_pause() {
+        // `manual_seek` (`video_block.py:1092-1096`): the step emits its pause
+        // **only `if self.video_tracks`** — an audio-only cell steps through
+        // nothing and pauses nobody.
+        if self.model.cells[index].has_video && self.model.sync_frame_step_pause() {
             token = Some(self.new_token());
             for (other_index, other) in self.model.cells.iter_mut().enumerate() {
                 if other_index == index {
@@ -770,6 +943,12 @@ impl SyncCoordinator {
         for effect in self.model.take_effects() {
             match effect {
                 SyncEffect::Seek { cell, position_ms } => {
+                    // The seek it is handed is the one on its way
+                    // (`block.arriving_time` counts it as there already until it
+                    // lands), so a later offset change sees the target.
+                    if let Some(target) = self.model.cell_mut(&cell) {
+                        target.note_seek_issued(position_ms);
+                    }
                     outcome.commands.push(SyncCommand::Seek { cell, position_ms });
                 }
                 SyncEffect::SeekPercent { cell, fraction } => {

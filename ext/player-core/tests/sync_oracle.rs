@@ -99,9 +99,10 @@ impl Replay {
             .enumerate()
             .map(|(index, (offset_ms, length_ms))| {
                 let mut cell = SyncCell::new(format!("c{index}"), *offset_ms, *length_ms);
-                // The oracle's clock is frozen at 100.0 (`monotonic` stubbed in
-                // `generate.py`), so no catch-up window ever expires.
-                cell.now_ms = 100.0;
+                // The oracle's clock is frozen at 100.0 s (`monotonic` stubbed in
+                // `generate.py`), so no catch-up window ever expires. This port
+                // keeps the caller's clock in milliseconds.
+                cell.now_ms = 100_000;
                 cell
             })
             .collect();

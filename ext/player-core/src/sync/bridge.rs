@@ -4,7 +4,12 @@
 //! One coordinator per handle (`Sync.create()`), so a test can make its own and
 //! never touches the app's: `registerCell`, `observe`, `setActive`,
 //! `execute(actionJson)`, `onSessionState(cell, paused, token?)`, `snapshot`,
-//! `destroy`, `count`. The pure helpers (`offsetText`, `seekStepMs`,
+//! `destroy`, `count`. The continuous-clock drivers are here too —
+//! `followClock(handle, cell, timeMs, nowMs)` for every position report,
+//! `tick(handle, nowMs)` for the shell's timer, and
+//! `noteEndReached(handle, cell, nowMs)` for the loop-wrap/end-of-file seam — so
+//! a TS caller drives the hold/start/catch-up machinery without this module
+//! knowing what a session is. The pure helpers (`offsetText`, `seekStepMs`,
 //! `sharedTime`, `goTo`) are here too, and `configFromPlaylist` reads a
 //! `.gpls`'s settings through the playlist codec's model.
 //!
@@ -265,6 +270,58 @@ impl Sync {
         json!({ "ok": true, "offsets": offsets }).to_string()
     }
 
+    /// A time one playing is at (`follow_clock`, `video_blocks.py:781-810`):
+    /// the pass every position report drives. Held cells go back into the shared
+    /// time, countdowns refresh, start timers are set, and cells just put into
+    /// the shared time are measured for a catch-up.
+    ///
+    /// `nowMs` is the caller's monotonic clock in milliseconds; answers the same
+    /// envelope as `execute` (commands and notes are usually empty — the pass's
+    /// own effects are the holds' seeks and notes).
+    pub fn follow_clock(handle: String, cell: String, time_ms: i64, now_ms: i64) -> String {
+        let result = with_coordinator(&handle, |coordinator| {
+            coordinator
+                .follow_clock(&cell, time_ms, now_ms)
+                .map(|outcome| ok_outcome(&outcome))
+                .map_err(|error| error.to_string())
+        });
+        match result {
+            Ok(answer) => answer,
+            Err(error) => failure(error),
+        }
+    }
+
+    /// The periodic tick: every start timer, hold check and catch-up seek due at
+    /// `nowMs` fires (upstream's `_start_timer`, `_hold_timer` and the catch-up's
+    /// 0 ms single shot). The shell calls it on a UI timer whose period is
+    /// `HOLD_CHECK_MS` (400 ms), which is upstream's shortest period.
+    pub fn tick(handle: String, now_ms: i64) -> String {
+        let result = with_coordinator(&handle, |coordinator| {
+            Ok(ok_outcome(&coordinator.tick(now_ms)))
+        });
+        match result {
+            Ok(answer) => answer,
+            Err(error) => failure(error),
+        }
+    }
+
+    /// Played to its end while another plays on: the `hold_at_end` seam
+    /// (`video_block_sync.py:288-330`, called from `video_block.py:1956,2013`).
+    /// The shell calls it on a loop wrap or an end-of-file whose end action is
+    /// a loop, before the player starts over.
+    pub fn note_end_reached(handle: String, cell: String, now_ms: i64) -> String {
+        let result = with_coordinator(&handle, |coordinator| {
+            coordinator
+                .note_end_reached(&cell, now_ms)
+                .map(|outcome| ok_outcome(&outcome))
+                .map_err(|error| error.to_string())
+        });
+        match result {
+            Ok(answer) => answer,
+            Err(error) => failure(error),
+        }
+    }
+
     /// An offset as the cell's bar writes it (`0:00`, `+0:03`, `-0:00.100`).
     pub fn offset_text(offset_ms: i64) -> String {
         json!({ "ok": true, "text": offset_txt(offset_ms) }).to_string()
@@ -296,30 +353,41 @@ impl Sync {
     }
 
     /// Where a cell goes for a shared time: the `go_to` rule, applied. Answers
-    /// the commands it planned (a hold seeks to the first or last frame; a
-    /// move inside the file seeks to `shared + offset`).
+    /// every effect it planned — the seek (a hold seeks to the first or last
+    /// frame; a move inside the file seeks to `shared + offset`) **and** the
+    /// notes: the hold's "Starts in …"/"Ended" and the offset tag. Upstream's
+    /// `go_to` emits all of them; dropping the notes here would hide the
+    /// countdown from a TS caller.
     pub fn go_to(handle: String, cell: String, shared_ms: i64) -> String {
         let result = with_coordinator(&handle, |coordinator| {
             let Some(target) = coordinator.model_mut().cell_mut(&cell) else {
                 return Err(format!("no sync cell {cell}"));
             };
             target.go_to(shared_ms);
-            let effects = coordinator.model_mut().take_effects();
+
             let mut commands = Vec::new();
-            for effect in effects {
-                if let super::model::SyncEffect::Seek {
-                    cell,
-                    position_ms,
-                } = effect
-                {
-                    commands.push(json!({
+            let mut notes = Vec::new();
+            for effect in coordinator.model_mut().take_effects() {
+                match effect {
+                    super::model::SyncEffect::Seek {
+                        cell,
+                        position_ms,
+                    } => commands.push(json!({
                         "kind": "seek",
                         "cell": cell,
                         "positionMs": position_ms,
-                    }));
+                    })),
+                    effect @ (super::model::SyncEffect::Info { .. }
+                    | super::model::SyncEffect::OffsetNote { .. }) => notes.push(effect),
+                    _ => {}
                 }
             }
-            Ok(json!({ "ok": true, "commands": commands }).to_string())
+            Ok(json!({
+                "ok": true,
+                "commands": commands,
+                "notes": notes,
+            })
+            .to_string())
         });
         match result {
             Ok(answer) => answer,
@@ -337,7 +405,7 @@ impl Sync {
             Ok(json!({
                 "ok": true,
                 "cell": target.id,
-                "sessionId": target.id,
+                "sessionId": target.session_id.clone().unwrap_or_else(|| target.id.clone()),
                 "syncOffsetMs": target.offset(),
                 "offsetTxt": target.get_offset(),
                 "hold": target.hold.map(super::model::SyncHold::name),
