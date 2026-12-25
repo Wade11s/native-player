@@ -323,6 +323,33 @@ test("a playing cell whose time moves never shows the buffering chip", async () 
   }
 });
 
+test("a playing cell whose first report is position 0 still arms the stall watch", async () => {
+  const app = await openProbe();
+  await app.waitFor("id:probe-zero-start");
+
+  // Brand-new controller whose very first setCell reports position 0.
+  await app.press("id:probe-zero-start");
+  expect(app.shows("id:overlay-loading-zero")).toBe(false);
+
+  await app.wait(600);
+  expect(app.shows("id:overlay-loading-zero")).toBe(false);
+
+  // Repeating position 0 is not a move: it must NOT restart the 1 s deadline
+  // (so at ~1.15 s from the first report the chip is already due).
+  await app.press("id:probe-zero-repeat");
+  expect(app.shows("id:overlay-loading-zero")).toBe(false);
+  await app.wait(550);
+
+  await app.waitFor("id:overlay-loading-zero", { timeout: 5_000 });
+  expect(app.shows("id:overlay-loading-zero")).toBe(true);
+  expect(app.texts()).toContain("Buffering…");
+
+  // Position moving again clears the stall chip immediately.
+  await app.press("id:probe-zero-move");
+  await app.waitFor("id:overlay-loading-zero", { state: "gone", timeout: 5_000 });
+  expect(app.shows("id:overlay-loading-zero")).toBe(false);
+});
+
 test("a wheel over the hit layer seeks forward and back by the bound percentage", async () => {
   const app = await openPreview();
   await app.waitFor("id:hit-a");

@@ -102,6 +102,54 @@ function setProbe(patch: Partial<CellOverlayState>): void {
 /** A probe controller kept alive for as long as the host is. */
 const probes: CellOverlayController[] = [];
 
+/**
+ * A fresh controller whose `setCell` is deliberately NOT called at mount:
+ * the test button's `startZeroController` makes the very first `setCell` be
+ * position `0`, reproducing a video starting at 0:00 and freezing there.
+ */
+const zeroState = signal<CellOverlayState>({
+  mode: "video",
+  title: "Zero.mkv",
+  isPlaying: true,
+  isPausable: true,
+  positionMs: 0,
+  lengthMs: 60_000,
+  msPerFrame: 40,
+});
+const zeroController = createCellOverlayController({
+  settings: DEFAULT_SETTINGS,
+  actions: probeActions("zero"),
+  input: { volumeMax: 150 },
+});
+probes.push(zeroController);
+zeroController.setSize(600, 320);
+let zeroStarted = false;
+
+function setZeroCell(next: CellOverlayState): void {
+  zeroState.set(next);
+  zeroController.setCell(next);
+}
+
+function startZeroController(): void {
+  if (zeroStarted) return;
+  zeroStarted = true;
+  setZeroCell({ ...zeroState(), positionMs: 0, isPlaying: true });
+}
+
+function repeatZeroPosition(): void {
+  if (!zeroStarted) return;
+  setZeroCell({ ...zeroState(), positionMs: 0, isPlaying: true });
+}
+
+function moveZeroPosition(): void {
+  if (!zeroStarted) return;
+  setZeroCell({
+    ...zeroState(),
+    positionMs: (zeroState().positionMs ?? 0) + 250,
+    isPlaying: true,
+  });
+}
+
 /** A probe's callbacks: any of them running shows up in the diagnostics. */
 function probeActions(label: string): CellOverlayActions {
   const note = (name: string) => record(`probe_${label}_${name}`);
@@ -241,6 +289,33 @@ function Probe() {
         >
           <Text>Dispose probe</Text>
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          accessibilityLabel="Start a fresh controller at position zero"
+          testID="probe-zero-start"
+          onPress={() => startZeroController()}
+        >
+          <Text>Zero start</Text>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          accessibilityLabel="Repeat position zero report"
+          testID="probe-zero-repeat"
+          onPress={() => repeatZeroPosition()}
+        >
+          <Text>Repeat zero</Text>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          accessibilityLabel="Move position from zero"
+          testID="probe-zero-move"
+          onPress={() => moveZeroPosition()}
+        >
+          <Text>Move from zero</Text>
+        </Button>
         <Text testID="probe-waiting" class="text-xs text-muted-foreground">
           {probe.isWaiting() ? "Waiting" : "Idle"}
         </Text>
@@ -258,6 +333,18 @@ function Probe() {
         style={{ width: 600, height: 320 }}
       >
         <CellOverlay controller={probe} cell={() => probeState()} testID="probe" />
+      </View>
+
+      <View
+        testID="probe-zero-cell"
+        class="relative overflow-hidden rounded-(--radius) bg-video-bg"
+        style={{ width: 600, height: 320 }}
+      >
+        <CellOverlay
+          controller={zeroController}
+          cell={() => zeroState()}
+          testID="zero"
+        />
       </View>
     </View>
   );

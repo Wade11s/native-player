@@ -369,6 +369,10 @@ export function createCellOverlayController(
   let overlayState: OverlayState = { ...INITIAL_OVERLAY_STATE };
   let wheelState: WheelNotchState = { rest: 0, turned: null, last_ms: null };
   let stallState: StallState = { last_time_ms: null, is_waiting: false, deadline_ms: null };
+  // Last position reported to the stall detector. Starts `null` (not 0) so the
+  // first report of 0:00 counts as a move like upstream `note_time` (whose
+  // `_last_time_ms` starts `None`).
+  let lastNotedTimeMs: number | null = null;
   let cell: CellOverlayState = { ...EMPTY_CELL_STATE };
   let hasTrace = false;
   let tierNow: OverlayTierKind | null = null;
@@ -687,17 +691,22 @@ export function createCellOverlayController(
       canGoNext.set(cell.canGoNext ?? false);
 
       const kind = transitionEvent(previous, cell);
-      if (kind === "loaded") watchStall("start");
+      if (kind === "loaded") {
+        lastNotedTimeMs = null;
+        watchStall("start");
+      }
       if (kind === "stopped") watchStall("stop");
       if (kind === "playing" || kind === "paused") watchStall("changed");
       if (kind !== null) send({ type: kind });
 
-      // The time moved: that is the buffering rule's only input (`note_time`,
-      // `video_block_buffering.py:42-47`). Without it `last_time_ms` stays
-      // `null`, no deadline is ever armed and the 1 s time-still rule can
-      // never fire. A repeated report of the same position is not a move, so
-      // the watch is not restarted (`note_time`'s `time_ms != last`).
-      if (cell.positionMs !== previous.positionMs) watchStall("time");
+      // Report a position that differs from the last position the detector
+      // was told (`note_time`'s `time_ms != last`, where `last` starts null so
+      // a first report of 0 is noted and arms the watch). Repeated reports
+      // of the same position never re-arm the deadline.
+      if (cell.positionMs !== lastNotedTimeMs) {
+        lastNotedTimeMs = cell.positionMs;
+        watchStall("time");
+      }
     },
 
     title,
