@@ -1,4 +1,9 @@
 /** The app's styled control layer above `nsh/base` (see `DESIGN.md`). */
+export {
+  showAlert,
+  type AlertDialogOutcome,
+  type AlertDialogRequest,
+} from "./AlertDialog";
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
 export { Dialog, type DialogProps } from "./Dialog";
 export { Field, type FieldProps } from "./Field";
