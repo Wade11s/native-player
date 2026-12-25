@@ -1,0 +1,179 @@
+# 0009 — Windowing: native chrome, one display-sleep assertion, a balanced cursor, and `pause_minimized`
+
+- **Status:** accepted (P1.8, issue #14)
+- **Date:** 2026-12-25
+- **Context:** upstream GridPlayer `0d395209d6a59a98c64019ab0fbe92d147602f83`
+  (`utils/keepawake.py`, `utils/keepawake_macos.py`,
+  `player/managers/{screensaver,mouse_hide,window_state}.py`,
+  `models/playlist.py`, `mpv_player/renderer.py`), SPEC §7.4, §8.5, §10.2,
+  §10.6, §10.7, `DESIGN.md` ("Native AppKit chrome"), NSH `0.10.1`
+  `.nsh/types/nsh/desktop.d.ts`, and the committed golden oracle
+  `ext/player-core/tests/fixtures/windowing/window_title_oracle.json`
+- **Evidence:** `ext/player-core/src/windowing/`,
+  `ext/player-core/src/platform/macos/{power,cursor}.rs`,
+  `ext/player-core/tests/windowing_{title_oracle,behavior,hidden_cells}.rs`,
+  `src/features/window/`, `docs/spike/p1.8-windowing-verification.md`,
+  `docs/screenshots/p1.8/`
+- **Number:** `0007` belongs to issue #10; `0000`–`0008` are taken, so this is
+  `0009`.
+
+## Decision
+
+1. **The main window keeps the system's title bar and traffic lights.** NSH's
+   `titleBar` is left at its default (`"default"`), which is what `DESIGN.md`
+   requires ("Native AppKit chrome … the system title bar and traffic lights
+   stay"). `nsh.json`'s `window` section already carries the window's
+   `title`, `defaultSize`, `minSize` and **`restoreBounds: true`**, and
+   `App.tsx` opens `<Window id="main">`, so last-placement persistence is
+   NSH's own and needs no code here. Nothing in this issue changes `App.tsx`;
+   the shell-integration diff is in the PR body.
+2. **A `.gpls` `window_state` is applied as a mode, never as pixels.** Qt's
+   `geometry` is `QWidget.saveGeometry()` bytes in base64: opaque, Qt-specific
+   and never parsed. `windowStatePlan` maps `is_fullscreen` (wins) /
+   `is_maximized` / neither to `WindowMode` `fullScreen` / `maximized` /
+   `normal` and carries `geometry` through byte for byte (`windowStateToSave`
+   does the same on the way out). `save_window` gates **writing** only, as
+   upstream does (`models/playlist.py:511` pops `window_state` when the flag
+   is off, and `settings.py:215` defaults it to `false`), so a playlist that
+   carries no state changes nothing on load.
+3. **The title is one plain NSH string, composed by Rust.** Upstream's Qt
+   template (`window_title`, `[*]` placeholder) is kept verbatim as
+   `window_title_qt_template` — it is what the oracle records as
+   `raw_qt_template`, and all 35 direct cases match it — and the plain title is
+   derived from it by `display_title_from_template`. The app name is a
+   parameter (`WindowTitleController::new`, default `NativePlayer`; the oracle
+   tests inject `GridPlayer`).
+   - **The escaped placeholder rule is Qt's, not a plain replace.** Upstream
+     escapes a name's own `[*]` as `[*][*]`; the oracle shows such a pair as a
+     literal `[*]` and only the last lone `[*]` (the playlist's) as the `*`
+     marker (`odd [*] name - l.gpls*`, `a [*] b [*] c - list.gpls*`). A naive
+     `replace("[*]", "*")` produces `odd ** name`, so the pair rule is
+     implemented and unit-tested.
+   - **`*` is inside the string**, because NSH's `WindowAttributes` has `title`
+     and nothing else (`desktop.d.ts`): no document path, no native "edited"
+     flag. `WindowTitleUpdate` still carries `rawTitle`, `filePath` and
+     `modified` so the change-only rule is upstream's, call for call: the
+     oracle's `told_trace` replays exactly (`title`, then `path`, then
+     `modified`, each only on a change; three unchanged updates tell the
+     window nothing).
+   - **Documented divergence:** `video_title = None` with a playlist path. Qt
+     shows the app's name while the title was never set; NSH always sets one,
+     so the playlist's base name shows (`list.gpls`, `list.gpls*` when
+     modified) — the state upstream itself reaches as soon as it updates the
+     title (`test_several_videos_in_a_playlist`,
+     `test_a_playlist_keeps_its_name`). The five `video_title = null` direct
+     cases record Qt's never-set fallback; they are asserted with the NSH rule
+     and this note, and the other 30 match both expectations.
+4. **The display-sleep assertion is one process-wide IOKit assertion**, owned by
+   Rust module scope (`Windowing`), not by TSX and not per cell, so a hot
+   reload cannot leak it.
+   - The C surface is validated against
+     `…/IOKit.framework/…/pwr_mgt/IOPMLib.h`:
+     `IOReturn IOPMAssertionCreateWithName(CFStringRef, IOPMAssertionLevel,
+     CFStringRef, IOPMAssertionID *)` (`:776`),
+     `IOReturn IOPMAssertionRelease(IOPMAssertionID)` (`:662`),
+     `typedef uint32_t IOPMAssertionID` (`:392`),
+     `kIOPMAssertionLevelOn = 255` (`:433`), `kIOReturnSuccess` = 0
+     (`IOReturn.h:95`).
+   - **Assertion strings:** `"PreventUserIdleDisplaySleep"` for `SCREEN` and
+     `"PreventUserIdleSystemSleep"` for `SLEEP`. These are the modern names
+     (`IOPMLib.h:314`, `:292`) and `kIOPMAssertionTypePreventUserIdle*Sleep`
+     aliases are defined equal to them (`:1011`, `:1004`); upstream passes the
+     legacy `"NoDisplaySleepAssertion"` / `"NoIdleSleepAssertion"`
+     (`keepawake_macos.py:21-24`), which the header keeps as further aliases
+     (`:1037`, `:1030`). The modern names are what `pmset -g assertions`
+     prints, and the live smoke test asserts one is listed while held.
+   - **The mode machine is upstream's** (`keepawake.py`, macOS branch): an
+     unchanged mode makes no call, and on a change the new assertion is
+     **created before the old one is released**, "leaving no gap". A refused
+     create leaves no id, so nothing bogus is ever released; `Drop` releases a
+     held assertion exactly once.
+   - **`SLEEP` vs `SCREEN`:** `SLEEP` for "sound playing with nothing to
+     watch" (window minimized or hidden), `SCREEN` for "in sight"
+     (`screensaver.py:36-45`). The playing count is upstream's
+     `len(video_blocks.unpaused)` — every block **meant to play**
+     (`video_blocks.py:94-97`) — so a muted playing video still keeps the
+     system awake; volume is not part of the condition.
+5. **The cursor is a strict accounting problem, and Rust owns the account.**
+   `NSCursor.hide()`/`unhide()` are reference-counted class methods, so
+   `CursorHidePolicy` will only ask for a hide while its cursor is shown and
+   only for an unhide when it hid it; it exposes `hideCalls`/`unhideCalls` and
+   the invariant is tested over every context combination (64) and a 2,000-step
+   seeded walk.
+   - **Rules** (upstream `mouse_hide.py`): hide only while a video plays, the
+     pointer is over the video area and idle past the timeout (default 5,000 ms
+     from `misc/mouse_hide_timeout: 5`), never with a modal open and never
+     while the window is away or unfocused; resting on a video's controls kept
+     up for the pointer restarts the timer instead of hiding; any move, wheel,
+     press, context menu or key shows it at once; focus loss, minimize, app
+     deactivation and a modal all show it **immediately**.
+   - **Main thread:** every AppKit call is queued with
+     `nsh_core::prelude::run_on_main_thread` and awaited, and
+     `platform/macos/cursor.rs` re-checks `pthread_main_np()` before touching
+     AppKit. The module's answer records whether the call really ran on the
+     main thread (`CursorStateView.lastApplyOnMainThread`), which is what the
+     native test asserts (`main thread: yes`). Off the main thread — a pure
+     headless run — the call is refused and counted as not applied, so the
+     suite can never leave the developer's pointer hidden.
+   - NSH exposes no global pointer position, so "the pointer is over the video"
+     comes from the video surface's own `onMouseEnter`/`onMouseLeave` (and the
+     shell's `onMouseMove`/`onWheel`/`onKeyDown`/`onPress`/`onContextMenu` on
+     the grid root feed `noteActivity`). That is stricter than upstream's
+     screen-space check and cannot disagree with what the user sees.
+6. **`pause_minimized` pauses only what plays and resumes only what it
+   paused.** Upstream's `_update_away` records `video_blocks.unpaused`, pauses
+   everything and replays the recorded ones on return
+   (`window_state.py:313-329`; the default is `true`, `settings.py:248`).
+   `PauseMinimized` returns the pause/resume lists, and `Windowing.session_away`
+   applies them through the engine's public API. Two refinements, both tested:
+   a cell closed while away is skipped, and a **manual pause of an
+   auto-paused cell removes it from the list** (`note_manual_pause`), so a user
+   who paused a cell while minimized keeps it paused — the per-cell analogue of
+   upstream's `forget_minimize_pause` (`window_state.py:196-201`), which the
+   media keys call for the whole list.
+7. **Hidden cells already had their `skip_rendering` path; this issue proves
+   it rather than rewriting it.** `render/source.rs` sends
+   `MPV_RENDER_PARAM_SKIP_RENDERING = 1` with `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 0`
+   for a cell that is not visible (`/opt/homebrew/include/mpv/render.h:335`,
+   `:319`; upstream maps the same two through `mpv.py:236` and
+   `renderer.py:252-266`), keeps the last frame for the way back, and owes a
+   frame the moment the cell shows again (`VideoSource::set_visible` →
+   `request_redraw`). `windowing::cell_visible` is the one rule shared with
+   TSX (`src/features/window/windowPolicy.ts` `cellVisible`) for the `visible`
+   prop. The measured resume is 12 ms (policy: 50 ms, `MPV.md:131-132`).
+8. **NSH 0.10.1 constraints found while building this** (all verified against
+   `.nsh/types` and the crate sources):
+   - A `#[module]` function that takes `&mut ModuleCx` must be **synchronous**
+     and take it **last**; an `async` function may not take it at all and uses
+     the free `run_on_main_thread(...)` future (`nsh-core-0.10.1`
+     `element/module.rs:357`, `element/ambient.rs:1601`).
+   - `WindowRef.state()` reports mode/minimized/bounds but **not** the title,
+     the level or a document path: the title and Always on Top are
+     write-and-record, and the tests assert the state stays intact rather than
+     inventing a read-back.
+   - `Application.on("quit")` lives in `nsh/desktop` (`ApplicationModule`), not
+     in `nsh`; the shell's quit listener calls `WindowController.shutdown()`
+     (power release + balanced unhide, no blocking call).
+   - A minimized window's own views cannot be pressed from a test, so the
+     preview's "minimize and restore" control schedules the return inside the
+     app; the native test reads both states off `windowState()`.
+   - Minimize is exercised on the off-screen host (no Space change, nothing on
+     the user's screen). **Full screen is not**, because a native full-screen
+     transition starts a Space animation on the user's display: it is covered
+     by the pure policy and the controller's unit test, which is what
+     `AGENTS.md` §4 requires.
+
+## Consequences
+
+- Window behavior is testable with no Mac UI and no session: 35 title cases,
+  22 upstream scenarios, 12 power combinations, 6 mode transitions, 64 cursor
+  contexts, a 2,000-step cursor walk and the `pause_minimized` matrix all run
+  in `cargo test`.
+- Two live checks stay on the machine they can only run on: the IOKit
+  assertion listed by `pmset -g assertions` while held (`cargo test`, real
+  assertion, RAII release) and the AppKit cursor call on the main thread
+  (`nsh test --target macos --headless`).
+- A future shell integration is additive: create the controller for
+  `currentWindow()`, forward `onFocusChange`/`onModeChange` and pointer events,
+  call `refreshPower`/`setAway` from the engine's roster and
+  `shutdown` from `Application.on("quit")`.
