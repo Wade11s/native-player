@@ -49,7 +49,9 @@ function Preview() {
             accessibilityLabel="Scan fixture folder"
             testID="preview-scan"
             onPress={() => {
-              void scanFolder(FIXTURE_DIR, false);
+              // The store reports a failure in the panel; this host has no
+              // second place to show it, so the rejection ends here.
+              void scanFolder(FIXTURE_DIR, false).catch(() => {});
             }}
           >
             <Text>Scan fixture</Text>
@@ -60,7 +62,7 @@ function Preview() {
             accessibilityLabel="Scan fixture folder recursively"
             testID="preview-scan-recursive"
             onPress={() => {
-              void scanFolder(FIXTURE_DIR, true);
+              void scanFolder(FIXTURE_DIR, true).catch(() => {});
             }}
           >
             <Text>Scan recursive</Text>
@@ -71,7 +73,10 @@ function Preview() {
             accessibilityLabel="Intake demo with a link"
             testID="preview-intake"
             onPress={() => {
-              void intake([`${FIXTURE_DIR}/clip2.mp4`, "https://example.com/live.m3u8"]);
+              void intake([
+                `${FIXTURE_DIR}/clip2.mp4`,
+                "https://example.com/live.m3u8",
+              ]).catch(() => {});
             }}
           >
             <Text>Intake demo</Text>

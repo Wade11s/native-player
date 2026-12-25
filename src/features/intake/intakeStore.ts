@@ -102,6 +102,23 @@ const idle: IntakeState = { status: "idle", plan: null, scan: null, error: null 
 /** Everything the intake panel reads. Read it in a binding, not in a body. */
 export const intakeState = signal<IntakeState>(idle);
 
+// One request counter for both channels. `scanFolder` and `intake` write the
+// same `status`/`plan`/`scan`/`error` state, so a scan that is still running
+// when a newer intake finishes must not land after it (and the other way
+// round): whichever call started last is the only one whose answer is kept.
+let latestRequest = 0;
+
+/** Start a request and take the number that owns the state from now on. */
+function beginRequest(): number {
+  latestRequest += 1;
+  return latestRequest;
+}
+
+/** Whether this request is still the newest one (a later call started since). */
+function isLatest(request: number): boolean {
+  return request === latestRequest;
+}
+
 /** Replace the whole state (a signal write makes the bindings re-run). */
 function setState(next: IntakeState): void {
   // A new plan (or scan) brings its notices back, dismissed or not.
@@ -129,6 +146,7 @@ export function streamingNotice(plan: IntakePlan): IntakeNotice | undefined {
 
 /** Scan a folder for the files a cell steps through. */
 export async function scanFolder(root: string, isRecursive: boolean): Promise<ScanSummary> {
+  const request = beginRequest();
   setState({ ...intakeState(), status: "scanning", error: null, scan: null });
 
   try {
@@ -136,15 +154,21 @@ export async function scanFolder(root: string, isRecursive: boolean): Promise<Sc
       await Library.scanFolder(root, isRecursive, null, null),
     ) as ScanSummary;
 
-    setState({
-      status: "ready",
-      plan: intakeState().plan,
-      scan: summary,
-      error: summary.notice,
-    });
+    // A slower scan that a newer request overtook keeps its answer for its
+    // own caller, but must not overwrite the newest state.
+    if (isLatest(request)) {
+      setState({
+        status: "ready",
+        plan: intakeState().plan,
+        scan: summary,
+        error: summary.notice,
+      });
+    }
     return summary;
   } catch (error) {
-    setState({ status: "failed", plan: null, scan: null, error: String(error) });
+    if (isLatest(request)) {
+      setState({ status: "failed", plan: null, scan: null, error: String(error) });
+    }
     throw error;
   }
 }
@@ -154,6 +178,7 @@ export async function intake(
   paths: string[],
   options: IntakeOptions = {},
 ): Promise<IntakePlan> {
+  const request = beginRequest();
   setState({ ...intakeState(), status: "planning", error: null });
 
   try {
@@ -161,10 +186,14 @@ export async function intake(
       await Library.intakePaths(paths, JSON.stringify(options)),
     ) as IntakePlan;
 
-    setState({ status: "ready", plan, scan: intakeState().scan, error: null });
+    if (isLatest(request)) {
+      setState({ status: "ready", plan, scan: intakeState().scan, error: null });
+    }
     return plan;
   } catch (error) {
-    setState({ status: "failed", plan: null, scan: null, error: String(error) });
+    if (isLatest(request)) {
+      setState({ status: "failed", plan: null, scan: null, error: String(error) });
+    }
     throw error;
   }
 }
@@ -195,6 +224,9 @@ export async function intakeDrop(
 
 /** Forget the last plan and scan (the panel's "Clear"). */
 export function clearIntake(): void {
+  // A request still running is older than the clear: its answer must not
+  // bring the cleared state back either.
+  beginRequest();
   setState(idle);
 }
 
