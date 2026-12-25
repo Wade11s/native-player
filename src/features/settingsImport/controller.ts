@@ -90,6 +90,7 @@ function idleState(): LegacyImportState {
     conversion: null,
     summary: null,
     error: null,
+    errorApplied: false,
     offered: false,
   };
 }
@@ -146,6 +147,7 @@ export function createLegacyImportController(
       publish({
         phase: "error",
         error: answer.error,
+        errorApplied: false,
         plan: null,
         conversion: null,
         summary: null,
@@ -169,6 +171,7 @@ export function createLegacyImportController(
       conversion,
       summary: null,
       error: null,
+      errorApplied: false,
     });
 
     return true;
@@ -179,7 +182,7 @@ export function createLegacyImportController(
     const state = store();
     if (state.plan === null || state.conversion === null) return false;
 
-    publish({ phase: "applying", error: null });
+    publish({ phase: "applying", error: null, errorApplied: false });
 
     const result = deps.port.apply(
       deps.dataDir,
@@ -189,7 +192,10 @@ export function createLegacyImportController(
     );
 
     if (!result.ok) {
-      publish({ phase: "error", error: result.error });
+      // `applied` says whether the settings were already replaced (only the
+      // one-time record can fail after the write): the error step must not
+      // claim "nothing was changed" when they were (review L1).
+      publish({ phase: "error", error: result.error, errorApplied: result.applied });
       notice("error", result.error);
       return false;
     }
@@ -197,7 +203,7 @@ export function createLegacyImportController(
     const summary = buildSummary(state.plan, state.conversion, result.backupPath);
     deps.applySettings?.(state.plan.settings, state.conversion.overrides);
 
-    publish({ phase: "done", summary, error: null, offered: true });
+    publish({ phase: "done", summary, error: null, errorApplied: false, offered: true });
     notice(
       "info",
       `Imported ${summary.settingsImported} settings and ${summary.keymapImported} shortcuts from GridPlayer.`,
@@ -210,7 +216,11 @@ export function createLegacyImportController(
     const marked = deps.port.markOffered(deps.dataDir, decision, null);
 
     if (!marked) {
-      publish({ phase: "error", error: "The legacy import decision could not be saved." });
+      publish({
+        phase: "error",
+        error: "The legacy import decision could not be saved.",
+        errorApplied: false,
+      });
       return false;
     }
 
@@ -268,6 +278,7 @@ export function createLegacyImportController(
           conversion: null,
           summary: null,
           error: null,
+          errorApplied: false,
         });
         return;
       }
@@ -284,7 +295,11 @@ export function createLegacyImportController(
     confirm() {
       if (store().phase !== "review") return false;
       if (store().plan === null) {
-        publish({ phase: "error", error: "Choose a GridPlayer settings file first." });
+        publish({
+          phase: "error",
+          error: "Choose a GridPlayer settings file first.",
+          errorApplied: false,
+        });
         return false;
       }
       return applyNow();

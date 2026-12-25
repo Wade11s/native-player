@@ -149,6 +149,23 @@ test("apply answers the Rust error and never throws", () => {
   expect(rustLegacyImportPort(module).apply("/data", {}, {}, "")).toEqual({
     ok: false,
     error: "unknown setting: x",
+    // No `applied` in the envelope: the settings were not written.
+    applied: false,
+  });
+});
+
+test("apply carries the applied flag of a failure that happened after the write", () => {
+  // Rust answers `"applied": true` when only the one-time record failed, which
+  // is what the error step of the dialog keys its wording on (review L1).
+  const { module } = fakeModule({
+    applyImport:
+      '{"ok":false,"applied":true,"error":"the settings were imported, but the one-time import record could not be saved: no space","backupPath":"/data/settings.json.pre-import-backup"}',
+  });
+
+  expect(rustLegacyImportPort(module).apply("/data", { "playlist/grid_rows": 2 }, {}, "/tmp/s.ini")).toEqual({
+    ok: false,
+    error: "the settings were imported, but the one-time import record could not be saved: no space",
+    applied: true,
   });
 });
 

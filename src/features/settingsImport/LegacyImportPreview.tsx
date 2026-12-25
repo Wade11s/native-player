@@ -12,7 +12,9 @@
 //   action) and a collision;
 // - `existing` — `settings.json` already exists (no first-launch prompt, and a
 //   manual import reports a backup);
-// - `failing` — the file cannot be parsed (error state, nothing applied).
+// - `failing` — the file cannot be parsed (error state, nothing applied);
+// - `partial` — the settings write succeeded and only the one-time record
+//   failed, so the error step must say "imported, but…" (review L1).
 //
 // Diagnostic lines publish each controller's whole state, so a test can assert
 // both what is on screen and what was recorded.
@@ -105,6 +107,18 @@ const existingMemory = makeMemory(true, { [CANDIDATE.path]: PLAN });
 
 const failingMemory = makeMemory(true, {});
 
+// The settings write succeeds, the one-time record does not: the only partial
+// failure the store can have, and the one the error text must tell the truth
+// about (review L1).
+const partialMemory = createMemoryLegacyImportPort({
+  candidates: [CANDIDATE],
+  plans: { [CANDIDATE.path]: PLAN },
+  settingsExists: true,
+  applyError:
+    "the settings were imported, but the one-time import record could not be saved: could not save /memory/nativeplayer/legacy-import.json: Input/output error",
+  applyErrorApplied: true,
+});
+
 function deps(memory: ReturnType<typeof makeMemory>) {
   return {
     port: memory.port,
@@ -135,6 +149,7 @@ recordDecisions(existingMemory);
 const fresh = createLegacyImportController(deps(freshMemory));
 const existing = createLegacyImportController(deps(existingMemory));
 const failing = createLegacyImportController(deps(failingMemory));
+const partial = createLegacyImportController(deps(partialMemory));
 
 function Diagnostics() {
   return (
@@ -147,6 +162,9 @@ function Diagnostics() {
       </Text>
       <Text class="text-xs" testID="diag-failing">
         {`failing=${JSON.stringify(failing.state())}`}
+      </Text>
+      <Text class="text-xs" testID="diag-partial">
+        {`partial=${JSON.stringify(partial.state())}`}
       </Text>
       <Text class="text-xs" testID="diag-applied">
         {`applied=${JSON.stringify(applied())}`}
@@ -184,6 +202,9 @@ function Preview() {
           <Button variant="secondary" size="sm" onPress={() => failing.openManual()} testID="preview-manual-fail">
             <Text>Manual import that fails</Text>
           </Button>
+          <Button variant="secondary" size="sm" onPress={() => partial.openManual()} testID="preview-manual-partial">
+            <Text>Manual import whose flag write fails</Text>
+          </Button>
           <Button variant="secondary" size="sm" onPress={() => fresh.chooseFile()} testID="preview-choose">
             <Text>Choose file</Text>
           </Button>
@@ -196,6 +217,7 @@ function Preview() {
         <LegacyImportDialog controller={fresh} canChooseFile={true} />
         <LegacyImportDialog controller={existing} canChooseFile={true} />
         <LegacyImportDialog controller={failing} canChooseFile={true} />
+        <LegacyImportDialog controller={partial} canChooseFile={true} />
       </View>
     </Window>
   );

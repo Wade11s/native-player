@@ -29,6 +29,12 @@ export interface MemoryLegacyImportOptions {
   offered?: Record<string, LegacyOfferedState>;
   /** When set, `apply` answers this error instead of writing. */
   applyError?: string;
+  /**
+   * With `applyError`: whether the settings write had already happened and only
+   * the one-time record's write failed, so the dialog must not say nothing
+   * changed.
+   */
+  applyErrorApplied?: boolean;
 }
 
 /** What the fake recorded, for assertions. */
@@ -86,7 +92,11 @@ export function createMemoryLegacyImportPort(
       log.applied.push({ dataDir, patch, keymap: keymapOverrides, sourcePath });
 
       if (options.applyError !== undefined) {
-        return { ok: false, error: options.applyError };
+        return {
+          ok: false,
+          error: options.applyError,
+          applied: options.applyErrorApplied === true,
+        };
       }
 
       const backupPath = settingsExist ? `${dataDir}/settings.json.pre-import-backup` : null;

@@ -270,9 +270,22 @@ export function LegacyImportDialog(props: LegacyImportDialogProps) {
               <Text class="text-sm text-destructive" testID="legacy-import-error">
                 {state().error ?? "The legacy settings could not be imported."}
               </Text>
-              <Text class="text-sm text-foreground">
-                Nothing was changed. Choose another GridPlayer settings file, or close this dialog.
-              </Text>
+              {/*
+                Only the one-time record can fail after the settings write. The
+                two cases must read differently: claiming nothing changed when
+                the settings were replaced would be false (review L1).
+              */}
+              <If when={state().errorApplied}>
+                <Text class="text-sm text-foreground" testID="legacy-import-error-applied">
+                  Your settings were imported, and the previous ones are in settings.json.pre-import-backup. Only the
+                  one-time import record could not be saved, so this dialog can appear again.
+                </Text>
+              </If>
+              <If when={!state().errorApplied}>
+                <Text class="text-sm text-foreground" testID="legacy-import-error-unchanged">
+                  Nothing was changed. Choose another GridPlayer settings file, or close this dialog.
+                </Text>
+              </If>
             </If>
           </View>
         </Scroll>

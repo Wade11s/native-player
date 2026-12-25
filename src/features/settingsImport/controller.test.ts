@@ -184,7 +184,28 @@ test("a failed apply shows the error, keeps no summary and does not mark importe
   expect(controller.state().phase).toBe("error");
   expect(controller.state().error).toBe("could not save settings.json");
   expect(controller.state().summary).toBeNull();
+  // Nothing was written, so the dialog may say exactly that.
+  expect(controller.state().errorApplied).toBe(false);
   expect(memory.offeredFor("/memory/data").decision).not.toBe("imported");
+});
+
+test("an error after the settings write is reported as applied, not as nothing changed", () => {
+  // Only the one-time record can fail after `set_many`, so the state must carry
+  // the truth through to the dialog (review L1).
+  const { controller, memory } = setup({
+    applyError: "the settings were imported, but the one-time import record could not be saved: no space left",
+    applyErrorApplied: true,
+  });
+
+  controller.start();
+  expect(controller.promptImport()).toBe(false);
+
+  expect(controller.state().phase).toBe("error");
+  expect(controller.state().errorApplied).toBe(true);
+  expect(controller.state().error).toContain("were imported");
+  expect(controller.state().summary).toBeNull();
+  // The plan was still sent to the store; only the record failed.
+  expect(memory.log.applied).toHaveLength(1);
 });
 
 test("the manual import reviews, then applies with a backup when settings exist", () => {
@@ -230,6 +251,7 @@ test("a manual import with no candidate asks for a file and applies nothing", ()
   expect(controller.confirm()).toBe(false);
   expect(controller.state().phase).toBe("error");
   expect(controller.state().error).toContain("Choose a GridPlayer settings file first");
+  expect(controller.state().errorApplied).toBe(false);
   expect(memory.log.applied).toHaveLength(0);
 });
 
@@ -273,4 +295,5 @@ test("a failed decision write shows an error instead of pretending", () => {
   expect(controller.startFresh()).toBe(false);
   expect(controller.state().phase).toBe("error");
   expect(controller.state().error).toContain("could not be saved");
+  expect(controller.state().errorApplied).toBe(false);
 });

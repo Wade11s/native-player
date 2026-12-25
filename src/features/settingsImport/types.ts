@@ -82,7 +82,16 @@ export type LegacyImportApplyResult =
       /** How many settings the atomic write carried (the keymap included). */
       settingsImported: number;
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * Whether the settings were already written (only the one-time import
+       * record failed). `true` means the error step must not claim that
+       * nothing was changed.
+       */
+      applied: boolean;
+    };
 
 /** The one-time offer's persisted state. */
 export interface LegacyOfferedState {
@@ -208,6 +217,12 @@ export interface LegacyImportState {
   summary: LegacyImportSummary | null;
   /** The last failure's message. */
   error: string | null;
+  /**
+   * Whether the failed import had already replaced the settings (only the
+   * one-time record failed then). The error step says "imported, but…" when
+   * this is `true` and never claims nothing changed.
+   */
+  errorApplied: boolean;
   /** Whether the one-time offer was answered (persisted, then read back). */
   offered: boolean;
 }

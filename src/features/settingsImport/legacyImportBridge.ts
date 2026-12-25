@@ -126,13 +126,23 @@ export function rustLegacyImportPort(
     },
 
     apply(dataDir, patch, keymapOverrides, sourcePath): LegacyImportApplyResult {
-      const answer = envelope<{ backupPath?: string | null; settingsImported?: number }>(
+      const answer = envelope<{
+        backupPath?: string | null;
+        settingsImported?: number;
+        applied?: boolean;
+      }>(
         module.applyImport(dataDir, JSON.stringify(patch), JSON.stringify(keymapOverrides), sourcePath),
         "LegacyImport.applyImport",
       );
 
       if (answer.ok !== true) {
-        return { ok: false, error: String(answer.error ?? "the import could not be written") };
+        return {
+          ok: false,
+          error: String(answer.error ?? "the import could not be written"),
+          // Rust sets this when the settings write already succeeded and only
+          // the one-time record failed, so the error step can say so (L1).
+          applied: answer.applied === true,
+        };
       }
 
       return {

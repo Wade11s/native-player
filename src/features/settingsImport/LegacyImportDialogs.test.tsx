@@ -14,6 +14,8 @@
 // - the manual dialog reviews first, applies on confirm, and reports the
 //   automatic `settings.json.pre-import-backup`;
 // - a parse failure shows the error with no summary of bogus counts;
+// - an import whose settings write succeeded but whose one-time record failed
+//   says so, and never claims that nothing was changed (review L1);
 // - the summary lists skipped categories, unmapped keys, dropped shortcut
 //   groups, stored-but-unbound shortcuts, unparseable shortcuts and
 //   keystroke collisions;
@@ -39,7 +41,7 @@ async function openPreview(): Promise<App | null> {
 }
 
 /** A controller's published state, from its diagnostic line. */
-function stateOf(app: App, name: "fresh" | "existing" | "failing"): Record<string, unknown> {
+function stateOf(app: App, name: "fresh" | "existing" | "failing" | "partial"): Record<string, unknown> {
   const line = app.texts().find((text) => text.startsWith(`${name}=`));
   if (line === undefined) throw new Error(`no ${name}= diagnostic line`);
   return JSON.parse(line.slice(name.length + 1)) as Record<string, unknown>;
@@ -154,8 +156,40 @@ test("a parse failure shows the error, no summary, and applies nothing", async (
   expect(app.shows("id:legacy-import-review-settings")).toBe(false);
   expect(app.shows("id:legacy-import-summary-settings")).toBe(false);
   expect(app.texts().join("\n")).toContain("no memory plan");
+  // A parse failure genuinely changed nothing, so the error step says so.
+  expect(app.shows("id:legacy-import-error-unchanged")).toBe(true);
+  expect(app.texts().join("\n")).toContain("Nothing was changed");
   expect(stateOf(app, "failing")["phase"]).toBe("error");
+  expect(stateOf(app, "failing")["errorApplied"]).toBe(false);
   expect(appliedOf(app)).toHaveLength(0);
+
+  await app.press("id:legacy-import-close");
+  await app.waitFor("id:legacy-import-error", { state: "gone" });
+});
+
+test("an import whose record write failed says the settings were imported", async () => {
+  const app = await openPreview();
+  if (app === null) return;
+
+  await app.press("id:preview-manual-partial");
+  await app.waitFor("id:legacy-import-review-settings");
+  await app.press("id:legacy-import-run");
+  await app.waitFor("id:legacy-import-error");
+  await app.wait(0);
+
+  const text = app.texts().join("\n");
+
+  // The settings went in before the record failed: the dialog must not lie.
+  expect(text).not.toContain("Nothing was changed");
+  expect(text).toContain("were imported");
+  expect(app.shows("id:legacy-import-error-applied")).toBe(true);
+  expect(app.shows("id:legacy-import-error-unchanged")).toBe(false);
+  // It points at the backup the import wrote before replacing the settings.
+  expect(text).toContain("settings.json.pre-import-backup");
+  expect(stateOf(app, "partial")["phase"]).toBe("error");
+  expect(stateOf(app, "partial")["errorApplied"]).toBe(true);
+  // No summary of counts is shown for a failed step.
+  expect(app.shows("id:legacy-import-summary-settings")).toBe(false);
 
   await app.press("id:legacy-import-close");
   await app.waitFor("id:legacy-import-error", { state: "gone" });

@@ -22,8 +22,8 @@
 // - a legacy action this build's manifest does not have (including `[ALL]`
 //   variants: P1.7 has no all-cells duplicates);
 // - a mouse sequence (`Click`, `Double Click`, `Wheel-Up`, `Middle-Drag`,
-//   `Hold Shift`): upstream keeps those in the same map, but they are not
-//   keystrokes and NSH's keymap binds keys only;
+//   `Back-Drag`, `Ctrl+Back-Drag`, `Hold Shift`): upstream keeps those in the
+//   same map, but they are not keystrokes and NSH's keymap binds keys only;
 // - a gesture id (`gesture:pan`): this build has no pointer-gesture keymap;
 // - an action with no keymap entry point yet (`View Mode Fill`, a menu-only
 //   action): its override is **stored** in `player/keymap` but cannot fire
@@ -50,14 +50,31 @@ const MOUSE_SEQUENCE = [
   /^(?:Right|Middle|Back|Forward|Task)-Click$/,
   /^Click-\d+$/,
   /^Wheel-(?:Up|Down|Left|Right)$/,
-  /^(?:Middle-|Right-)?Drag$/,
+  // Upstream derives the drag names from the click map by replacing `Click`
+  // with `Drag`, so every button prefix has a drag form too (review L2).
+  /^(?:Right|Middle|Back|Forward|Task)-Drag$/,
+  /^Drag$/,
   /^Drag-\d+$/,
   /^Hold (?:Shift|Ctrl|Alt)$/,
 ];
 
-/** Whether a legacy shortcut string names a mouse sequence, not a key. */
+/** Upstream's `MouseSequence` modifiers (`utils/keymap.py:96-102`). */
+const MOUSE_MODIFIERS = new Set(["Shift", "Ctrl", "Alt", "Meta"]);
+
+/**
+ * Whether a legacy shortcut string names a mouse sequence, not a key.
+ *
+ * Upstream's `MouseSequence` takes `*modifiers, button` out of the `+`-split
+ * string, so `Ctrl+Back-Drag` is the same sequence as `Back-Drag`; the
+ * modifiers are stripped here for the same reason, and only when something is
+ * left after them (`Ctrl` alone is not a mouse sequence).
+ */
 function isMouseSequence(shortcut: string): boolean {
-  return MOUSE_SEQUENCE.some((pattern) => pattern.test(shortcut.trim()));
+  const parts = shortcut.trim().split("+");
+  while (parts.length > 1 && MOUSE_MODIFIERS.has(parts[0] ?? "")) parts.shift();
+
+  const name = parts.join("+");
+  return MOUSE_SEQUENCE.some((pattern) => pattern.test(name));
 }
 
 /** How one legacy action resolves against this build's manifest. */

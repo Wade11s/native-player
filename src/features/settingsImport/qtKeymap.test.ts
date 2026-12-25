@@ -4,7 +4,8 @@
 // by `ActionTypes`' own tests; this file proves the **import** layer around it:
 //
 // - the macOS Qt modifier mapping through real GridPlayer examples
-//   (`Ctrl` → `mod`/⌘, `Meta` → `ctrl`/⌃), with a 37-row table;
+//   (`Ctrl` → `mod`/⌘, `Meta` → `ctrl`/⌃), with the modifier table below, whose
+//   exact row count the test asserts;
 // - matching legacy English action names (and ids) to this build's manifest;
 // - dropping and counting what cannot be imported: unknown actions, the
 //   `[ALL]` variants this build has no entries for, mouse sequences, gestures,
@@ -133,6 +134,37 @@ test("the user's non-keyboard bindings survive as reported, not as keys", () => 
 
   expect(conversion.overrides["playback.playPause"]).toBeUndefined();
   expect(conversion.mouseSequences).toEqual([{ action: "Play / Pause", count: 3 }]);
+});
+
+test("every button's drag sequence is classified, never unparseable", () => {
+  // Upstream builds the drag names by replacing "Click" with "Drag" in the
+  // button map (`utils/keymap.py:136-139`), so Back/Forward/Task drags exist
+  // exactly like their clicks (review L2). A modifier before one is part of the
+  // same sequence (`MouseSequence.__init__` splits `*modifiers, button`).
+  const sequences = [
+    "Drag",
+    "Right-Drag",
+    "Middle-Drag",
+    "Back-Drag",
+    "Forward-Drag",
+    "Task-Drag",
+    "Drag-4",
+    "Ctrl+Back-Drag",
+    "Meta+Shift+Forward-Drag",
+  ];
+
+  const conversion = convertLegacyKeymap({ "Play / Pause": sequences });
+
+  expect(conversion.mouseSequences).toEqual([{ action: "Play / Pause", count: sequences.length }]);
+  expect(conversion.unparseable).toEqual([]);
+  expect(conversion.overrides["playback.playPause"]).toBeUndefined();
+
+  // The click forms of the same buttons stay classified too.
+  const clicks = convertLegacyKeymap({
+    "Play / Pause": ["Click", "Right-Click", "Back-Click", "Forward-Click", "Task-Click", "Ctrl+Back-Click"],
+  });
+  expect(clicks.mouseSequences).toEqual([{ action: "Play / Pause", count: 6 }]);
+  expect(clicks.unparseable).toEqual([]);
 });
 
 test("a shortcut the normalizer refuses is reported with its reason", () => {
