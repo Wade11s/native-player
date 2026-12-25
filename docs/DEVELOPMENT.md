@@ -181,6 +181,39 @@ run on machines without mpv. See
   ./scripts/verify_mpv_ffi_layout.sh --check  # fails when it is stale
   ```
 
+## Video `gpuView` bridge (P0.3)
+
+`ext/player-core/src/render/` renders libmpv's software frames into NSH
+`gpuView` (wgpu) surfaces; the measured results and the mounting decision are
+in [`docs/spike/p0.3-render-benchmark.md`](spike/p0.3-render-benchmark.md) and
+[`docs/decisions/0001-gpuview-video-mounting.md`](decisions/0001-gpuview-video-mounting.md).
+
+- **Renderer**: registered in `lib.rs` as `registry.gpu_renderer("nativeplayer/video", …)`.
+  TSX declares it with `gpuView("nativeplayer/video", { props: ["sourceId", "cells", "visible"] })`:
+  one view per cell (`sourceId`), or one view for a whole grid (`cells`, a
+  `[{ id, x, y, w, h }]` array of `0..1` rectangles).
+- **Sources are module owned** (`VideoGrid` module / `SourceRegistry`): opening
+  a source creates one mpv core with two threads (one `mpv_wait_event` thread,
+  one render worker that owns the `mpv_render_context`); a view mount only
+  attaches a `GpuWaker`. Closing frees the render context on the render worker,
+  then terminates the core on a background thread with a 5 s bound.
+- **Tests**: `cargo test` covers the pure parts (stride/format/quad math, the
+  frame ring, option sets, the quiet-period rule) with no GPU and no libmpv, so
+  CI stays green without either.
+- **Benchmark and soak** (dev machine only, never CI):
+
+  ```sh
+  ./scripts/make_test_media.sh 16 30            # gitignored testdata/clip-*.mp4
+  ./scripts/bench_render.sh                     # 1/4/9/16 × per-cell/shared
+  NATIVEPLAYER_SOAK=1 nsh test bench/soak.test.tsx --target macos --headless
+  ```
+
+  `bench/RenderBenchApp.tsx` is an entry, not a `*.test.tsx`, so the default
+  `nsh test` never decodes video. `bench/soak.test.tsx` is a test file but
+  returns immediately unless the app reports `soak:on` (from
+  `NATIVEPLAYER_SOAK=1` via `VideoGrid.benchPlan()`). Both run off screen in the
+  native host.
+
 ## Project layout
 
 ```text
@@ -191,6 +224,8 @@ tsconfig.json       extends the generated .nsh/tsconfig.json
 src/ui/             the app's styled layer over nsh/base (Button, Switch, …)
 src/assets/icons/   the single SVG icon family
 ext/player-core/    the Rust nshm crate (#[native_module("player-core")])
+ext/player-core/src/render/   libmpv SW frames → gpuView (wgpu) bridge
+bench/              the P0.3 benchmark entry and its soak test (not CI)
 ext/player-core/src/playlist/   the .gpls codec (issue #8)
 ext/player-core/tests/          the golden oracle suite
 tests/fixtures/gpls/            upstream-generated .gpls fixtures

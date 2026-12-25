@@ -8,12 +8,19 @@
 //! Rust module scope, so TSX hot reload never interrupts playback.
 
 use nsh_core::prelude::*;
+use nsh_gpu::GpuRegistry;
 
 /// The dynamically loaded libmpv layer (P0.2): dylib search, client and
 /// render FFI bindings, RAII handles, and the diagnostics module
 /// `MpvLibrary` the shell calls from TSX.
 pub mod ffi;
 
+/// The video `gpuView` bridge (P0.3): libmpv's software renderer into wgpu
+/// textures, the `nativeplayer/video` renderer, and the `VideoGrid` module
+/// the spike screen and the benchmark drive.
+pub mod render;
+
+/// The `.gpls` playlist codec (P1.2, issue #8).
 pub mod playlist;
 
 /// What the nshm exports to TSX, imported from `player-core`.
@@ -21,6 +28,10 @@ pub mod playlist;
 fn native(registry: &mut Registry) {
     registry.module::<PlayerCore>();
     registry.module::<ffi::MpvLibrary>();
+    registry.module::<render::VideoGrid>();
+    // The renderer TSX's `gpuView("nativeplayer/video", …)` draws with; NSH
+    // runs one instance per mount on the surface's render thread.
+    registry.gpu_renderer(render::RENDERER_NAME, render::VideoGpuRenderer::new);
     // The `.gpls` codec (P1.2, issue #8): `PlaylistCodec.inspect(text)`.
     registry.module::<playlist::PlaylistCodec>();
 }

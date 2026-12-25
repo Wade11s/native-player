@@ -11,6 +11,9 @@ publish = false
 # host fails to build if platform crates diverge (see AGENTS.md §5).
 nsh-core = "=0.10.1"
 nsh-base = { version = "=0.10.1", default-features = false }
+# GPU views: the same `wgpu` version the NSH host draws with (never a second
+# one), re-exported as `nsh_gpu::wgpu` (SPEC §8.2).
+nsh-gpu = { version = "=0.10.1", default-features = false }
 
 # libmpv is loaded at runtime with `dlsym` — never linked (SPEC §7.1).
 libloading = "0.8"
