@@ -36,6 +36,7 @@ Use the `pi-rex-subagent` extension's accounting-aware **tools** (`rex_spawn`, `
 - Specify `provider: "magpie"`, `model`, and `thinking` explicitly from the pool in §2.3 (children must not use models outside the approved pool).
 
 ### 2.3 Subagent model assignment (owner-updated policy — supersedes earlier model tables)
+- **Primary reviewer weighting override (owner instruction, supersedes strict equal round-robin)**: **`zhipu/glm-5.3-flash` is the primary independent reviewer and handles the large majority of new reviews and nearly all same-issue focused re-reviews** (target roughly 3 out of every 4 review runs). Use `mistral-vibe/zai-glm-5-3` selectively for cross-model second opinions on high-risk Rust FFI/concurrency/native-pipeline changes (~1 in 4 reviews or spot checks). Keep `mistral-vibe/mistral-5-flash` as a fallback when the above models error or rate-limit; whenever `mistral-5-flash` reviews, include the strict chunked-heredoc report-writing rules below (reports ≤2,200 chars per heredoc chunk, ≤2 lines of text between tool calls, final reply <12 lines). Fallback chain on repeated provider error: `zhipu/glm-5.3-flash` → `mistral-vibe/zai-glm-5-3` → `mistral-vibe/mistral-5-flash`.
 
 All subagent models use `provider: "magpie"` passed explicitly in `rex_spawn`.
 
