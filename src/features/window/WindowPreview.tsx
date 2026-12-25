@@ -10,22 +10,30 @@
 //
 // The controls exist so a test can act without a pointer on the machine:
 // title sync (one cell, two cells, a playlist, unsaved changes), Always on
-// Top, the power mode matrix, the cursor policy's whole surface, and
-// minimize/restore. Full screen is deliberately **not** a button here: a
-// native test must not start a Space transition on the user's screen
-// (`AGENTS.md` §4), so fullscreen is covered by the pure policy and the mode
-// the window reports.
+// Top, the power mode matrix, the cursor policy's whole surface, real silent
+// `PlayerEngine` sessions (so minimize/pause and the display-sleep modes are
+// driven by real playback, not by a flag), a real render source whose
+// visibility the controller drives, and minimize/restore. Full screen is
+// deliberately **not** a button here: a native test must not start a Space
+// transition on the user's screen (`AGENTS.md` §4), so fullscreen is covered
+// by the pure policy and the controller's unit test.
+//
+// Cleanup: `Application.on("quit")` shuts the controller down (power released,
+// cursor shown, timers cancelled), and the "Normalize" control is what a
+// native test's `finally` presses — restore the window, come back from away,
+// show the cursor, close the sessions and the render source.
 import {
   colorScheme,
   type JSX,
   mount,
+  Scroll,
   setColorScheme,
   signal,
   Text,
   View,
 } from "nsh";
-import { Window, windowState } from "nsh/desktop";
-import { Windowing } from "player-core";
+import { Application, Window, windowState } from "nsh/desktop";
+import { PlayerEngine, VideoGrid, Windowing } from "player-core";
 import { Button, Switch } from "../../ui";
 import {
   type PlaylistWindowState,
@@ -34,6 +42,16 @@ import {
 } from "./index";
 
 // ---- the app's one controller, created when the window opens --------------
+
+/**
+ * This preview's window id. A fresh id per run keeps its per-window state
+ * (`Windowing` is process-wide and outlives one `open` in a test process)
+ * from ever meeting another run's.
+ */
+const WINDOW_ID = `preview-${Math.random().toString(36).slice(2, 10)}`;
+
+/** The silent options every preview session opens with (no sound, ever). */
+const SILENT_OPTIONS = JSON.stringify({ ao: "null", volume: "0", muted: "yes" });
 
 let controller: WindowController | null = null;
 
@@ -49,12 +67,20 @@ const hideCalls = signal(0);
 const unhideCalls = signal(0);
 const applyCount = signal(0);
 const onMainThread = signal(false);
+const appkitHidden = signal(false);
 const playing = signal(false);
 const overVideo = signal(false);
 const powerMode = signal("none");
 const awayText = signal("no");
 const autoPaused = signal(0);
+const sessionState = signal("sessions 0 · playing 0 · paused 0");
+const sessionId = signal("no session");
+const cellState = signal("one cell in the layout · visible");
+const cleanupState = signal("cleanup: not run");
+const renderState = signal("no render source");
+const pauseMinimized = signal(true);
 
+/** The session the pause control acts on. */
 const SAVED_WINDOW_STATE: PlaylistWindowState = {
   // The windowed state: applying it changes no mode, so the off-screen host
   // never zooms or starts a Space for a check (the pure policy covers the
@@ -64,6 +90,15 @@ const SAVED_WINDOW_STATE: PlaylistWindowState = {
   // Qt's opaque blob: carried through, never parsed (SPEC §10.2).
   geometry: "AdnQywADAAAAAAB4AAAAeAAABLAAAAMgAAAADgAAAAB4AAAAeAAABLAAAAMg",
 };
+
+/**
+ * The render source this preview opened, if any. A cell's id **is** the
+ * `sourceId` its per-cell `gpuView` binds (ADR 0001), which is why the
+ * controller's visibility call reaches the renderer's source directly.
+ */
+let renderSourceId: string | null = null;
+/** Whether the layout shows that cell (the `gpuView` `visible` input). */
+let cellVisibleInLayout = true;
 
 /** Reads the controller's state into the preview's signals. */
 function refresh(): void {
@@ -78,11 +113,28 @@ function refresh(): void {
     unhideCalls.set(view.unhideCalls);
     applyCount.set(view.applyCount);
     onMainThread.set(view.lastApplyOnMainThread);
+    appkitHidden.set(view.appkitHidden);
   }
   alwaysOnTop.set(controller.isAlwaysOnTop());
   powerMode.set(Windowing.powerMode());
-  awayText.set(Windowing.isAway() ? "yes" : "no");
-  autoPaused.set(Windowing.autoPausedSessions().length);
+  awayText.set(Windowing.isAway(WINDOW_ID) ? "yes" : "no");
+  autoPaused.set(Windowing.autoPausedSessions(WINDOW_ID).length);
+  pauseMinimized.set(Windowing.isPauseMinimized(WINDOW_ID));
+  refreshSessions();
+}
+
+/** Reads the engine's roster into the preview's signals. */
+function refreshSessions(): void {
+  const sessions = PlayerEngine.snapshot();
+  const playingCount = sessions.filter((session) => session.playback === "playing").length;
+  // A session opened paused reports `stopped` until mpv says otherwise, so
+  // "idle" is "not playing" — the same thing the roster means by a cell the
+  // app or the user is not playing.
+  const idleCount = sessions.length - playingCount;
+  sessionState.set(
+    `sessions ${sessions.length} · playing ${playingCount} · idle ${idleCount}`,
+  );
+  sessionId.set(sessions[0]?.id ?? "no session");
 }
 
 /** The grid the title is composed from, as the shell would report it. */
@@ -112,7 +164,7 @@ function Row(props: { children?: JSX.Element }) {
 function Section(props: { heading: string; children?: JSX.Element }) {
   return (
     <View class="gap-2 rounded-(--radius) border border-border bg-card p-4">
-      <Text class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <Text role="header" class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {props.heading}
       </Text>
       {props.children}
@@ -130,6 +182,21 @@ function Preview() {
         The off-screen host for the window tests: every control below drives
         the real window and the real policy in Rust.
       </Text>
+
+      <Row>
+        <Button
+          size="sm"
+          accessibilityLabel="Normalize the window and the app"
+          onPress={() => {
+            void normalize();
+          }}
+        >
+          <Text>Normalize</Text>
+        </Button>
+        <Text testID="preview-cleanup" class="text-xs text-muted-foreground">
+          {cleanupState()}
+        </Text>
+      </Row>
 
       <Section heading="Window title">
         <Text testID="preview-title" class="text-sm text-foreground">
@@ -240,14 +307,11 @@ function Preview() {
             size="sm"
             accessibilityLabel="Minimize and restore the window"
             onPress={() => {
-              // The return trip runs inside the app: a minimized window's own
-              // controls cannot be pressed from a test.
-              controller?.minimize();
+              // The return trip runs inside the app on the controller's own
+              // (cancellable) timer: a minimized window's own controls cannot
+              // be pressed from a test.
+              controller?.scheduleRestore(2_000);
               refresh();
-              setTimeout(() => {
-                controller?.restore();
-                refresh();
-              }, 2_000);
             }}
           >
             <Text>Minimize and restore</Text>
@@ -255,6 +319,9 @@ function Preview() {
         </Row>
         <Text testID="preview-mode" class="text-xs text-muted-foreground">
           {`Mode: ${windowMode()} · minimized: ${windowMinimized() ? "yes" : "no"}`}
+        </Text>
+        <Text testID="preview-fullscreen-restore" class="text-xs text-muted-foreground">
+          {`Fullscreen returns to: ${controller?.fullscreenRestoreMode() ?? "normal"}`}
         </Text>
       </Section>
 
@@ -273,7 +340,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Refresh the display sleep policy"
             onPress={() => {
-              Windowing.powerRefresh(true);
+              controller?.refreshPower(true);
               refresh();
             }}
           >
@@ -302,11 +369,186 @@ function Preview() {
         </Row>
       </Section>
 
+      <Section heading="Playback sessions">
+        <Text testID="preview-sessions" class="text-sm text-foreground">
+          {sessionState()}
+        </Text>
+        <Text testID="preview-session-id" class="text-xs text-muted-foreground">
+          {`First session: ${sessionId()}`}
+        </Text>
+        <Text testID="preview-pause-minimized" class="text-xs text-muted-foreground">
+          {`pause_minimized: ${pauseMinimized() ? "on" : "off"}`}
+        </Text>
+        <Row>
+          <Button
+            size="sm"
+            accessibilityLabel="Load a playing session"
+            onPress={() => {
+              // A real, silent `PlayerEngine` session on a generated clip:
+              // `ao=null` and no volume, so nothing can be heard.
+              const clip = VideoGrid.testMedia()[0];
+              if (clip === undefined) {
+                sessionState.set("no test clips (run scripts/make_test_media.sh)");
+                return;
+              }
+              PlayerEngine.createSession(clip, SILENT_OPTIONS);
+              controller?.refreshPower(true);
+              refresh();
+            }}
+          >
+            <Text>Load a playing session</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Load a paused session"
+            onPress={() => {
+              const clip = VideoGrid.testMedia()[0];
+              if (clip === undefined) {
+                sessionState.set("no test clips (run scripts/make_test_media.sh)");
+                return;
+              }
+              PlayerEngine.createSessionPaused(clip, SILENT_OPTIONS);
+              controller?.refreshPower(true);
+              refresh();
+            }}
+          >
+            <Text>Load a paused session</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Pause the auto-paused cell (manual)"
+            onPress={() => {
+              // An explicit user pause of the cell the app paused when the
+              // window went away: the engine pauses it and the controller
+              // hears about it (`noteManualPause`), so the app no longer
+              // resumes it when the window comes back (a minimized window's
+              // controls are all paused already, so this is the only cell whose
+              // pause matters).
+              const id = Windowing.autoPausedSessions(WINDOW_ID)[0] ?? sessionId();
+              if (id === "no session") {
+                return;
+              }
+              PlayerEngine.pause(id);
+              controller?.noteManualPause(id);
+              controller?.refreshPower(true);
+              refresh();
+            }}
+          >
+            <Text>Pause the auto-paused cell</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Toggle pause minimized"
+            onPress={() => {
+              controller?.setPauseMinimized(!pauseMinimized());
+              refresh();
+            }}
+          >
+            <Text>{pauseMinimized() ? "pause_minimized: on" : "pause_minimized: off"}</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Close all sessions"
+            onPress={() => {
+              PlayerEngine.closeAll();
+              controller?.refreshPower(true);
+              refresh();
+            }}
+          >
+            <Text>Close all sessions</Text>
+          </Button>
+        </Row>
+      </Section>
+
+      <Section heading="Cell visibility">
+        <Text testID="preview-cell" class="text-sm text-foreground">
+          {cellState()}
+        </Text>
+        <Text testID="preview-render" class="text-xs text-muted-foreground">
+          {renderState()}
+        </Text>
+        <Row>
+          <Button
+            size="sm"
+            accessibilityLabel="Open a render source"
+            onPress={() => {
+              if (renderSourceId !== null) {
+                return;
+              }
+              const clip = VideoGrid.testMedia()[0];
+              if (clip === undefined) {
+                renderState.set("no test clips (run scripts/make_test_media.sh)");
+                return;
+              }
+              renderSourceId = VideoGrid.openSource(clip, true);
+              controller?.setCellVisible(renderSourceId, cellVisibleInLayout);
+              refreshRender();
+            }}
+          >
+            <Text>Open a render source</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Hide the cell in the layout"
+            onPress={() => {
+              cellVisibleInLayout = false;
+              applyCell();
+              refreshRender();
+            }}
+          >
+            <Text>Hide in layout</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Show the cell in the layout"
+            onPress={() => {
+              cellVisibleInLayout = true;
+              applyCell();
+              refreshRender();
+            }}
+          >
+            <Text>Show in layout</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Refresh render state"
+            onPress={() => {
+              refreshRender();
+            }}
+          >
+            <Text>Refresh render state</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Hide the window and its cells"
+            onPress={() => {
+              controller?.setAway(true);
+              refresh();
+              refreshRender();
+            }}
+          >
+            <Text>Hide the window</Text>
+          </Button>
+          <Button
+            size="sm"
+            accessibilityLabel="Show the window and its cells"
+            onPress={() => {
+              controller?.setAway(false);
+              refresh();
+              refreshRender();
+            }}
+          >
+            <Text>Show the window</Text>
+          </Button>
+        </Row>
+      </Section>
+
       <Section heading="Cursor">
         <Text testID="preview-cursor" class="text-sm text-foreground">
           {`Cursor: ${cursorHidden() ? "hidden" : "visible"} · hide ${hideCalls()}` +
             ` · unhide ${unhideCalls()} · applies ${applyCount()}` +
-            ` · main thread: ${onMainThread() ? "yes" : "no"}`}
+            ` · main thread: ${onMainThread() ? "yes" : "no"}` +
+            ` · appkit: ${appkitHidden() ? "hidden" : "visible"}`}
         </Text>
         <Row>
           <Switch
@@ -315,7 +557,7 @@ function Preview() {
             testID="preview-playing"
             onChange={({ checked }) => {
               playing.set(checked);
-              controller?.setPlaying(checked);
+              void controller?.setPlaying(checked).then(refresh);
             }}
           >
             <Text class="text-xs text-foreground">Playing</Text>
@@ -326,7 +568,7 @@ function Preview() {
             testID="preview-over-video"
             onChange={({ checked }) => {
               overVideo.set(checked);
-              controller?.setPointerOverVideo(checked);
+              void controller?.setPointerOverVideo(checked).then(refresh);
             }}
           >
             <Text class="text-xs text-foreground">Pointer over video</Text>
@@ -353,10 +595,18 @@ function Preview() {
           </Button>
           <Button
             size="sm"
+            accessibilityLabel="Show the cursor now"
+            onPress={() => {
+              void controller?.showCursorNow().then(refresh);
+            }}
+          >
+            <Text>Show cursor</Text>
+          </Button>
+          <Button
+            size="sm"
             accessibilityLabel="Lose the window focus"
             onPress={() => {
-              controller?.onFocusChange(false);
-              refresh();
+              void controller?.onFocusChange(false).then(refresh);
             }}
           >
             <Text>Blur</Text>
@@ -365,8 +615,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Regain the window focus"
             onPress={() => {
-              controller?.onFocusChange(true);
-              refresh();
+              void controller?.onFocusChange(true).then(refresh);
             }}
           >
             <Text>Focus</Text>
@@ -375,8 +624,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Open a modal"
             onPress={() => {
-              controller?.setModalOpen(true);
-              refresh();
+              void controller?.setModalOpen(true).then(refresh);
             }}
           >
             <Text>Modal</Text>
@@ -385,8 +633,7 @@ function Preview() {
             size="sm"
             accessibilityLabel="Close the modal"
             onPress={() => {
-              controller?.setModalOpen(false);
-              refresh();
+              void controller?.setModalOpen(false).then(refresh);
             }}
           >
             <Text>No modal</Text>
@@ -414,6 +661,76 @@ function Preview() {
   );
 }
 
+/**
+ * Puts the app back to a neutral state after a test (or a person): window
+ * restored, not away, every session closed, the render source closed, the
+ * cursor shown and the timers cancelled. It is idempotent, and a test calls it
+ * from `finally` so a failed assertion never leaves the machine's pointer
+ * hidden or the window minimized.
+ */
+async function normalize(): Promise<void> {
+  if (controller === null) {
+    return;
+  }
+  controller.clearTimers();
+  controller.restore();
+  if (Windowing.isAway(WINDOW_ID)) {
+    controller.setAway(false);
+  }
+  PlayerEngine.closeAll();
+  if (renderSourceId !== null) {
+    VideoGrid.closeSource(renderSourceId);
+    renderSourceId = null;
+  }
+  await controller.setPlaying(false);
+  await controller.onFocusChange(true);
+  await controller.setModalOpen(false);
+  await controller.setPointerOverVideo(false);
+  await controller.showCursorNow();
+  controller.refreshPower(true);
+  refresh();
+  refreshRender();
+  const cursor = Windowing.cursorState();
+  cleanupState.set(
+    `cleanup: cursor ${cursor.hidden ? "hidden" : "visible"}` +
+      ` · appkit ${cursor.appkitHidden ? "hidden" : "visible"}` +
+      ` · minimized ${windowMinimized() ? "yes" : "no"}` +
+      ` · sessions ${PlayerEngine.snapshot().length}` +
+      ` · power ${Windowing.powerMode()}`,
+  );
+}
+
+/** Applies the layout's visibility to the open render source, if any. */
+function applyCell(): void {
+  if (renderSourceId === null) {
+    return;
+  }
+  controller?.setCellVisible(renderSourceId, cellVisibleInLayout);
+}
+
+/** Reads the render source's state into the preview's signals. */
+function refreshRender(): void {
+  if (renderSourceId === null) {
+    cellState.set("no render cell");
+    renderState.set("no render source");
+    return;
+  }
+  const visible = controller?.cellVisible(renderSourceId) ?? false;
+  cellState.set(
+    `cell in the layout: ${cellVisibleInLayout ? "shown" : "hidden"} · visible: ${
+      visible ? "yes" : "no"
+    }`,
+  );
+  const metrics = VideoGrid.metrics().find((entry) => entry.id === renderSourceId);
+  renderState.set(
+    metrics === undefined
+      ? "render source: no metrics"
+      : `render source: rendered ${metrics.framesRendered} · skipped ${metrics.framesSkipped} · visible: ${
+          metrics.visible ? "yes" : "no"
+        }`,
+  );
+}
+
 /** The window's mode, read reactively off the real window state. */
 function windowMode(): string {
   return windowState()?.mode ?? "unknown";
@@ -428,21 +745,28 @@ mount(() => (
     id="main"
     defaultSize={{ width: 900, height: 760 }}
     ref={(windowRef) => {
-      controller = new WindowController(windowRef);
+      controller = new WindowController(windowRef, { windowId: WINDOW_ID });
       void controller.configureCursor(true, 5_000).then(refresh);
       refresh();
+      refreshRender();
     }}
     onFocusChange={(event) => {
-      controller?.onFocusChange(event.focused);
-      refresh();
+      void controller?.onFocusChange(event.focused).then(refresh);
     }}
     onModeChange={(event) => {
       controller?.onModeChange(event);
       refresh();
     }}
   >
-    <View class="flex-1 bg-background">
+    <Scroll class="flex-1" contentClass="bg-background" testID="preview-scroll">
       <Preview />
-    </View>
+    </Scroll>
   </Window>
 ));
+
+// The app-quit cleanup the shell's `App.tsx` gets too: the display-sleep
+// assertion is released, a hidden cursor is shown and the timers stop even
+// when a test never ran its own `finally`.
+Application.on("quit", async () => {
+  await controller?.shutdown();
+});

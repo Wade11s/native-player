@@ -146,3 +146,51 @@ in icon sources) ✓, hover/pressed/focus-visible on every control ✓, states
 (inventory above, per-row verification status) ✓, reduced motion
 (`reducedMotion: true` test: entrance lands at once, every control still
 works) ✓.
+
+## Motion inventory — Window & cursor (P1.8)
+
+Appended for issue #14 (`P1.8`), after `src/features/window/` was added. Rows
+are exercised by the cross-mode tests: `windowCursorTiming.test.tsx` (manual
+clock, pure headless) for the cursor's timing, `Window.native.test.tsx` (the
+off-screen host) for the window's own transitions, and
+`windowController.test.tsx` for the mode bookkeeping. `⌾` marks a row also
+confirmed in the curated screenshots (`docs/screenshots/p1.8/`, captured
+off-screen through the app's own `setColorScheme` — never the macOS system
+appearance).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Enter / leave full screen (`toggleFullscreen`, the green light, the Dock) | **None the app drives**: AppKit animates the Space transition itself; the app only asks for the mode. Leaving returns to the mode it came from (`maximized` or `normal`) | The system honors its own Reduce Motion setting; the app adds nothing to suppress | `windowController.test.tsx` (both round trips, the system's own change, the playlist's fullscreen+maximized note); native run applies only a windowed state, never a Space |
+| Minimize / restore | **None the app drives**: the platform's own genie/scale. The app's return trip runs on the controller's tracked timer (`scheduleRestore`), never an uncancelled `setTimeout` | Platform's own | Native run: `minimized: yes → no` read off the real window, twice in one process |
+| Cursor hide / show | **None**: `NSCursor.hide()`/`unhide()` are instant, as upstream (`mouse_hide.py`) — no fade, no delay | Same (no motion to reduce) | `windowCursorTiming.test.tsx` (< timeout visible, ≥ timeout hidden, three ways to re-arm); native run asserts the AppKit call on the main thread and a balanced count |
+| Window title change | **None**: the title string changes in place (and only when it changed) | Same | Native run: title traces through cells, playlist and the `*` marker |
+| Always on Top level change (`floating` / `normal`) | **None**: the window's level is set | Same | `windowController.test.tsx` + native run (levels requested and read back) |
+| Cell hidden by the layout or the window (visibility change) | **None**: the cell stops drawing (`skip_rendering`); it owes a frame at once on the way back (measured median 6 ms, policy 50 ms — not an animation) | Same | `windowing_hidden_cells.rs` (real libmpv counters, three trials < 50 ms) + native run (real renderer counters through the controller) |
+| Display-sleep assertion changes | **No visual motion**: an IOKit assertion is taken or released; nothing on screen | Same | `windowing_behavior.rs` matrix, the live `pmset` test, and the real-session bridge test (`windowing_sessions.rs`) |
+| Cleanup after a test or on quit (window restored, cursor shown) | **None**: instant state restoration, timers cancelled | Same | Native run's `finally` reads `cleanup: cursor visible · appkit visible · minimized no · sessions 0 · power none` |
+
+Finishing checklist for this screen (`WindowPreview.tsx`), verified rather than
+claimed:
+
+- **Keyboard and focus**: every control is a semantic `ui` `Button` / `Switch`
+  (focus ring, space/return activation, arrow keys on the switches); the screen
+  is one scroll view with a single owner, so Tab order follows reading order.
+  Covered by the native run's presses of every control by its accessibility
+  label (a press needs the control to be the one a keyboard would reach first).
+- **Screen-reader labels**: every icon-less button still carries an
+  `accessibilityLabel` (enforced by `ButtonProps`' type) and every `Switch` has
+  one; the two headings use `role="header"`. The native run presses all of them
+  by `label:`, which is exactly the accessible name.
+- **Larger text and minimum window size**: the preview lays out with the
+  theme's semantic text sizes and wraps (`flex-wrap`) rows inside one scroll
+  view, so a larger text size reflows rather than clips and the
+  `nsh.json` `minSize` scrolls instead of losing content. Verified natively
+  (`Window.native.test.tsx`, "the preview stays usable at larger text and the
+  minimum window size": 640 × 420 with `fontScale: 1.6`, title sync, scroll to
+  the bottom, appearance toggle, back to the top's cleanup control).
+- **Reduced motion**: the app's own `reducedMotion` launch option is the proven
+  API (`App.test.tsx`), and it is exercised for this screen too
+  (`Window.native.test.tsx`, "the preview keeps working with reduced motion").
+  The screen adds no motion of its own to suppress (table above).
+- **Color**: semantic tokens only (`bg-background`, `bg-card`, `border-border`,
+  `text-foreground`, `text-muted-foreground`); no raw hex. ⌾ both appearances.

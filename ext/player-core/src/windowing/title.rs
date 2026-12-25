@@ -1,9 +1,16 @@
 //! Window titles: the port of upstream GridPlayer's `window_title`,
 //! `video_name`, `video_shown_alone` and `PlaylistManager.update_window_title`
-//! (`gridplayer/player/managers/window_state.py`, `gridplayer/models/playlist.py`
-//! and `gridplayer/player/player.py` at upstream commit
-//! `0d395209d6a59a98c64019ab0fbe92d147602f83`), pinned by
-//! `tests/fixtures/windowing/window_title_oracle.json`.
+//! at upstream commit `0d395209d6a59a98c64019ab0fbe92d147602f83`:
+//!
+//! - `gridplayer/player/managers/playlist.py:35-50` — `window_title` (the
+//!   template, the `[*]` escaping and the app-name fallback);
+//! - `gridplayer/player/managers/playlist.py:325-355` —
+//!   `PlaylistManager.update_window_title` (the change-only push, the file path
+//!   and the modified flag);
+//! - `gridplayer/player/managers/single_mode.py:10-28` — `video_shown_alone`
+//!   and `video_name` (Single Mode's big one, else the only video);
+//!
+//! pinned by `tests/fixtures/windowing/window_title_oracle.json`.
 //!
 //! Two layers, because Qt and NSH answer differently:
 //!

@@ -1,7 +1,8 @@
 // The window controller against a recording fake window and the **real**
-// `Windowing` module: the title is pushed only when it changed, Always on Top
-// and fullscreen go through `WindowRef`, a loaded playlist's mode is applied,
-// and the cursor policy answers with balanced hide/unhide.
+// `Windowing` module: the title is pushed only when it changed (per window),
+// Always on Top and fullscreen go through `WindowRef` (and fullscreen returns
+// to the mode it left), a loaded playlist's mode is applied, and the cursor
+// policy answers with balanced hide/unhide.
 //
 // A fake stands in for the window because a test file owns no window of its
 // own (the native suite drives the real one in `Window.native.test.tsx`). The
@@ -31,7 +32,7 @@ interface Recorded {
 
 /** A `WindowHandle` that records every request and reports a scripted state. */
 class FakeWindow implements WindowHandle {
-  readonly id = "main";
+  readonly id: string;
   readonly recorded: Recorded = {
     titles: [],
     levels: [],
@@ -39,8 +40,13 @@ class FakeWindow implements WindowHandle {
     minimized: 0,
     restored: 0,
   };
-  private mode: WindowMode = "normal";
+  private mode: WindowMode;
   private isMinimized = false;
+
+  constructor(id = "main", mode: WindowMode = "normal") {
+    this.id = id;
+    this.mode = mode;
+  }
 
   set(attributes: { title?: string; level?: string }): void {
     if (attributes.title !== undefined) {
@@ -91,7 +97,7 @@ class FakeWindow implements WindowHandle {
 function moduleReachableFromTestFile(): boolean {
   try {
     // A synchronous member: the cheapest reachability probe.
-    return Windowing.displayTitle().length >= 0;
+    return Windowing.displayTitle("probe").length >= 0;
   } catch (error) {
     const message = String((error as { message?: string }).message ?? error);
     if (message.includes("not available in the test file under --target")) {
@@ -101,53 +107,91 @@ function moduleReachableFromTestFile(): boolean {
   }
 }
 
+const ONE_CELL = {
+  cells: [{ id: "one", title: "Sunset", uriName: "clip.mp4" }],
+  singleMode: false,
+  singleModeCellId: null,
+  playlistPath: null,
+  isModified: false,
+};
+
+const TWO_CELLS = {
+  ...ONE_CELL,
+  cells: [
+    { id: "one", title: "Sunset", uriName: "clip.mp4" },
+    { id: "two", title: null, uriName: "clip-2.mp4" },
+  ],
+};
+
 test("the title is pushed only when it changed", async () => {
   if (!moduleReachableFromTestFile()) {
     return;
   }
 
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
-  const grid = {
-    cells: [{ id: "one", title: "Sunset", uriName: "clip.mp4" }],
-    singleMode: false,
-    singleModeCellId: null,
-    playlistPath: null,
-    isModified: false,
-  };
+  const window = new FakeWindow("test-win-title");
+  const controller = new WindowController(window, { windowId: "test-win-title" });
 
-  expect(controller.syncTitle(grid)).toBe(true);
+  expect(controller.syncTitle(ONE_CELL)).toBe(true);
   expect(window.recorded.titles).toEqual(["Sunset - NativePlayer"]);
   expect(controller.currentTitle()).toBe("Sunset - NativePlayer");
 
   // Three unchanged updates tell the window nothing (upstream
   // `test_the_system_is_told_only_of_a_change`).
-  expect(controller.syncTitle(grid)).toBe(false);
-  expect(controller.syncTitle(grid)).toBe(false);
-  expect(controller.syncTitle(grid)).toBe(false);
+  expect(controller.syncTitle(ONE_CELL)).toBe(false);
+  expect(controller.syncTitle(ONE_CELL)).toBe(false);
+  expect(controller.syncTitle(ONE_CELL)).toBe(false);
   expect(window.recorded.titles.length).toBe(1);
 
   // A second cell takes the name away: the window hears the change.
-  expect(
-    controller.syncTitle({
-      ...grid,
-      cells: [
-        { id: "one", title: "Sunset", uriName: "clip.mp4" },
-        { id: "two", title: null, uriName: "clip-2.mp4" },
-      ],
-    }),
-  ).toBe(true);
+  expect(controller.syncTitle(TWO_CELLS)).toBe(true);
   expect(window.recorded.titles.at(-1)).toBe("NativePlayer");
 
   // A playlist names it, with the unsaved marker.
   expect(
     controller.syncTitle({
-      ...grid,
+      ...ONE_CELL,
       playlistPath: "/a/list.gpls",
       isModified: true,
     }),
   ).toBe(true);
   expect(window.recorded.titles.at(-1)).toBe("Sunset - list.gpls*");
+
+  controller.dispose();
+});
+
+test("two windows keep independent titles and never overwrite each other", async () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  // The same grid in two controllers with different window ids: each window
+  // hears its own first title, and a change in one never reaches the other
+  // (the title's change-only memory is per window, M4).
+  const firstWindow = new FakeWindow("test-win-a");
+  const secondWindow = new FakeWindow("test-win-b");
+  const first = new WindowController(firstWindow, { windowId: "test-win-a" });
+  const second = new WindowController(secondWindow, { windowId: "test-win-b" });
+
+  expect(first.syncTitle(ONE_CELL)).toBe(true);
+  expect(second.syncTitle(ONE_CELL)).toBe(true);
+  expect(firstWindow.recorded.titles).toEqual(["Sunset - NativePlayer"]);
+  expect(secondWindow.recorded.titles).toEqual(["Sunset - NativePlayer"]);
+
+  // The first window goes to two cells: only it is told.
+  expect(first.syncTitle(TWO_CELLS)).toBe(true);
+  expect(firstWindow.recorded.titles.at(-1)).toBe("NativePlayer");
+  expect(secondWindow.recorded.titles.length).toBe(1);
+  expect(second.currentTitle()).toBe("Sunset - NativePlayer");
+
+  // A playlist in the second window leaves the first's title alone.
+  expect(
+    second.syncTitle({ ...ONE_CELL, playlistPath: "/b/list.gpls" }),
+  ).toBe(true);
+  expect(secondWindow.recorded.titles.at(-1)).toBe("Sunset - list.gpls");
+  expect(first.currentTitle()).toBe("NativePlayer");
+
+  first.dispose();
+  second.dispose();
 });
 
 test("turning the video title off keeps the playlist's name", async () => {
@@ -155,25 +199,20 @@ test("turning the video title off keeps the playlist's name", async () => {
     return;
   }
 
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
-  controller.syncTitle({
-    cells: [{ id: "one", title: "Sunset", uriName: "clip.mp4" }],
-    singleMode: false,
-    singleModeCellId: null,
-    playlistPath: "/a/list.gpls",
-    isModified: false,
-  });
+  const window = new FakeWindow("test-win-video-title");
+  const controller = new WindowController(window, { windowId: "test-win-video-title" });
+  controller.syncTitle({ ...ONE_CELL, playlistPath: "/a/list.gpls" });
 
   expect(controller.setVideoTitleEnabled(false)).toBe(true);
   expect(window.recorded.titles.at(-1)).toBe("list.gpls");
   expect(controller.setVideoTitleEnabled(true)).toBe(true);
   expect(window.recorded.titles.at(-1)).toBe("Sunset - list.gpls");
+  controller.dispose();
 });
 
 test("Always on Top floats the window and turns back to normal", () => {
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
+  const window = new FakeWindow("test-win-top");
+  const controller = new WindowController(window, { windowId: "test-win-top" });
 
   controller.setAlwaysOnTop(true);
   expect(controller.isAlwaysOnTop()).toBe(true);
@@ -182,20 +221,108 @@ test("Always on Top floats the window and turns back to normal", () => {
   expect(window.recorded.levels).toEqual(["floating", "normal"]);
 });
 
-test("a fullscreen toggle reads the window's mode and asks for the other", () => {
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
+test("a fullscreen toggle comes back to the mode it left (normal)", () => {
+  const window = new FakeWindow("test-win-fs-normal", "normal");
+  const controller = new WindowController(window, { windowId: "test-win-fs-normal" });
 
   expect(controller.toggleFullscreen()).toBe("fullScreen");
   expect(window.recorded.modes).toEqual(["fullScreen"]);
-  // Entering did not happen on the fake, which reports what it was told.
+  // Leaving returns to normal, because that is where it came from (M2).
   expect(controller.toggleFullscreen()).toBe("normal");
   expect(window.recorded.modes).toEqual(["fullScreen", "normal"]);
+  expect(controller.fullscreenRestoreMode()).toBe("normal");
+});
+
+test("a maximized window comes back maximized from full screen", () => {
+  // Upstream `window_state.py:178-191,397-400`: fullscreen remembers whether
+  // the window was maximized, and returns there.
+  const window = new FakeWindow("test-win-fs-max", "maximized");
+  const controller = new WindowController(window, { windowId: "test-win-fs-max" });
+
+  // The window starts maximized, so that is what an exit would return to.
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+  expect(controller.toggleFullscreen()).toBe("fullScreen");
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+  expect(controller.toggleFullscreen()).toBe("maximized");
+  expect(window.recorded.modes).toEqual(["fullScreen", "maximized"]);
+
+  // And again from maximized: the note is still maximized.
+  expect(controller.toggleFullscreen()).toBe("fullScreen");
+  expect(controller.toggleFullscreen()).toBe("maximized");
+});
+
+test("the system's own fullscreen change is remembered too", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+  // The green traffic light or the Dock's menu changes the mode without the
+  // window's toggle: `onModeChange` is where that arrives.
+  const window = new FakeWindow("test-win-fs-system", "maximized");
+  const controller = new WindowController(window, { windowId: "test-win-fs-system" });
+
+  const outcome = controller.onModeChange({ mode: "fullScreen", minimized: false });
+  expect(outcome.away).toBe(false);
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+
+  // Back to maximized (the system reported it), then full screen again: the
+  // note follows the reported mode. `setMode` is the window reporting its new
+  // mode, as AppKit does after the Space transition.
+  window.setMode("maximized");
+  controller.onModeChange({ mode: "maximized", minimized: false });
+  expect(controller.toggleFullscreen()).toBe("fullScreen");
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+
+  window.setMode("normal");
+  controller.onModeChange({ mode: "normal", minimized: false });
+  expect(controller.toggleFullscreen()).toBe("fullScreen");
+  expect(controller.fullscreenRestoreMode()).toBe("normal");
+});
+
+test("a playlist's fullscreen window state remembers maximized", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  const window = new FakeWindow("test-win-playlist-fs", "normal");
+  const controller = new WindowController(window, {
+    windowId: "test-win-playlist-fs",
+  });
+
+  // `is_fullscreen: true` with `is_maximized: true`: the window goes full
+  // screen and its exit restores maximized, not normal.
+  const plan = controller.applyWindowState({
+    isMaximized: true,
+    isFullscreen: true,
+    geometry: "AdnQywADAAAAAAB4AAAAeAAABLAAAAMg",
+  });
+  expect(plan.mode).toBe("fullScreen");
+  expect(plan.fullscreenRestoreMode).toBe("maximized");
+  expect(window.recorded.modes).toEqual(["fullScreen"]);
+  expect(controller.fullscreenRestoreMode()).toBe("maximized");
+  expect(controller.toggleFullscreen()).toBe("maximized");
+
+  // A windowed maximized playlist does not change the fullscreen note.
+  const windowed = new FakeWindow("test-win-playlist-max", "normal");
+  const other = new WindowController(windowed, { windowId: "test-win-playlist-max" });
+  const maximized = other.applyWindowState({
+    isMaximized: true,
+    isFullscreen: false,
+    geometry: "AdnQywADAAAAAAB4AAAAeAAABLAAAAMg",
+  });
+  expect(maximized.mode).toBe("maximized");
+  expect(maximized.fullscreenRestoreMode).toBe(null);
+  expect(windowed.recorded.modes).toEqual(["maximized"]);
+  other.dispose();
+  controller.dispose();
 });
 
 test("a loaded playlist's window state sets the mode, geometry untouched", () => {
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  const window = new FakeWindow("test-win-plan");
+  const controller = new WindowController(window, { windowId: "test-win-plan" });
 
   const plan = controller.applyWindowState({
     isMaximized: false,
@@ -207,13 +334,18 @@ test("a loaded playlist's window state sets the mode, geometry untouched", () =>
   expect(window.recorded.modes).toEqual(["fullScreen"]);
 
   // A playlist without a window state leaves the window alone.
-  expect(controller.applyWindowState(null)).toEqual({ mode: null, geometry: null });
+  expect(controller.applyWindowState(null)).toEqual({
+    mode: null,
+    fullscreenRestoreMode: null,
+    geometry: null,
+  });
   expect(window.recorded.modes.length).toBe(1);
+  controller.dispose();
 });
 
 test("minimize and restore go through the window", () => {
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
+  const window = new FakeWindow("test-win-minimize");
+  const controller = new WindowController(window, { windowId: "test-win-minimize" });
 
   controller.minimize();
   controller.restore();
@@ -221,38 +353,69 @@ test("minimize and restore go through the window", () => {
   expect(window.recorded.restored).toBe(1);
 });
 
+test("the cells' visibility is the layout's and the window's", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+
+  const window = new FakeWindow("test-win-cells");
+  const controller = new WindowController(window, { windowId: "test-win-cells" });
+
+  // Two cells: the first shown by the layout, the second hidden by it.
+  expect(controller.setCellVisible("cell-a", true)).toBe(true);
+  expect(controller.setCellVisible("cell-b", false)).toBe(false);
+  expect(controller.cellVisible("cell-a")).toBe(true);
+  expect(controller.cellVisible("cell-b")).toBe(false);
+
+  // The window going away hides the cell the layout still shows, and coming
+  // back shows it again — through the same controller call (M5).
+  controller.setAway(true);
+  expect(controller.cellVisible("cell-a")).toBe(false);
+  expect(controller.cellVisible("cell-b")).toBe(false);
+  controller.setAway(false);
+  expect(controller.cellVisible("cell-a")).toBe(true);
+  expect(controller.cellVisible("cell-b")).toBe(false);
+  controller.dispose();
+});
+
 test("the cursor hides only over a playing video and is always balanced", async () => {
   if (!moduleReachableFromTestFile()) {
     return;
   }
 
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
-  await controller.configureCursor(true, 5_000);
+  const window = new FakeWindow("test-win-cursor");
+  const controller = new WindowController(window, { windowId: "test-win-cursor" });
+  // Other tests (and other windows) share the process-wide cursor counters:
+  // every assertion below is a delta from this baseline.
+  const baseline = await controller.configureCursor(true, 5_000);
+  const startHides = baseline.hideCalls;
+  const startUnhides = baseline.unhideCalls;
 
   // Nothing plays: the tick leaves the pointer alone.
-  controller.setPlaying(false);
+  await controller.setPlaying(false);
   let view = await controller.idleTick();
   expect(view.hidden).toBe(false);
-  expect(view.hideCalls).toBe(0);
+  expect(view.hideCalls - startHides).toBe(0);
 
   // A playing video with the pointer over it: the tick hides it once.
-  controller.setPlaying(true);
-  controller.setPointerOverVideo(true);
+  await controller.setPlaying(true);
+  await controller.setPointerOverVideo(true);
   view = await controller.idleTick();
   expect(view.hidden).toBe(true);
+  expect(view.hideCalls - startHides).toBe(1);
   expect(view.hideCalls - view.unhideCalls).toBe(1);
 
   // Losing the focus shows it at once (the balanced unhide).
-  controller.onFocusChange(false);
+  await controller.onFocusChange(false);
   view = await controller.noteActivity();
   expect(view.hidden).toBe(false);
-  expect(view.hideCalls).toBe(view.unhideCalls);
+  expect(view.hideCalls - view.unhideCalls).toBe(0);
 
   // And activity costs no extra unhide.
   view = await controller.noteActivity();
   expect(view.hideCalls).toBe(view.unhideCalls);
 
+  controller.clearTimers();
   view = await controller.shutdown();
   expect(view.hidden).toBe(false);
   expect(view.hideCalls).toBe(view.unhideCalls);
@@ -263,14 +426,18 @@ test("turning the cursor setting off never hides it", async () => {
     return;
   }
 
-  const window = new FakeWindow();
-  const controller = new WindowController(window);
+  const window = new FakeWindow("test-win-cursor-off");
+  const controller = new WindowController(window, {
+    windowId: "test-win-cursor-off",
+  });
   await controller.configureCursor(false, 5_000);
-  controller.setPlaying(true);
-  controller.setPointerOverVideo(true);
+  await controller.setPlaying(true);
+  await controller.setPointerOverVideo(true);
 
   const view = await controller.idleTick();
   expect(view.hidden).toBe(false);
   expect(view.enabled).toBe(false);
+  expect(controller.cursorTimerArmed()).toBe(false);
+  controller.clearTimers();
   await controller.shutdown();
 });

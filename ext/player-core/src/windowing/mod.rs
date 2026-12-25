@@ -29,16 +29,16 @@ pub mod minimize;
 pub mod power;
 pub mod title;
 
-pub use bridge::{CursorStateView, Windowing};
+pub use bridge::{CursorStateView, PlatformCursor, Windowing};
 pub use cursor::{
-    CursorAction, CursorContext, CursorHidePolicy, CursorIdleAction, DEFAULT_HIDE_TIMEOUT_MS,
-    MAX_HIDE_TIMEOUT_MS,
+    CursorAction, CursorBackend, CursorContext, CursorExecutor, CursorHidePolicy, CursorIdleAction,
+    CursorReconcile, NoopCursorBackend, DEFAULT_HIDE_TIMEOUT_MS, MAX_HIDE_TIMEOUT_MS,
 };
 pub use minimize::{
     DEFAULT_PAUSE_MINIMIZED, MinimizeOutcome, PauseMinimized, SessionPlayback,
 };
 pub use power::{
-    INHIBIT_REASON, KeepAwake, KeepAwakeMode, NoopPowerAssertions, PowerAssertions,
+    INHIBIT_REASON, KeepAwake, KeepAwakeMode, NoopPowerAssertions, PowerAssertions, PowerError,
     keep_awake_mode,
 };
 pub use title::{

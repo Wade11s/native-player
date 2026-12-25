@@ -252,6 +252,153 @@ impl CursorHidePolicy {
     pub fn force_show(&mut self) -> CursorAction {
         self.show()
     }
+
+    /// Whether the policy's intent is a hidden pointer. This is the *intent*,
+    /// not (yet) a promise about AppKit: [`CursorExecutor`] owns that.
+    pub fn intent_hidden(&self) -> bool {
+        self.hidden
+    }
+}
+
+/// The platform's cursor calls, behind a seam so failures are testable.
+pub trait CursorBackend {
+    /// Hides (`true`) or shows (`false`) the pointer and answers whether the
+    /// platform call really ran. `false` means AppKit was not touched at all
+    /// (the call was not on the main thread, or the platform has no cursor),
+    /// which is a *failed* transition, never a silent one.
+    fn apply(&mut self, hidden: bool) -> bool;
+}
+
+/// A backend that holds nothing, for the platforms this app does not ship on
+/// (and for a pure headless run, where there is no AppKit to touch).
+#[derive(Debug, Default)]
+pub struct NoopCursorBackend;
+
+impl CursorBackend for NoopCursorBackend {
+    fn apply(&mut self, _hidden: bool) -> bool {
+        false
+    }
+}
+
+/// What one reconcile step did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorReconcile {
+    /// AppKit already matched the policy: no platform call was made.
+    Consistent,
+    /// The platform call ran: AppKit and the policy agree now.
+    Applied,
+    /// The platform call could not run (not the main thread, a refused
+    /// dispatch): AppKit may disagree with the policy until the next reconcile
+    /// or the executor's `Drop`.
+    NotApplied,
+}
+
+/// The serial executor: `policy` holds the *intent*, `appkit_hidden` the
+/// **shadow of what AppKit really has**, and a transition commits only after
+/// the platform call ran.
+///
+/// Why (issue #14 review H1): the policy used to mutate `hidden` and its
+/// counters *before* the asynchronous main-thread dispatch, and the dispatch's
+/// `MainThreadError` was discarded. A dropped task could then record a hide
+/// that never ran, or an unhide while AppKit stayed hidden, and every later
+/// call was unbalanced.
+///
+/// The rules this type enforces:
+///
+/// - `appkit_hidden` only changes when the platform call reports it ran, so
+///   AppKit is never hidden while the executor believes it is shown.
+/// - [`Self::reconcile`] reads the policy's **latest** intent at execution
+///   time, so a hide queued before a newer show cannot hide the pointer after
+///   it: the stale task reconciles to the current intent instead of applying
+///   its own.
+/// - A refused call leaves `needs_reconcile()` true and is retried by the next
+///   cursor call instead of being forgotten.
+/// - `Drop` shows the pointer once if the app hid it (or meant to) and shows
+///   it again in the policy, so the counters end balanced even when a hide
+///   never reached AppKit.
+pub struct CursorExecutor<B: CursorBackend> {
+    policy: CursorHidePolicy,
+    appkit_hidden: bool,
+    failed_calls: u64,
+    backend: B,
+}
+
+impl<B: CursorBackend> CursorExecutor<B> {
+    /// An executor with `policy`'s intent and no AppKit state of its own (a
+    /// fresh process's cursor is shown).
+    pub fn new(policy: CursorHidePolicy, backend: B) -> Self {
+        Self {
+            policy,
+            appkit_hidden: false,
+            failed_calls: 0,
+            backend,
+        }
+    }
+
+    /// The intent.
+    pub fn policy(&self) -> &CursorHidePolicy {
+        &self.policy
+    }
+
+    /// The intent, to let a caller queue the next decision.
+    pub fn policy_mut(&mut self) -> &mut CursorHidePolicy {
+        &mut self.policy
+    }
+
+    /// The backend, for a test to read what it was asked.
+    pub fn backend(&self) -> &B {
+        &self.backend
+    }
+
+    /// Whether AppKit's pointer is hidden by this app.
+    pub fn appkit_hidden(&self) -> bool {
+        self.appkit_hidden
+    }
+
+    /// How many platform calls could not run (a diagnostic).
+    pub fn failed_calls(&self) -> u64 {
+        self.failed_calls
+    }
+
+    /// Whether AppKit disagrees with the intent (a refused call is owed).
+    pub fn needs_reconcile(&self) -> bool {
+        self.policy.is_hidden() != self.appkit_hidden
+    }
+
+    /// Brings AppKit to the policy's latest intent, **here** (the caller runs
+    /// it on the main thread; this type makes no blocking call itself).
+    pub fn reconcile(&mut self) -> CursorReconcile {
+        let desired = self.policy.is_hidden();
+        if desired == self.appkit_hidden {
+            return CursorReconcile::Consistent;
+        }
+        if self.backend.apply(desired) {
+            self.appkit_hidden = desired;
+            CursorReconcile::Applied
+        } else {
+            self.failed_calls += 1;
+            CursorReconcile::NotApplied
+        }
+    }
+}
+
+impl<B: CursorBackend> Drop for CursorExecutor<B> {
+    fn drop(&mut self) {
+        // The owner is going away: if AppKit is hidden by us (or the intent
+        // says it should be), show it once, best effort. This is the fallback
+        // behind the shell's quit listener for a process whose engine is torn
+        // down without a shutdown call.
+        let hidden = self.appkit_hidden || self.policy.is_hidden();
+        self.policy.force_show();
+        if self.appkit_hidden {
+            if self.backend.apply(false) {
+                self.appkit_hidden = false;
+            }
+        } else if hidden {
+            // The hide never reached AppKit: showing would unbalance another
+            // app's hide, so nothing is called (the intent alone is balanced).
+        }
+    }
 }
 
 #[cfg(test)]
@@ -468,5 +615,338 @@ mod tests {
         policy.force_show();
         assert_eq!(policy.hide_calls(), policy.unhide_calls());
         assert!(!policy.is_hidden());
+    }
+
+    // ------------------------------------------------ the serial executor
+    //
+    // H1: the AppKit call is dispatched to the main thread, so the tests below
+    // model the dispatch as a queue of closures that the test runs (or drops)
+    // whenever it likes — including out of order and after the intent moved.
+
+    /// A cursor backend whose AppKit calls the test can read and refuse.
+    #[derive(Debug, Clone, Default)]
+    struct FakeCursor {
+        calls: std::rc::Rc<std::cell::RefCell<Vec<bool>>>,
+        hidden: std::rc::Rc<std::cell::Cell<bool>>,
+        /// Whether the platform call can run at all (a main thread exists).
+        runs: std::rc::Rc<std::cell::Cell<bool>>,
+    }
+
+    impl FakeCursor {
+        fn working() -> Self {
+            let cursor = Self::default();
+            cursor.runs.set(true);
+            cursor
+        }
+
+        fn refusing() -> Self {
+            let cursor = Self::default();
+            cursor.runs.set(false);
+            cursor
+        }
+
+        fn calls(&self) -> Vec<bool> {
+            self.calls.borrow().clone()
+        }
+
+        fn hidden(&self) -> bool {
+            self.hidden.get()
+        }
+    }
+
+    impl CursorBackend for FakeCursor {
+        fn apply(&mut self, hidden: bool) -> bool {
+            self.calls.borrow_mut().push(hidden);
+            if !self.runs.get() {
+                return false;
+            }
+            self.hidden.set(hidden);
+            true
+        }
+    }
+
+    /// The "main thread": a queue of reconcile closures, run when a test says.
+    #[derive(Default)]
+    struct MainThreadQueue {
+        tasks: std::cell::RefCell<
+            Vec<Box<dyn FnOnce() -> CursorReconcile>>,
+        >,
+    }
+
+    impl MainThreadQueue {
+        /// Queues one reconcile of `executor`, as `run_on_main_thread` does.
+        fn dispatch<B: CursorBackend + 'static>(
+            &self,
+            executor: &std::rc::Rc<std::cell::RefCell<CursorExecutor<B>>>,
+        ) {
+            let executor = std::rc::Rc::clone(executor);
+            self.tasks
+                .borrow_mut()
+                .push(Box::new(move || executor.borrow_mut().reconcile()));
+        }
+
+        /// Runs every queued task in the order it was queued.
+        fn run_all(&self) -> Vec<CursorReconcile> {
+            let tasks: Vec<_> = self.tasks.borrow_mut().drain(..).collect();
+            tasks.into_iter().map(|task| task()).collect()
+        }
+
+        /// Drops every queued task without running it (a dispatch whose
+        /// surface went away: `MainThreadError::Dropped`).
+        fn drop_all(&self) {
+            self.tasks.borrow_mut().clear();
+        }
+    }
+
+    fn executor_with(cursor: FakeCursor) -> std::rc::Rc<std::cell::RefCell<CursorExecutor<FakeCursor>>> {
+        let mut policy = CursorHidePolicy::default();
+        policy.set_context(playing_over_video());
+        std::rc::Rc::new(std::cell::RefCell::new(CursorExecutor::new(policy, cursor)))
+    }
+
+    #[test]
+    fn a_dispatched_hide_reaches_appkit_and_commits_only_then() {
+        let cursor = FakeCursor::working();
+        let executor = executor_with(cursor.clone());
+        let queue = MainThreadQueue::default();
+
+        assert_eq!(executor.borrow_mut().policy_mut().on_idle(), CursorIdleAction::Hide);
+        // The intent is hidden; AppKit is not yet, and the executor knows it.
+        assert!(executor.borrow().policy().is_hidden());
+        assert!(!executor.borrow().appkit_hidden());
+        assert!(executor.borrow().needs_reconcile());
+
+        queue.dispatch(&executor);
+        assert_eq!(queue.run_all(), [CursorReconcile::Applied]);
+        assert!(cursor.hidden());
+        assert!(executor.borrow().appkit_hidden());
+        assert!(!executor.borrow().needs_reconcile());
+        assert_eq!(cursor.calls(), [true]);
+
+        // A second reconcile with nothing to do calls AppKit not at all.
+        queue.dispatch(&executor);
+        assert_eq!(queue.run_all(), [CursorReconcile::Consistent]);
+        assert_eq!(cursor.calls(), [true]);
+    }
+
+    #[test]
+    fn a_queued_hide_never_runs_after_a_newer_show() {
+        // The hide is queued, then the user moves the pointer before the main
+        // thread runs it: the stale task must not hide anything.
+        let cursor = FakeCursor::working();
+        let executor = executor_with(cursor.clone());
+        let queue = MainThreadQueue::default();
+
+        executor.borrow_mut().policy_mut().on_idle();
+        queue.dispatch(&executor);
+        assert_eq!(
+            executor.borrow_mut().policy_mut().on_activity(),
+            CursorAction::Unhide
+        );
+
+        // The newer show has not been dispatched yet: the queued hide runs
+        // last but reconciles to the latest intent (shown), so nothing is
+        // hidden and no unbalanced unhide is issued either.
+        assert_eq!(queue.run_all(), [CursorReconcile::Consistent]);
+        assert!(!cursor.hidden());
+        assert!(cursor.calls().is_empty(), "the stale hide never reached AppKit");
+        assert!(!executor.borrow().needs_reconcile());
+    }
+
+    #[test]
+    fn out_of_order_tasks_reconcile_to_the_latest_intent() {
+        let cursor = FakeCursor::working();
+        let executor = executor_with(cursor.clone());
+
+        // Intent: hidden. Queue its task.
+        executor.borrow_mut().policy_mut().on_idle();
+        let hide: Box<dyn FnOnce() -> CursorReconcile> = {
+            let executor = std::rc::Rc::clone(&executor);
+            Box::new(move || executor.borrow_mut().reconcile())
+        };
+
+        // A newer show arrives and queues its own task.
+        executor.borrow_mut().policy_mut().on_activity();
+        let show: Box<dyn FnOnce() -> CursorReconcile> = {
+            let executor = std::rc::Rc::clone(&executor);
+            Box::new(move || executor.borrow_mut().reconcile())
+        };
+
+        // Run them in the wrong order: the stale hide first. It reconciles to
+        // the *latest* intent (shown, and AppKit was never hidden), so it is a
+        // no-op; the show after it is a no-op too.
+        assert_eq!(hide(), CursorReconcile::Consistent);
+        assert_eq!(show(), CursorReconcile::Consistent);
+        assert!(!cursor.hidden());
+        assert!(cursor.calls().is_empty());
+
+        // And the other way round: hide intent, hide task run, then a show
+        // queued behind it is superseded by a new idle before either runs.
+        executor.borrow_mut().policy_mut().on_idle();
+        let first: Box<dyn FnOnce() -> CursorReconcile> = {
+            let executor = std::rc::Rc::clone(&executor);
+            Box::new(move || executor.borrow_mut().reconcile())
+        };
+        executor.borrow_mut().policy_mut().on_activity();
+        let stale_show: Box<dyn FnOnce() -> CursorReconcile> = {
+            let executor = std::rc::Rc::clone(&executor);
+            Box::new(move || executor.borrow_mut().reconcile())
+        };
+        executor.borrow_mut().policy_mut().on_idle();
+
+        // The newest task runs first (a hide), the stale show second: AppKit
+        // must still end hidden, because the stale show reads the latest
+        // intent instead of applying its own.
+        assert_eq!(first(), CursorReconcile::Applied);
+        assert!(cursor.hidden());
+        assert_eq!(stale_show(), CursorReconcile::Consistent);
+        assert!(cursor.hidden(), "the stale show never uncovered the pointer");
+        assert_eq!(cursor.calls(), [true]);
+        assert!(!executor.borrow().needs_reconcile());
+    }
+
+    #[test]
+    fn a_dropped_dispatch_leaves_both_states_alone_and_the_next_call_heals_it() {
+        let cursor = FakeCursor::working();
+        let executor = executor_with(cursor.clone());
+        let queue = MainThreadQueue::default();
+
+        executor.borrow_mut().policy_mut().on_idle();
+        queue.dispatch(&executor);
+        // The surface went away before the task ran (`MainThreadError::Dropped`).
+        queue.drop_all();
+
+        assert!(executor.borrow().policy().is_hidden());
+        assert!(!executor.borrow().appkit_hidden(), "AppKit was never touched");
+        assert!(cursor.calls().is_empty());
+        assert!(executor.borrow().needs_reconcile());
+
+        // The shell shows the pointer (blur/quit): the intent is shown and the
+        // reconcile finds nothing to do, because AppKit never hid.
+        assert_eq!(
+            executor.borrow_mut().policy_mut().force_show(),
+            CursorAction::Unhide
+        );
+        queue.dispatch(&executor);
+        assert_eq!(queue.run_all(), [CursorReconcile::Consistent]);
+        assert!(
+            cursor.calls().is_empty(),
+            "a hide that never ran must not be matched by an unhide"
+        );
+        assert!(!cursor.hidden());
+    }
+
+    #[test]
+    fn a_refused_platform_call_is_retried_by_the_next_reconcile() {
+        let cursor = FakeCursor::refusing();
+        let executor = executor_with(cursor.clone());
+        let queue = MainThreadQueue::default();
+
+        executor.borrow_mut().policy_mut().on_idle();
+        queue.dispatch(&executor);
+        assert_eq!(queue.run_all(), [CursorReconcile::NotApplied]);
+        assert!(executor.borrow().needs_reconcile());
+        assert_eq!(executor.borrow().failed_calls(), 1);
+        assert!(!executor.borrow().appkit_hidden());
+
+        // The platform can run now (a main thread arrived): the owed hide is
+        // applied on the next call, without the caller asking again.
+        cursor.runs.set(true);
+        queue.dispatch(&executor);
+        assert_eq!(queue.run_all(), [CursorReconcile::Applied]);
+        assert!(cursor.hidden());
+        assert!(!executor.borrow().needs_reconcile());
+        assert_eq!(cursor.calls(), [true, true]);
+    }
+
+    #[test]
+    fn dropping_the_executor_shows_the_pointer_once_and_balances_the_counters() {
+        let cursor = FakeCursor::working();
+        let executor = executor_with(cursor.clone());
+        let queue = MainThreadQueue::default();
+        executor.borrow_mut().policy_mut().on_idle();
+        queue.dispatch(&executor);
+        queue.run_all();
+        assert!(cursor.hidden());
+
+        // The engine is torn down without a shutdown call: the fallback runs.
+        drop(executor);
+        assert!(!cursor.hidden());
+        assert_eq!(cursor.calls(), [true, false]);
+    }
+
+    #[test]
+    fn dropping_after_a_failed_hide_never_unhides_appkit() {
+        let cursor = FakeCursor::refusing();
+        let executor = executor_with(cursor.clone());
+        let queue = MainThreadQueue::default();
+        executor.borrow_mut().policy_mut().on_idle();
+        queue.dispatch(&executor);
+        queue.run_all();
+        assert!(!cursor.hidden());
+
+        drop(executor);
+        // No hide reached AppKit, so no unhide is issued; the intent alone is
+        // balanced by the fallback's `force_show`.
+        assert_eq!(cursor.calls(), [true]);
+    }
+
+    #[test]
+    fn the_intent_stays_balanced_through_failures_drops_and_out_of_order_tasks() {
+        let cursor = FakeCursor::working();
+        let executor = executor_with(cursor.clone());
+        let queue = MainThreadQueue::default();
+        let mut steps = 0;
+
+        for step in 0..200u32 {
+            match step % 7 {
+                0 => {
+                    executor.borrow_mut().policy_mut().on_idle();
+                    queue.dispatch(&executor);
+                }
+                1 => {
+                    queue.run_all();
+                }
+                2 => {
+                    queue.drop_all();
+                }
+                3 => {
+                    executor.borrow_mut().policy_mut().on_activity();
+                    queue.dispatch(&executor);
+                }
+                4 => {
+                    cursor.runs.set(!cursor.runs.get());
+                }
+                5 => {
+                    executor.borrow_mut().policy_mut().force_show();
+                    queue.dispatch(&executor);
+                }
+                _ => {
+                    let executor_state = executor.borrow();
+                    let policy = executor_state.policy();
+                    let hidden = u64::from(policy.is_hidden());
+                    assert_eq!(
+                        policy.hide_calls(),
+                        policy.unhide_calls() + hidden,
+                        "the intent is balanced at every step"
+                    );
+                }
+            }
+            steps += 1;
+            let executor_state = executor.borrow();
+            assert_eq!(
+                executor_state.appkit_hidden(),
+                cursor.hidden(),
+                "the AppKit shadow never disagrees with the fake's real state"
+            );
+        }
+
+        assert_eq!(steps, 200);
+        // No queued task may hold the last `Rc`: a queued dispatch is exactly
+        // what a torn-down surface drops.
+        queue.drop_all();
+        cursor.runs.set(true);
+        drop(executor);
+        assert!(!cursor.hidden(), "the drop always ends with a shown pointer");
     }
 }

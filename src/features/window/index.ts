@@ -5,6 +5,7 @@ export {
   type CursorInputs,
   type TitleCell,
   type TitleGrid,
+  type WindowControllerOptions,
   type WindowHandle,
 } from "./windowController";
 export {
@@ -14,6 +15,8 @@ export {
   nextFullscreenMode,
   type PlaylistWindowState,
   type WindowStatePlan,
+  type WindowedMode,
   windowStatePlan,
   windowStateToSave,
+  windowedModeOf,
 } from "./windowPolicy";

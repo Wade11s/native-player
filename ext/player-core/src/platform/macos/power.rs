@@ -36,10 +36,20 @@
 
 use std::os::raw::{c_char, c_int};
 
-use crate::windowing::power::{INHIBIT_REASON, KeepAwakeMode, PowerAssertions};
+use crate::windowing::power::{INHIBIT_REASON, KeepAwakeMode, PowerAssertions, PowerError};
 
-/// `kIOReturnSuccess`.
+/// `kIOReturnSuccess` (`IOReturn.h:95` → `KERN_SUCCESS` = 0).
 const K_IO_RETURN_SUCCESS: c_int = 0;
+
+/// `kIOReturnNotPrivileged` (`IOReturn.h:101`):
+/// `iokit_common_err(0x2c1)` = `err_system(0x38) | 0x2c1` = `0xe00002c1`.
+#[cfg_attr(not(test), allow(dead_code))]
+const K_IO_RETURN_NOT_PRIVILEGED: i32 = 0xe000_02c1u32 as i32;
+
+/// `kIOReturnNotPermitted` (`IOReturn.h:138`):
+/// `iokit_common_err(0x2e2)` = `err_system(0x38) | 0x2e2` = `0xe00002e2`.
+#[cfg_attr(not(test), allow(dead_code))]
+const K_IO_RETURN_NOT_PERMITTED: i32 = 0xe000_02e2u32 as i32;
 
 /// `kCFStringEncodingUTF8` (`CFString.h`).
 const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
@@ -140,11 +150,13 @@ impl Default for IOKitPowerAssertions {
 }
 
 impl PowerAssertions for IOKitPowerAssertions {
-    fn create(&mut self, mode: KeepAwakeMode) -> Option<u32> {
-        let assertion_type = mode.assertion_kind()?;
+    fn create(&mut self, mode: KeepAwakeMode) -> Result<u32, PowerError> {
+        let assertion_type = mode
+            .assertion_kind()
+            .ok_or(PowerError::NoAssertion)?;
 
-        let type_string = CFString::new(assertion_type)?;
-        let name_string = CFString::new(&self.reason)?;
+        let type_string = CFString::new(assertion_type).ok_or(PowerError::CoreFoundation)?;
+        let name_string = CFString::new(&self.reason).ok_or(PowerError::CoreFoundation)?;
         let mut assertion_id: u32 = 0;
 
         // SAFETY: both CFStrings are alive for the call (they are dropped
@@ -160,11 +172,13 @@ impl PowerAssertions for IOKitPowerAssertions {
         };
 
         if result == K_IO_RETURN_SUCCESS && assertion_id != 0 {
-            Some(assertion_id)
+            Ok(assertion_id)
         } else {
             // No id: nothing to release, and none is invented (a release of a
-            // bogus id could let go of another process's assertion).
-            None
+            // bogus id could let go of another process's assertion). The
+            // `IOReturn` is carried out so a caller can tell a sandbox refusal
+            // from a real regression.
+            Err(PowerError::IOKit(result))
         }
     }
 
@@ -261,12 +275,31 @@ mod tests {
                 }
             }
             None => {
-                // A machine whose power management refuses assertions (a CI
-                // runner in a sandbox) cannot show the live line; the state
-                // machine above still holds. Report it instead of failing.
+                // The only acceptable refusal is the CI runner's own sandbox:
+                // the `IOReturn` code must name a permission refusal, and it
+                // is cited in the message. Any other code (a wrong assertion
+                // string, an ABI regression, `kIOReturnError`) fails loudly
+                // instead of being reported as a skipped success.
+                let error = keep_awake
+                    .last_error()
+                    .expect("a refused create records its IOReturn");
+                let code = error.io_return().unwrap_or_else(|| {
+                    panic!(
+                        "assertion failed: IOKit gave no IOReturn for the refused assertion: \
+                         {error}"
+                    )
+                });
+                assert!(
+                    code == K_IO_RETURN_NOT_PERMITTED || code == K_IO_RETURN_NOT_PRIVILEGED,
+                    "assertion failed: IOKit refused the display assertion with IOReturn \
+                     {code:#010x}, which is neither kIOReturnNotPermitted (0xe00002e2) nor \
+                     kIOReturnNotPrivileged (0xe00002c1) from IOReturn.h"
+                );
                 eprintln!(
                     "SKIP a_display_assertion_is_listed_while_held_and_gone_after: \
-                     IOKit refused the assertion (no power management here)"
+                     the host's sandbox refused the assertion (IOReturn {code:#010x}, \
+                     kIOReturnNotPermitted/kIOReturnNotPrivileged); the state machine \
+                     above still holds"
                 );
                 return;
             }

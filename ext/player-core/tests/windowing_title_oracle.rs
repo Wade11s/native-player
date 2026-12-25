@@ -439,4 +439,3 @@ fn the_upstream_pure_scenarios_keep_their_assertions() {
     assert_eq!(alone(&ctx(&["a", "b"], true, Some("b"))).as_deref(), Some("b"));
     assert_eq!(alone(&ctx(&["a", "b"], true, Some("gone"))), None);
 }
-

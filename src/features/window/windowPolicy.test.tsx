@@ -36,23 +36,44 @@ test("a fullscreen toggle enters full screen and comes back to normal", () => {
 test("a playlist's window state puts the window in its mode", () => {
   expect(
     windowStatePlan({ isMaximized: false, isFullscreen: true, geometry: QT_GEOMETRY }),
-  ).toEqual({ mode: "fullScreen", geometry: QT_GEOMETRY });
+  ).toEqual({
+    mode: "fullScreen",
+    fullscreenRestoreMode: "normal",
+    geometry: QT_GEOMETRY,
+  });
 
   expect(
     windowStatePlan({ isMaximized: true, isFullscreen: false, geometry: QT_GEOMETRY }),
-  ).toEqual({ mode: "maximized", geometry: QT_GEOMETRY });
+  ).toEqual({
+    mode: "maximized",
+    fullscreenRestoreMode: null,
+    geometry: QT_GEOMETRY,
+  });
 
   expect(
     windowStatePlan({ isMaximized: false, isFullscreen: false, geometry: QT_GEOMETRY }),
-  ).toEqual({ mode: "normal", geometry: QT_GEOMETRY });
+  ).toEqual({
+    mode: "normal",
+    fullscreenRestoreMode: null,
+    geometry: QT_GEOMETRY,
+  });
 
-  // Full screen wins over maximized, as upstream checks it first.
+  // Full screen wins over maximized, as upstream checks it first — and the
+  // exit returns to maximized, because that is where it came from (M2).
   expect(
-    windowStatePlan({ isMaximized: true, isFullscreen: true, geometry: QT_GEOMETRY }).mode,
-  ).toBe("fullScreen");
+    windowStatePlan({ isMaximized: true, isFullscreen: true, geometry: QT_GEOMETRY }),
+  ).toEqual({
+    mode: "fullScreen",
+    fullscreenRestoreMode: "maximized",
+    geometry: QT_GEOMETRY,
+  });
 
   // A playlist without one changes nothing.
-  expect(windowStatePlan(null)).toEqual({ mode: null, geometry: null });
+  expect(windowStatePlan(null)).toEqual({
+    mode: null,
+    fullscreenRestoreMode: null,
+    geometry: null,
+  });
 });
 
 test("the Qt geometry blob is carried through and never parsed", () => {

@@ -6,17 +6,18 @@
 // Upstream references (`vzhd1701/gridplayer`, commit
 // `0d395209d6a59a98c64019ab0fbe92d147602f83`):
 //
-// - `player/managers/window_state.py` `cmd_fullscreen` — fullscreen is a mode
-//   of its own and the window's maximized state is what it returns to. NSH's
-//   `WindowMode` is `normal | maximized | fullScreen`, so going back is
-//   `normal` (the notes the app keeps for the maximized-before-fullscreen
-//   state are the parent shell's, not a window attribute NSH exposes).
-// - `window_state()` / `restore_window_state` — a playlist carries
-//   `is_maximized`, `is_fullscreen` and Qt's base64 `geometry`; fullscreen
-//   wins over maximized, and the geometry blob is Qt's own and never parsed.
+// - `player/managers/window_state.py:178-191,397-400` (`cmd_fullscreen`) —
+//   fullscreen is a mode of its own, and the mode it returns to is the one the
+//   window had before (`self._window_was_maximized`): maximized stays
+//   maximized, normal stays normal. NSH's `WindowMode` is
+//   `normal | maximized | fullScreen`, so `windowedModeOf` is the note the app
+//   keeps for that return trip.
+// - `window_state()` / `restore_window_state` (`window_state.py:311-328`) — a
+//   playlist carries `is_maximized`, `is_fullscreen` and Qt's base64
+//   `geometry`; fullscreen wins over maximized, and the geometry blob is Qt's
+//   own and never parsed.
 // - `models/playlist.py` `_params_data` — `window_state` is written only while
-//   `playlist/save_window` is on (its default is `false`,
-//   `settings.py:215`).
+//   `playlist/save_window` is on (its default is `false`, `settings.py:215`).
 
 import type { WindowLevel, WindowMode } from "nsh/desktop";
 
@@ -33,10 +34,19 @@ export interface PlaylistWindowState {
   geometry: string;
 }
 
+/** The modes a window can be in outside fullscreen (`WindowMode` minus it). */
+export type WindowedMode = "normal" | "maximized";
+
 /** What to do with the window when a playlist is loaded. */
 export interface WindowStatePlan {
   /** The mode to put the window in, `null` to leave it as it is. */
   mode: WindowMode | null;
+  /**
+   * The mode a fullscreen exit must return to, `null` when this plan does not
+   * enter full screen. A playlist saved `is_fullscreen` **and** `is_maximized`
+   * returns to maximized, as upstream's `_window_was_maximized` does.
+   */
+  fullscreenRestoreMode: WindowedMode | null;
   /** The Qt geometry blob, carried through untouched (`null` when the
    * playlist has no window state). */
   geometry: string | null;
@@ -58,9 +68,20 @@ export function alwaysOnTopLevel(on: boolean): WindowLevel {
   return on ? ALWAYS_ON_TOP_LEVEL : "normal";
 }
 
+/**
+ * The windowed mode a mode stands for: what a fullscreen exit returns to
+ * (upstream `_window_was_maximized`). Fullscreen itself is not a return mode.
+ */
+export function windowedModeOf(mode: WindowMode): WindowedMode {
+  return mode === "maximized" ? "maximized" : "normal";
+}
+
 /** The mode a fullscreen toggle moves to, from the window's mode now. */
-export function nextFullscreenMode(mode: WindowMode): WindowMode {
-  return mode === "fullScreen" ? "normal" : "fullScreen";
+export function nextFullscreenMode(
+  mode: WindowMode,
+  restoreTo: WindowedMode = "normal",
+): WindowMode {
+  return mode === "fullScreen" ? restoreTo : "fullScreen";
 }
 
 /**
@@ -72,15 +93,19 @@ export function windowStatePlan(
   saved: PlaylistWindowState | null | undefined,
 ): WindowStatePlan {
   if (saved === undefined || saved === null) {
-    return { mode: null, geometry: null };
+    return { mode: null, fullscreenRestoreMode: null, geometry: null };
   }
   if (saved.isFullscreen) {
-    return { mode: "fullScreen", geometry: saved.geometry };
+    return {
+      mode: "fullScreen",
+      fullscreenRestoreMode: windowedModeOf(saved.isMaximized ? "maximized" : "normal"),
+      geometry: saved.geometry,
+    };
   }
   if (saved.isMaximized) {
-    return { mode: "maximized", geometry: saved.geometry };
+    return { mode: "maximized", fullscreenRestoreMode: null, geometry: saved.geometry };
   }
-  return { mode: "normal", geometry: saved.geometry };
+  return { mode: "normal", fullscreenRestoreMode: null, geometry: saved.geometry };
 }
 
 /**
@@ -105,6 +130,10 @@ export function windowStateToSave(
  * away (minimized or hidden). The same rule as the Rust
  * `windowing::cell_visible`, so the `visible` prop a cell's `gpuView` gets and
  * the render worker's `skip_rendering` decision never disagree (SPEC §8.5).
+ *
+ * The `visible` prop's value comes from this function (through
+ * `WindowController.cellVisible`), and the renderer behind it is
+ * `windowing::bridge::Windowing.setCellVisibility`: one decision, two readers.
  */
 export function cellVisible(
   windowAway: boolean,

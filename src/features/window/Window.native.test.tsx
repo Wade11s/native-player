@@ -1,7 +1,9 @@
 // The window behaviors on the **real** window: a title the app sets only when
 // it changed, Always on Top through `WindowRef.set`, a real minimize that the
-// window reports back, and the cursor policy's AppKit call proven to have run
-// on the main thread.
+// window reports back, real silent `PlayerEngine` sessions driving
+// `pause_minimized` and the display-sleep modes, a real render source whose
+// visibility the controller drives, and the cursor policy's AppKit call proven
+// to have run on the main thread.
 //
 // No `modules` here on purpose: this file runs against the real `player-core`
 // and the real off-screen host under `nsh test --target macos --headless`
@@ -9,12 +11,22 @@
 // running, and the app's theme is switched with `setColorScheme` — never the
 // macOS system appearance.
 //
+// **Cleanup is part of every test** (review H2): the body runs inside a
+// `try/finally` that presses "Normalize" (restore the window, come back from
+// away, close the sessions and the render source, show the cursor, cancel the
+// timers) and awaits `minimized: no` before the test ends. A failed assertion
+// therefore never leaves the pointer hidden or the window minimized, and a
+// failing cleanup fails an otherwise-passing test loudly instead of being
+// swallowed. Every test reads the counters **relative to what it found**, so
+// the suite also passes when it runs twice in one process (the Rust module's
+// state is process-wide).
+//
 // Full screen is covered by the pure policy and the controller's unit test,
 // not here: a native full-screen transition starts a Space animation, and the
 // policy forbids putting a window on the user's screen for a check. Minimize
 // is safe in the off-screen host and is exercised below, read back through
 // `window.state()`.
-import { expect, open, test } from "nsh/test";
+import { type App, expect, open, test } from "nsh/test";
 
 async function openPreview() {
   return open("./WindowPreview.tsx", {
@@ -24,6 +36,8 @@ async function openPreview() {
   });
 }
 
+type Preview = Awaited<ReturnType<typeof openPreview>>;
+
 /**
  * Whether this run has a real platform host behind the window. A pure headless
  * run draws nothing, so `app.screenshot` rejects with the runner's own "needs a
@@ -31,7 +45,7 @@ async function openPreview() {
  * never an assertion, is inside the `try`). The `--target macos --headless`
  * run is where they do their work.
  */
-async function nativeHost(app: Awaited<ReturnType<typeof openPreview>>): Promise<boolean> {
+async function nativeHost(app: Preview): Promise<boolean> {
   try {
     const probe = await app.screenshot();
     return probe.length > 0;
@@ -44,158 +58,492 @@ async function nativeHost(app: Awaited<ReturnType<typeof openPreview>>): Promise
   }
 }
 
-test("the window title follows the grid and the playlist, change only", async () => {
-  const app = await openPreview();
+/**
+ * Presses a control, bringing it into view first: the preview is taller than
+ * the off-screen window, and its content is one scroll view. A press alone
+ * only works on what is on screen, so this scrolls back and forth until the
+ * control is reachable and then presses it (a real user scrolls the same way).
+ */
+async function press(app: Preview, label: string): Promise<void> {
+  const selector = `label:${label}`;
+  let lastError: unknown = null;
+  for (const distance of [0, -1200, -600, 600, 1200, -2400, 2400]) {
+    if (distance !== 0) {
+      try {
+        // The preview's one scroll view (`testID: preview-scroll`), by its id:
+        // dragging a control would press it instead of scrolling.
+        await app.scroll("id:preview-scroll", distance);
+      } catch {
+        // No scroll view: just try to press.
+      }
+    }
+    try {
+      await app.press(selector);
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error(`no pressable view matches ${selector}`);
+}
+
+/**
+ * Puts the app back to a neutral state: the window restored and not away, all
+ * sessions closed, the render source closed, the cursor shown, the timers
+ * cancelled. Bounded: a window that will not come back fails the test instead
+ * of hanging it.
+ */
+async function normalize(app: Preview): Promise<void> {
+  await press(app, "Normalize the window and the app");
+  // The read-out is at the top of the screen (a short window would otherwise
+  // have to scroll to read it) and states every part of the cleanup: the
+  // window is not minimized, the cursor is shown in the policy *and* in AppKit,
+  // the sessions are closed and no power assertion is held.
+  await app.waitFor(
+    "text:/cleanup: cursor visible · appkit visible · minimized no · sessions 0 · power none/",
+    { timeout: 3_000 },
+  );
+}
+
+/** Runs one native test body with the mandatory cleanup around it. */
+async function withPreview(body: (app: Preview) => Promise<void>): Promise<void> {
+  const app: App = await openPreview();
   if (!(await nativeHost(app))) {
     return;
   }
+  let bodyFailed = false;
+  try {
+    await body(app);
+  } catch (error) {
+    bodyFailed = true;
+    throw error;
+  } finally {
+    try {
+      await normalize(app);
+    } catch (cleanupError) {
+      // A cleanup failure must fail loudly — unless the body already threw, in
+      // which case the original error is the one worth reporting.
+      if (!bodyFailed) {
+        throw cleanupError;
+      }
+    }
+  }
+}
 
-  await app.press("label:Sync title with one cell");
-  await app.waitFor("text:/Title: Sunset - NativePlayer$/");
+/** The cursor read-out's numbers, so assertions can be relative. */
+function cursorCounters(app: Preview): { hides: number; unhides: number } {
+  const text = app.texts().find((entry) => entry.startsWith("Cursor:"));
+  expect(text).toBeDefined();
+  const hides = /hide (\d+)/.exec(text ?? "");
+  const unhides = /unhide (\d+)/.exec(text ?? "");
+  expect(hides).not.toBe(null);
+  expect(unhides).not.toBe(null);
+  return { hides: Number(hides?.[1] ?? 0), unhides: Number(unhides?.[1] ?? 0) };
+}
 
-  await app.press("label:Sync title with two cells");
-  await app.waitFor("text:/Title: NativePlayer$/");
+/** The render source read-out's counters. */
+function renderCounters(app: Preview): {
+  rendered: number;
+  skipped: number;
+  visible: boolean;
+} {
+  const text = app.texts().find((entry) => entry.startsWith("render source: rendered"));
+  expect(text).toBeDefined();
+  const rendered = /rendered (\d+)/.exec(text ?? "");
+  const skipped = /skipped (\d+)/.exec(text ?? "");
+  const visible = /visible: (yes|no)/.exec(text ?? "");
+  return {
+    rendered: Number(rendered?.[1] ?? 0),
+    skipped: Number(skipped?.[1] ?? 0),
+    visible: visible?.[1] === "yes",
+  };
+}
 
-  await app.press("label:Sync title with a playlist");
-  await app.waitFor("text:/Title: preview\\.gpls$/");
+test("the window title follows the grid and the playlist, change only", async () => {
+  await withPreview(async (app) => {
+    await press(app, "Sync title with one cell");
+    await app.waitFor("text:/Title: Sunset - NativePlayer$/");
 
-  await app.press("label:Mark the playlist modified");
-  await app.waitFor("text:/Title: preview\\.gpls\\*$/");
+    await press(app, "Sync title with two cells");
+    await app.waitFor("text:/Title: NativePlayer$/");
 
-  // One cell again: the playlist keeps its marker and the cell its name.
-  await app.press("label:Sync title with one cell");
-  await app.waitFor("text:/Title: Sunset - preview\\.gpls\\*$/");
+    await press(app, "Sync title with a playlist");
+    await app.waitFor("text:/Title: preview\\.gpls$/");
 
-  // Turning the video's name off leaves the playlist's name and marker.
-  await app.press("label:Toggle the video title");
-  await app.waitFor("text:/Title: preview\\.gpls\\*$/");
+    await press(app, "Mark the playlist modified");
+    await app.waitFor("text:/Title: preview\\.gpls\\*$/");
 
-  // And back on: the single cell's name returns.
-  await app.press("label:Toggle the video title");
-  await app.waitFor("text:/Title: Sunset - preview\\.gpls\\*$/");
+    // One cell again: the playlist keeps its marker and the cell its name.
+    await press(app, "Sync title with one cell");
+    await app.waitFor("text:/Title: Sunset - preview\\.gpls\\*$/");
 
-  // The window survived every title push (the title was set, not replaced) and
-  // still reports its state.
-  await app.waitFor("text:/Mode: normal/");
+    // Turning the video's name off leaves the playlist's name and marker.
+    await press(app, "Toggle the video title");
+    await app.waitFor("text:/Title: preview\\.gpls\\*$/");
+
+    // And back on: the single cell's name returns.
+    await press(app, "Toggle the video title");
+    await app.waitFor("text:/Title: Sunset - preview\\.gpls\\*$/");
+
+    // The window survived every title push (the title was set, not replaced)
+    // and still reports its state.
+    await app.waitFor("text:/Mode: normal/");
+  });
 });
 
 test("Always on Top and a playlist's window state go through the window", async () => {
-  const app = await openPreview();
-  if (!(await nativeHost(app))) {
-    return;
-  }
+  await withPreview(async (app) => {
+    await app.waitFor("text:/Always on top: off/");
+    await press(app, "Toggle always on top");
+    await app.waitFor("text:/Always on top: on/");
+    await press(app, "Toggle always on top");
+    await app.waitFor("text:/Always on top: off/");
 
-  await app.waitFor("text:/Always on top: off/");
-  await app.press("label:Toggle always on top");
-  await app.waitFor("text:/Always on top: on/");
-  await app.press("label:Toggle always on top");
-  await app.waitFor("text:/Always on top: off/");
-
-  // The saved state here is the windowed one, so no Space or zoom happens on
-  // the user's screen; the mode is a real request the window reports back.
-  await app.press("label:Apply a playlist window state");
-  await app.waitFor("text:/Mode: normal/");
+    // The saved state here is the windowed one, so no Space or zoom happens on
+    // the user's screen; the mode is a real request the window reports back.
+    await press(app, "Apply a playlist window state");
+    await app.waitFor("text:/Mode: normal/");
+    // The fullscreen note is the windowed mode the window is in.
+    await app.waitFor("text:/Fullscreen returns to: normal/");
+  });
 });
 
-test("minimizing the window pauses the app and restoring brings it back", async () => {
-  const app = await openPreview();
-  if (!(await nativeHost(app))) {
-    return;
-  }
+test("real sessions: minimizing pauses the playing cell and restore resumes only it", async () => {
+  await withPreview(async (app) => {
+    await press(app, "Load a playing session");
+    await press(app, "Load a paused session");
+    await app.waitFor("text:/sessions 2 · playing 1 · idle 1/");
 
-  await app.waitFor("text:/minimized: no/");
-  await app.waitFor("text:/away: no/");
+    await app.waitFor("text:/minimized: no/");
+    await app.waitFor("text:/away: no/");
 
-  // One press minimizes and comes back a moment later: a minimized window's
-  // own controls cannot be pressed from outside, so the return trip is
-  // scheduled inside the app and both states are read off the real window.
-  await app.press("label:Minimize and restore the window");
-  await app.waitFor("text:/minimized: yes/");
-  // The window going away is what pauses the cells and holds only the system
-  // awake (upstream `away_changed`), reported by the real policy.
-  await app.waitFor("text:/away: yes/");
+    // One press minimizes and comes back on the controller's own timer: a
+    // minimized window's own controls cannot be pressed from outside, so the
+    // return trip is scheduled inside the app and both states are read off the
+    // real window (`scheduleRestore`, not an uncancelled `setTimeout`).
+    await press(app, "Minimize and restore the window");
+    await app.waitFor("text:/minimized: yes/");
+    // The window going away is what pauses the cells and holds only the system
+    // awake (upstream `away_changed`), reported by the real policy.
+    await app.waitFor("text:/away: yes/");
+    // The playing cell really paused; the user-paused one stayed paused; the
+    // app remembers exactly one cell to resume.
+    await app.waitFor("text:/sessions 2 · playing 0 · idle 2/");
+    await app.waitFor("text:/auto-paused: 1/");
 
-  await app.waitFor("text:/minimized: no/");
-  await app.waitFor("text:/away: no/");
+    // Back: only the auto-paused cell plays again, and nothing is left to
+    // resume.
+    await app.waitFor("text:/minimized: no/");
+    await app.waitFor("text:/away: no/");
+    await app.waitFor("text:/sessions 2 · playing 1 · idle 1/");
+    await app.waitFor("text:/auto-paused: 0/");
+  });
+});
+
+test("the display sleep mode follows real playback and the window state", async () => {
+  await withPreview(async (app) => {
+    // Nothing plays: no assertion is held (the engine has no sessions here).
+    await app.waitFor("text:/Power now: none/");
+    const matrix = app.texts().find((text) => text.includes("Mode matrix"));
+    expect(matrix).toContain("2 playing in sight: screen");
+    expect(matrix).toContain("2 playing away: sleep");
+    expect(matrix).toContain("nothing playing: none");
+    expect(matrix).toContain("setting off: none");
+
+    // A real, silent session plays: the screen (and the system) stay awake.
+    await press(app, "Load a playing session");
+    await press(app, "Refresh the display sleep policy");
+    await app.waitFor("text:/Power now: screen/");
+
+    // With `pause_minimized` off the playing session keeps playing while the
+    // window is away, so only the system stays awake (`SLEEP`), not the screen.
+    await press(app, "Toggle pause minimized");
+    await app.waitFor("text:/pause_minimized: off/");
+    await press(app, "Minimize and restore the window");
+    await app.waitFor("text:/minimized: yes/");
+    await app.waitFor("text:/away: yes/");
+    await app.waitFor("text:/sessions 1 · playing 1 · idle 0/");
+    await app.waitFor("text:/Power now: sleep/");
+
+    // Back in sight: the screen is held again.
+    await app.waitFor("text:/minimized: no/");
+    await app.waitFor("text:/away: no/");
+    await app.waitFor("text:/Power now: screen/");
+
+    // Nothing plays any more: the assertion is released.
+    await press(app, "Close all sessions");
+    await app.waitFor("text:/Power now: none/");
+    await app.waitFor("text:/sessions 0 · playing 0 · idle 0/");
+
+    // Restore the setting for the next test in this process.
+    await press(app, "Toggle pause minimized");
+    await app.waitFor("text:/pause_minimized: on/");
+  });
 });
 
 test("the cursor hides over a playing video and shows again at once", async () => {
-  const app = await openPreview();
-  if (!(await nativeHost(app))) {
-    return;
-  }
+  await withPreview(async (app) => {
+    await press(app, "Show the cursor now");
+    await app.waitFor("text:/Cursor: visible/");
+    const baseline = cursorCounters(app);
 
-  await app.waitFor("text:/Cursor: visible · hide 0 · unhide 0/");
+    // A playing video with the pointer over it: the idle tick hides the cursor
+    // and the AppKit call runs on the **main thread** (the native proof).
+    await press(app, "A video is playing");
+    await press(app, "The pointer is over the video");
+    await press(app, "Run the cursor idle tick");
+    await app.waitFor("text:/Cursor: hidden/");
+    await app.waitFor("text:/main thread: yes/");
+    await app.waitFor("text:/appkit: hidden/");
+    const hidden = cursorCounters(app);
+    expect(hidden.hides - baseline.hides).toBe(1);
+    expect(hidden.unhides - baseline.unhides).toBe(0);
 
-  // A playing video with the pointer over it: the idle tick hides the cursor
-  // and the AppKit call runs on the **main thread** (the native proof).
-  await app.press("label:A video is playing");
-  await app.press("label:The pointer is over the video");
-  await app.press("label:Run the cursor idle tick");
-  await app.waitFor("text:/Cursor: hidden · hide 1 · unhide 0/");
-  await app.waitFor("text:/main thread: yes/");
+    // Any activity shows it again, once.
+    await press(app, "Note pointer activity");
+    await app.waitFor("text:/Cursor: visible/");
+    await app.waitFor("text:/appkit: visible/");
+    const shown = cursorCounters(app);
+    expect(shown.hides - baseline.hides).toBe(1);
+    expect(shown.unhides - baseline.unhides).toBe(1);
+    await press(app, "Note pointer activity");
+    await app.waitFor("text:/Cursor: visible/");
+    expect(cursorCounters(app).unhides - baseline.unhides).toBe(1);
 
-  // Any activity shows it again, once.
-  await app.press("label:Note pointer activity");
-  await app.waitFor("text:/Cursor: visible · hide 1 · unhide 1/");
-  await app.press("label:Note pointer activity");
-  expect(app.texts().some((text) => text.includes("unhide 2"))).toBe(false);
-
-  // Hidden again, then the window loses the focus: it must show at once.
-  await app.press("label:Run the cursor idle tick");
-  await app.waitFor("text:/Cursor: hidden · hide 2 · unhide 1/");
-  await app.press("label:Lose the window focus");
-  await app.press("label:Note pointer activity");
-  await app.waitFor("text:/Cursor: visible · hide 2 · unhide 2/");
+    // Hidden again, then the window loses the focus: it must show at once,
+    // with a balanced unhide (the AppKit call ran on the main thread).
+    await press(app, "Run the cursor idle tick");
+    await app.waitFor("text:/Cursor: hidden/");
+    await press(app, "Lose the window focus");
+    await app.waitFor("text:/Cursor: visible/");
+    const blurred = cursorCounters(app);
+    expect(blurred.hides - blurred.unhides).toBe(baseline.hides - baseline.unhides);
+    await press(app, "Regain the window focus");
+    expect(cursorCounters(app).hides - cursorCounters(app).unhides).toBe(
+      baseline.hides - baseline.unhides,
+    );
+  });
 });
 
-test("the display sleep policy follows playback and the window state", async () => {
-  const app = await openPreview();
-  if (!(await nativeHost(app))) {
-    return;
+/** Presses the refresh control until `condition` holds, bounded. */
+async function waitForRender(
+  app: Preview,
+  description: string,
+  condition: () => boolean,
+  timeoutMs: number,
+): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    await press(app, "Refresh render state");
+    if (condition()) {
+      return;
+    }
+    await app.wait(50);
   }
+  throw new Error(`render source: ${description} never happened within ${timeoutMs} ms`);
+}
 
-  // Nothing plays: no assertion is held (the engine has no sessions here).
-  await app.waitFor("text:/Power now: none/");
-  const matrix = app.texts().find((text) => text.includes("Mode matrix"));
-  expect(matrix).toContain("2 playing in sight: screen");
-  expect(matrix).toContain("2 playing away: sleep");
-  expect(matrix).toContain("nothing playing: none");
-  expect(matrix).toContain("setting off: none");
+test("the controller's cell visibility drives the real renderer", async () => {
+  await withPreview(async (app) => {
+    await press(app, "Open a render source");
+    // The first frame really decoded and was published (no fake counters).
+    await waitForRender(
+      app,
+      "a first drawn frame",
+      () => renderCounters(app).rendered > 0,
+      20_000,
+    );
+    expect(renderCounters(app).visible).toBe(true);
+    expect(app.texts()).toContain("cell in the layout: shown · visible: yes");
 
-  await app.press("label:Refresh the display sleep policy");
-  await app.waitFor("text:/Power now: none/");
-  // Going away moves the policy to the system-only mode, and back.
-  await app.press("label:Simulate the window going away");
-  await app.waitFor("text:/away: yes/");
-  await app.press("label:Simulate the window coming back");
-  await app.waitFor("text:/away: no/");
+    // The layout hides it: frames are drained (skipped) and none is drawn or
+    // uploaded. The controller called `Windowing.setCellVisibility`, which
+    // called the renderer's existing `set_visible` — no test-side registry.
+    await press(app, "Hide the cell in the layout");
+    await app.waitFor("text:/cell in the layout: hidden · visible: no/");
+    const hiddenStart = renderCounters(app);
+    await waitForRender(
+      app,
+      "drained frames while hidden",
+      () => renderCounters(app).skipped > hiddenStart.skipped,
+      10_000,
+    );
+    expect(renderCounters(app).visible).toBe(false);
+    const hiddenEnd = renderCounters(app);
+    expect(hiddenEnd.rendered).toBe(hiddenStart.rendered);
+
+    // Shown again: a frame is drawn again. The 50 ms policy is measured
+    // through this same bridge call in
+    // `ext/player-core/tests/windowing_hidden_cells.rs` (median ~6 ms); here
+    // the native path is allowed the UI round trip of the press itself.
+    await press(app, "Show the cell in the layout");
+    await app.waitFor("text:/cell in the layout: shown · visible: yes/");
+    await waitForRender(
+      app,
+      "a frame drawn again on show",
+      () => renderCounters(app).rendered > hiddenEnd.rendered,
+      1_000,
+    );
+    expect(renderCounters(app).visible).toBe(true);
+
+    // And the window going away hides the cell whose layout still shows it.
+    // Settle first: a render already in flight when the flag flips may land,
+    // and that one frame is not "drawn while away".
+    await press(app, "Hide the window and its cells");
+    await app.waitFor("text:/cell in the layout: shown · visible: no/");
+    await app.wait(300);
+    const awayStart = renderCounters(app);
+    await app.wait(400);
+    await press(app, "Refresh render state");
+    const awayEnd = renderCounters(app);
+    // The one frame already in flight when the flag flipped may still land;
+    // a cell that keeps drawing would add many in 400 ms (the Rust test
+    // asserts the same tolerance with a settled sample).
+    expect(awayEnd.skipped).toBeGreaterThan(awayStart.skipped);
+    expect(awayEnd.rendered - awayStart.rendered).toBeLessThanOrEqual(1);
+    await press(app, "Show the window and its cells");
+    await app.waitFor("text:/cell in the layout: shown · visible: yes/");
+    await waitForRender(
+      app,
+      "a frame drawn again on return",
+      () => renderCounters(app).rendered > awayEnd.rendered,
+      1_000,
+    );
+  });
+});
+
+test("the preview stays usable at larger text and the minimum window size", async () => {
+  // The app's own `fontScale` launch option (larger text) and `nsh.json`'s
+  // `minSize` (640 × 420): the screen is one scroll view with wrapping rows, so
+  // nothing is clipped away and every control stays reachable. No macOS system
+  // setting is touched — `fontScale` is the test harness's own text scale.
+  const app: App = await open("./WindowPreview.tsx", {
+    platform: "macos",
+    width: 640,
+    height: 420,
+    fontScale: 1.6,
+  });
+  let bodyFailed = false;
+  try {
+    if (!(await nativeHost(app))) {
+      return;
+    }
+    expect(app.shows("text:Window behaviors")).toBe(true);
+    expect(app.shows("id:preview-title")).toBe(true);
+
+    // The title control still works at this size and with this text scale.
+    await press(app, "Sync title with one cell");
+    await app.waitFor("text:/Title: Sunset - NativePlayer$/");
+
+    // The bottom of the screen is reachable by scrolling, and its control
+    // works (the theme is the app's own).
+    await app.scroll("id:preview-scroll", 1_200);
+    await press(app, "Toggle appearance");
+    await app.waitFor("text:/Appearance: (Light|Dark)/");
+
+    // And the cleanup control at the top is reachable again.
+    await press(app, "Normalize the window and the app");
+    await app.waitFor(
+      "text:/cleanup: cursor visible · appkit visible · minimized no · sessions 0 · power none/",
+      { timeout: 3_000 },
+    );
+  } catch (error) {
+    bodyFailed = true;
+    throw error;
+  } finally {
+    try {
+      await normalize(app);
+    } catch (cleanupError) {
+      if (!bodyFailed) {
+        throw cleanupError;
+      }
+    }
+  }
+});
+
+test("the preview keeps working with reduced motion", async () => {
+  // The app's own `reducedMotion` launch option (the proven API in
+  // `App.test.tsx`): this screen adds no motion of its own, so the check is
+  // that every control still works with animations landing at once.
+  const app: App = await open("./WindowPreview.tsx", {
+    platform: "macos",
+    width: 900,
+    height: 760,
+    reducedMotion: true,
+  });
+  let bodyFailed = false;
+  try {
+    if (!(await nativeHost(app))) {
+      return;
+    }
+    await press(app, "Sync title with one cell");
+    await app.waitFor("text:/Title: Sunset - NativePlayer$/");
+    await press(app, "Toggle always on top");
+    await app.waitFor("text:/Always on top: on/");
+    await press(app, "Toggle always on top");
+    await app.waitFor("text:/Always on top: off/");
+    await press(app, "Normalize the window and the app");
+    await app.waitFor(
+      "text:/cleanup: cursor visible · appkit visible · minimized no · sessions 0 · power none/",
+      { timeout: 3_000 },
+    );
+  } catch (error) {
+    bodyFailed = true;
+    throw error;
+  } finally {
+    try {
+      await normalize(app);
+    } catch (cleanupError) {
+      if (!bodyFailed) {
+        throw cleanupError;
+      }
+    }
+  }
 });
 
 test("the preview renders in light and dark with real screenshots", async () => {
-  const app = await openPreview();
-  if (!(await nativeHost(app))) {
-    return;
-  }
-
-  // A sliver of state so both screenshots show more than an empty shell.
-  await app.press("label:Sync title with a playlist");
-  await app.press("label:Toggle always on top");
-
+  const app: App = await open("./WindowPreview.tsx", {
+    platform: "macos",
+    width: 900,
+    height: 760,
+  });
+  let bodyFailed = false;
   try {
+    if (!(await nativeHost(app))) {
+      return;
+    }
+
+    // A sliver of state so both screenshots show more than an empty shell.
+    await press(app, "Sync title with a playlist");
+    await press(app, "Toggle always on top");
+    // Back to the very top of the screen: the captures show it from its
+    // title (the content is taller than the off-screen window, so the drag is
+    // clamped at both ends).
+
+
     // The app's own appearance (`setColorScheme`), never the system's.
     if (app.texts().some((text) => text.includes("Appearance: Dark"))) {
-      await app.press("label:Toggle appearance");
+      await press(app, "Toggle appearance");
     }
     await app.waitFor("text:/Appearance: Light/");
 
-    const light = await app.screenshot("docs/screenshots/p1.8/light.png");
+    // Pressing a control scrolls it into view, and the appearance toggle is at
+    // the bottom: press the first title control again (a no-op: the title is
+    // already this one) so the capture starts at the screen's title.
+    await press(app, "Sync title with a playlist");
+
+    // The capture is the host's own 2× pixels (1800 × 1520); the curated
+    // copies under `docs/screenshots/p1.8/` are downscaled with
+    // `sips -Z 1200` (see `docs/spike/p1.8-windowing-verification.md`), so
+    // the committed PNGs stay inside the 1200 px maximum (review L1).
+    const light = await app.screenshot(".nsh/p1.8-light.png");
     expect(light.length).toBeGreaterThan(0);
 
-    await app.press("label:Toggle appearance");
+    await press(app, "Toggle appearance");
     await app.waitFor("text:/Appearance: Dark/");
+    await press(app, "Sync title with a playlist");
 
-    const dark = await app.screenshot("docs/screenshots/p1.8/dark.png");
+    const dark = await app.screenshot(".nsh/p1.8-dark.png");
     expect(dark.length).toBeGreaterThan(0);
 
     // The two appearances are different pictures, not the same file twice.
@@ -203,11 +551,15 @@ test("the preview renders in light and dark with real screenshots", async () => 
       light.length === dark.length && light.every((byte, index) => byte === dark[index]);
     expect(identical).toBe(false);
   } catch (error) {
-    // Pure headless draws nothing: NSH rejects the screenshot there. The
-    // native run is where this test does its work.
-    if (String(error).includes("ERR_NSH_TEST_UNSUPPORTED")) {
-      return;
-    }
+    bodyFailed = true;
     throw error;
+  } finally {
+    try {
+      await normalize(app);
+    } catch (cleanupError) {
+      if (!bodyFailed) {
+        throw cleanupError;
+      }
+    }
   }
 });

@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use player_core::windowing::{
     CursorAction, CursorContext, CursorHidePolicy, CursorIdleAction, KeepAwake, KeepAwakeMode,
-    PauseMinimized, SessionPlayback, keep_awake_mode,
+    PauseMinimized, PowerError, SessionPlayback, keep_awake_mode,
 };
 
 /// A recording power backend: ids from 500 up, every call in order.
@@ -36,11 +36,11 @@ impl RecordingPower {
 }
 
 impl player_core::windowing::PowerAssertions for RecordingPower {
-    fn create(&mut self, mode: KeepAwakeMode) -> Option<u32> {
+    fn create(&mut self, mode: KeepAwakeMode) -> Result<u32, PowerError> {
         self.calls.borrow_mut().push(format!("create:{}", mode.as_str()));
         let mut next = self.next_id.borrow_mut();
         *next += 1;
-        Some(*next)
+        Ok(*next)
     }
 
     fn release(&mut self, assertion_id: u32) {
