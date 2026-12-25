@@ -54,6 +54,12 @@ pub mod overlay;
 /// seek/rate/volume steps — pure Rust, behind the `ActionCommands` nshm.
 pub mod actions;
 
+/// The Parameters inspector's Audio & Subtitles half (P2.2, issue #17):
+/// upstream's audio filter graphs and equalizer presets, the subtitle style
+/// formulas, track selection with its fallbacks, external file discovery and
+/// language matching — pure Rust behind the `AudioSubParams` nshm.
+pub mod avparams;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -82,6 +88,11 @@ fn native(registry: &mut Registry) {
     // The action registry (P1.7, issue #13): `ActionCommands` — the pure
     // predicates, active cell, keystroke classification and step helpers.
     registry.module::<actions::ActionCommands>();
+    // The Parameters inspector's Audio & Subtitles tabs (P2.2, issue #17):
+    // `AudioSubParams` — the parameters value, the coalesced command planner,
+    // tracks/labels, sidecar discovery and the `execute` that routes through
+    // `PlayerSession`'s lock.
+    registry.module::<avparams::AudioSubParams>();
 }
 
 /// The crate's version, as the shell shows it.

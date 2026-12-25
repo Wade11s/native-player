@@ -1,0 +1,17 @@
+{
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "python": "3.13.18",
+  "versions": {
+    "pydantic": "2.14.4",
+    "PyQt6": "6.12.2",
+    "python-mpv": "1.0.8",
+    "pycountry": "26.2.16",
+    "pydantic-extra-types": "2.11.1"
+  },
+  "n_presets": 18,
+  "n_audio_cases": 138,
+  "n_transitions": 11,
+  "n_probes": 10,
+  "n_sub_cases": 1230,
+  "n_modules": 6
+}

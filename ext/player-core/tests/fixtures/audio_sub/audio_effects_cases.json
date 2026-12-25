@@ -1,0 +1,5930 @@
+{
+  "meta": {
+    "source": "gridplayer/models/audio_effects.py + gridplayer/mpv_player/audio_effects.py + gridplayer/mpv_player/player.py::audio_chain",
+    "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+    "note": "effect_filters / eq_commands / audio_chain called directly; abilities and the VLC HRTF path injected deterministically"
+  },
+  "cases": [
+    {
+      "id": "default",
+      "kind": "default",
+      "construction": "AudioEffects()",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_flat_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('flat')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "flat",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_flat_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'flat')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "flat",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_classical_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('classical')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "classical",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -7.2,
+          -7.2,
+          -7.2,
+          -9.6
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,-7.2);entry(12000,-7.2);entry(14000,-7.2);entry(16000,-9.6)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,-7.2);entry(12000,-7.2);entry(14000,-7.2);entry(16000,-9.6)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_classical_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'classical')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "classical",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          -7.2,
+          -7.2,
+          -7.2,
+          -9.6
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,-7.2);entry(12000,-7.2);entry(14000,-7.2);entry(16000,-9.6)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,-7.2);entry(12000,-7.2);entry(14000,-7.2);entry(16000,-9.6)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_club_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('club')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "club",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          8.0,
+          5.6,
+          5.6,
+          5.6,
+          3.2,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,8.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,3.2);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,8.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,3.2);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_club_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'club')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "club",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          8.0,
+          5.6,
+          5.6,
+          5.6,
+          3.2,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,8.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,3.2);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,8.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,3.2);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_dance_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('dance')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "dance",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          9.6,
+          7.2,
+          2.4,
+          0.0,
+          0.0,
+          -5.6,
+          -7.2,
+          -7.2,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_dance_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'dance')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "dance",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          9.6,
+          7.2,
+          2.4,
+          0.0,
+          0.0,
+          -5.6,
+          -7.2,
+          -7.2,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_full_bass_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('full_bass')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "full_bass",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          -8.0,
+          9.6,
+          9.6,
+          5.6,
+          1.6,
+          -4.0,
+          -8.0,
+          -10.4,
+          -11.2,
+          -11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-8.0);entry(170,9.6);entry(310,9.6);entry(600,5.6);entry(1000,1.6);entry(3000,-4.0);entry(6000,-8.0);entry(12000,-10.4);entry(14000,-11.2);entry(16000,-11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-8.0);entry(170,9.6);entry(310,9.6);entry(600,5.6);entry(1000,1.6);entry(3000,-4.0);entry(6000,-8.0);entry(12000,-10.4);entry(14000,-11.2);entry(16000,-11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_full_bass_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'full_bass')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "full_bass",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          -8.0,
+          9.6,
+          9.6,
+          5.6,
+          1.6,
+          -4.0,
+          -8.0,
+          -10.4,
+          -11.2,
+          -11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-8.0);entry(170,9.6);entry(310,9.6);entry(600,5.6);entry(1000,1.6);entry(3000,-4.0);entry(6000,-8.0);entry(12000,-10.4);entry(14000,-11.2);entry(16000,-11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-8.0);entry(170,9.6);entry(310,9.6);entry(600,5.6);entry(1000,1.6);entry(3000,-4.0);entry(6000,-8.0);entry(12000,-10.4);entry(14000,-11.2);entry(16000,-11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_full_bass_treble_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('full_bass_treble')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "full_bass_treble",
+        "eq_preamp": -8.0,
+        "eq_bands": [
+          7.2,
+          5.6,
+          0.0,
+          -7.2,
+          -4.8,
+          1.6,
+          8.0,
+          11.2,
+          12.0,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-8.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,5.6);entry(310,0.0);entry(600,-7.2);entry(1000,-4.8);entry(3000,1.6);entry(6000,8.0);entry(12000,11.2);entry(14000,12.0);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-8.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,5.6);entry(310,0.0);entry(600,-7.2);entry(1000,-4.8);entry(3000,1.6);entry(6000,8.0);entry(12000,11.2);entry(14000,12.0);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_full_bass_treble_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'full_bass_treble')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "full_bass_treble",
+        "eq_preamp": -8.0,
+        "eq_bands": [
+          7.2,
+          5.6,
+          0.0,
+          -7.2,
+          -4.8,
+          1.6,
+          8.0,
+          11.2,
+          12.0,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-8.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,5.6);entry(310,0.0);entry(600,-7.2);entry(1000,-4.8);entry(3000,1.6);entry(6000,8.0);entry(12000,11.2);entry(14000,12.0);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-8.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,5.6);entry(310,0.0);entry(600,-7.2);entry(1000,-4.8);entry(3000,1.6);entry(6000,8.0);entry(12000,11.2);entry(14000,12.0);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_full_treble_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('full_treble')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "full_treble",
+        "eq_preamp": -9.0,
+        "eq_bands": [
+          -9.6,
+          -9.6,
+          -9.6,
+          -4.0,
+          2.4,
+          11.2,
+          16.0,
+          16.0,
+          16.0,
+          16.8
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-9.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-9.6);entry(170,-9.6);entry(310,-9.6);entry(600,-4.0);entry(1000,2.4);entry(3000,11.2);entry(6000,16.0);entry(12000,16.0);entry(14000,16.0);entry(16000,16.8)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-9.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-9.6);entry(170,-9.6);entry(310,-9.6);entry(600,-4.0);entry(1000,2.4);entry(3000,11.2);entry(6000,16.0);entry(12000,16.0);entry(14000,16.0);entry(16000,16.8)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_full_treble_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'full_treble')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "full_treble",
+        "eq_preamp": -9.0,
+        "eq_bands": [
+          -9.6,
+          -9.6,
+          -9.6,
+          -4.0,
+          2.4,
+          11.2,
+          16.0,
+          16.0,
+          16.0,
+          16.8
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-9.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-9.6);entry(170,-9.6);entry(310,-9.6);entry(600,-4.0);entry(1000,2.4);entry(3000,11.2);entry(6000,16.0);entry(12000,16.0);entry(14000,16.0);entry(16000,16.8)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-9.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-9.6);entry(170,-9.6);entry(310,-9.6);entry(600,-4.0);entry(1000,2.4);entry(3000,11.2);entry(6000,16.0);entry(12000,16.0);entry(14000,16.0);entry(16000,16.8)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_headphones_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('headphones')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "headphones",
+        "eq_preamp": -8.0,
+        "eq_bands": [
+          4.8,
+          11.2,
+          5.6,
+          -3.2,
+          -2.4,
+          1.6,
+          4.8,
+          9.6,
+          12.8,
+          14.4
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-8.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,11.2);entry(310,5.6);entry(600,-3.2);entry(1000,-2.4);entry(3000,1.6);entry(6000,4.8);entry(12000,9.6);entry(14000,12.8);entry(16000,14.4)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-8.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,11.2);entry(310,5.6);entry(600,-3.2);entry(1000,-2.4);entry(3000,1.6);entry(6000,4.8);entry(12000,9.6);entry(14000,12.8);entry(16000,14.4)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_headphones_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'headphones')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "headphones",
+        "eq_preamp": -8.0,
+        "eq_bands": [
+          4.8,
+          11.2,
+          5.6,
+          -3.2,
+          -2.4,
+          1.6,
+          4.8,
+          9.6,
+          12.8,
+          14.4
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-8.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,11.2);entry(310,5.6);entry(600,-3.2);entry(1000,-2.4);entry(3000,1.6);entry(6000,4.8);entry(12000,9.6);entry(14000,12.8);entry(16000,14.4)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-8.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,11.2);entry(310,5.6);entry(600,-3.2);entry(1000,-2.4);entry(3000,1.6);entry(6000,4.8);entry(12000,9.6);entry(14000,12.8);entry(16000,14.4)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_large_hall_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('large_hall')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "large_hall",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          10.4,
+          10.4,
+          5.6,
+          5.6,
+          0.0,
+          -4.8,
+          -4.8,
+          -4.8,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,10.4);entry(170,10.4);entry(310,5.6);entry(600,5.6);entry(1000,0.0);entry(3000,-4.8);entry(6000,-4.8);entry(12000,-4.8);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,10.4);entry(170,10.4);entry(310,5.6);entry(600,5.6);entry(1000,0.0);entry(3000,-4.8);entry(6000,-4.8);entry(12000,-4.8);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_large_hall_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'large_hall')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "large_hall",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          10.4,
+          10.4,
+          5.6,
+          5.6,
+          0.0,
+          -4.8,
+          -4.8,
+          -4.8,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,10.4);entry(170,10.4);entry(310,5.6);entry(600,5.6);entry(1000,0.0);entry(3000,-4.8);entry(6000,-4.8);entry(12000,-4.8);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,10.4);entry(170,10.4);entry(310,5.6);entry(600,5.6);entry(1000,0.0);entry(3000,-4.8);entry(6000,-4.8);entry(12000,-4.8);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_live_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('live')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "live",
+        "eq_preamp": -5.0,
+        "eq_bands": [
+          -4.8,
+          0.0,
+          4.0,
+          5.6,
+          5.6,
+          5.6,
+          4.0,
+          2.4,
+          2.4,
+          2.4
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-5.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-4.8);entry(170,0.0);entry(310,4.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,4.0);entry(12000,2.4);entry(14000,2.4);entry(16000,2.4)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-5.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-4.8);entry(170,0.0);entry(310,4.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,4.0);entry(12000,2.4);entry(14000,2.4);entry(16000,2.4)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_live_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'live')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "live",
+        "eq_preamp": -5.0,
+        "eq_bands": [
+          -4.8,
+          0.0,
+          4.0,
+          5.6,
+          5.6,
+          5.6,
+          4.0,
+          2.4,
+          2.4,
+          2.4
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-5.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-4.8);entry(170,0.0);entry(310,4.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,4.0);entry(12000,2.4);entry(14000,2.4);entry(16000,2.4)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-5.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-4.8);entry(170,0.0);entry(310,4.0);entry(600,5.6);entry(1000,5.6);entry(3000,5.6);entry(6000,4.0);entry(12000,2.4);entry(14000,2.4);entry(16000,2.4)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_party_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('party')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "party",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          7.2,
+          7.2,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          7.2,
+          7.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,7.2);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,7.2);entry(16000,7.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,7.2);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,7.2);entry(16000,7.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_party_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'party')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "party",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          7.2,
+          7.2,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          7.2,
+          7.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,7.2);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,7.2);entry(16000,7.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,7.2);entry(170,7.2);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,7.2);entry(16000,7.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_pop_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('pop')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "pop",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          -1.6,
+          4.8,
+          7.2,
+          8.0,
+          5.6,
+          0.0,
+          -2.4,
+          -2.4,
+          -1.6,
+          -1.6
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-1.6);entry(170,4.8);entry(310,7.2);entry(600,8.0);entry(1000,5.6);entry(3000,0.0);entry(6000,-2.4);entry(12000,-2.4);entry(14000,-1.6);entry(16000,-1.6)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-1.6);entry(170,4.8);entry(310,7.2);entry(600,8.0);entry(1000,5.6);entry(3000,0.0);entry(6000,-2.4);entry(12000,-2.4);entry(14000,-1.6);entry(16000,-1.6)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_pop_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'pop')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "pop",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          -1.6,
+          4.8,
+          7.2,
+          8.0,
+          5.6,
+          0.0,
+          -2.4,
+          -2.4,
+          -1.6,
+          -1.6
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-1.6);entry(170,4.8);entry(310,7.2);entry(600,8.0);entry(1000,5.6);entry(3000,0.0);entry(6000,-2.4);entry(12000,-2.4);entry(14000,-1.6);entry(16000,-1.6)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-1.6);entry(170,4.8);entry(310,7.2);entry(600,8.0);entry(1000,5.6);entry(3000,0.0);entry(6000,-2.4);entry(12000,-2.4);entry(14000,-1.6);entry(16000,-1.6)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_reggae_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('reggae')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "reggae",
+        "eq_preamp": -4.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          -5.6,
+          0.0,
+          6.4,
+          6.4,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-4.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,-5.6);entry(1000,0.0);entry(3000,6.4);entry(6000,6.4);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-4.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,-5.6);entry(1000,0.0);entry(3000,6.4);entry(6000,6.4);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_reggae_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'reggae')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "reggae",
+        "eq_preamp": -4.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          -5.6,
+          0.0,
+          6.4,
+          6.4,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-4.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,-5.6);entry(1000,0.0);entry(3000,6.4);entry(6000,6.4);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-4.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,-5.6);entry(1000,0.0);entry(3000,6.4);entry(6000,6.4);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_rock_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('rock')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_rock_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'rock')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_ska_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('ska')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "ska",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          -2.4,
+          -4.8,
+          -4.0,
+          0.0,
+          4.0,
+          5.6,
+          8.8,
+          9.6,
+          11.2,
+          9.6
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-2.4);entry(170,-4.8);entry(310,-4.0);entry(600,0.0);entry(1000,4.0);entry(3000,5.6);entry(6000,8.8);entry(12000,9.6);entry(14000,11.2);entry(16000,9.6)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-2.4);entry(170,-4.8);entry(310,-4.0);entry(600,0.0);entry(1000,4.0);entry(3000,5.6);entry(6000,8.8);entry(12000,9.6);entry(14000,11.2);entry(16000,9.6)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_ska_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'ska')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "ska",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          -2.4,
+          -4.8,
+          -4.0,
+          0.0,
+          4.0,
+          5.6,
+          8.8,
+          9.6,
+          11.2,
+          9.6
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-2.4);entry(170,-4.8);entry(310,-4.0);entry(600,0.0);entry(1000,4.0);entry(3000,5.6);entry(6000,8.8);entry(12000,9.6);entry(14000,11.2);entry(16000,9.6)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-2.4);entry(170,-4.8);entry(310,-4.0);entry(600,0.0);entry(1000,4.0);entry(3000,5.6);entry(6000,8.8);entry(12000,9.6);entry(14000,11.2);entry(16000,9.6)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_soft_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('soft')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_soft_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'soft')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_soft_rock_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('soft_rock')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft_rock",
+        "eq_preamp": -5.0,
+        "eq_bands": [
+          4.0,
+          4.0,
+          2.4,
+          0.0,
+          -4.0,
+          -5.6,
+          -3.2,
+          0.0,
+          2.4,
+          8.8
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-5.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.0);entry(170,4.0);entry(310,2.4);entry(600,0.0);entry(1000,-4.0);entry(3000,-5.6);entry(6000,-3.2);entry(12000,0.0);entry(14000,2.4);entry(16000,8.8)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-5.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.0);entry(170,4.0);entry(310,2.4);entry(600,0.0);entry(1000,-4.0);entry(3000,-5.6);entry(6000,-3.2);entry(12000,0.0);entry(14000,2.4);entry(16000,8.8)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_soft_rock_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'soft_rock')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft_rock",
+        "eq_preamp": -5.0,
+        "eq_bands": [
+          4.0,
+          4.0,
+          2.4,
+          0.0,
+          -4.0,
+          -5.6,
+          -3.2,
+          0.0,
+          2.4,
+          8.8
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-5.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.0);entry(170,4.0);entry(310,2.4);entry(600,0.0);entry(1000,-4.0);entry(3000,-5.6);entry(6000,-3.2);entry(12000,0.0);entry(14000,2.4);entry(16000,8.8)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-5.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.0);entry(170,4.0);entry(310,2.4);entry(600,0.0);entry(1000,-4.0);entry(3000,-5.6);entry(6000,-3.2);entry(12000,0.0);entry(14000,2.4);entry(16000,8.8)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_techno_with_preset",
+      "kind": "preset_via_with_preset",
+      "construction": "AudioEffects().with_preset('techno')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "techno",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          5.6,
+          0.0,
+          -5.6,
+          -4.8,
+          0.0,
+          8.0,
+          9.6,
+          9.6,
+          8.8
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,5.6);entry(310,0.0);entry(600,-5.6);entry(1000,-4.8);entry(3000,0.0);entry(6000,8.0);entry(12000,9.6);entry(14000,9.6);entry(16000,8.8)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,5.6);entry(310,0.0);entry(600,-5.6);entry(1000,-4.8);entry(3000,0.0);entry(6000,8.0);entry(12000,9.6);entry(14000,9.6);entry(16000,8.8)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preset_techno_with_setting",
+      "kind": "preset_via_with_setting",
+      "construction": "AudioEffects().with_setting('eq_preset', 'techno')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "techno",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          5.6,
+          0.0,
+          -5.6,
+          -4.8,
+          0.0,
+          8.0,
+          9.6,
+          9.6,
+          8.8
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,5.6);entry(310,0.0);entry(600,-5.6);entry(1000,-4.8);entry(3000,0.0);entry(6000,8.0);entry(12000,9.6);entry(14000,9.6);entry(16000,8.8)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,5.6);entry(310,0.0);entry(600,-5.6);entry(1000,-4.8);entry(3000,0.0);entry(6000,8.0);entry(12000,9.6);entry(14000,9.6);entry(16000,8.8)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_preset_off",
+      "kind": "preset_string_via_with_preset",
+      "construction": "AudioEffects(eq_preamp=3.0).with_preset('off')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_off",
+      "kind": "preset_string_via_with_setting",
+      "construction": "AudioEffects(eq_preamp=3.0).with_setting('eq_preset', 'off')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_preset_custom",
+      "kind": "preset_string_via_with_preset",
+      "construction": "AudioEffects(eq_preamp=3.0).with_preset('custom')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=3.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=3.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_custom",
+      "kind": "preset_string_via_with_setting",
+      "construction": "AudioEffects(eq_preamp=3.0).with_setting('eq_preset', 'custom')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_preset_bogus_preset_name",
+      "kind": "preset_string_via_with_preset",
+      "construction": "AudioEffects(eq_preamp=3.0).with_preset('bogus_preset_name')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "bogus_preset_name",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=3.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=3.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_bogus_preset_name",
+      "kind": "preset_string_via_with_setting",
+      "construction": "AudioEffects(eq_preamp=3.0).with_setting('eq_preset', 'bogus_preset_name')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_preset_empty",
+      "kind": "preset_string_via_with_preset",
+      "construction": "AudioEffects(eq_preamp=3.0).with_preset('')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=3.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=3.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_empty",
+      "kind": "preset_string_via_with_setting",
+      "construction": "AudioEffects(eq_preamp=3.0).with_setting('eq_preset', '')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 3.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_-20.0",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=-20.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -20.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-20.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-20.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_-20.0",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(-20.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -20.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-20.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-20.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_-13.35",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=-13.35)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -13.35,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-13.3dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-13.3dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_-13.35",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(-13.35)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -13.3,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-13.3dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-13.3dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_-7.05",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=-7.05)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.05,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_-7.05",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(-7.05)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_-0.5",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=-0.5)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -0.5,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-0.5dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-0.5dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_-0.5",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(-0.5)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -0.5,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-0.5dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-0.5dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_-0.04",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=-0.04)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -0.04,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_-0.04",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(-0.04)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_0.0",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=0.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_0.0",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(0.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_0.05",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=0.05)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 0.05,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.1dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.1dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_0.05",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(0.05)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 0.1,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.1dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.1dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_0.15",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=0.15)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 0.15,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.1dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.1dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_0.15",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(0.15)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 0.1,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.1dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.1dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_3.3",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=3.3)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 3.3,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=3.3dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=3.3dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_3.3",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(3.3)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 3.3,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=3.3dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=3.3dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_7.94",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=7.94)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 7.94,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=7.9dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=7.9dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_7.94",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(7.94)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 7.9,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=7.9dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=7.9dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_ctor_8.0",
+      "kind": "preamp_constructor",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=8.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 8.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=8.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=8.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "preamp_with_preamp_8.0",
+      "kind": "preamp_via_with_preamp",
+      "construction": "AudioEffects().with_preamp(8.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 8.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=8.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=8.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_ctor",
+      "kind": "custom_bands",
+      "construction": "AudioEffects(eq_preset='custom', eq_preamp=-3.3, eq_bands=<10 values>)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -3.3,
+        "eq_bands": [
+          -20.0,
+          -12.5,
+          -0.1,
+          0.0,
+          0.05,
+          3.3,
+          7.7,
+          12.34,
+          19.95,
+          20.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-3.3dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-20.0);entry(170,-12.5);entry(310,-0.1);entry(600,0.0);entry(1000,0.1);entry(3000,3.3);entry(6000,7.7);entry(12000,12.3);entry(14000,19.9);entry(16000,20.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-3.3dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-20.0);entry(170,-12.5);entry(310,-0.1);entry(600,0.0);entry(1000,0.1);entry(3000,3.3);entry(6000,7.7);entry(12000,12.3);entry(14000,19.9);entry(16000,20.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_then_off",
+      "kind": "band_retention_via_with_preset",
+      "construction": "<custom bands>.with_preset('off')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": -3.3,
+        "eq_bands": [
+          -20.0,
+          -12.5,
+          -0.1,
+          0.0,
+          0.05,
+          3.3,
+          7.7,
+          12.34,
+          19.95,
+          20.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_with_setting_off",
+      "kind": "band_retention_via_with_setting",
+      "construction": "<custom bands>.with_setting('eq_preset', 'off')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": -3.3,
+        "eq_bands": [
+          -20.0,
+          -12.5,
+          -0.1,
+          0.0,
+          0.05,
+          3.3,
+          7.7,
+          12.34,
+          19.95,
+          20.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_then_custom",
+      "kind": "band_retention_via_with_preset",
+      "construction": "<custom bands>.with_preset('custom')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -3.3,
+        "eq_bands": [
+          -20.0,
+          -12.5,
+          -0.1,
+          0.0,
+          0.05,
+          3.3,
+          7.7,
+          12.34,
+          19.95,
+          20.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-3.3dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-20.0);entry(170,-12.5);entry(310,-0.1);entry(600,0.0);entry(1000,0.1);entry(3000,3.3);entry(6000,7.7);entry(12000,12.3);entry(14000,19.9);entry(16000,20.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-3.3dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-20.0);entry(170,-12.5);entry(310,-0.1);entry(600,0.0);entry(1000,0.1);entry(3000,3.3);entry(6000,7.7);entry(12000,12.3);entry(14000,19.9);entry(16000,20.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_with_setting_custom",
+      "kind": "band_retention_via_with_setting",
+      "construction": "<custom bands>.with_setting('eq_preset', 'custom')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": -3.3,
+        "eq_bands": [
+          -20.0,
+          -12.5,
+          -0.1,
+          0.0,
+          0.05,
+          3.3,
+          7.7,
+          12.34,
+          19.95,
+          20.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_then_rock",
+      "kind": "band_retention_via_with_preset",
+      "construction": "<custom bands>.with_preset('rock')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_with_setting_rock",
+      "kind": "band_retention_via_with_setting",
+      "construction": "<custom bands>.with_setting('eq_preset', 'rock')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_then_flat",
+      "kind": "band_retention_via_with_preset",
+      "construction": "<custom bands>.with_preset('flat')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "flat",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_with_setting_flat",
+      "kind": "band_retention_via_with_setting",
+      "construction": "<custom bands>.with_setting('eq_preset', 'flat')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "flat",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=0.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=0.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "custom_bands_with_setting_bogus",
+      "kind": "band_retention_via_with_setting",
+      "construction": "<custom bands>.with_setting('eq_preset', 'not_a_preset')",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": -3.3,
+        "eq_bands": [
+          -20.0,
+          -12.5,
+          -0.1,
+          0.0,
+          0.05,
+          3.3,
+          7.7,
+          12.34,
+          19.95,
+          20.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_0_20.0",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(0, 20.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          20.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,20.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,20.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_1_-20.0",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(1, -20.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          -20.0,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,-20.0);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,-20.0);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_3_20.04",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(3, 20.04)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          20.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,20.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,20.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_4_-20.04",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(4, -20.04)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -20.0,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-20.0);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-20.0);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_5_12.345",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(5, 12.345)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          12.3,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,12.3);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,12.3);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_6_0.05",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(6, 0.05)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          0.1,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,0.1);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,0.1);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_7_-0.0",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(7, -0.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          -0.0,
+          11.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,-0.0);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,-0.0);entry(14000,11.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_8_7.25",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(8, 7.25)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          7.2,
+          11.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,7.2);entry(16000,11.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,7.2);entry(16000,11.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_band_9_-7.25",
+      "kind": "with_band",
+      "construction": "AudioEffects().with_preset('rock').with_band(9, -7.25)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          -7.2
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,-7.2)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,-7.2)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_levelling_Levelling.LIGHT",
+      "kind": "with_setting",
+      "construction": "AudioEffects().with_setting('levelling', <Levelling.LIGHT: 'light'>)",
+      "model_dump": {
+        "levelling": "light",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_levelling_Levelling.STRONG",
+      "kind": "with_setting",
+      "construction": "AudioEffects().with_setting('levelling', <Levelling.STRONG: 'strong'>)",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_is_night_mode_True",
+      "kind": "with_setting",
+      "construction": "AudioEffects().with_setting('is_night_mode', True)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": true,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "with_setting_eq_preamp_4.0",
+      "kind": "with_setting",
+      "construction": "AudioEffects().with_setting('eq_preamp', 4.0)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 4.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_levelling_light",
+      "kind": "combo",
+      "construction": "levelling_light",
+      "model_dump": {
+        "levelling": "light",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_levelling_strong",
+      "kind": "combo",
+      "construction": "levelling_strong",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_night_mode",
+      "kind": "combo",
+      "construction": "night_mode",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": true,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_levelling_light_night",
+      "kind": "combo",
+      "construction": "levelling_light_night",
+      "model_dump": {
+        "levelling": "light",
+        "is_night_mode": true,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_levelling_strong_night",
+      "kind": "combo",
+      "construction": "levelling_strong_night",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_eq_only",
+      "kind": "combo",
+      "construction": "eq_only",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "pop",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          -1.6,
+          4.8,
+          7.2,
+          8.0,
+          5.6,
+          0.0,
+          -2.4,
+          -2.4,
+          -1.6,
+          -1.6
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-6.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-1.6);entry(170,4.8);entry(310,7.2);entry(600,8.0);entry(1000,5.6);entry(3000,0.0);entry(6000,-2.4);entry(12000,-2.4);entry(14000,-1.6);entry(16000,-1.6)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-6.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,-1.6);entry(170,4.8);entry(310,7.2);entry(600,8.0);entry(1000,5.6);entry(3000,0.0);entry(6000,-2.4);entry(12000,-2.4);entry(14000,-1.6);entry(16000,-1.6)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_eq_and_levelling",
+      "kind": "combo",
+      "construction": "eq_and_levelling",
+      "model_dump": {
+        "levelling": "light",
+        "is_night_mode": false,
+        "eq_preset": "dance",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          9.6,
+          7.2,
+          2.4,
+          0.0,
+          0.0,
+          -5.6,
+          -7.2,
+          -7.2,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog],lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_eq_and_levelling_and_night",
+      "kind": "combo",
+      "construction": "eq_and_levelling_and_night",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "dance",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          9.6,
+          7.2,
+          2.4,
+          0.0,
+          0.0,
+          -5.6,
+          -7.2,
+          -7.2,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,9.6);entry(170,7.2);entry(310,2.4);entry(600,0.0);entry(1000,0.0);entry(3000,-5.6);entry(6000,-7.2);entry(12000,-7.2);entry(14000,0.0);entry(16000,0.0)':scale=loglog],lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_all_off_with_bands_saved",
+      "kind": "combo",
+      "construction": "all_off_with_bands_saved",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          5.6,
+          0.0,
+          -5.6,
+          -4.8,
+          0.0,
+          8.0,
+          9.6,
+          9.6,
+          8.8
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "combo_custom_preamp_and_night",
+      "kind": "combo",
+      "construction": "custom_preamp_and_night",
+      "model_dump": {
+        "levelling": "light",
+        "is_night_mode": true,
+        "eq_preset": "custom",
+        "eq_preamp": -12.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-12.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-12.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog],lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_unknown",
+      "kind": "abilities",
+      "construction": "AudioEffects(levelling=strong, is_night_mode=True, eq_preset='live', eq_preamp=2.0)",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "live",
+        "eq_preamp": 2.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "unknown",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=2.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=2.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog],lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_all_present",
+      "kind": "abilities",
+      "construction": "AudioEffects(levelling=strong, is_night_mode=True, eq_preset='live', eq_preamp=2.0)",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "live",
+        "eq_preamp": 2.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=2.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=2.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog],lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_missing_dynaudnorm",
+      "kind": "abilities",
+      "construction": "AudioEffects(levelling=strong, is_night_mode=True, eq_preset='live', eq_preamp=2.0)",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "live",
+        "eq_preamp": 2.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "missing_dynaudnorm",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=2.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=2.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_missing_acompressor",
+      "kind": "abilities",
+      "construction": "AudioEffects(levelling=strong, is_night_mode=True, eq_preset='live', eq_preamp=2.0)",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "live",
+        "eq_preamp": 2.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "missing_acompressor",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=2.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog]",
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=2.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,0.0);entry(170,0.0);entry(310,0.0);entry(600,0.0);entry(1000,0.0);entry(3000,0.0);entry(6000,0.0);entry(12000,0.0);entry(14000,0.0);entry(16000,0.0)':scale=loglog],lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_missing_eq_filters",
+      "kind": "abilities",
+      "construction": "AudioEffects(levelling=strong, is_night_mode=True, eq_preset='live', eq_preamp=2.0)",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "live",
+        "eq_preamp": 2.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "missing_eq_filters",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10]",
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[dynaudnorm=f=150:g=15:r=0.1:m=10],lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_missing_none_present",
+      "kind": "abilities",
+      "construction": "AudioEffects(levelling=strong, is_night_mode=True, eq_preset='live', eq_preamp=2.0)",
+      "model_dump": {
+        "levelling": "strong",
+        "is_night_mode": true,
+        "eq_preset": "live",
+        "eq_preamp": 2.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "missing_none_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_unknown_off",
+      "kind": "abilities",
+      "construction": "off",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "unknown",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_missing_none_present_off",
+      "kind": "abilities",
+      "construction": "off",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": false
+      },
+      "abilities": "missing_none_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_unknown_night_only",
+      "kind": "abilities",
+      "construction": "night_only",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": true,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "unknown",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "abilities_missing_none_present_night_only",
+      "kind": "abilities",
+      "construction": "night_only",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": true,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": false,
+        "is_on": true
+      },
+      "abilities": "missing_none_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      }
+    },
+    {
+      "id": "chain_unset_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.UNSET, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "UNSET",
+      "channel_mode_value": "unset",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_unset_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.UNSET, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      },
+      "channel_mode": "UNSET",
+      "channel_mode_value": "unset",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_unset_6ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.UNSET, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "auto-safe"
+      },
+      "channel_mode": "UNSET",
+      "channel_mode_value": "unset",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_stereo_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.STEREO, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "STEREO",
+      "channel_mode_value": "stereo",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_stereo_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.STEREO, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "STEREO",
+      "channel_mode_value": "stereo",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_stereo_6ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.STEREO, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "STEREO",
+      "channel_mode_value": "stereo",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_rstereo_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.RSTEREO, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c1|c1=c0],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "RSTEREO",
+      "channel_mode_value": "rstereo",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_rstereo_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.RSTEREO, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c1|c1=c0],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "RSTEREO",
+      "channel_mode_value": "rstereo",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_rstereo_6ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.RSTEREO, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c1|c1=c0],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "RSTEREO",
+      "channel_mode_value": "rstereo",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_left_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.LEFT, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c0|c1=c0],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "LEFT",
+      "channel_mode_value": "left",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_left_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.LEFT, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c0|c1=c0],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "LEFT",
+      "channel_mode_value": "left",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_left_6ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.LEFT, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c0|c1=c0],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "LEFT",
+      "channel_mode_value": "left",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_right_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.RIGHT, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c1|c1=c1],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "RIGHT",
+      "channel_mode_value": "right",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_right_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.RIGHT, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c1|c1=c1],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "RIGHT",
+      "channel_mode_value": "right",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_right_6ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.RIGHT, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=c1|c1=c1],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "RIGHT",
+      "channel_mode_value": "right",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_dolbys_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.DOLBYS, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "DOLBYS",
+      "channel_mode_value": "dolbys",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_dolbys_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.DOLBYS, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "DOLBYS",
+      "channel_mode_value": "dolbys",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_dolbys_6ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.DOLBYS, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "DOLBYS",
+      "channel_mode_value": "dolbys",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_headphones_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.HEADPHONES, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "HEADPHONES",
+      "channel_mode_value": "headphones",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_headphones_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.HEADPHONES, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "HEADPHONES",
+      "channel_mode_value": "headphones",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_headphones_6ch_room_file_present",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.HEADPHONES, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_present",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[sofalizer=sofa=/opt/np-oracle-vlc/libvlc/hrtfs/dodeca_and_7channel_3DSL_HRTF.sofa:gain=8.1:lfegain=3],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "HEADPHONES",
+      "channel_mode_value": "headphones",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_mono_1ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.MONO, 1, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "rematrix_volume=1.41421356",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "MONO",
+      "channel_mode_value": "mono",
+      "track_channels": 1
+    },
+    {
+      "id": "chain_mono_2ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.MONO, 2, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "MONO",
+      "channel_mode_value": "mono",
+      "track_channels": 2
+    },
+    {
+      "id": "chain_mono_6ch_room_file_absent",
+      "kind": "channel_mode",
+      "construction": "audio_chain(AudioChannelMode.MONO, 6, AudioEffects().with_preset('soft'))",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "format=channels=stereo,lavfi=[pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "MONO",
+      "channel_mode_value": "mono",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_headphones_6ch_room_file_present",
+      "kind": "channel_mode_room_fallback",
+      "construction": "audio_chain(AudioChannelMode.HEADPHONES, 6, effects)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_present",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[sofalizer=sofa=/opt/np-oracle-vlc/libvlc/hrtfs/dodeca_and_7channel_3DSL_HRTF.sofa:gain=8.1:lfegain=3],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "HEADPHONES",
+      "channel_mode_value": "headphones",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_headphones_6ch_room_file_absent",
+      "kind": "channel_mode_room_fallback",
+      "construction": "audio_chain(AudioChannelMode.HEADPHONES, 6, effects)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "HEADPHONES",
+      "channel_mode_value": "headphones",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_headphones_6ch_room_filter_broken",
+      "kind": "channel_mode_room_fallback",
+      "construction": "audio_chain(AudioChannelMode.HEADPHONES, 6, effects)",
+      "model_dump": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "soft",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          4.8,
+          1.6,
+          0.0,
+          -2.4,
+          0.0,
+          4.0,
+          8.0,
+          9.6,
+          11.2,
+          12.0
+        ]
+      },
+      "derived": {
+        "is_eq_on": true,
+        "is_on": true
+      },
+      "abilities": "all_present",
+      "room_file": "room_filter_broken",
+      "effect_filters": [
+        "@gp-preamp:lavfi=[volume=volume=-7.0dB]",
+        "@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]"
+      ],
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "lavfi=[sofalizer=sofa=/opt/np-oracle-vlc/libvlc/hrtfs/dodeca_and_7channel_3DSL_HRTF.sofa:gain=8.1:lfegain=3],@gp-preamp:lavfi=[volume=volume=-7.0dB],@gp-eq:lavfi=[firequalizer=gain_entry='entry(60,4.8);entry(170,1.6);entry(310,0.0);entry(600,-2.4);entry(1000,0.0);entry(3000,4.0);entry(6000,8.0);entry(12000,9.6);entry(14000,11.2);entry(16000,12.0)':scale=loglog]",
+        "audio-channels": "stereo"
+      },
+      "channel_mode": "HEADPHONES",
+      "channel_mode_value": "headphones",
+      "track_channels": 6
+    },
+    {
+      "id": "chain_unset_2ch_no_effects",
+      "kind": "channel_mode_no_effects",
+      "construction": "audio_chain(AudioChannelMode.UNSET, 2, None)",
+      "model_dump": null,
+      "derived": null,
+      "abilities": "all_present",
+      "room_file": "room_file_absent",
+      "effect_filters": null,
+      "audio_chain": {
+        "audio-swresample-o": "",
+        "af": "",
+        "audio-channels": "auto-safe"
+      },
+      "channel_mode": "UNSET",
+      "channel_mode_value": "unset",
+      "track_channels": 2
+    }
+  ],
+  "transitions": [
+    {
+      "id": "band_only",
+      "note": "one gain_entry af-command",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          5.5,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": [
+        [
+          "af-command",
+          "gp-eq",
+          "gain_entry",
+          "entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,5.5);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)",
+          "Parsed_firequalizer_0"
+        ]
+      ],
+      "fallback_chain_af": null
+    },
+    {
+      "id": "preamp_only",
+      "note": "one volume af-command",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": 1.5,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": [
+        [
+          "af-command",
+          "gp-preamp",
+          "volume",
+          "1.5dB",
+          "Parsed_volume_0"
+        ]
+      ],
+      "fallback_chain_af": null
+    },
+    {
+      "id": "band_and_preamp",
+      "note": "both af-commands, preamp first",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -2.0,
+        "eq_bands": [
+          1.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": [
+        [
+          "af-command",
+          "gp-preamp",
+          "volume",
+          "-2.0dB",
+          "Parsed_volume_0"
+        ],
+        [
+          "af-command",
+          "gp-eq",
+          "gain_entry",
+          "entry(60,1.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)",
+          "Parsed_firequalizer_0"
+        ]
+      ],
+      "fallback_chain_af": null
+    },
+    {
+      "id": "preamp_change_rounds_away",
+      "note": "with_preamp rounds to 0.1 dB, so no command may result",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": [],
+      "fallback_chain_af": null
+    },
+    {
+      "id": "levelling_changed",
+      "note": "levelling changed -> chain set anew",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "light",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": null,
+      "fallback_chain_af": "@gp-preamp:lavfi=[volume=volume=-7.0dB] @gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog] lavfi=[dynaudnorm=f=500:g=31:r=0.1:m=4]"
+    },
+    {
+      "id": "night_mode_changed",
+      "note": "night mode changed -> chain set anew",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": true,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": null,
+      "fallback_chain_af": "@gp-preamp:lavfi=[volume=volume=-7.0dB] @gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog] lavfi=[acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4]"
+    },
+    {
+      "id": "eq_off_to_on",
+      "note": "off -> on: chain set anew",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": null,
+      "fallback_chain_af": "@gp-preamp:lavfi=[volume=volume=-7.0dB] @gp-eq:lavfi=[firequalizer=gain_entry='entry(60,8.0);entry(170,4.8);entry(310,-5.6);entry(600,-8.0);entry(1000,-3.2);entry(3000,4.0);entry(6000,8.8);entry(12000,11.2);entry(14000,11.2);entry(16000,11.2)':scale=loglog]"
+    },
+    {
+      "id": "eq_on_to_off",
+      "note": "on -> off: chain set anew",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "off",
+        "eq_preamp": 0.0,
+        "eq_bands": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "eq_commands": null,
+      "fallback_chain_af": ""
+    },
+    {
+      "id": "preset_rock_to_pop",
+      "note": "bands and preamp differ: commands for both",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "pop",
+        "eq_preamp": -6.0,
+        "eq_bands": [
+          -1.6,
+          4.8,
+          7.2,
+          8.0,
+          5.6,
+          0.0,
+          -2.4,
+          -2.4,
+          -1.6,
+          -1.6
+        ]
+      },
+      "eq_commands": [
+        [
+          "af-command",
+          "gp-preamp",
+          "volume",
+          "-6.0dB",
+          "Parsed_volume_0"
+        ],
+        [
+          "af-command",
+          "gp-eq",
+          "gain_entry",
+          "entry(60,-1.6);entry(170,4.8);entry(310,7.2);entry(600,8.0);entry(1000,5.6);entry(3000,0.0);entry(6000,-2.4);entry(12000,-2.4);entry(14000,-1.6);entry(16000,-1.6)",
+          "Parsed_firequalizer_0"
+        ]
+      ],
+      "fallback_chain_af": null
+    },
+    {
+      "id": "identical",
+      "note": "no change: empty command list",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": [],
+      "fallback_chain_af": null
+    },
+    {
+      "id": "band_to_same_value",
+      "note": "same band value: no command",
+      "was": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "rock",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "now": {
+        "levelling": "off",
+        "is_night_mode": false,
+        "eq_preset": "custom",
+        "eq_preamp": -7.0,
+        "eq_bands": [
+          8.0,
+          4.8,
+          -5.6,
+          -8.0,
+          -3.2,
+          4.0,
+          8.8,
+          11.2,
+          11.2,
+          11.2
+        ]
+      },
+      "eq_commands": [],
+      "fallback_chain_af": null
+    }
+  ],
+  "validation_probes": [
+    {
+      "fields": {
+        "eq_preamp": -99.0
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "greater_than_equal",
+          "loc": [
+            "eq_preamp"
+          ],
+          "msg": "Input should be greater than or equal to -20"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_preamp": -20.01
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "greater_than_equal",
+          "loc": [
+            "eq_preamp"
+          ],
+          "msg": "Input should be greater than or equal to -20"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_preamp": 8.01
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "less_than_equal",
+          "loc": [
+            "eq_preamp"
+          ],
+          "msg": "Input should be less than or equal to 8"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_preamp": 99.0
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "less_than_equal",
+          "loc": [
+            "eq_preamp"
+          ],
+          "msg": "Input should be less than or equal to 8"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_bands": "nine_bands"
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "too_short",
+          "loc": [
+            "eq_bands"
+          ],
+          "msg": "Tuple should have at least 10 items after validation, not 9"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_bands": "eleven_bands"
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "too_long",
+          "loc": [
+            "eq_bands"
+          ],
+          "msg": "Tuple should have at most 10 items after validation, not 11"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_bands": "band_above_max"
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "less_than_equal",
+          "loc": [
+            "eq_bands",
+            0
+          ],
+          "msg": "Input should be less than or equal to 20"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "eq_bands"
+          ],
+          "msg": "Tuple should have at least 10 items after validation, not 9"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_bands": "band_below_min"
+      },
+      "outcome": "ValidationError",
+      "errors": [
+        {
+          "type": "greater_than_equal",
+          "loc": [
+            "eq_bands",
+            0
+          ],
+          "msg": "Input should be greater than or equal to -20"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "eq_bands"
+          ],
+          "msg": "Tuple should have at least 10 items after validation, not 9"
+        }
+      ]
+    },
+    {
+      "fields": {
+        "eq_bands[0]": "True"
+      },
+      "outcome": "accepted"
+    },
+    {
+      "fields": {
+        "eq_bands[0]": "'0.5'"
+      },
+      "outcome": "accepted"
+    }
+  ]
+}
