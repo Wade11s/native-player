@@ -236,6 +236,8 @@ fn empty_observation(cell: &str) -> CellObservation {
 
 #[test]
 fn a_report_never_broadcasts_and_an_internal_pause_is_a_single_command() {
+    // Pause syncing is on, so a viewer pause does broadcast — but a *report* is
+    // an observation and must never plan anything.
     let mut coordinator = grid(pause_sync_on(), 60_000, 5_000);
 
     // The internal pause a load or a seek makes reports itself; it must not
@@ -250,7 +252,10 @@ fn a_report_never_broadcasts_and_an_internal_pause_is_a_single_command() {
         .expect("the report is recorded");
     assert_eq!(report, ());
 
-    // A hold's own pause is the target cell's command only.
+    // The grid's configuration is `SyncConfig::default()` apart from pause
+    // syncing: seeks are *disabled*, so this seek stays the viewer's own cell's
+    // — no hold, and no pause of anybody (a hold's own pause would be the target
+    // cell's single `Pause`).
     let outcome = coordinator
         .execute(
             &SyncAction::UserSeek {
@@ -913,7 +918,10 @@ fn the_offsets_map_is_what_a_playlist_save_needs() {
             CommandOrigin::Direct,
         )
         .expect("the offset is set");
-    assert!(outcome.commands.is_empty(), "paused: no move needed");
+    assert!(
+        outcome.commands.is_empty(),
+        "seeks are disabled (`SyncConfig::default()`), so the offset is only taken: no move"
+    );
     assert!(outcome.notes.iter().any(|note| matches!(
         note,
         SyncEffect::OffsetNote { text, .. } if text.is_empty()

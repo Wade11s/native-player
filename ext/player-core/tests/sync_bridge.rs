@@ -251,3 +251,161 @@ fn bad_json_and_unknown_handles_are_envelopes_never_panics() {
 
     assert!(Sync::destroy(handle));
 }
+
+#[test]
+fn the_drivers_answer_commands_and_notes_for_the_shell() {
+    let handle = Sync::create();
+    let _ = Sync::register_cell(handle.clone(), cell_json("a", 0, 60_000));
+    let _ = Sync::register_cell(handle.clone(), cell_json("b", -3_000, 60_000));
+    let _ = Sync::execute(
+        handle.clone(),
+        json!({"kind": "setSeekSyncMode", "mode": "timecode"}).to_string(),
+    );
+
+    // The viewer's seek puts `b` before its start: it waits, and says so.
+    let _ = Sync::execute(
+        handle.clone(),
+        json!({"kind": "userSeek", "cell": "a", "positionMs": 1_000}).to_string(),
+    );
+
+    // `follow_clock(handle, cell, timeMs, nowMs)`: the shared time is in `b`'s
+    // file (5000 - 3000 = 2000), so it goes back in and plays.
+    let answer = parse(&Sync::follow_clock(handle.clone(), "a".to_owned(), 5_000, 1_000));
+    assert_eq!(answer["ok"], json!(true));
+    let commands = answer["outcome"]["commands"]
+        .as_array()
+        .expect("commands are an array");
+    assert_eq!(commands.len(), 2, "play again, then seek: {commands:?}");
+    assert_eq!(commands[0]["kind"], json!("play"));
+    assert_eq!(commands[1]["kind"], json!("seek"));
+    assert_eq!(commands[1]["positionMs"], json!(2_000));
+
+    // `tick(handle, nowMs)`: nothing is due, so the envelope is empty.
+    let answer = parse(&Sync::tick(handle.clone(), 1_000));
+    assert_eq!(answer["ok"], json!(true));
+    assert_eq!(answer["outcome"]["commands"], json!([]));
+
+    // `noteEndReached(handle, cell, nowMs)`: `b` played to its end while `a`
+    // plays on, so it is held on its last frame (a 60 s file: 59 750).
+    let answer = parse(&Sync::note_end_reached(handle.clone(), "b".to_owned(), 2_000));
+    assert_eq!(answer["ok"], json!(true));
+    let commands = answer["outcome"]["commands"]
+        .as_array()
+        .expect("commands are an array");
+    assert!(
+        commands
+            .iter()
+            .any(|command| command["kind"] == json!("seek")
+                && command["positionMs"] == json!(59_750)),
+        "held at length - END_HOLD_MS: {commands:?}"
+    );
+    let notes = answer["outcome"]["notes"]
+        .as_array()
+        .expect("notes are an array");
+    assert!(
+        notes
+            .iter()
+            .any(|note| note["kind"] == json!("info") && note["text"] == json!("Ended")),
+        "the cell says it ended: {notes:?}"
+    );
+
+    // The unknown cell is a refusal, never a panic.
+    let answer = parse(&Sync::follow_clock(handle.clone(), "missing".to_owned(), 0, 0));
+    assert_eq!(answer["ok"], json!(false));
+    assert!(Sync::destroy(handle));
+}
+
+#[test]
+fn go_to_answers_its_notes_and_not_only_its_seek() {
+    let handle = Sync::create();
+    let _ = Sync::register_cell(handle.clone(), cell_json("a", 0, 60_000));
+
+    // A shared time past the end holds it: the seek to the boundary **and** the
+    // "Ended" note are both in the answer (a TS caller must see both).
+    let answer = parse(&Sync::go_to(handle.clone(), "a".to_owned(), 90_000));
+    assert_eq!(answer["ok"], json!(true));
+    assert_eq!(answer["commands"][0]["kind"], json!("seek"));
+    assert_eq!(answer["commands"][0]["positionMs"], json!(59_750));
+    let notes = answer["notes"].as_array().expect("notes are an array");
+    assert!(
+        notes
+            .iter()
+            .any(|note| note["kind"] == json!("info") && note["text"] == json!("Ended")),
+        "the note survives the bridge: {notes:?}"
+    );
+
+    // A shared time before its start: "Starts in …".
+    let answer = parse(&Sync::go_to(handle.clone(), "a".to_owned(), -2_000));
+    let notes = answer["notes"].as_array().expect("notes are an array");
+    assert!(
+        notes
+            .iter()
+            .any(|note| note["kind"] == json!("info") && note["text"] == json!("Starts in 0:02")),
+        "the countdown survives the bridge: {notes:?}"
+    );
+
+    assert!(Sync::destroy(handle));
+}
+
+#[test]
+fn a_cells_session_id_is_answered_when_it_differs_from_the_cell() {
+    let handle = Sync::create();
+    let mut descriptor: Value = serde_json::from_str(&cell_json("a", 0, 60_000))
+        .expect("the descriptor is JSON");
+    descriptor["sessionId"] = json!("session-9");
+    let answer = parse(&Sync::register_cell(handle.clone(), descriptor.to_string()));
+    assert_eq!(answer["ok"], json!(true));
+
+    let answer = parse(&Sync::snapshot(handle.clone()));
+    assert_eq!(answer["state"]["cells"][0]["sessionId"], json!("session-9"));
+
+    let answer = parse(&Sync::cell_state(handle.clone(), "a".to_owned()));
+    assert_eq!(answer["sessionId"], json!("session-9"));
+
+    assert!(Sync::destroy(handle));
+}
+
+#[test]
+fn the_seek_others_actions_take_their_optional_moment_from_the_cell() {
+    let handle = Sync::create();
+    let _ = Sync::register_cell(handle.clone(), cell_json("a", 0, 60_000));
+    let _ = Sync::register_cell(handle.clone(), cell_json("b", -3_000, 60_000));
+    let _ = Sync::execute(
+        handle.clone(),
+        json!({"kind": "setSeekSyncMode", "mode": "timecode"}).to_string(),
+    );
+
+    // The cell the viewer is on is at 10 000 of its 60 000.
+    let _ = Sync::observe(
+        handle.clone(),
+        json!({"cell": "a", "positionMs": 10_000}).to_string(),
+    );
+
+    // No `fraction`: the leader's own share of its duration (10 000 / 60 000).
+    let answer = parse(&Sync::execute(
+        handle.clone(),
+        json!({"kind": "userSeekOthersPercent", "cell": "a"}).to_string(),
+    ));
+    assert_eq!(answer["ok"], json!(true));
+    let commands = answer["outcome"]["commands"]
+        .as_array()
+        .expect("commands are an array");
+    assert_eq!(commands.len(), 2, "every cell, the leader included: {commands:?}");
+    assert_eq!(commands[0]["kind"], json!("seekPercent"));
+    assert_eq!(commands[0]["fraction"], json!(10_000.0 / 60_000.0));
+
+    // No `positionMs`: the leader's own `arriving_time`, shared by its offset.
+    let answer = parse(&Sync::execute(
+        handle.clone(),
+        json!({"kind": "userSeekOthersTimecode", "cell": "a"}).to_string(),
+    ));
+    assert_eq!(answer["ok"], json!(true));
+    let commands = answer["outcome"]["commands"]
+        .as_array()
+        .expect("commands are an array");
+    assert_eq!(commands.len(), 1, "the others only: {commands:?}");
+    assert_eq!(commands[0]["cell"], json!("b"));
+    assert_eq!(commands[0]["positionMs"], json!(7_000));
+
+    assert!(Sync::destroy(handle));
+}
