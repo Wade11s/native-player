@@ -153,19 +153,28 @@ async function openCellMenu(app: App, id: string): Promise<{ entries: MenuEntry[
   throw new Error(`no context menu opened on cell ${id} after 3 right clicks`);
 }
 
-/** Closes the open menu, re-opening it if it closed under us. */
-async function closeOpenMenu(app: App, selector: string): Promise<void> {
+/**
+ * Ensures no context menu is left open before moving on. A menu that already
+ * closed under us is already in the target state: never right-click to
+ * re-open it just to close it again (NSMenu over playing video occasionally
+ * self-closes before the next step runs). Only a menu that stays open after
+ * repeated close attempts is an error.
+ */
+async function closeOpenMenu(app: App, _selector: string): Promise<void> {
   for (let attempt = 1; attempt <= 3; attempt++) {
-    if (attempt > 1) await app.rightClick(selector);
+    if (app.menu() === null) return;
     try {
       await app.closeMenu();
-      return;
     } catch (error) {
       const message = String(error);
-      if (!message.includes("no context menu is open") || attempt === 3) {
-        throw new Error(`close menu of ${selector}, attempt ${attempt}: ${message}`);
+      if (!message.includes("no context menu is open")) {
+        throw new Error(`close menu, attempt ${attempt}: ${message}`);
       }
     }
+    if (app.menu() === null) return;
+  }
+  if (app.menu() !== null) {
+    throw new Error("context menu still open after 3 close attempts");
   }
 }
 
