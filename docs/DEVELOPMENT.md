@@ -37,6 +37,7 @@ cargo test --manifest-path ext/player-core/Cargo.toml   # crate unit tests
 | `src/ui/gallery.test.tsx` | both modes | The whole `src/ui` layer via the gallery: reactive Button variant / Icon tone restyling after mount, Select open/choose, Dialog open/cancel/Escape/confirm, Field edit/submit with object payloads |
 | `PlaylistCodec.test.tsx` | both modes (`nsh test` proves the bridge; on a target it skips itself, see below) | `PlaylistCodec.inspect(text)` across the TSX → Rust bridge: JSON and legacy `#GRIDPLAYER` recognition, the summary shape, and the canonical error codes/messages |
 | `MpvLibrary.test.tsx` | `nsh test` (asserts); `nsh test --target macos --headless` (skips the module calls — native module functions are only callable from a test file in a headless run) | The `player-core` libmpv diagnostics module across the Rust → TSX bridge: required client API, `locate()` and `probe()` status shape and consistency, with or without libmpv installed |
+| `Panel.test.tsx` | both modes | The `Panel` module's path/media helpers and the AppKit panel read-back, asserted **through the probe entry** `tests/panel-probe.tsx` (a native module is only reachable from a component under `--target`): `fileUri`/`pathFromFileUri` round trips, the extension list, and the real `NSOpenPanel`/`NSSavePanel` properties read back **without presenting a panel** |
 
 **Never switch the macOS system appearance in tests**: `open`'s `colorScheme`
 option and `app.setColorScheme` change the OS appearance on a target; the
@@ -214,6 +215,53 @@ in [`docs/spike/p0.3-render-benchmark.md`](spike/p0.3-render-benchmark.md) and
   `NATIVEPLAYER_SOAK=1` via `VideoGrid.benchPlan()`). Both run off screen in the
   native host.
 
+## Native panels and the VideoToolbox spike (P0.5)
+
+`ext/player-core/src/platform/` answers paths, never bytes:
+
+- `paths.rs` / `media.rs` — `file://` URI ↔ absolute POSIX path (RFC 3986
+  percent-encoding), extension rules, the file types the panels enable.
+- `spec.rs` — a panel request as data (`PanelSpec`) and the property read-back
+  (`PanelConfig`); the macOS layer only applies and reports.
+- `panel.rs` — the `Panel` module (`Panel.pickVideos(true)`,
+  `Panel.pickFolder()`, `Panel.pickPlaylist()`, `Panel.savePlaylist(name)`,
+  `Panel.saveSnapshot(name)`), all `Promise`s that resolve to paths and never
+  throw. Cancel is `[]` (open panels) or `null` (save panels).
+- `macos/panels.rs` — real `NSOpenPanel`/`NSSavePanel` as sheets of the current
+  NSH window (`nsh_platform_macos::presenting_view`, run through
+  `run_on_main_thread`), the answer bridged by a one-shot future. Without a
+  running `NSApplication` (the headless runner) nothing is created and the
+  methods answer "cancelled".
+- `macos/videotoolbox.rs` — `classify(requested, current)` turns
+  `hwdec-current` into `Software` / `HardwareOnGpu` / `HardwareCopyBack` and
+  the one fallback notice P2.8 needs.
+
+**Never present a panel from a test.** A panel waits for a human click, so a
+test that showed one would hang. `Panel.inspectOpenPanelDefaults()` /
+`inspectSavePanelDefaults(name)` build, configure, read back and drop a real
+panel on the native host; `Panel.test.tsx` asserts those values off screen and
+opens no dialog.
+
+```sh
+nsh test Panel.test.tsx                              # headless: appRunning=no
+nsh test --target macos --headless Panel.test.tsx    # real AppKit read-back
+```
+
+**VideoToolbox research** (measure, then decide — the decision is
+[`docs/decisions/0004-macos-video-pipeline.md`](decisions/0004-macos-video-pipeline.md),
+SPEC §5.2's "ADR 0001", and the raw numbers are in
+[`docs/spike/p0.5-videotoolbox-notes.md`](spike/p0.5-videotoolbox-notes.md)):
+
+```sh
+cargo run --release --manifest-path ext/player-core/Cargo.toml --example vt_probe -- \
+  --clips /tmp/np-vt/h264-1080p.mp4,/tmp/np-vt/hevc10-1080p.mp4 --streams 4 --seconds 8
+```
+
+It is an example, not a test: it needs a libmpv dylib and clips, never runs in
+CI, and plays every stream with `ao=null`. It reports `hwdec-current`, fps,
+playback rate, process CPU and RSS per mode (`no`, `videotoolbox`,
+`videotoolbox-copy`).
+
 ## Project layout
 
 ```text
@@ -226,6 +274,8 @@ src/assets/icons/   the single SVG icon family
 ext/player-core/    the Rust nshm crate (#[native_module("player-core")])
 ext/player-core/src/render/   libmpv SW frames → gpuView (wgpu) bridge
 bench/              the P0.3 benchmark entry and its soak test (not CI)
+tests/panel-probe.tsx  the P0.5 panel read-back entry (only a test opens it)
+ext/player-core/src/platform/   native panels + path/media rules (P0.5)
 ext/player-core/src/playlist/   the .gpls codec (issue #8)
 ext/player-core/tests/          the golden oracle suite
 tests/fixtures/gpls/            upstream-generated .gpls fixtures
