@@ -286,3 +286,36 @@ only: `text-foreground`, `text-muted-foreground`, `border-input`,
 platform's) ✓. Light/dark screenshots are deferred to the cloud CI native VM
 under the temporary local headless-only rule (see
 `docs/spike/p1.9-settings-verification.md`); no image is fabricated.
+
+## Motion inventory — Snapshot toast (P2.6)
+
+Written before the screen code (`src/features/snapshot/SnapshotToasts.tsx`).
+The toast is a new surface but **introduces no new motion token or curve**:
+the stack reuses `src/ui/motion`'s `fast` (180 ms) duration and `settle`
+curve, which are the values `ui` `Button` already carries, and it is drawn
+over the grid in `absolute` placement so the layout beneath never moves.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| A toast appears (save, copy, folder, failure) | None: the stack's children are replaced, the new card is simply there in the same frame, so the picture and the pointer never hesitate under it | No motion to reduce | `SnapshotToasts.test.tsx`: every action presses a control and reads the new toast |
+| The card's color/border change while it lives | Border and text colors transition, `fast` (180 ms) `settle` ease-out — the same token a `ui` `Button` state change uses; the error kind is `border-destructive`, info/warning `border-border` | Instant color swap: `motion-reduce:transition-none` | The success (info) and failure (error) toasts are both raised in the test |
+| A toast leaves (Dismiss pressed) | None: the item is removed from the stack; no exit animation means nothing lingers over the video | No motion to reduce | The dismiss test presses the button and reads the message gone |
+| A toast leaves (its 6 s lifetime) | None, same as Dismiss; the timer is cancelled on `dispose`, so a closed window can never see a late toast | No motion to reduce | `app.clock.runFor(6000)` removes it; the unit test proves `dispose` cancels every timer |
+| "Show in Finder" pressed | The button's own press scale, `fast` (180 ms), from `ui` `Button`; the toast stays until its timer or a dismissal (the Finder window opening is another app's motion) | The platform's own reduced-motion behavior, instant scale | The test presses the action and reads the exact path the port recorded |
+| The toast stack takes focus | Never: the stack is `pointerEvents: "none"` and nothing is focused when a toast appears, so the video keeps the keyboard; only the card's own buttons are pressable and reachable by Tab | Same | Every control is pressed by its `testID` in the test while playback state is untouched |
+
+Finishing checklist (P2.6 surface): radius (`rounded-(--radius)` on the card) ✓,
+typography (`text-sm` message, `text-xs` detail) ✓, spacing (Tailwind scale
+only: `gap-3` card, `px-3 py-2`, `gap-2` stack) ✓, alignment (message left,
+actions right, the whole stack centered at the bottom) ✓, color (semantic
+tokens only: `bg-card`, `text-card-foreground`, `text-muted-foreground`,
+`border-border`, `border-destructive`; no raw hex) ✓, hover/pressed/focus-visible
+(the `ui` buttons carry them; every control has a role and a name) ✓, states
+(info, warning/quiet, error; action present or absent) ✓, motion (this
+inventory; no decorative motion added) ✓, reduced motion
+(`motion-reduce:transition-none` on the only transition) ✓. Light/dark
+screenshots are deferred to the cloud CI native VM under the temporary local
+headless-only rule (see `docs/spike/p2.6-snapshot-verification.md`); no image
+is fabricated. The non-modal, non-focus-stealing rule is tested: a toast can be
+raised, its action pressed and dismissed while the app keeps working, with
+nothing frozen behind a dialog.
