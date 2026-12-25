@@ -71,6 +71,12 @@ pub mod settings;
 /// language matching — pure Rust behind the `AudioSubParams` nshm.
 pub mod avparams;
 
+/// Exact seeking, frame stepping and A-B loops (P2.1, issue #16): the
+/// upstream `TimeAhead` mark scheduler, the seek-precision planner with its
+/// forward key-frame guard, the frame-step burst queue and the loop bounds —
+/// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
+pub mod looping;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -113,6 +119,10 @@ fn native(registry: &mut Registry) {
     // tracks/labels, sidecar discovery and the `execute` that routes through
     // `PlayerSession`'s lock.
     registry.module::<avparams::AudioSubParams>();
+    // Loop, seek precision and frame stepping (P2.1, issue #16): `LoopSeek` —
+    // one runtime per attached session, the loop bounds, precision-aware seeks
+    // and the frame-step queue.
+    registry.module::<looping::LoopSeek>();
 }
 
 /// The crate's version, as the shell shows it.
