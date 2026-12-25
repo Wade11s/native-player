@@ -23,6 +23,10 @@ pub mod render;
 /// The `.gpls` playlist codec (P1.2, issue #8).
 pub mod playlist;
 
+/// Picture geometry (P1.5, issue #11): the pure port of upstream's
+/// `aspect_calc.py`, for the renderer and the engine.
+pub mod geometry;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
