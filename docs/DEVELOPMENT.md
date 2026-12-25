@@ -145,6 +145,38 @@ Both scripts set a temporary `HOME`, `GP_USER_DATA_DIR` and an offscreen Qt
 platform, so the developer's real GridPlayer preferences are never read or
 written.
 
+### Picture-geometry oracle
+
+`tests/fixtures/geometry/` holds 1,571 input→output cases from **upstream's own**
+`gridplayer/utils/aspect_calc.py` at the same pinned commit, for the 26 pure
+fitting/crop/anchor/shift/zoom/VLC-geometry functions the Rust port in
+`ext/player-core/src/geometry/` reproduces. Each case stores the arguments by
+their Python signature names and the encoded result (`manifest.json` and
+`README.md` explain the encoding and the units); `errors.json` records the three
+inputs that make upstream raise, which the port answers instead of panicking.
+
+`ext/player-core/tests/geometry_parity.rs` runs every case through the Rust
+function of the same name and compares field by field — whole numbers, strings
+and `null` exactly, floats within 1e-6 (the largest difference seen is 4.5e-13).
+A function or case the harness does not know how to encode fails the test, so
+nothing is silently skipped.
+
+```sh
+# regenerate from upstream and prove the committed data is what it produces
+uv run --isolated --python 3.12 scripts/parity/export_geometry_oracle.py \
+    --out /tmp/np-geometry-oracle --upstream .cache/gridplayer-upstream
+diff -r /tmp/np-geometry-oracle tests/fixtures/geometry \
+    --exclude=replay_oracle.py
+
+# or check the committed bundle against upstream, without writing anything
+uv run --isolated --python 3.12 tests/fixtures/geometry/replay_oracle.py \
+    --bundle tests/fixtures/geometry --upstream .cache/gridplayer-upstream
+```
+
+The geometry's coordinate basis, the squeeze model for rotations and the
+subtitle-safe turn/flip filter rule are recorded in
+[`decisions/0004-picture-geometry.md`](decisions/0004-picture-geometry.md).
+
 ## libmpv (playback engine)
 
 The engine is libmpv loaded at runtime; the crate **never** links it
@@ -337,10 +369,12 @@ src/runtime/        the TSX store over player-core (engineStore.ts)
 tests/panel-probe.tsx  the P0.5 panel read-back entry (only a test opens it)
 ext/player-core/src/platform/   native panels + path/media rules (P0.5)
 ext/player-core/src/playlist/   the .gpls codec (issue #8)
-ext/player-core/tests/          the golden oracle suite
+ext/player-core/src/geometry/   the picture-geometry port (issue #11)
+ext/player-core/tests/          the golden oracle suites
 tests/fixtures/gpls/            upstream-generated .gpls fixtures
+tests/fixtures/geometry/        upstream-generated picture-geometry cases
 tests/fixtures/parity/          settings tables the codec resolves defaults from
-scripts/parity/                 the fixture exporter and the upstream cross-check
+scripts/parity/                 the fixture exporters and the upstream cross-checks
 ```
 
 Design standards, semantic tokens and the per-screen motion inventories live
