@@ -544,6 +544,61 @@ fn copy_and_paste_carry_only_the_groups_chosen() {
 }
 
 #[test]
+fn a_pasted_picture_or_speed_group_runs_its_calls() {
+    let source = create();
+    configured(&source);
+    let target = create();
+    configured(&target);
+
+    act(&source, json!({"type": "setPictureField", "field": "invert", "value": true}));
+    act(&source, json!({"type": "setRate", "value": 2.0}));
+    act(&source, json!({"type": "setEndAction", "value": "next_file"}));
+
+    let payload = answer_of(ViewPlaybackParams::copy_state(
+        source.clone(),
+        json!(["effects", "speed", "finished"]).to_string(),
+    ))["payload"]
+        .clone();
+    let pasted = answer_of(ViewPlaybackParams::paste_state(
+        target.clone(),
+        payload.to_string(),
+        json!(["effects", "speed", "finished"]).to_string(),
+    ));
+
+    // The picture's effects rebuild the one vf chain on the target.
+    assert_eq!(vf_of(&pasted).as_deref(), Some("lavfi=[negate]"));
+    // Speed and the end action are applied to the session, as upstream's
+    // `put_play` does.
+    assert_eq!(
+        commands(&pasted),
+        vec![
+            json!({"op": "command", "args": ["vf", "set", "lavfi=[negate]"]}),
+            json!({"op": "rate", "rate": 2.0}),
+            json!({"op": "end_action", "value": "next_file"}),
+        ]
+    );
+    assert_eq!(pasted["state"]["playback"]["rate"], 2.0);
+    assert_eq!(pasted["state"]["playback"]["end_action"], "next_file");
+}
+
+#[test]
+fn a_loop_switch_that_cannot_be_honoured_does_not_change_the_state() {
+    let handle = create();
+    configured(&handle);
+
+    // An end at 0 with the start the video's own: enabling would make
+    // start == end, which upstream's `set_loop` refuses.
+    let answer = act(&handle, json!({"type": "setLoopPoint", "which": "end", "ms": 0}));
+    assert_eq!(answer["state"]["playback"]["loop_end"], 0);
+    let before = state(&handle)["playback"].clone();
+
+    let refused = act(&handle, json!({"type": "setLoopEnabled", "value": true}));
+    assert!(commands(&refused).is_empty());
+    assert!(refused["note"].as_str().unwrap().contains("before it starts"));
+    assert_eq!(refused["state"]["playback"], before);
+}
+
+#[test]
 fn the_view_and_playback_fields_round_trip_through_a_gpls_file() {
     // A real file on disk: a playlist entry that is not there is skipped.
     let directory = tempfile::tempdir().expect("a temp directory");

@@ -665,23 +665,21 @@ fn apply_action(
             } else {
                 (None, None)
             };
-            if on {
-                entry.state.playback.loop_start = start;
-                entry.state.playback.loop_end = end;
-            } else {
-                entry.state.playback.loop_start = None;
-                entry.state.playback.loop_end = None;
-            }
-            if let Some(command) = plan_loop(start, end, entry.config.length_ms) {
-                entry.state.playback.loop_start = match &command {
-                    ViewCommand::Loop { start_ms, .. } => *start_ms,
-                    _ => None,
-                };
-                entry.state.playback.loop_end = match &command {
-                    ViewCommand::Loop { end_ms, .. } => *end_ms,
-                    _ => None,
-                };
-                commands.push(command);
+            match plan_loop(start, end, entry.config.length_ms) {
+                Some(command) => {
+                    // Only a valid range is committed: a switch that could not
+                    // be honoured must not leave the state saying it was.
+                    entry.state.playback.loop_start = match &command {
+                        ViewCommand::Loop { start_ms, .. } => *start_ms,
+                        _ => None,
+                    };
+                    entry.state.playback.loop_end = match &command {
+                        ViewCommand::Loop { end_ms, .. } => *end_ms,
+                        _ => None,
+                    };
+                    commands.push(command);
+                }
+                None => note = Some("the loop would end before it starts".to_owned()),
             }
         }
         "setLoopPoint" => {
@@ -1209,11 +1207,20 @@ impl ViewPlaybackParams {
                 let mut commands: Vec<ViewCommand> = Vec::new();
                 if changed.iter().any(|field| {
                     matches!(
-                        field.as_str(),
-                        "deinterlace" | "deinterlace_mode" | "transform"
-                    )
+                        copy_groups::section_of(field),
+                        Some("picture" | "deinterlace")
+                    ) || field == "transform"
                 }) {
                     replan_filters(entry, &mut commands);
+                }
+                // The playback groups that a session holds are sent too, as
+                // upstream's `put_play` applies them (`set_rate`,
+                // `set_end_action`).
+                if changed.iter().any(|field| field == "rate") {
+                    commands.push(ViewCommand::Rate(entry.state.playback.rate));
+                }
+                if changed.iter().any(|field| field == "end_action") {
+                    commands.push(ViewCommand::EndAction(entry.state.playback.end_action));
                 }
                 let view = if changed.iter().any(|field| {
                     crate::view_playback::copy_groups::section_of(field) == Some("view")
