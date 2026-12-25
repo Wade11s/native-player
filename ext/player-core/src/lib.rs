@@ -9,10 +9,14 @@
 
 use nsh_core::prelude::*;
 
+pub mod playlist;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
     registry.module::<PlayerCore>();
+    // The `.gpls` codec (P1.2, issue #8): `PlaylistCodec.inspect(text)`.
+    registry.module::<playlist::PlaylistCodec>();
 }
 
 /// The crate's version, as the shell shows it.
