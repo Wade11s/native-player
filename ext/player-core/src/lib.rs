@@ -20,6 +20,9 @@ pub mod ffi;
 /// the spike screen and the benchmark drive.
 pub mod render;
 
+/// The `.gpls` playlist codec (P1.2, issue #8).
+pub mod playlist;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -29,6 +32,8 @@ fn native(registry: &mut Registry) {
     // The renderer TSX's `gpuView("nativeplayer/video", …)` draws with; NSH
     // runs one instance per mount on the surface's render thread.
     registry.gpu_renderer(render::RENDERER_NAME, render::VideoGpuRenderer::new);
+    // The `.gpls` codec (P1.2, issue #8): `PlaylistCodec.inspect(text)`.
+    registry.module::<playlist::PlaylistCodec>();
 }
 
 /// The crate's version, as the shell shows it.

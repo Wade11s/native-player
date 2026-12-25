@@ -74,7 +74,9 @@ fn scratch_dir(name: &str) -> PathBuf {
 /// tool. `ao=null` on the handle guarantees nothing is ever audible.
 fn write_test_wav(path: &Path) {
     const SAMPLE_RATE: u32 = 8_000;
-    const SECONDS: f64 = 0.3;
+    // Long enough that even unthrottled null audio output cannot reach EOF
+    // during test assertions (short clips reaching EOF drop duration).
+    const SECONDS: f64 = 2.0;
     let samples = (SAMPLE_RATE as f64 * SECONDS) as u32;
     let data_len = samples * 2;
     let mut bytes = Vec::with_capacity(44 + data_len as usize);
@@ -191,6 +193,11 @@ fn async_command_reply_and_property_observation_round_trip() {
     let handle = library
         .create_silent_probe_handle()
         .expect("create the silent probe handle");
+    // Load paused: `ao=null` otherwise drains audio as fast as possible and a
+    // short file hits EOF (unloading duration) before assertions run.
+    handle
+        .set_property_flag("pause", true)
+        .expect("pause before loading silent test clip");
 
     // 1. An async command answers with a COMMAND_REPLY carrying its id.
     const LOAD_REPLY: u64 = 7;
@@ -215,11 +222,10 @@ fn async_command_reply_and_property_observation_round_trip() {
         .start_file()
         .map(|start| start.playlist_entry_id)
         .unwrap_or_default();
-    // `duration` may not be populated yet at the exact instant FILE_LOADED is
-    // delivered (demuxer header parsing finishes just after the event). Poll
-    // with a deadline and report the last real Result on timeout instead of
-    // masking errors with `unwrap_or_default()` in a single read.
-    let duration_deadline = Instant::now() + Duration::from_secs(5);
+    // Demuxer duration metadata can take a moment to populate after load;
+    // because the file is paused it never reaches EOF, so polling to deadline
+    // is deterministic.
+    let duration_deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let result = handle.get_property_f64("duration");
         if matches!(&result, Ok(value) if *value > 0.0) {

@@ -1,0 +1,7 @@
+{
+  "name": "bookmarks_bad_cell_dropped",
+  "note": "A cell that is no UUID costs the whole bookmarks entry",
+  "input_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"bookmarks\": [\n    {\n      \"uri\": \"/tmp/np-not-there-bookmarks-88.mp4\",\n      \"cell\": \"not-a-uuid\",\n      \"bookmarks\": [\n        {\n          \"time_ms\": 0\n        }\n      ]\n    }\n  ]\n}",
+  "expected_dumps_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1\n}\n",
+  "expected_videos_model_dump": []
+}
