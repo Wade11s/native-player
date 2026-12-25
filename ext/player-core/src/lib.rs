@@ -71,6 +71,12 @@ pub mod settings;
 /// language matching — pure Rust behind the `AudioSubParams` nshm.
 pub mod avparams;
 
+/// Exact seeking, frame stepping and A-B loops (P2.1, issue #16): the
+/// upstream `TimeAhead` mark scheduler, the seek-precision planner with its
+/// forward key-frame guard, the frame-step burst queue and the loop bounds —
+/// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
+pub mod looping;
+
 /// The Parameters inspector's View & Playback half (P2.3, issue #18):
 /// upstream's picture adjustments and effects, the deinterlace filter chains,
 /// the turn/flip helpers, the playback timecodes and the zoom ladder — pure
@@ -119,6 +125,10 @@ fn native(registry: &mut Registry) {
     // tracks/labels, sidecar discovery and the `execute` that routes through
     // `PlayerSession`'s lock.
     registry.module::<avparams::AudioSubParams>();
+    // Loop, seek precision and frame stepping (P2.1, issue #16): `LoopSeek` —
+    // one runtime per attached session, the loop bounds, precision-aware seeks
+    // and the frame-step queue.
+    registry.module::<looping::LoopSeek>();
     // The Parameters inspector's View & Playback tabs (P2.3, issue #18):
     // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
     // playback/loop calls, the crop ratio math and the copy groups.
