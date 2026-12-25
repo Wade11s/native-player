@@ -108,7 +108,11 @@ cut rows joined with 8 `ViewParams` variants through the P1.5 geometry.
   `.strip().rstrip(". ")`, empty → `screenshot`, and a Windows reserved name
   (`CON`, `NUL`, `LPT1`…) gets a leading `_`.
 - **Folder**: `screenshots/dir` empty or whitespace → `<app data>/screenshots`
-  (`SCREENSHOTS_DIR_NAME`); otherwise `.strip()` + `~` expansion.
+  (`SCREENSHOTS_DIR_NAME`); otherwise `.strip()` + `~` expansion. Only `~` and
+  `~/…` expand: upstream's `Path.expanduser()` also resolves `~otheruser`
+  through `getpwnam`, and this port deliberately does not (no `libc` user-dir
+  lookup; the setting is the user's own folder), so an exotic value stays a
+  literal path — a visible divergence, pinned by a unit test.
 - **Defaults**: `screenshots/dir = ""`, `filename_template = "%F_%P"`,
   `format = "png"` (`png`/`jpg` only — upstream has no webp), `jpg_quality =
   90`. The TS controller applies the same defaults to anything missing or
@@ -144,7 +148,9 @@ module-level shortcut a test could reach.
 - **Production** is `write_png_to_general_pasteboard` →
   `NSPasteboard::generalPasteboard()`, called only by the `Snapshot` bridge's
   `writeClipboardFile` (which reads the PNG file the capture saved, so the
-  clipboard copy is the same file, not a second encode crossing JS).
+  clipboard copy is the same file, not a second encode crossing JS). That
+  export is `async` and pooled: the read, the JPEG decode and the PNG
+  re-encode run on NSH's blocking pool, so a big JPEG never freezes the UI.
 - **The test** creates a private, uniquely named pasteboard
   (`NSPasteboard::pasteboardWithUniqueName()`), writes a known PNG with the
   same functions, asserts `types` contains `public.png` and `dataForType:`
@@ -196,10 +202,28 @@ import {
   type SnapshotIntentHandlers,
 } from "./features/snapshot";
 
-// once, for the window's life (a Rust-owned worker does the capture):
-const native = rustSnapshotPorts();
+```tsx
+import {
+  createSnapshotController,
+  SnapshotToasts,
+  SNAPSHOT_ACTIONS,
+  bindSnapshotShortcuts,
+  runSnapshotAction,
+  rustSnapshotPorts,
+  snapshotActionList,
+  snapshotKeymapPort,
+  snapshotSettingsFromStore,
+  type SnapshotIntentHandlers,
+} from "./features/snapshot";
+
+// once, for the window's life (the capture runs in Rust, on NSH's blocking
+// pool; the session id comes from the shell's cell -> session map):
+const native = rustSnapshotPorts(Snapshot, {
+  sessionId: (cellId) => cellSessionId(cellId),
+  dataDir: () => dataDir,
+});
 const snapshots = createSnapshotController({
-  capture: shellCapturePort,                    // see "The capture seam" below
+  capture: native.capture,          // Rust: screenshot-raw + encode + write
   clipboard: native.clipboard,
   finder: native.finder,
   settings: () => snapshotSettingsFromStore(settingsStore.get),
@@ -236,42 +260,119 @@ The menu's disabled state should mirror `show_if: "is_active_has_video"`,
 which `runSnapshotAction` also enforces, so a stale menu cannot take a
 screenshot of nothing.
 
-## The capture seam (the one wiring gap, stated honestly)
+## The capture seam: implemented
 
-The Rust capture API is
-`snapshot::capture_and_save_on_worker(handle: Arc<MpvHandle>, request:
-SaveRequest)` and `capture::capture_on_worker(handle)`, both fully tested
-against real libmpv. It takes a session's **`MpvHandle`**, because that is what
-`mpv_command_ret` needs.
+The seam the first round of review flagged as a deferral is now real, end to
+end, and it is add-only in `engine/` (the original ownership exclusion, and the
+fix round's narrow permission):
 
-`PlayerEngine` exposes no way to obtain a session's handle today:
-`PlayerSession` keeps `backend: Arc<dyn MpvBackend>` private, and `MpvBackend`
-has no handle or command accessor. This issue's file ownership excludes
-`src/engine/`, so the shell's production `capture` port cannot be wired from
-this branch. The seam is deliberately a port
-(`SnapshotCapturePort.captureToFile(cellId, settings)`), and the follow-up is a
-one-method addition in `engine/` (for example
-`PlayerSession::screenshot_handle() -> Option<Arc<MpvHandle>>`, checked under
-the session's command lock with `is_closing`), after which the production port
-is:
+### 1. The engine accessor (add-only)
 
-```ts
-const shellCapturePort: SnapshotCapturePort = {
-  captureToFile: (cellId, settings) =>
-    // a thin JSON wrapper over the Rust bridge once the handle is reachable;
-    // the Rust side is `capture_and_save_on_worker`.
-    JSON.parse(nativeSnapshot.captureToFile(JSON.stringify({ cellId, ...settings }))),
-};
+`ext/player-core/src/engine/session.rs` adds, and changes nothing else:
+
+```rust
+impl PlayerSession {
+    pub fn capture_handle(&self) -> Result<Arc<MpvHandle>, String>
+}
+impl Engine {
+    pub fn session_handle(&self, session_id: &str) -> Result<Arc<MpvHandle>, String>
+}
+pub fn session_mpv_handle(session_id: &str) -> Result<Arc<MpvHandle>, String>
 ```
 
-Nothing in this branch pretends otherwise: the controller's capture port is
-injected, the integration tests drive the Rust capture directly with a real
-handle, and the TS tests drive the controller with a recording port.
+`MpvBackend` gains one defaulted method (`capture_handle() -> Option<Arc<MpvHandle>>`,
+`None` for the fake) and `RealMpvBackend` implements it by cloning the
+`Arc<MpvHandle>` it already owns. `engine/bridge.rs` is untouched, so the
+`PlayerEngine` TSX surface does not change.
+
+The invariants, with the files they come from:
+
+- **The lock and the check.** `capture_handle` takes the session's one command
+  mutex and checks `is_closing` **inside** it, exactly like every command
+  (SPEC §7.3.1, the discipline documented at `ffi/handle.rs:41-48`). A close
+  that won the lock first makes the accessor answer `Err` (`session \`{id}\` is
+  closed`), so a capture can never issue `screenshot-raw` on a closing session.
+- **The lifetime.** The clone keeps the core alive for the capture:
+  `MpvHandle::terminate_destroy(mut self)` (`ffi/handle.rs:476`) consumes the
+  handle, so the teardown's `Arc::try_unwrap` cannot succeed while a capture
+  holds a clone — `mpv_command_ret` on the capture worker therefore never races
+  `mpv_terminate_destroy`. (If a clone did outlive the event thread, teardown
+  logs it and leaves the core to that reference, as it already did.)
+- **The concurrency.** The lock is released before the capture runs.
+  `mpv_command_ret` is thread-safe on one handle (libmpv serializes it against
+  its event loop; see `ffi/handle.rs`'s `unsafe impl Send`/`Sync` note), and
+  holding the session lock for a whole capture would also block `close`.
+- **Unknown, closed, modeless.** An unknown id is `no session with id \`…\``, a
+  closing session `is closed`, and a backend with no handle `has no live libmpv
+  handle`: three `Err`s, never a panic.
+
+Proven against real libmpv sessions in `ext/player-core/tests/snapshot_session.rs`
+(a new `snapshot_*.rs` file, so no existing test block was edited):
+`a_live_session_hands_out_its_handle_and_a_closed_one_does_not`,
+`a_session_without_a_libmpv_handle_answers_a_clean_error`,
+`a_closed_sessions_id_is_a_clean_error_from_the_capture`,
+`a_live_sessions_frame_saves_a_pixel_exact_png`,
+`a_hidden_session_with_no_render_context_captures_cleanly` and
+`twenty_captures_across_four_playing_sessions_all_succeed`.
+
+### 2. The bridge export (non-blocking)
+
+`ext/player-core/src/snapshot/bridge.rs` adds two exports; the first is the one
+that reaches libmpv:
+
+```rust
+pub async fn capture_to_file(session_id: String, request_json: String) -> String
+```
+
+The request is `{template, directory, format, jpg_quality, title?, position_ms?,
+now?}`; the answer is `{ok: true, value: {path, width, height, format}}` or
+`{ok: false, error}` — never a pixel. The folder is resolved on the TSX side
+(`rustSnapshotPorts` asks Rust's own `screenshotsDir` rule with the app data
+folder), the title and the position come from the **session's own snapshot**
+when the request does not override them (`%F`/`%P` therefore name the file the
+frame came from), and a `%n` template numbers itself by the atomic reservation
+(`0001`, `0002`, …).
+
+The body — lookup, handle, `screenshot-raw video`, encode, atomic write — runs
+inside `blocking(move || capture_to_file_with(engine_handle(), …)).await`, the
+exact idiom `Library::scan_folder` uses (`library/bridge.rs:215`; the clipboard
+export uses the same one, `:240`'s pattern). That is the fix for the review's
+L1: the `recv_timeout` inside `capture_and_save_on_worker` (bounded by
+`CAPTURE_BUDGET` = 10 s) waits on an NSH **blocking-pool thread**, never on the
+JS/UI thread, so a 4K grab plus a JPEG encode cannot stutter a frame.
+
+`capture_to_file_with(engine, id, request)` is the same job with the engine
+passed in, which is how `tests/snapshot_session.rs` drives it against an engine
+of its own — never the app's singleton, never a TSX thread.
+
+### 3. The ports (production wiring needs no fake)
+
+`rustSnapshotPorts(module?, options?)` now returns **four** real ports:
+`capture`, `naming`, `clipboard`, `finder`. The capture port is the async one
+described above; `options.sessionId(cellId)` is the shell's cell → session map
+(the id `engineCommands.createSession` returned for that cell) and
+`options.dataDir()` is the app data folder an empty `screenshots/dir` falls back
+to. A cell with no session, or a request that resolves to no folder, is a
+`{ok: false, error}` result — never a throw, never a write.
+
+The controller accepts a synchronous or an asynchronous port
+(`SnapshotResult | Promise<SnapshotResult>`): a synchronous fake raises its
+toast in the same turn (what the mounted tests read), a production promise
+raises it when the worker answers. `takeToFile`/`takeToClipboard`/
+`takeAllToFile` answer promises; a batch runs one capture at a time for an
+asynchronous port.
 
 ## Thread model and errors
 
+- the JS thread calls `Snapshot.captureToFile` and gets a `Promise`; the work
+  happens on NSH's blocking pool (`blocking(...)`), which spawns the capture
+  worker;
 - one worker thread per capture (`snapshot-capture`), joined with a 10 s
-  budget; the caller waits on a channel, never on mpv;
+  budget on that pool thread; nobody waits on the UI thread, on mpv's event
+  thread or on the render thread;
+- the session's command lock is taken only to check `is_closing` and clone the
+  handle, then released, so a capture never blocks `close` and a `close` never
+  blocks a capture (the `Arc` keeps the handle alive instead);
 - the `mpv_node` is freed once, before the frame's bytes are encoded;
 - failures are `SnapshotError` values with the failing path in the message;
   the bridge answers `{"ok": false, "error": "…"}`, the controller turns it
@@ -285,5 +386,56 @@ handle, and the TS tests drive the controller with a recording port.
 - The pasteboard path is verified without touching the user's clipboard, and
   the Finder path without launching Finder — both are owner policy and both
   are the same production code from the argument inwards.
-- The one gap is stated: reaching a live `PlayerEngine` session's handle needs
-  a small `engine/` addition, and the port is where it plugs in.
+- A live session can be captured: the `engine/` accessor hands out the
+  `Arc<MpvHandle>` under the session's command lock with `is_closing` checked
+  inside it, and the whole path — session id → handle → `screenshot-raw video`
+  → encode → atomic write → path — is proved against real libmpv sessions,
+  including 20 captures across 4 playing ones.
+- The engine addition is strictly add-only (`git diff --numstat` against the
+  base: `0` deletions on every `engine/` file), so ADR `0005`'s session
+  machinery is unchanged.
+- The one thing this branch cannot prove is what a **native** window looks
+  like: light/dark screenshots stay deferred to the cloud native VM, and no
+  image is fabricated.
+
+## Verification notes (round 2)
+
+- **L2 — a skip is visible.** The real-libmpv tests keep their portability
+  guard (a runner with no Homebrew mpv must not fail), and this Mac runs them
+  for real: the `cargo test` logs for the snapshot suites contain their
+  `… ok` lines and **zero** `SKIP:` lines. The cloud `native-cloud` job should
+  audit the same two names — `snapshot_capture` and `snapshot_session` — for
+  `SKIP:`, so a runner that silently skips the acceptance proof is caught
+  instead of passing quietly.
+- **L3 — criterion #4 literally.**
+  `twenty_captures_across_four_playing_sessions_all_succeed` creates **four**
+  real playing sessions (`vo=null ao=null` on the engine's own silent
+  pre-initialize set), waits for each to report its picture, takes **five**
+  captures per session (**20**), decodes every PNG and asserts the red/blue
+  halves, checks the twenty distinct `%n` names are all on disk, then closes
+  every session and asserts the roster is back to its baseline. RSS is
+  printed as indicative only; the `NodeGuard` exactly-once counter test
+  remains the per-node leak proof.
+- **L4 — the clipboard write is pooled.** `Snapshot::write_clipboard_file` is
+  `async` and runs its read + (for a JPEG) decode + PNG re-encode on NSH's
+  blocking pool, so a large JPEG's tens of milliseconds never sit on the JS
+  thread. The pure half (`png_bytes_for_pasteboard`) is unit-tested without a
+  file or a pasteboard: a JPEG becomes a PNG with the same size, and a PNG
+  passes through byte for byte.
+- **L5 — the numbers are reproducible.** The `--nocapture` run that prints the
+  `PIXELS:` and `RSS:` lines is saved with both binaries' output in
+  `/tmp/np-i21-fix-capture-nocapture.log`, so every value quoted in
+  `docs/spike/p2.6-snapshot-verification.md` can be re-read from a file rather
+  than remembered.
+- **L6 — `~user` and the strings.** `naming::expand_user` expands only `~` and
+  `~/…`; `~someone/…` stays literal on purpose (no `libc`/`getpwnam` lookup,
+  the setting is the user's own folder), pinned by
+  `another_users_tilde_stays_literal` and documented on the function. The
+  feature's English strings are centralized in
+  `src/features/snapshot/labels.ts` — including the toast's Dismiss button,
+  which reads `SNAPSHOT_TEXT.dismiss` — so the i18n pass (P3.4, issue #28) has
+  one file to extract into `locales/`. The only other literal text lives in
+  `SnapshotPreview.tsx`, a verification harness with no production role.
+- **Private pasteboard, never the user's.** Every pasteboard test uses
+  `pasteboardWithUniqueName()` with `releaseGlobally`; `generalPasteboard()` is
+  reachable only from the production export, which no test calls.

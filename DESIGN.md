@@ -319,3 +319,19 @@ headless-only rule (see `docs/spike/p2.6-snapshot-verification.md`); no image
 is fabricated. The non-modal, non-focus-stealing rule is tested: a toast can be
 raised, its action pressed and dismissed while the app keeps working, with
 nothing frozen behind a dialog.
+
+### Capture timing: the toast is the whole feedback surface
+
+The capture itself is asynchronous: `Snapshot.captureToFile` runs on NSH's
+blocking pool, so the press returns at once and the picture keeps playing while
+Rust grabs, encodes and writes the frame. That is a design decision, not an
+implementation detail, and it must not grow a visual:
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| A screenshot press starts | None: no spinner, no progress bar, no dimmed grid and no disabled cell — a capture takes tens of milliseconds and the picture must not look interrupted | No motion to reduce | `SnapshotToasts.test.tsx` presses `Take Screenshot` and reads the toast; the unit test proves nothing is announced before an asynchronous port answers (`an async capture port raises its toast when the worker answers`) |
+| The capture answers | The toast appears exactly as it does for a synchronous port: the same card, the same `fast` (180 ms) border/color transition, no entrance animation | Instant color swap, `motion-reduce:transition-none` | The same tests, with both port shapes |
+| The capture fails (permission, no frame, closed session) | The same card in its error kind with the failing path as its detail — never a dialog, never a modal alert | No motion to reduce | `a failed save is an error toast with the detail, never a throw` and `an async capture that rejects is a toast, never a throw` |
+
+Nothing above adds a motion token: the asynchronous answer reuses the toast
+surface and its transition, so the P2.6 motion inventory stays complete.
