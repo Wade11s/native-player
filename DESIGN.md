@@ -211,3 +211,35 @@ only: `text-foreground`, `text-muted-foreground`, `border-input`,
 platform's) ✓. Light/dark screenshots are deferred to the cloud CI native VM
 under the temporary local headless-only rule (see
 `docs/spike/p1.9-settings-verification.md`); no image is fabricated.
+
+## Motion inventory — Loop & seek bar (P2.1)
+
+Written before the screen code (`src/features/loop/LoopSeekBar.tsx`). Every part
+is a `ui` control or a plain `View` with semantic tokens, so **no new motion
+token or curve is introduced**: each row names the existing token it uses, or
+says that the change has no motion by design (a scrubber that eased would lag
+the pointer, which is the defect this feature exists to avoid).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Loop set (Set A / Set B) | None on the highlight: the segment is three flex weights, and the platform lays the row out in the same frame as the press. The `ui` `Button`'s own press scale is `fast` (180 ms) | The button's scale is instant (`motion-reduce:transition-none`) | `LoopSeekBar.test.tsx`: the labels and the measured highlight width follow the press |
+| Loop cleared | None: the weights go back to `0 / 1` and the full track shows again | No motion to reduce | `LoopSeekBar.test.tsx`: the highlight covers the track again |
+| Thumb dragged | Set, never eased, 1:1 with the pointer (`ui` `Slider`): the display value is the drag's own, so no intermediate frame is interpolated | Same (already 1:1) | `loopController.test.ts`: 50 engine reports mid-drag move nothing; `LoopSeekBar.test.tsx`: a drag moves the display and releases to one seek |
+| Engine position report while not dragging | None: the value is set, so the thumb jumps to the new position with the frame (a 5 Hz report must not animate or it would always lag behind playback) | Same | `LoopSeekBar.test.tsx`: Tick and Burst move the displayed position |
+| Release (seek) | None on the bar: the position is where the pointer left it and stays there while the seek lands | No motion to reduce | `LoopSeekBar.test.tsx`: exactly one `HAND` seek at the dropped position |
+| Loop timer jump between reports | None: the bar adopts the jump's target from `LoopSeek.observe` in the frame that reports it; the pictures are the platform's (`gpuView`) | Same | `loop_seek_session::the_loop_timer_jumps_to_the_start_between_reports`; the visual pass is cloud-deferred |
+| Buttons' hover / focus-visible | `ui` `Button`'s existing `transition-colors`, `fast` (180 ms) ease-out, and its focus ring | `motion-reduce:transition-none` | Buttons are pressed by testID and label in the headless suite |
+
+Finishing checklist (P2.1 surface): radius (`rounded-full` on the track and the
+highlight, `--radius` on the buttons) ✓, typography (`text-xs` for the bounds and
+the state line, `text-sm` for the label) ✓, spacing (Tailwind scale only: `gap-2`
+between track, slider and buttons, `p-4` around the stage) ✓, alignment (A left,
+B right, the buttons in one row under the slider) ✓, color (semantic tokens
+only: `bg-muted`, `bg-primary`, `text-muted-foreground`, `text-foreground`; no
+raw hex) ✓, hover / pressed / focus-visible (the `ui` controls carry them; the
+slider and every button have a role and a name) ✓, states (no loop, a loop, a
+single-sided loop, scrubbing, ready, random) ✓, motion (this inventory; none
+added) ✓, reduced motion (`motion-reduce:transition-none` on the buttons; the
+slider is 1:1 by design) ✓. Light/dark screenshots of the bar are deferred to the
+cloud CI native VM under the temporary local headless-only rule (see
+`docs/spike/p2.1-seek-and-loops-verification.md`); no image is fabricated.
