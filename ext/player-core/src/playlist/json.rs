@@ -410,11 +410,15 @@ fn resolve_video_uri(
 
     for key in ["external_audio", "external_subtitles"] {
         if let Some(files) = args.get(key).and_then(Value::as_array).cloned() {
+            // An entry that is not a string names no file. Upstream turns it into
+            // one with Python's `str()` (a number becomes its digits, a null
+            // becomes "None") and then fails to find it; dropping it keeps the
+            // video playable, which is what a hand-edited file deserves.
             let resolved: Vec<Value> = files
                 .iter()
-                .map(|file| match file.as_str() {
-                    Some(text) => Value::from(parse_uri(text, base_dir)),
-                    None => file.clone(),
+                .filter_map(|file| {
+                    file.as_str()
+                        .map(|text| Value::from(parse_uri(text, base_dir)))
                 })
                 .collect();
             args.insert(key.to_owned(), Value::Array(resolved));

@@ -648,6 +648,33 @@ mod tests {
     }
 
     #[test]
+    fn an_external_file_entry_that_is_no_path_is_dropped_not_the_video() {
+        // A hand-edited file can hold anything in `external_audio`. Upstream
+        // stringifies it and then cannot find it; the video staying loadable is
+        // the more useful answer.
+        let work = tempfile::tempdir().unwrap();
+        std::fs::write(work.path().join("a.mp4"), b"fixture").unwrap();
+        std::fs::write(work.path().join("dub.mka"), b"fixture").unwrap();
+
+        let text = r#"{"format": "gridplayer-playlist",
+            "videos": [{
+                "uri": "a.mp4",
+                "external_audio": ["dub.mka", 42, null],
+                "external_subtitles": [true]
+            }]}"#;
+
+        let document = parse_playlist_text(text, Some(work.path())).expect("the playlist loads");
+
+        assert_eq!(document.playlist.videos.len(), 1, "the video still loads");
+        assert_eq!(
+            document.playlist.videos[0].external_audio,
+            vec![work.path().join("dub.mka").to_string_lossy().into_owned()],
+            "the real path is kept, the nonsense is dropped",
+        );
+        assert!(document.playlist.videos[0].external_subtitles.is_empty());
+    }
+
+    #[test]
     fn a_list_that_makes_no_sense_is_left_out_not_fatal() {
         // Upstream `_parse_json_lists`: no reason to turn the whole playlist
         // down, since the cells play their files the same without it.
