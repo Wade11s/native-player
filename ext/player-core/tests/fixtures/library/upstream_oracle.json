@@ -1,0 +1,1758 @@
+{
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "extensions": {
+    "SUPPORTED_AUDIO_EXT": [
+      "3ga",
+      "669",
+      "a52",
+      "aac",
+      "ac3",
+      "adt",
+      "adts",
+      "aif",
+      "aifc",
+      "aiff",
+      "amb",
+      "amr",
+      "aob",
+      "ape",
+      "au",
+      "awb",
+      "caf",
+      "dts",
+      "flac",
+      "it",
+      "kar",
+      "m4a",
+      "m4b",
+      "m4p",
+      "m5p",
+      "mka",
+      "mlp",
+      "mod",
+      "mp1",
+      "mp2",
+      "mp3",
+      "mpa",
+      "mpc",
+      "mpga",
+      "mus",
+      "oga",
+      "ogg",
+      "oma",
+      "opus",
+      "qcp",
+      "ra",
+      "rmi",
+      "s3m",
+      "sid",
+      "spx",
+      "tak",
+      "thd",
+      "tta",
+      "voc",
+      "vqf",
+      "w64",
+      "wav",
+      "wma",
+      "wv",
+      "xa",
+      "xm"
+    ],
+    "SUPPORTED_VIDEO_EXT": [
+      "3g2",
+      "3gp",
+      "3gp2",
+      "3gpp",
+      "amv",
+      "asf",
+      "avi",
+      "bik",
+      "crf",
+      "divx",
+      "drc",
+      "dv",
+      "dvr-ms",
+      "evo",
+      "f4v",
+      "flv",
+      "gvi",
+      "gxf",
+      "h265",
+      "hevc",
+      "iso",
+      "m1v",
+      "m2t",
+      "m2ts",
+      "m2v",
+      "m4v",
+      "mkv",
+      "mov",
+      "mp2",
+      "mp2v",
+      "mp4",
+      "mp4v",
+      "mpe",
+      "mpeg",
+      "mpeg1",
+      "mpeg2",
+      "mpeg4",
+      "mpg",
+      "mpv2",
+      "mts",
+      "mtv",
+      "mxf",
+      "mxg",
+      "nsv",
+      "nuv",
+      "ogg",
+      "ogm",
+      "ogv",
+      "ogx",
+      "ps",
+      "rec",
+      "rm",
+      "rmvb",
+      "rpl",
+      "thp",
+      "tod",
+      "ts",
+      "tts",
+      "txd",
+      "vob",
+      "vro",
+      "webm",
+      "wm",
+      "wmv",
+      "wtv",
+      "xesc"
+    ],
+    "SUPPORTED_MEDIA_EXT": [
+      "3g2",
+      "3ga",
+      "3gp",
+      "3gp2",
+      "3gpp",
+      "669",
+      "a52",
+      "aac",
+      "ac3",
+      "adt",
+      "adts",
+      "aif",
+      "aifc",
+      "aiff",
+      "amb",
+      "amr",
+      "amv",
+      "aob",
+      "ape",
+      "asf",
+      "au",
+      "avi",
+      "awb",
+      "bik",
+      "caf",
+      "crf",
+      "divx",
+      "drc",
+      "dts",
+      "dv",
+      "dvr-ms",
+      "evo",
+      "f4v",
+      "flac",
+      "flv",
+      "gvi",
+      "gxf",
+      "h265",
+      "hevc",
+      "iso",
+      "it",
+      "kar",
+      "m1v",
+      "m2t",
+      "m2ts",
+      "m2v",
+      "m4a",
+      "m4b",
+      "m4p",
+      "m4v",
+      "m5p",
+      "mka",
+      "mkv",
+      "mlp",
+      "mod",
+      "mov",
+      "mp1",
+      "mp2",
+      "mp2v",
+      "mp3",
+      "mp4",
+      "mp4v",
+      "mpa",
+      "mpc",
+      "mpe",
+      "mpeg",
+      "mpeg1",
+      "mpeg2",
+      "mpeg4",
+      "mpg",
+      "mpga",
+      "mpv2",
+      "mts",
+      "mtv",
+      "mus",
+      "mxf",
+      "mxg",
+      "nsv",
+      "nuv",
+      "oga",
+      "ogg",
+      "ogm",
+      "ogv",
+      "ogx",
+      "oma",
+      "opus",
+      "ps",
+      "qcp",
+      "ra",
+      "rec",
+      "rm",
+      "rmi",
+      "rmvb",
+      "rpl",
+      "s3m",
+      "sid",
+      "spx",
+      "tak",
+      "thd",
+      "thp",
+      "tod",
+      "ts",
+      "tta",
+      "tts",
+      "txd",
+      "vob",
+      "voc",
+      "vqf",
+      "vro",
+      "w64",
+      "wav",
+      "webm",
+      "wm",
+      "wma",
+      "wmv",
+      "wtv",
+      "wv",
+      "xa",
+      "xesc",
+      "xm"
+    ],
+    "SUPPORTED_IMAGE_EXT": [
+      "apng",
+      "avif",
+      "bmp",
+      "gif",
+      "heic",
+      "heif",
+      "jfif",
+      "jpeg",
+      "jpg",
+      "jxl",
+      "png",
+      "tif",
+      "tiff",
+      "webp"
+    ],
+    "VLC_UNSHOWN_PICTURE_EXT": [
+      "avif",
+      "heic",
+      "heif",
+      "jxl"
+    ],
+    "SOUND_FIRST_EXT": [
+      "mp2",
+      "ogg"
+    ],
+    "SUPPORTED_M3U_EXT": [
+      "m3u",
+      "m3u8"
+    ],
+    "SUPPORTED_PLS_EXT": [
+      "pls"
+    ],
+    "SUPPORTED_XSPF_EXT": [
+      "xspf"
+    ],
+    "SUPPORTED_LIST_EXT": [
+      "m3u",
+      "m3u8",
+      "pls",
+      "xspf"
+    ],
+    "SUPPORTED_STRM_EXT": [
+      "strm"
+    ],
+    "SUPPORTED_SUBTITLE_EXT": [
+      "aqt",
+      "ass",
+      "cdg",
+      "dfxp",
+      "dks",
+      "idx",
+      "jss",
+      "mks",
+      "mpl2",
+      "pjs",
+      "psb",
+      "rt",
+      "sami",
+      "scc",
+      "smi",
+      "smil",
+      "srt",
+      "ssa",
+      "stl",
+      "sub",
+      "tt",
+      "ttml",
+      "txt",
+      "usf",
+      "utf",
+      "vtt"
+    ]
+  },
+  "static_constants": {
+    "PLAYER_ID_LENGTH": 8,
+    "MANY_CELLS": 20,
+    "PLAYER_INITIAL_SIZE": [
+      640,
+      360
+    ],
+    "PLAYER_MIN_SIZE": [
+      200,
+      150
+    ],
+    "INFO_LABEL_MIN_SIZE": [
+      250,
+      250
+    ],
+    "OVERLAY_ACTIVITY_EVENT": 2000,
+    "MAX_SEEK_STEP_SECONDS": 3600,
+    "MAX_RATE": 12,
+    "MIN_AUDIO_DELAY_MS": -60000,
+    "MAX_AUDIO_DELAY_MS": 60000,
+    "AUDIO_DELAY_STEP_MS": 50,
+    "MIN_SUBTITLE_DELAY_MS": -300000,
+    "MAX_SUBTITLE_DELAY_MS": 300000,
+    "SUBTITLE_DELAY_STEP_MS": 100,
+    "GRID_CROPS": [
+      0,
+      5,
+      10,
+      20,
+      30,
+      50
+    ],
+    "TILE_CROPS": [
+      0,
+      5,
+      10,
+      20,
+      30,
+      50
+    ],
+    "VOLUME_MAXIMUMS": [
+      100,
+      150,
+      200
+    ],
+    "VOLUME_PERCENT": 100,
+    "NO_FILL_LIMIT": 100,
+    "SINGLE_MODE_CROPS": [
+      0,
+      10,
+      20,
+      30,
+      50,
+      100
+    ],
+    "MAX_FIXED_SIZE": 100,
+    "OWN_ASPECT_RATIO": "own",
+    "NO_CROP_RATIO": "none",
+    "ASPECT_RATIO_PRESETS": [
+      "16:9",
+      "4:3",
+      "1:1",
+      "16:10",
+      "2.21:1",
+      "2.35:1",
+      "2.39:1",
+      "5:4"
+    ],
+    "CROP_RATIO_PRESETS": [
+      "16:10",
+      "16:9",
+      "4:3",
+      "1.85:1",
+      "2.21:1",
+      "2.35:1",
+      "2.39:1",
+      "5:3",
+      "5:4",
+      "1:1"
+    ],
+    "MAX_LIST_FAIL_WAIT_SEC": 300,
+    "MAX_PICTURE_TIME_SEC": 3600,
+    "PICTURE_TIMES_SEC": [
+      0,
+      3,
+      5,
+      10,
+      15,
+      30,
+      60
+    ],
+    "MAX_NETWORK_RETRIES": 1000,
+    "MAX_RELOAD_MIN": 1000
+  },
+  "enums": {
+    "GridMode": {
+      "AUTO_ROWS": "auto_rows",
+      "AUTO_COLS": "auto_cols",
+      "AUTO_SHAPES": "auto_shapes",
+      "FIXED": "fixed",
+      "FREE": "free",
+      "MOSAIC": "mosaic"
+    },
+    "TileOverlap": {
+      "OFF": "off",
+      "ON": "on",
+      "PUSH": "push"
+    },
+    "TileResize": {
+      "FIT": "fit",
+      "KEEP": "keep"
+    },
+    "TilePull": {
+      "OFF": "off",
+      "NEAR": "near",
+      "FAR": "far"
+    },
+    "TileSnap": {
+      "TILE_EDGES": "tile_edges",
+      "TILE_MIDDLES": "tile_middles",
+      "WINDOW_EDGES": "window_edges",
+      "WINDOW_MIDDLE": "window_middle",
+      "OLD_PLACE": "old_place",
+      "VIDEO_SHAPE": "video_shape",
+      "EQUAL_GAPS": "equal_gaps"
+    },
+    "OverlayShow": {
+      "POINTER": "pointer",
+      "ALWAYS": "always",
+      "NEVER": "never"
+    },
+    "OverlayPart": {
+      "TITLE": "title",
+      "LIST_PLACE": "list_place",
+      "SIZE": "size",
+      "PARAMETERS": "parameters",
+      "CLOSE": "close",
+      "PLAY_PAUSE": "play_pause",
+      "PREVIOUS_NEXT": "previous_next",
+      "TIME": "time",
+      "SEEK_BAR": "seek_bar",
+      "VOLUME": "volume"
+    },
+    "OverlayMark": {
+      "PAUSED": "paused",
+      "SOUND_ON": "sound_on",
+      "LOUD": "loud",
+      "LIVE": "live",
+      "SPEED": "speed",
+      "ZOOMED": "zoomed",
+      "SYNC_OFFSET": "sync_offset",
+      "LOOP": "loop",
+      "EFFECTS": "effects",
+      "LIST_PLACE": "list_place"
+    },
+    "StripMode": {
+      "OFF": "off",
+      "SWAP": "swap",
+      "FIXED": "fixed"
+    },
+    "StripSide": {
+      "AUTO": "auto",
+      "RIGHT": "right",
+      "LEFT": "left",
+      "BOTTOM": "bottom",
+      "TOP": "top"
+    },
+    "DropAction": {
+      "INSERT": "insert",
+      "REPLACE": "replace"
+    },
+    "VideoCellViewMode": {
+      "FILL": "fill",
+      "FIT": "fit",
+      "STRETCH": "stretch"
+    },
+    "VideoAnchor": {
+      "CENTER": "center",
+      "TOP": "top",
+      "BOTTOM": "bottom",
+      "LEFT": "left",
+      "RIGHT": "right",
+      "TOP_LEFT": "top_left",
+      "TOP_RIGHT": "top_right",
+      "BOTTOM_LEFT": "bottom_left",
+      "BOTTOM_RIGHT": "bottom_right"
+    },
+    "VideoTransform": {
+      "ROTATE_90": "rotate_90",
+      "ROTATE_180": "rotate_180",
+      "ROTATE_270": "rotate_270",
+      "HFLIP": "hflip",
+      "VFLIP": "vflip",
+      "TRANSPOSE": "transpose",
+      "ANTITRANSPOSE": "antitranspose",
+      "NONE": "none"
+    },
+    "VideoDeinterlace": {
+      "AUTO": "auto",
+      "ON": "on",
+      "OFF": "off"
+    },
+    "VideoDeinterlaceMode": {
+      "AUTO": "auto",
+      "DISCARD": "discard",
+      "BLEND": "blend",
+      "MEAN": "mean",
+      "BOB": "bob",
+      "LINEAR": "linear",
+      "X": "x",
+      "YADIF": "yadif",
+      "YADIF2X": "yadif2x",
+      "PHOSPHOR": "phosphor",
+      "IVTC": "ivtc"
+    },
+    "MediaKind": {
+      "VIDEO": "video",
+      "AUDIO": "audio",
+      "PICTURE": "picture"
+    },
+    "PictureScaling": {
+      "SMOOTH": "smooth",
+      "PIXELATED": "pixelated"
+    },
+    "FolderKinds": {
+      "SAME": "same",
+      "VIDEOS": "videos",
+      "MUSIC": "music",
+      "PICTURES": "pictures",
+      "VIDEOS_MUSIC": "videos_music",
+      "VIDEOS_PICTURES": "videos_pictures",
+      "MUSIC_PICTURES": "music_pictures",
+      "EVERYTHING": "everything"
+    },
+    "VideoEndAction": {
+      "LOOP_FILE": "loop_file",
+      "NEXT_FILE": "next_file",
+      "PREVIOUS_FILE": "previous_file",
+      "SHUFFLE_FILE": "shuffle_file",
+      "PAUSE": "pause",
+      "STOP": "stop",
+      "CLOSE": "close"
+    },
+    "ListFailAction": {
+      "SHOW_ERROR": "show_error",
+      "PLAY_NEXT": "play_next"
+    },
+    "ListEndAction": {
+      "START_OVER": "start_over",
+      "PAUSE": "pause",
+      "STOP": "stop",
+      "CLOSE": "close"
+    },
+    "AddMode": {
+      "CELL_EACH": "cell_each",
+      "ONE_CELL": "one_cell",
+      "CELL_PER_FILE": "cell_per_file",
+      "ASK": "ask"
+    },
+    "DeleteMode": {
+      "TRASH": "trash",
+      "PERMANENT": "permanent"
+    },
+    "ListView": {
+      "TITLES": "titles",
+      "TITLES_AND_LOCATIONS": "titles_and_locations",
+      "LOCATIONS": "locations",
+      "THUMBNAILS": "thumbnails"
+    },
+    "ListSourceKind": {
+      "FOLDER": "folder",
+      "FILE": "file",
+      "URL": "url"
+    },
+    "ListUpdate": {
+      "ON_LOAD": "on_load",
+      "FIVE_MINUTES": "five_minutes",
+      "FIFTEEN_MINUTES": "fifteen_minutes",
+      "HOURLY": "hourly",
+      "SIX_HOURS": "six_hours",
+      "DAILY": "daily",
+      "MANUAL": "manual",
+      "CUSTOM": "custom"
+    },
+    "ListSort": {
+      "NAME": "name",
+      "LENGTH": "length",
+      "GROUP": "group",
+      "VIEWS": "views",
+      "PUBLISHED": "published",
+      "SHUFFLE": "shuffle"
+    },
+    "VideoInitialState": {
+      "PLAYING": "playing",
+      "PAUSED": "paused",
+      "STOPPED": "stopped"
+    },
+    "VideoDriver": {
+      "VLC_SW": "vlc_sw",
+      "VLC_SW_SP": "vlc_sw_sp",
+      "VLC_HW": "vlc_hw",
+      "VLC_HW_SP": "vlc_hw_sp",
+      "MPV_HW": "mpv_hw",
+      "MPV_SW": "mpv_sw",
+      "DUMMY": "dummy"
+    },
+    "HWCropBorderOffset": {
+      "AUTO": "auto",
+      "DISABLED": "disabled",
+      "PX2": "px2",
+      "PX4": "px4",
+      "PX6": "px6",
+      "PX8": "px8",
+      "PX10": "px10",
+      "PX12": "px12"
+    },
+    "SeekSyncMode": {
+      "DISABLED": "disabled",
+      "PERCENT": "percent",
+      "TIMECODE": "timecode"
+    },
+    "SeekPrecision": {
+      "EXACT": "exact",
+      "EXACT_MARKS": "exact_marks",
+      "FAST": "fast"
+    },
+    "MpvOutput": {
+      "READBACK": "readback",
+      "GL": "gl",
+      "WINDOW": "window"
+    },
+    "DisplayServer": {
+      "AUTO": "auto",
+      "X11": "x11",
+      "WAYLAND": "wayland"
+    },
+    "MpvCpuDecoding": {
+      "AUTO": "auto",
+      "ON": "on",
+      "OFF": "off"
+    },
+    "MpvPictureQuality": {
+      "AUTO": "auto",
+      "FAST": "fast",
+      "HIGH": "high"
+    },
+    "GLLineFix": {
+      "AUTO": "auto",
+      "ON": "on",
+      "OFF": "off"
+    },
+    "SeekAim": {
+      "EXACT": 1,
+      "MARK": 2,
+      "HAND": 3,
+      "NEXT_FRAME": 4,
+      "PREVIOUS_FRAME": 5
+    },
+    "UnsavedChangesMode": {
+      "ASK": "ask",
+      "DISCARD": "discard",
+      "AUTO_SAVE_DISCARD": "auto_save_discard",
+      "AUTO_SAVE_ASK": "auto_save_ask"
+    },
+    "URLResolver": {
+      "STREAMLINK": "streamlink",
+      "YT_DLP": "yt_dlp",
+      "DIRECT": "direct"
+    },
+    "ProxyMode": {
+      "SYSTEM": "system",
+      "NONE": "none",
+      "CUSTOM": "custom"
+    },
+    "SponsorBlockMode": {
+      "SKIP": "skip",
+      "SHOW": "show",
+      "OFF": "off"
+    },
+    "NetworkRetryMode": {
+      "OFF": "off",
+      "TIMES": "times",
+      "INFINITE": "infinite"
+    },
+    "AudioTrackMode": {
+      "DEFAULT": "default",
+      "PREFERRED": "preferred",
+      "DISABLED": "disabled"
+    },
+    "SubtitleTrackMode": {
+      "DISABLED": "disabled",
+      "PREFERRED": "preferred",
+      "DEFAULT": "default"
+    },
+    "SubtitleOutline": {
+      "NONE": "none",
+      "THIN": "thin",
+      "NORMAL": "normal",
+      "THICK": "thick"
+    },
+    "CacheMode": {
+      "DISK": "disk",
+      "MEMORY": "memory"
+    },
+    "UpdateInterval": {
+      "DAILY": "daily",
+      "WEEKLY": "weekly",
+      "MONTHLY": "monthly"
+    },
+    "YtdlpChannel": {
+      "STABLE": "stable",
+      "NIGHTLY": "nightly"
+    },
+    "ColorScheme": {
+      "SYSTEM": "system",
+      "LIGHT": "light",
+      "DARK": "dark"
+    },
+    "Background": {
+      "THEME": "theme",
+      "CUSTOM": "custom"
+    },
+    "ScreenshotFormat": {
+      "PNG": "png",
+      "JPG": "jpg"
+    },
+    "AudioChannelMode": {
+      "UNSET": "unset",
+      "STEREO": "stereo",
+      "RSTEREO": "rstereo",
+      "LEFT": "left",
+      "RIGHT": "right",
+      "DOLBYS": "dolbys",
+      "HEADPHONES": "headphones",
+      "MONO": "mono"
+    }
+  },
+  "natural_key_cases": [
+    {
+      "name": "track2.mkv",
+      "key": [
+        [
+          "track",
+          2,
+          ".mkv"
+        ],
+        "track2.mkv",
+        "track2.mkv"
+      ]
+    },
+    {
+      "name": "track10.mkv",
+      "key": [
+        [
+          "track",
+          10,
+          ".mkv"
+        ],
+        "track10.mkv",
+        "track10.mkv"
+      ]
+    },
+    {
+      "name": "Track2.mkv",
+      "key": [
+        [
+          "track",
+          2,
+          ".mkv"
+        ],
+        "track2.mkv",
+        "Track2.mkv"
+      ]
+    },
+    {
+      "name": "clip 1.mp4",
+      "key": [
+        [
+          "clip ",
+          1,
+          ".mp",
+          4,
+          ""
+        ],
+        "clip 1.mp4",
+        "clip 1.mp4"
+      ]
+    },
+    {
+      "name": "clip10.mp4",
+      "key": [
+        [
+          "clip",
+          10,
+          ".mp",
+          4,
+          ""
+        ],
+        "clip10.mp4",
+        "clip10.mp4"
+      ]
+    },
+    {
+      "name": "clip2.mp4",
+      "key": [
+        [
+          "clip",
+          2,
+          ".mp",
+          4,
+          ""
+        ],
+        "clip2.mp4",
+        "clip2.mp4"
+      ]
+    },
+    {
+      "name": "01 - intro.mp4",
+      "key": [
+        [
+          "",
+          1,
+          " - intro.mp",
+          4,
+          ""
+        ],
+        "01 - intro.mp4",
+        "01 - intro.mp4"
+      ]
+    },
+    {
+      "name": "1 - intro.mp4",
+      "key": [
+        [
+          "",
+          1,
+          " - intro.mp",
+          4,
+          ""
+        ],
+        "1 - intro.mp4",
+        "1 - intro.mp4"
+      ]
+    },
+    {
+      "name": "1.mp4",
+      "key": [
+        [
+          "",
+          1,
+          ".mp",
+          4,
+          ""
+        ],
+        "1.mp4",
+        "1.mp4"
+      ]
+    },
+    {
+      "name": "01.mp4",
+      "key": [
+        [
+          "",
+          1,
+          ".mp",
+          4,
+          ""
+        ],
+        "01.mp4",
+        "01.mp4"
+      ]
+    },
+    {
+      "name": "001.mp4",
+      "key": [
+        [
+          "",
+          1,
+          ".mp",
+          4,
+          ""
+        ],
+        "001.mp4",
+        "001.mp4"
+      ]
+    },
+    {
+      "name": "10.mp4",
+      "key": [
+        [
+          "",
+          10,
+          ".mp",
+          4,
+          ""
+        ],
+        "10.mp4",
+        "10.mp4"
+      ]
+    },
+    {
+      "name": "2.mp4",
+      "key": [
+        [
+          "",
+          2,
+          ".mp",
+          4,
+          ""
+        ],
+        "2.mp4",
+        "2.mp4"
+      ]
+    },
+    {
+      "name": "a10b2c.mp4",
+      "key": [
+        [
+          "a",
+          10,
+          "b",
+          2,
+          "c.mp",
+          4,
+          ""
+        ],
+        "a10b2c.mp4",
+        "a10b2c.mp4"
+      ]
+    },
+    {
+      "name": "a2b10c.mp4",
+      "key": [
+        [
+          "a",
+          2,
+          "b",
+          10,
+          "c.mp",
+          4,
+          ""
+        ],
+        "a2b10c.mp4",
+        "a2b10c.mp4"
+      ]
+    },
+    {
+      "name": "a2b2c.mp4",
+      "key": [
+        [
+          "a",
+          2,
+          "b",
+          2,
+          "c.mp",
+          4,
+          ""
+        ],
+        "a2b2c.mp4",
+        "a2b2c.mp4"
+      ]
+    },
+    {
+      "name": "A.mkv",
+      "key": [
+        [
+          "a.mkv"
+        ],
+        "a.mkv",
+        "A.mkv"
+      ]
+    },
+    {
+      "name": "a.mkv",
+      "key": [
+        [
+          "a.mkv"
+        ],
+        "a.mkv",
+        "a.mkv"
+      ]
+    },
+    {
+      "name": "B.mkv",
+      "key": [
+        [
+          "b.mkv"
+        ],
+        "b.mkv",
+        "B.mkv"
+      ]
+    },
+    {
+      "name": "b.mkv",
+      "key": [
+        [
+          "b.mkv"
+        ],
+        "b.mkv",
+        "b.mkv"
+      ]
+    },
+    {
+      "name": "Straße.mp4",
+      "key": [
+        [
+          "strasse.mp",
+          4,
+          ""
+        ],
+        "strasse.mp4",
+        "Straße.mp4"
+      ]
+    },
+    {
+      "name": "strasse.mp4",
+      "key": [
+        [
+          "strasse.mp",
+          4,
+          ""
+        ],
+        "strasse.mp4",
+        "strasse.mp4"
+      ]
+    },
+    {
+      "name": "STRASSE.MP4",
+      "key": [
+        [
+          "strasse.mp",
+          4,
+          ""
+        ],
+        "strasse.mp4",
+        "STRASSE.MP4"
+      ]
+    },
+    {
+      "name": "İstanbul.mp4",
+      "key": [
+        [
+          "i̇stanbul.mp",
+          4,
+          ""
+        ],
+        "i̇stanbul.mp4",
+        "İstanbul.mp4"
+      ]
+    },
+    {
+      "name": "istanbul.mp4",
+      "key": [
+        [
+          "istanbul.mp",
+          4,
+          ""
+        ],
+        "istanbul.mp4",
+        "istanbul.mp4"
+      ]
+    },
+    {
+      "name": "Σίσυφος.mp4",
+      "key": [
+        [
+          "σίσυφοσ.mp",
+          4,
+          ""
+        ],
+        "σίσυφοσ.mp4",
+        "Σίσυφος.mp4"
+      ]
+    },
+    {
+      "name": "фильм2.mp4",
+      "key": [
+        [
+          "фильм",
+          2,
+          ".mp",
+          4,
+          ""
+        ],
+        "фильм2.mp4",
+        "фильм2.mp4"
+      ]
+    },
+    {
+      "name": "Фильм10.mp4",
+      "key": [
+        [
+          "фильм",
+          10,
+          ".mp",
+          4,
+          ""
+        ],
+        "фильм10.mp4",
+        "Фильм10.mp4"
+      ]
+    },
+    {
+      "name": "v1.2.10.mp4",
+      "key": [
+        [
+          "v",
+          1,
+          ".",
+          2,
+          ".",
+          10,
+          ".mp",
+          4,
+          ""
+        ],
+        "v1.2.10.mp4",
+        "v1.2.10.mp4"
+      ]
+    },
+    {
+      "name": "v1.2.2.mp4",
+      "key": [
+        [
+          "v",
+          1,
+          ".",
+          2,
+          ".",
+          2,
+          ".mp",
+          4,
+          ""
+        ],
+        "v1.2.2.mp4",
+        "v1.2.2.mp4"
+      ]
+    },
+    {
+      "name": ".hidden.mp4",
+      "key": [
+        [
+          ".hidden.mp",
+          4,
+          ""
+        ],
+        ".hidden.mp4",
+        ".hidden.mp4"
+      ]
+    },
+    {
+      "name": "..weird.mp4",
+      "key": [
+        [
+          "..weird.mp",
+          4,
+          ""
+        ],
+        "..weird.mp4",
+        "..weird.mp4"
+      ]
+    },
+    {
+      "name": "movie 007 (final) v2.mp4",
+      "key": [
+        [
+          "movie ",
+          7,
+          " (final) v",
+          2,
+          ".mp",
+          4,
+          ""
+        ],
+        "movie 007 (final) v2.mp4",
+        "movie 007 (final) v2.mp4"
+      ]
+    },
+    {
+      "name": "movie 7 (final) v10.mp4",
+      "key": [
+        [
+          "movie ",
+          7,
+          " (final) v",
+          10,
+          ".mp",
+          4,
+          ""
+        ],
+        "movie 7 (final) v10.mp4",
+        "movie 7 (final) v10.mp4"
+      ]
+    },
+    {
+      "name": "x0.mp4",
+      "key": [
+        [
+          "x",
+          0,
+          ".mp",
+          4,
+          ""
+        ],
+        "x0.mp4",
+        "x0.mp4"
+      ]
+    },
+    {
+      "name": "x00.mp4",
+      "key": [
+        [
+          "x",
+          0,
+          ".mp",
+          4,
+          ""
+        ],
+        "x00.mp4",
+        "x00.mp4"
+      ]
+    },
+    {
+      "name": "x000.mp4",
+      "key": [
+        [
+          "x",
+          0,
+          ".mp",
+          4,
+          ""
+        ],
+        "x000.mp4",
+        "x000.mp4"
+      ]
+    },
+    {
+      "name": "日本語10.mp4",
+      "key": [
+        [
+          "日本語",
+          10,
+          ".mp",
+          4,
+          ""
+        ],
+        "日本語10.mp4",
+        "日本語10.mp4"
+      ]
+    },
+    {
+      "name": "日本語2.mp4",
+      "key": [
+        [
+          "日本語",
+          2,
+          ".mp",
+          4,
+          ""
+        ],
+        "日本語2.mp4",
+        "日本語2.mp4"
+      ]
+    },
+    {
+      "name": "emoji🎬10.mp4",
+      "key": [
+        [
+          "emoji🎬",
+          10,
+          ".mp",
+          4,
+          ""
+        ],
+        "emoji🎬10.mp4",
+        "emoji🎬10.mp4"
+      ]
+    },
+    {
+      "name": "emoji🎬2.mp4",
+      "key": [
+        [
+          "emoji🎬",
+          2,
+          ".mp",
+          4,
+          ""
+        ],
+        "emoji🎬2.mp4",
+        "emoji🎬2.mp4"
+      ]
+    },
+    {
+      "name": "  leading.mp4",
+      "key": [
+        [
+          "  leading.mp",
+          4,
+          ""
+        ],
+        "  leading.mp4",
+        "  leading.mp4"
+      ]
+    },
+    {
+      "name": "trailing .mp4",
+      "key": [
+        [
+          "trailing .mp",
+          4,
+          ""
+        ],
+        "trailing .mp4",
+        "trailing .mp4"
+      ]
+    }
+  ],
+  "natural_sorted_names": [
+    "01 - intro.mp4",
+    "1 - intro.mp4",
+    "001.mp4",
+    "01.mp4",
+    "1.mp4",
+    "2.mp4",
+    "10.mp4",
+    "  leading.mp4",
+    "..weird.mp4",
+    ".hidden.mp4",
+    "a2b2c.mp4",
+    "a2b10c.mp4",
+    "a10b2c.mp4",
+    "A.mkv",
+    "a.mkv",
+    "B.mkv",
+    "b.mkv",
+    "clip2.mp4",
+    "clip10.mp4",
+    "clip 1.mp4",
+    "emoji🎬2.mp4",
+    "emoji🎬10.mp4",
+    "istanbul.mp4",
+    "İstanbul.mp4",
+    "movie 007 (final) v2.mp4",
+    "movie 7 (final) v10.mp4",
+    "STRASSE.MP4",
+    "Straße.mp4",
+    "strasse.mp4",
+    "Track2.mkv",
+    "track2.mkv",
+    "track10.mkv",
+    "trailing .mp4",
+    "v1.2.2.mp4",
+    "v1.2.10.mp4",
+    "x0.mp4",
+    "x00.mp4",
+    "x000.mp4",
+    "Σίσυφος.mp4",
+    "фильм2.mp4",
+    "Фильм10.mp4",
+    "日本語2.mp4",
+    "日本語10.mp4"
+  ],
+  "order_key_cases": {
+    "cases": [
+      {
+        "path": "root/a.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/B.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/10.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/2.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/sub/a.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/sub/10.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/sub2/x.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/sub10/x.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/Sub/a.mp4",
+        "root": "root"
+      },
+      {
+        "path": "root/a/b.mp4",
+        "root": "root"
+      },
+      {
+        "path": "other/a.mp4",
+        "root": "root"
+      },
+      {
+        "path": "a.mp4",
+        "root": "root"
+      }
+    ],
+    "sorted_paths": [
+      "root/2.mp4",
+      "root/10.mp4",
+      "root/a.mp4",
+      "other/a.mp4",
+      "a.mp4",
+      "root/B.mp4",
+      "root/a/b.mp4",
+      "root/Sub/a.mp4",
+      "root/sub/10.mp4",
+      "root/sub/a.mp4",
+      "root/sub2/x.mp4",
+      "root/sub10/x.mp4"
+    ],
+    "keys_repr": [
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)",
+      "((0, (('path',), 'path', 'path')),)"
+    ]
+  },
+  "neighbour_place_cases": [
+    {
+      "place": -1,
+      "is_found": true,
+      "step": -1,
+      "out": -2
+    },
+    {
+      "place": -1,
+      "is_found": true,
+      "step": 1,
+      "out": 0
+    },
+    {
+      "place": -1,
+      "is_found": true,
+      "step": -2,
+      "out": -3
+    },
+    {
+      "place": -1,
+      "is_found": true,
+      "step": 2,
+      "out": 1
+    },
+    {
+      "place": -1,
+      "is_found": false,
+      "step": -1,
+      "out": -2
+    },
+    {
+      "place": -1,
+      "is_found": false,
+      "step": 1,
+      "out": -1
+    },
+    {
+      "place": -1,
+      "is_found": false,
+      "step": -2,
+      "out": -3
+    },
+    {
+      "place": -1,
+      "is_found": false,
+      "step": 2,
+      "out": 0
+    },
+    {
+      "place": 0,
+      "is_found": true,
+      "step": -1,
+      "out": -1
+    },
+    {
+      "place": 0,
+      "is_found": true,
+      "step": 1,
+      "out": 1
+    },
+    {
+      "place": 0,
+      "is_found": true,
+      "step": -2,
+      "out": -2
+    },
+    {
+      "place": 0,
+      "is_found": true,
+      "step": 2,
+      "out": 2
+    },
+    {
+      "place": 0,
+      "is_found": false,
+      "step": -1,
+      "out": -1
+    },
+    {
+      "place": 0,
+      "is_found": false,
+      "step": 1,
+      "out": 0
+    },
+    {
+      "place": 0,
+      "is_found": false,
+      "step": -2,
+      "out": -2
+    },
+    {
+      "place": 0,
+      "is_found": false,
+      "step": 2,
+      "out": 1
+    },
+    {
+      "place": 1,
+      "is_found": true,
+      "step": -1,
+      "out": 0
+    },
+    {
+      "place": 1,
+      "is_found": true,
+      "step": 1,
+      "out": 2
+    },
+    {
+      "place": 1,
+      "is_found": true,
+      "step": -2,
+      "out": -1
+    },
+    {
+      "place": 1,
+      "is_found": true,
+      "step": 2,
+      "out": 3
+    },
+    {
+      "place": 1,
+      "is_found": false,
+      "step": -1,
+      "out": 0
+    },
+    {
+      "place": 1,
+      "is_found": false,
+      "step": 1,
+      "out": 1
+    },
+    {
+      "place": 1,
+      "is_found": false,
+      "step": -2,
+      "out": -1
+    },
+    {
+      "place": 1,
+      "is_found": false,
+      "step": 2,
+      "out": 2
+    },
+    {
+      "place": 4,
+      "is_found": true,
+      "step": -1,
+      "out": 3
+    },
+    {
+      "place": 4,
+      "is_found": true,
+      "step": 1,
+      "out": 5
+    },
+    {
+      "place": 4,
+      "is_found": true,
+      "step": -2,
+      "out": 2
+    },
+    {
+      "place": 4,
+      "is_found": true,
+      "step": 2,
+      "out": 6
+    },
+    {
+      "place": 4,
+      "is_found": false,
+      "step": -1,
+      "out": 3
+    },
+    {
+      "place": 4,
+      "is_found": false,
+      "step": 1,
+      "out": 4
+    },
+    {
+      "place": 4,
+      "is_found": false,
+      "step": -2,
+      "out": 2
+    },
+    {
+      "place": 4,
+      "is_found": false,
+      "step": 2,
+      "out": 5
+    },
+    {
+      "place": 5,
+      "is_found": true,
+      "step": -1,
+      "out": 4
+    },
+    {
+      "place": 5,
+      "is_found": true,
+      "step": 1,
+      "out": 6
+    },
+    {
+      "place": 5,
+      "is_found": true,
+      "step": -2,
+      "out": 3
+    },
+    {
+      "place": 5,
+      "is_found": true,
+      "step": 2,
+      "out": 7
+    },
+    {
+      "place": 5,
+      "is_found": false,
+      "step": -1,
+      "out": 4
+    },
+    {
+      "place": 5,
+      "is_found": false,
+      "step": 1,
+      "out": 5
+    },
+    {
+      "place": 5,
+      "is_found": false,
+      "step": -2,
+      "out": 3
+    },
+    {
+      "place": 5,
+      "is_found": false,
+      "step": 2,
+      "out": 6
+    },
+    {
+      "place": 9,
+      "is_found": true,
+      "step": -1,
+      "out": 8
+    },
+    {
+      "place": 9,
+      "is_found": true,
+      "step": 1,
+      "out": 10
+    },
+    {
+      "place": 9,
+      "is_found": true,
+      "step": -2,
+      "out": 7
+    },
+    {
+      "place": 9,
+      "is_found": true,
+      "step": 2,
+      "out": 11
+    },
+    {
+      "place": 9,
+      "is_found": false,
+      "step": -1,
+      "out": 8
+    },
+    {
+      "place": 9,
+      "is_found": false,
+      "step": 1,
+      "out": 9
+    },
+    {
+      "place": 9,
+      "is_found": false,
+      "step": -2,
+      "out": 7
+    },
+    {
+      "place": 9,
+      "is_found": false,
+      "step": 2,
+      "out": 10
+    }
+  ]
+}

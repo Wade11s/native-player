@@ -23,6 +23,11 @@ pub mod render;
 /// The `.gpls` playlist codec (P1.2, issue #8).
 pub mod playlist;
 
+/// Local media intake and list navigation (P1.3, issue #9): folder scans,
+/// the natural sort, per-cell lists, end-of-file reducers and the intake
+/// planner.
+pub mod library;
+
 /// The playback engine (P1.1, issue #7): one libmpv session per cell, owned
 /// by Rust module scope so TSX hot reload never interrupts playback.
 pub mod engine;
@@ -47,6 +52,9 @@ fn native(registry: &mut Registry) {
     registry.module::<engine::PlayerEngine>();
     // The native open/save panels (P0.5, issue #6): paths only, no bytes.
     registry.module::<platform::Panel>();
+    // Local media (P1.3, issue #9): `Library.scanFolder(...)`,
+    // `Library.intakePaths(...)`, `Library.applyEffects(...)`.
+    registry.module::<library::Library>();
 }
 
 /// The crate's version, as the shell shows it.
