@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs on the same PR/branch (prevents queued backlog under fast autopilot pushes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   # NSH builds its generated host workspace (`.nsh/rust`) through Cargo;
   # a shared target dir keeps every build in one cacheable place
@@ -40,8 +45,9 @@ jobs:
           # finds its runtime relative to itself, so keep the layout intact.
           tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
           echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
-          case "$("$RUNNER_TEMP/nsh-dist/nsh/bin/nsh" --version)" in
-            *0.10.1*) echo "nsh $(nsh --version) installed" ;;
+          NSH_BIN="$RUNNER_TEMP/nsh-dist/nsh/bin/nsh"
+          case "$("$NSH_BIN" --version)" in
+            *0.10.1*) echo "nsh $("$NSH_BIN" --version) installed" ;;
             *) echo "::error::nsh --version did not report 0.10.1"; exit 1 ;;
           esac
 

@@ -16,10 +16,15 @@ readonly WARNING_PATTERN='^(warn |warning(:| in ))'
 
 scan() {
     local log="$1"
-    # grep exits 1 when nothing matches (the good case).
-    if grep -nE "$WARNING_PATTERN" "$log"; then
+    local status=0
+    # grep: 0 = match found (bad), 1 = no match (good), >=2 = error (also bad).
+    grep -nE "$WARNING_PATTERN" "$log" || status=$?
+    if [ "$status" -eq 0 ]; then
         echo "::error::warnings found in $log — every warning is a finding" >&2
-        exit 1
+        return 1
+    elif [ "$status" -ne 1 ]; then
+        echo "::error::failed to scan $log for warnings (grep exited $status)" >&2
+        return "$status"
     fi
 }
 
