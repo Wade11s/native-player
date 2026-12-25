@@ -1,0 +1,326 @@
+[
+ {
+  "kwargs": {
+   "text": "16:9"
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "4:3"
+  },
+  "expected": 1.3333333333333333
+ },
+ {
+  "kwargs": {
+   "text": "2.35:1"
+  },
+  "expected": 2.35
+ },
+ {
+  "kwargs": {
+   "text": "2.21:1"
+  },
+  "expected": 2.21
+ },
+ {
+  "kwargs": {
+   "text": "2.39:1"
+  },
+  "expected": 2.39
+ },
+ {
+  "kwargs": {
+   "text": "1:1"
+  },
+  "expected": 1.0
+ },
+ {
+  "kwargs": {
+   "text": "9:16"
+  },
+  "expected": 0.5625
+ },
+ {
+  "kwargs": {
+   "text": "21:9"
+  },
+  "expected": 2.3333333333333335
+ },
+ {
+  "kwargs": {
+   "text": "5:4"
+  },
+  "expected": 1.25
+ },
+ {
+  "kwargs": {
+   "text": "16:10"
+  },
+  "expected": 1.6
+ },
+ {
+  "kwargs": {
+   "text": "1.85:1"
+  },
+  "expected": 1.85
+ },
+ {
+  "kwargs": {
+   "text": "0.1:1"
+  },
+  "expected": 0.1
+ },
+ {
+  "kwargs": {
+   "text": "10:1"
+  },
+  "expected": 10.0
+ },
+ {
+  "kwargs": {
+   "text": "0.10001:1"
+  },
+  "expected": 0.10001
+ },
+ {
+  "kwargs": {
+   "text": "9.999:1"
+  },
+  "expected": 9.999
+ },
+ {
+  "kwargs": {
+   "text": "1.7777777777777777:1"
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "16.0:9.0"
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "1e1:1"
+  },
+  "expected": 10.0
+ },
+ {
+  "kwargs": {
+   "text": "1.5e0:1"
+  },
+  "expected": 1.5
+ },
+ {
+  "kwargs": {
+   "text": "16:9.5"
+  },
+  "expected": 1.6842105263157894
+ },
+ {
+  "kwargs": {
+   "text": ""
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "abc"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16:"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": ":9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16:9:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "0:9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "9:0"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "0:0"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "-16:9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16:-9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": " 16:9"
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "16:9 "
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": " 16:9 "
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "16 : 9"
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "1:0.05"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "0.05:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "1:0.1"
+  },
+  "expected": 10.0
+ },
+ {
+  "kwargs": {
+   "text": "10.0001:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "100:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "1:100"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "inf:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "nan:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "1e400:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "0.1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16,9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16/9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16\\9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "＋16:9"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "16:9\n"
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "\t16:9"
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "text": "1:1:1"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "--1:2"
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "text": "0.0:1"
+  },
+  "expected": null
+ }
+]
