@@ -215,10 +215,22 @@ fn async_command_reply_and_property_observation_round_trip() {
         .start_file()
         .map(|start| start.playlist_entry_id)
         .unwrap_or_default();
-    assert!(
-        handle.get_property_f64("duration").unwrap_or_default() > 0.0,
-        "a loaded wave file reports a duration"
-    );
+    // `duration` may not be populated yet at the exact instant FILE_LOADED is
+    // delivered (demuxer header parsing finishes just after the event). Poll
+    // with a deadline and report the last real Result on timeout instead of
+    // masking errors with `unwrap_or_default()` in a single read.
+    let duration_deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let result = handle.get_property_f64("duration");
+        if matches!(&result, Ok(value) if *value > 0.0) {
+            break;
+        }
+        assert!(
+            Instant::now() < duration_deadline,
+            "a loaded wave file reports a duration; last result: {result:?}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let _ = start;
 
     // 3. `track-list` is a node array: the structure the session layer reads
