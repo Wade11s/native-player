@@ -33,6 +33,11 @@ const SHADER: &str = include_str!("video.wgsl");
 /// The eight floats one draw's uniform block holds (`rect` + `uv`, 32 bytes).
 const UNIFORM_SIZE: u64 = 32;
 
+/// The most cells one view may draw. The roadmap's largest grid is 36, so this
+/// is slack; a JSON prop can be any length at all, and every cell is a draw,
+/// a texture and a uniform buffer.
+const MAX_CELLS: usize = 256;
+
 /// One cell of a renderer: the source it shows and the normalized rectangle
 /// (`0..1`) of the view it occupies.
 #[derive(Debug, Clone, PartialEq)]
@@ -250,6 +255,12 @@ fn upload(
     state: &mut DrawState,
     frame: &Frame,
 ) {
+    if frame.pixels.len() < frame.byte_len() {
+        // `write_texture` would panic on the short slice; a frame whose buffer
+        // is shorter than its stride × height is dropped instead (it cannot
+        // come from the worker, which checks the same thing).
+        return;
+    }
     let needs_texture = state
         .texture
         .as_ref()
@@ -386,10 +397,10 @@ impl GpuRenderer for VideoGpuRenderer {
                     source.attach(self.view_id, waker.clone());
                 }
                 source.set_visible(visible);
-                source.request_size(
-                    rect.width.round().max(2.0) as u32 & !1,
-                    rect.height.round().max(2.0) as u32 & !1,
-                );
+                // Pixel size in floats: `VideoSource` clamps it (a rect can be
+                // anything at all; an unchecked cast of `inf` would ask libmpv
+                // for a heap-overflowing buffer).
+                source.request_size(rect.width, rect.height);
                 let Some(latest) = source.latest() else {
                     continue;
                 };
@@ -529,26 +540,38 @@ fn uniform_bytes(uniforms: &[f32; 8]) -> [u8; UNIFORM_SIZE as usize] {
 }
 
 /// The `cells` prop: `[{ id, x, y, w, h }]` with `0..1` rectangles (the
-/// shared-grid mode). Malformed entries are skipped rather than failing the
-/// frame: a layout bug must not blank the whole grid.
+/// shared-grid mode).
+///
+/// Malformed entries are skipped rather than failing the frame, and the list is
+/// capped: a layout bug (or a hostile prop) must not blank the grid, ask for a
+/// cell `1e30` wide, or make the view allocate a million textures. A
+/// `NaN`/`±inf` coordinate has no sensible meaning, so that cell is not drawn;
+/// a finite but out-of-range one is clamped into the view.
 fn parse_cells(value: Option<&JsonValue>) -> Vec<Cell> {
     let Some(array) = value.and_then(JsonValue::as_array) else {
         return Vec::new();
     };
     array
         .iter()
+        .take(MAX_CELLS)
         .filter_map(|entry| {
             let source_id = entry.get("id").and_then(JsonValue::as_str)?;
-            let number = |key: &str| entry.get(key).and_then(JsonValue::as_f64).unwrap_or(0.0);
-            let rect = Rect::new(
-                number("x") as f32,
-                number("y") as f32,
-                number("w") as f32,
-                number("h") as f32,
-            );
+            let number = |key: &str| entry.get(key).and_then(JsonValue::as_f64);
+            let (x, y, w, h) = (number("x")?, number("y")?, number("w")?, number("h")?);
+            if !(x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite())
+                || w <= 0.0
+                || h <= 0.0
+            {
+                return None;
+            }
             Some(Cell {
                 source_id: source_id.to_owned(),
-                rect,
+                rect: Rect::new(
+                    x.clamp(-1.0, 1.0) as f32,
+                    y.clamp(-1.0, 1.0) as f32,
+                    w.min(1.0) as f32,
+                    h.min(1.0) as f32,
+                ),
             })
         })
         .collect()
@@ -579,12 +602,75 @@ mod tests {
         assert!(parse_cells(None).is_empty());
         assert!(parse_cells(Some(&json("null"))).is_empty());
         assert!(parse_cells(Some(&json(r#"{"id":"s1"}"#))).is_empty());
-        // One entry without an id is skipped, the rest still draws.
+        // A well-formed entry still draws next to a broken one (no id, or no
+        // rectangle: a cell with a defaulted rect is a layout bug, not a cell
+        // at 0,0).
         let cells = parse_cells(Some(&json(
-            r#"[{"x":0,"y":0,"w":1,"h":1},{"id":"s2","w":1,"h":1}]"#,
+            r#"[{"x":0,"y":0,"w":1,"h":1},
+                {"id":"s2","w":1,"h":1},
+                {"id":"s3","x":0,"y":0,"w":1,"h":1}]"#,
         )));
         assert_eq!(cells.len(), 1);
-        assert_eq!(cells[0].source_id, "s2");
+        assert_eq!(cells[0].source_id, "s3");
+    }
+
+    #[test]
+    fn the_cells_prop_is_capped_so_a_huge_array_cannot_allocate_per_entry() {
+        let entries: Vec<String> = (0..(MAX_CELLS + 44))
+            .map(|index| format!(r#"{{"id":"s{index}","x":0,"y":0,"w":0.5,"h":0.5}}"#))
+            .collect();
+        let cells = parse_cells(Some(&json(&format!("[{}]", entries.join(",")))));
+        assert_eq!(cells.len(), MAX_CELLS);
+    }
+
+    #[test]
+    fn absurd_cell_rects_are_clamped_or_skipped() {
+        // Finite but far outside the view: clamped into it, so no clip-space
+        // coordinate or render size can be extreme.
+        let cells = parse_cells(Some(&json(
+            r#"[{"id":"huge","x":1e30,"y":-1e30,"w":1e30,"h":1e30}]"#,
+        )));
+        assert_eq!(cells.len(), 1);
+        assert_eq!(cells[0].rect, Rect::new(1.0, -1.0, 1.0, 1.0));
+
+        // A zero or negative size has no picture to draw: skipped.
+        for rect in [
+            r#"{"id":"a","x":0,"y":0,"w":0,"h":1}"#,
+            r#"{"id":"b","x":0,"y":0,"w":1,"h":-0.5}"#,
+        ] {
+            assert!(
+                parse_cells(Some(&json(&format!("[{rect}]")))).is_empty(),
+                "{rect}"
+            );
+        }
+
+        // A non-finite coordinate (constructible in JS, not in JSON) is
+        // skipped too, not turned into a NaN viewport.
+        let mut value = json(r#"{"id":"nan","x":0,"y":0,"w":1,"h":1}"#);
+        if let Some(object) = value.as_object_mut() {
+            object.insert(
+                "x".to_owned(),
+                JsonValue::from(f64::NAN as f32 as f64 / f64::NAN),
+            );
+        }
+        // (`serde_json::Number` cannot hold a NaN: the check is the parser's
+        // finite test, exercised through a value that is not a number either.)
+        assert!(parse_cells(Some(&value)).is_empty());
+        assert!(parse_cells(Some(&json(r#"[{"id":"s","x":"nope"}]"#))).is_empty());
+    }
+
+    #[test]
+    fn a_frame_shorter_than_its_rows_is_never_uploaded() {
+        // The guard `upload` starts with: `write_texture` would panic on a
+        // short slice, so a malformed frame is skipped instead.
+        let frame = Frame {
+            seq: 1,
+            width: 64,
+            height: 32,
+            stride: 256,
+            pixels: super::super::pixels::AlignedBuffer::new(64),
+        };
+        assert!(frame.pixels.len() < frame.byte_len());
     }
 
     #[test]

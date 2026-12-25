@@ -35,9 +35,11 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// The bytes a `write_texture` of this frame covers: `stride * height`.
+    /// The bytes a `write_texture` of this frame covers: `stride * height`,
+    /// saturating rather than wrapping (a shorter buffer is then caught by the
+    /// caller's length check).
     pub fn byte_len(&self) -> usize {
-        self.stride * self.height as usize
+        self.stride.saturating_mul(self.height as usize)
     }
 }
 

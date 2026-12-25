@@ -18,6 +18,63 @@ pub const BYTES_PER_PIXEL: usize = 4;
 /// for the fast SIMD path (`MPV_RENDER_PARAM_SW_STRIDE`).
 pub const SOFTWARE_ALIGNMENT: usize = 64;
 
+/// The smallest software render target side: a zero-width target is invalid
+/// for libmpv (`MPV_RENDER_PARAM_SW_SIZE`) and `wgpu` refuses a zero-sized
+/// texture, so every clamped size is at least this.
+pub const MIN_RENDER_SIDE: u32 = 2;
+
+/// The largest software render target side, mirroring upstream
+/// `aspect_calc.py`'s `_WHOLE_MAX_SIDE`: past what any sane display asks the
+/// software renderer for, and small enough that the stride arithmetic cannot
+/// overflow.
+pub const MAX_RENDER_SIDE: u32 = 16_000;
+
+/// The largest software render target in pixels, mirroring upstream
+/// `aspect_calc.py`'s `_WHOLE_MAX_PIXELS` (32 Mpix: a zoomed-in 4K picture is
+/// past it). A cell's request is scaled down to it, preserving the aspect.
+pub const MAX_RENDER_PIXELS: u64 = 32_000_000;
+
+/// A render target of `width` × `height` clamped into what the software
+/// renderer may be asked for: `2..=MAX_RENDER_SIDE` per side, **even** (four
+/// bytes per pixel stays 8-byte aligned for libmpv's scalers and `wgpu`
+/// copies), and at most [`MAX_RENDER_PIXELS`] in total.
+///
+/// `NaN`, `-inf` and non-positive values become [`MIN_RENDER_SIDE`] (a size
+/// nobody asked for must never become a huge allocation);
+/// `+inf` and values past the bound clamp to it. This is the **only** place a
+/// float becomes a render size: a cell rect or a prop can be anything, and an
+/// unchecked `as u32` on `f32::INFINITY` saturates to `u32::MAX` and turns
+/// `stride * height` into a heap overflow inside libmpv.
+pub fn sanitize_render_size(width: f32, height: f32) -> (u32, u32) {
+    let side = |value: f32| -> u32 {
+        if value.is_nan() || value <= 0.0 {
+            return MIN_RENDER_SIDE;
+        }
+        if value >= MAX_RENDER_SIDE as f32 {
+            return MAX_RENDER_SIDE;
+        }
+        // `value` is finite, positive and below the bound here.
+        (value as u32).max(MIN_RENDER_SIDE) & !1
+    };
+    let mut width = side(width).max(MIN_RENDER_SIDE);
+    let mut height = side(height).max(MIN_RENDER_SIDE);
+    if u64::from(width) * u64::from(height) > MAX_RENDER_PIXELS {
+        // Shrink both sides by the same factor so the picture keeps its shape;
+        // truncating (then masking to even) can only move the product down.
+        let factor = (MAX_RENDER_PIXELS as f64 / (f64::from(width) * f64::from(height))).sqrt();
+        width = ((f64::from(width) * factor) as u32).max(MIN_RENDER_SIDE) & !1;
+        height = ((f64::from(height) * factor) as u32).max(MIN_RENDER_SIDE) & !1;
+    }
+    (width, height)
+}
+
+/// The bytes one render target of `width` × `height` needs: the 256-byte
+/// stride times the height, checked, so no caller can compute a length that
+/// wrapped and hand libmpv a buffer smaller than the pixels it will write.
+pub fn render_target_bytes(width: u32, height: u32) -> Option<usize> {
+    stride_for_width(width).checked_mul(height as usize)
+}
+
 /// `value` rounded up to the next multiple of `alignment` (`alignment != 0`).
 pub fn align_up(value: usize, alignment: usize) -> usize {
     assert!(alignment > 0, "alignment must not be zero");
@@ -79,9 +136,17 @@ impl Rect {
         Self::new(0.0, 0.0, width, height)
     }
 
-    /// Whether it has an area worth drawing.
+    /// Whether it has an area worth drawing: a finite rectangle with a
+    /// positive size. A `NaN`/`±inf` component (a malformed prop) is not
+    /// drawable, so no clip-space coordinate or viewport is ever computed from
+    /// it.
     pub fn is_drawable(&self) -> bool {
-        self.width > 0.0 && self.height > 0.0
+        self.x.is_finite()
+            && self.y.is_finite()
+            && self.width.is_finite()
+            && self.height.is_finite()
+            && self.width > 0.0
+            && self.height > 0.0
     }
 
     /// The same rectangle in a view of `view` pixels: a normalized cell rect
@@ -348,6 +413,71 @@ mod tests {
     fn normalized_cell_rects_scale_to_pixels() {
         let cell = Rect::new(0.5, 0.5, 0.5, 0.5).scaled(1280, 800);
         assert_eq!(cell, Rect::new(640.0, 400.0, 640.0, 400.0));
+    }
+
+    #[test]
+    fn a_sane_size_is_kept_and_made_even() {
+        assert_eq!(sanitize_render_size(1280.0, 720.0), (1280, 720));
+        // Odd sides round down (the cell then stretches by at most one pixel).
+        assert_eq!(sanitize_render_size(1001.0, 701.0), (1000, 700));
+        assert_eq!(sanitize_render_size(0.5, 0.5), (2, 2));
+        assert_eq!(sanitize_render_size(3.0, 3.0), (2, 2));
+    }
+
+    #[test]
+    fn a_non_finite_or_negative_size_never_becomes_a_huge_allocation() {
+        // `NaN` and `-inf` mean "no size": the minimum, never a cast to
+        // `u32::MAX`.
+        assert_eq!(sanitize_render_size(f32::NAN, f32::NAN), (2, 2));
+        assert_eq!(sanitize_render_size(f32::NEG_INFINITY, 10.0), (2, 10));
+        assert_eq!(sanitize_render_size(-100.0, -1.0), (2, 2));
+        assert_eq!(sanitize_render_size(0.0, 0.0), (2, 2));
+        // `+inf` and absurd finite values clamp to the bounds.
+        for width in [f32::INFINITY, 1e12, 1e30, 16000.0, 16001.0] {
+            let (w, h) = sanitize_render_size(width, width);
+            assert!(w <= MAX_RENDER_SIDE && h <= MAX_RENDER_SIDE, "{width}: {w}x{h}");
+            assert_eq!(w % 2, 0);
+            assert_eq!(h % 2, 0);
+            assert!(w >= MIN_RENDER_SIDE && h >= MIN_RENDER_SIDE);
+            assert!(u64::from(w) * u64::from(h) <= MAX_RENDER_PIXELS);
+        }
+    }
+
+    #[test]
+    fn the_pixel_budget_scales_both_sides_and_keeps_the_aspect() {
+        let (w, h) = sanitize_render_size(8000.0, 8000.0);
+        assert!(u64::from(w) * u64::from(h) <= MAX_RENDER_PIXELS);
+        assert_eq!(w % 2, 0);
+        assert_eq!(h % 2, 0);
+        assert!((i64::from(w) - i64::from(h)).abs() <= 2, "{w}x{h} lost its shape");
+        // A wide cell keeps its shape too.
+        let (w, h) = sanitize_render_size(16000.0, 4000.0);
+        assert_eq!((w, h), (11312, 2828));
+        assert!(u64::from(w) * u64::from(h) <= MAX_RENDER_PIXELS);
+    }
+
+    #[test]
+    fn every_sanitized_size_has_a_buffer_length_that_fits_and_is_enough() {
+        for (w, h) in [
+            sanitize_render_size(1.0, 1.0),
+            sanitize_render_size(1920.0, 1080.0),
+            sanitize_render_size(f32::INFINITY, f32::INFINITY),
+            sanitize_render_size(16000.0, 16000.0),
+            sanitize_render_size(f32::NAN, 1e30),
+        ] {
+            let bytes = render_target_bytes(w, h).expect("a sanitized size always fits");
+            assert_eq!(bytes, stride_for_width(w) * h as usize);
+            assert_eq!(bytes % SOFTWARE_ALIGNMENT, 0);
+            // The very buffer the worker allocates is exactly this length.
+            assert!(AlignedBuffer::new(bytes).len() >= bytes);
+        }
+    }
+
+    #[test]
+    fn unsanitized_sizes_report_overflow_instead_of_wrapping() {
+        // The reason `sanitize_render_size` exists: these come out `None`
+        // rather than as a small wrapped length.
+        assert_eq!(render_target_bytes(u32::MAX, u32::MAX), None);
     }
 
     #[test]

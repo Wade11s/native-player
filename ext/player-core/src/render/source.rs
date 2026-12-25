@@ -30,7 +30,9 @@ use nsh_gpu::GpuWaker;
 use crate::ffi::abi;
 use crate::ffi::{LoadedLibmpv, MpvEventSnapshot, MpvHandle, MpvRenderContext, RenderParams};
 
-use super::pixels::{frame_len, software_format, stride_for_width};
+use super::pixels::{
+    render_target_bytes, sanitize_render_size, software_format, stride_for_width,
+};
 use super::ring::{Frame, FrameRing};
 
 /// How long a divider drag may keep changing the render size before the
@@ -41,6 +43,12 @@ pub const RESIZE_QUIET: Duration = Duration::from_millis(150);
 /// The render target size used until the view reports a size and the video
 /// reports its own.
 const DEFAULT_TARGET: (u32, u32) = (640, 360);
+
+/// How long a teardown waits for a thread that must finish before the core can
+/// be terminated (upstream `STOP_WAIT_MS`): past it, the thread is taken to be
+/// stuck in a driver call and is left behind rather than freezing the app
+/// (SPEC §7.3.5).
+const STOP_WAIT: Duration = Duration::from_secs(5);
 
 /// mpv options set **before** `mpv_initialize` for a software-render
 /// playback handle (SPEC §7.2, cross-checked against upstream
@@ -186,8 +194,11 @@ struct Requested {
 }
 
 impl Requested {
-    fn set(&mut self, width: u32, height: u32) {
-        let size = (width.max(2), height.max(2));
+    /// Record a requested render size, clamped to what the software renderer
+    /// may be asked for (see [`sanitize_render_size`]): the value comes from a
+    /// cell's box in float pixels, so it can be anything at all.
+    fn set(&mut self, width: f32, height: f32) {
+        let size = sanitize_render_size(width, height);
         if self.size != Some(size) {
             self.size = Some(size);
             self.changed_at = Some(Instant::now());
@@ -295,49 +306,68 @@ impl VideoSource {
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
         let format = software_format(has_zimg);
-        let worker = {
-            let handle = Arc::clone(&handle);
-            let shared = Arc::clone(&shared);
-            let ring = Arc::clone(&ring);
-            std::thread::Builder::new()
-                .name(format!("mpv-render-{id}"))
-                .spawn(move || render_worker(handle, shared, ring, format, ready_tx, done_tx))
-                .map_err(|error| format!("spawn render worker: {error}"))?
+        let worker = match std::thread::Builder::new()
+            .name(format!("mpv-render-{id}"))
+            .spawn({
+                let handle = Arc::clone(&handle);
+                let shared = Arc::clone(&shared);
+                let ring = Arc::clone(&ring);
+                move || render_worker(handle, shared, ring, format, ready_tx, done_tx)
+            }) {
+            Ok(worker) => worker,
+            Err(error) => {
+                // No thread was started; the core exists but was never played,
+                // so terminating it is all that is left to do.
+                if let Ok(handle) = Arc::try_unwrap(handle) {
+                    terminate_in_background(handle);
+                }
+                return Err(format!("spawn render worker: {error}"));
+            }
         };
-        match ready_rx.recv_timeout(Duration::from_secs(5)) {
+
+        // Every failure from here on runs the same teardown: stop the threads
+        // with bounds, free the render context on its own thread, and
+        // terminate the core on a background thread. No path leaks a worker or
+        // an mpv core (a half-open source is a full one until it is undone).
+        let mut opening = Opening {
+            handle: Arc::clone(&handle),
+            shared: Arc::clone(&shared),
+            ring: Arc::clone(&ring),
+            worker: Some(worker),
+            worker_done: Some(done_rx),
+            events: None,
+        };
+        match ready_rx.recv_timeout(STOP_WAIT) {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
-                shared.closing.store(true, Ordering::SeqCst);
-                shared.signal.notify();
-                let _ = worker.join();
+                opening.abort();
                 return Err(error);
             }
             Err(error) => {
-                shared.closing.store(true, Ordering::SeqCst);
-                shared.signal.notify();
-                let _ = worker.join();
+                opening.abort();
                 return Err(format!("render context was not ready: {error}"));
             }
         }
 
-        let events = {
-            let handle = Arc::clone(&handle);
-            let shared = Arc::clone(&shared);
-            std::thread::Builder::new()
-                .name(format!("mpv-events-{id}"))
-                .spawn(move || event_worker(handle, shared))
-                .map_err(|error| format!("spawn event thread: {error}"))?
-        };
+        match std::thread::Builder::new()
+            .name(format!("mpv-events-{id}"))
+            .spawn({
+                let handle = Arc::clone(&handle);
+                let shared = Arc::clone(&shared);
+                move || event_worker(handle, shared)
+            }) {
+            Ok(events) => opening.events = Some(events),
+            Err(error) => {
+                opening.abort();
+                return Err(format!("spawn event thread: {error}"));
+            }
+        }
 
         // The path is one argument of an argument array, never a shell
         // string: a name starting with `-` cannot become an option
         // (SPEC §7.2).
         if let Err(error) = handle.command_async(0, &["loadfile", &path, "replace"]) {
-            shared.closing.store(true, Ordering::SeqCst);
-            shared.signal.notify();
-            handle.wakeup();
-            let _ = worker.join();
-            let _ = events.join();
+            opening.abort();
             return Err(format!("loadfile: {error}"));
         }
 
@@ -347,9 +377,9 @@ impl VideoSource {
             handle: Mutex::new(Some(handle)),
             shared,
             ring,
-            worker: Mutex::new(Some(worker)),
-            events: Mutex::new(Some(events)),
-            worker_done: Mutex::new(Some(done_rx)),
+            worker: Mutex::new(opening.worker.take()),
+            events: Mutex::new(opening.events.take()),
+            worker_done: Mutex::new(opening.worker_done.take()),
         })
     }
 
@@ -406,8 +436,9 @@ impl VideoSource {
     }
 
     /// Ask the software renderer for a render target of this pixel size
-    /// (applied after [`RESIZE_QUIET`] of quiet).
-    pub fn request_size(&self, width: u32, height: u32) {
+    /// (applied after [`RESIZE_QUIET`] of quiet). `NaN`, infinities and absurd
+    /// values are clamped by [`sanitize_render_size`].
+    pub fn request_size(&self, width: f32, height: f32) {
         let mut requested = self.requested();
         requested.set(width, height);
     }
@@ -457,43 +488,25 @@ impl VideoSource {
     /// libmpv requires) and terminate the core on a background thread with a
     /// bounded wait (SPEC §7.3 close order).
     pub fn shutdown(&self) {
-        self.shared.closing.store(true, Ordering::SeqCst);
-        self.shared.signal.notify();
-        let handle = self.handle();
-        if let Some(handle) = &handle {
-            handle.wakeup();
-        }
-        // The render worker frees the context, which can block in a GPU driver
-        // call: wait for its word with a bound, and leave it rather than hold
-        // the app up for good (upstream `STOP_WAIT_MS`, SPEC §7.3.5).
-        let done = self
+        let Some(handle) = self.handle() else {
+            // Already shut down.
+            return;
+        };
+        let worker = self.worker.lock().ok().and_then(|mut worker| worker.take());
+        let worker_done = self
             .worker_done
             .lock()
             .ok()
             .and_then(|mut done| done.take());
-        let finished = done.is_some_and(|done| done.recv_timeout(Duration::from_secs(5)).is_ok());
-        let worker = self.worker.lock().ok().and_then(|mut worker| worker.take());
-        if finished {
-            if let Some(worker) = worker {
-                let _ = worker.join();
-            }
-        } else {
-            eprintln!("nativeplayer: the render worker did not stop within 5 s; leaving it");
-            // Its `Arc<MpvHandle>` keeps the core alive, so the `try_unwrap`
-            // below fails and nothing is destroyed under it.
-            drop(worker);
-        }
         let events = self.events.lock().ok().and_then(|mut events| events.take());
-        if let Some(events) = events {
-            let _ = events.join();
-        }
+        let stopped = stop_threads(&handle, &self.shared, worker, worker_done, events);
         self.ring.clear();
         self.wakers().clear();
-        // Every thread is joined and the render context freed, so this is the
+        // The threads are joined and the render context freed, so this is the
         // last `Arc<MpvHandle>`: `try_unwrap` gives back the handle whose
-        // `terminate_destroy` consumes it. If a stray clone outlived its
-        // thread (a bug), dropping the `Arc` still calls `mpv_destroy`, so the
-        // core never leaks either way.
+        // `terminate_destroy` consumes it. If a thread could not be stopped (a
+        // stuck driver call), its own clone is still alive: dropping ours
+        // leaves the core to that thread rather than destroying it underneath.
         drop(handle);
         let handle = self
             .handle
@@ -501,6 +514,10 @@ impl VideoSource {
             .unwrap_or_else(|error| error.into_inner())
             .take();
         if let Some(handle) = handle {
+            if !stopped {
+                eprintln!("nativeplayer: leaving the mpv core to its stuck render worker");
+                return;
+            }
             match Arc::try_unwrap(handle) {
                 Ok(handle) => terminate_in_background(handle),
                 Err(handle) => {
@@ -547,6 +564,79 @@ impl Drop for VideoSource {
     }
 }
 
+/// Stop a source's threads, waiting for the render worker with a bound: only
+/// once it has freed its render context (its word on `worker_done`) may the
+/// core be terminated (SPEC §7.3 close order). Returns whether they stopped in
+/// time; when they did not, the caller must leave the core alone — the worker's
+/// own `Arc<MpvHandle>` keeps it alive.
+fn stop_threads(
+    handle: &MpvHandle,
+    shared: &Shared,
+    worker: Option<JoinHandle<()>>,
+    worker_done: Option<std::sync::mpsc::Receiver<()>>,
+    events: Option<JoinHandle<()>>,
+) -> bool {
+    shared.closing.store(true, Ordering::SeqCst);
+    shared.signal.notify();
+    handle.wakeup();
+    // The render worker frees the context, which can block in a driver call:
+    // wait for its word rather than join it blindly.
+    let finished = worker_done.is_some_and(|done| done.recv_timeout(STOP_WAIT).is_ok());
+    if finished {
+        if let Some(worker) = worker {
+            let _ = worker.join();
+        }
+    } else {
+        eprintln!("nativeplayer: the render worker did not stop within 5 s; leaving it");
+        // Dropped detached: its `Arc<MpvHandle>` outlives this source.
+    }
+    // The event thread only ever waits 100 ms on `mpv_wait_event` and checks
+    // `closing` each round, so joining it cannot hang on mpv.
+    if let Some(events) = events {
+        let _ = events.join();
+    }
+    finished
+}
+
+/// A source that is opening but not yet returned: every early error runs
+/// [`Opening::abort`], so a half-open source never leaks a render worker thread
+/// or an mpv core.
+struct Opening {
+    handle: Arc<MpvHandle>,
+    shared: Arc<Shared>,
+    ring: Arc<FrameRing>,
+    worker: Option<JoinHandle<()>>,
+    worker_done: Option<std::sync::mpsc::Receiver<()>>,
+    events: Option<JoinHandle<()>>,
+}
+
+impl Opening {
+    /// Undo a half-open source: stop both threads (bounded), free the render
+    /// context on the render worker, then terminate the core in the background.
+    fn abort(self) {
+        let stopped = stop_threads(
+            &self.handle,
+            &self.shared,
+            self.worker,
+            self.worker_done,
+            self.events,
+        );
+        self.ring.clear();
+        if !stopped {
+            // The worker still owns the core's lifetime; nothing may be
+            // destroyed under it.
+            return;
+        }
+        match Arc::try_unwrap(self.handle) {
+            Ok(handle) => terminate_in_background(handle),
+            Err(handle) => {
+                eprintln!("nativeplayer: a failed open left a handle reference behind");
+                drop(handle);
+            }
+        }
+    }
+}
+
 /// `mpv_terminate_destroy` blocks until the core is down, so it never runs on
 /// the thread that called `shutdown` (the JS thread). The wait here is
 /// bounded: a core that will not stop is logged and left to finish on its own
@@ -560,7 +650,7 @@ fn terminate_in_background(handle: MpvHandle) {
             let _ = done_tx.send(());
         });
     match spawned {
-        Ok(thread) => match done_rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(thread) => match done_rx.recv_timeout(STOP_WAIT) {
             Ok(()) => {
                 let _ = thread.join();
             }
@@ -638,8 +728,23 @@ fn render_worker(
             continue;
         }
 
+        // The size came through `sanitize_render_size`, and the length is
+        // checked: libmpv writes `stride * height` bytes, so a wrapped length
+        // would be a heap overflow inside mpv, not a Rust panic.
+        let Some(needed) = render_target_bytes(width, height) else {
+            note_error(&shared, &mut last_error, "render target size overflowed usize");
+            continue;
+        };
         let stride = stride_for_width(width);
-        let mut buffer = ring.take_buffer(frame_len(width, height));
+        let mut buffer = ring.take_buffer(needed);
+        if buffer.len() < needed {
+            note_error(
+                &shared,
+                &mut last_error,
+                "render buffer shorter than stride * height",
+            );
+            continue;
+        }
         let mut draw = RenderParams::new();
         draw.push_sw_size(width as std::ffi::c_int, height as std::ffi::c_int);
         draw.push_sw_format(format);
@@ -699,6 +804,7 @@ fn choose_target(shared: &Shared, applied: Option<(u32, u32)>) -> (u32, u32) {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         match (requested.size, requested.changed_at) {
+            // Already sanitized when it was set.
             (Some(size), Some(changed_at)) if changed_at.elapsed() >= RESIZE_QUIET => Some(size),
             _ => None,
         }
@@ -709,10 +815,13 @@ fn choose_target(shared: &Shared, applied: Option<(u32, u32)>) -> (u32, u32) {
     if let Some(size) = applied {
         return size;
     }
+    // The video's own `width`/`height` come from mpv as `i64`; they are
+    // clamped here as well so no path reaches libmpv with a size it cannot
+    // take (a broken stream can report anything).
     let width = shared.source_width.load(Ordering::SeqCst);
     let height = shared.source_height.load(Ordering::SeqCst);
     if width > 0 && height > 0 {
-        (width, height)
+        sanitize_render_size(width as f32, height as f32)
     } else {
         DEFAULT_TARGET
     }
@@ -814,6 +923,7 @@ fn read_property(event: &MpvEventSnapshot, shared: &Shared) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::pixels::{MAX_RENDER_PIXELS, MAX_RENDER_SIDE, MIN_RENDER_SIDE};
     use super::*;
 
     #[test]
@@ -859,11 +969,106 @@ mod tests {
         unsafe { drop(Arc::from_raw(raw)) };
     }
 
+    /// Load the real library, or skip where there is none (CI).
+    fn loaded_libmpv_or_skip(test: &str) -> Option<LoadedLibmpv> {
+        match LoadedLibmpv::load() {
+            Ok(library) => Some(library),
+            Err(error) => {
+                eprintln!("SKIP {test}: libmpv unavailable ({}): {error}", error.problem_kind());
+                None
+            }
+        }
+    }
+
+    #[test]
+    fn aborting_a_half_open_source_stops_its_threads_and_its_core() {
+        // The teardown every failed `open` runs: both threads stopped (the
+        // render worker's word waited for, bounded), then the core terminated
+        // in the background. A thread that will not stop must not hang it.
+        let Some(library) = loaded_libmpv_or_skip("aborting_a_half_open_source") else {
+            return;
+        };
+        let handle = Arc::new(
+            library
+                .create_silent_probe_handle()
+                .expect("a silent probe handle"),
+        );
+        let shared = Arc::new(Shared::new());
+        let ring = Arc::new(FrameRing::new());
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let worker = {
+            let shared = Arc::clone(&shared);
+            std::thread::spawn(move || {
+                while !shared.closing.load(Ordering::SeqCst) {
+                    shared.signal.wait(Duration::from_millis(20));
+                }
+                // Stands in for "the render context is freed".
+                let _ = done_tx.send(());
+            })
+        };
+        let events = {
+            let handle = Arc::clone(&handle);
+            let shared = Arc::clone(&shared);
+            std::thread::spawn(move || {
+                while !shared.closing.load(Ordering::SeqCst) {
+                    let _ = handle.wait_event(0.05);
+                }
+            })
+        };
+        let opening = Opening {
+            handle,
+            shared,
+            ring,
+            worker: Some(worker),
+            worker_done: Some(done_rx),
+            events: Some(events),
+        };
+        let started = Instant::now();
+        opening.abort();
+        assert!(
+            started.elapsed() < STOP_WAIT,
+            "aborting a half-open source blocked for {:?}",
+            started.elapsed()
+        );
+    }
+
     #[test]
     fn a_null_update_callback_data_is_ignored() {
         // SAFETY: the callback must tolerate a missing payload rather than
         // dereference NULL from an mpv thread.
         unsafe { on_update(std::ptr::null_mut()) };
+    }
+
+    #[test]
+    fn a_requested_size_is_clamped_before_it_can_reach_libmpv() {
+        // A view's box in float pixels can be anything; a size must never be
+        // `NaN`, zero, odd, or past what `stride * height` may allocate.
+        let mut requested = Requested::default();
+        requested.set(f32::NAN, f32::INFINITY);
+        assert_eq!(requested.size, Some((MIN_RENDER_SIDE, MAX_RENDER_SIDE)));
+        requested.set(-5.0, 0.0);
+        assert_eq!(requested.size, Some((MIN_RENDER_SIDE, MIN_RENDER_SIDE)));
+        requested.set(1e30, 1e30);
+        let (width, height) = requested.size.expect("a size was set");
+        assert!(width <= MAX_RENDER_SIDE && height <= MAX_RENDER_SIDE);
+        assert!(u64::from(width) * u64::from(height) <= MAX_RENDER_PIXELS);
+        // An unchanged request keeps its quiet-period timestamp.
+        requested.set(1e30, 1e30);
+        let changed = requested.changed_at;
+        requested.set(1e30, 1e30);
+        assert_eq!(requested.changed_at, changed);
+    }
+
+    #[test]
+    fn an_absurd_video_size_from_mpv_is_clamped_too() {
+        let shared = Shared::new();
+        shared.source_width.store(u32::MAX, Ordering::SeqCst);
+        shared.source_height.store(u32::MAX, Ordering::SeqCst);
+        let (width, height) = choose_target(&shared, None);
+        assert!(width <= MAX_RENDER_SIDE && height <= MAX_RENDER_SIDE);
+        assert!(u64::from(width) * u64::from(height) <= MAX_RENDER_PIXELS);
+        assert_eq!(width % 2, 0);
+        assert_eq!(height % 2, 0);
     }
 
     #[test]
@@ -879,7 +1084,7 @@ mod tests {
             .requested
             .lock()
             .unwrap()
-            .set(800, 450);
+            .set(800.0, 450.0);
         assert_eq!(choose_target(&shared, Some((640, 360))), (640, 360));
         // The first target ever has nothing to hold on to: the request wins
         // only after the quiet period too, so a mount does not allocate twice.
