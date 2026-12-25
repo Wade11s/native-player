@@ -462,7 +462,7 @@ test("Mini's seek line obeys the playlist's seek_bar part", () => {
   expect(keepsBar.hasSeekLine()).toBe(true);
 
   // The playlist turned the bar off: Mini has no line either
-  // (`_sync_seek_line`'s `_has_bar_part`, `video_overlay.py:1324-1336`).
+  // (`_sync_seek_line`'s `_has_bar_part`, `video_overlay.py:1324-1335`).
   const withoutBar = createCellOverlayController({
     settings: {
       ...DEFAULT_SETTINGS,

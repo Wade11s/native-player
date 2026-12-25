@@ -565,7 +565,7 @@ export function createCellOverlayController(
     // The size allows some parts; the playlist allows some; both must agree.
     // `seek_line` is Mini's bar, not an `OverlayPart`, so the playlist's
     // `seek_bar` setting gates it (`_sync_seek_line`'s `_has_bar_part`,
-    // `video_overlay.py:1077-1078` and `1324-1336`).
+    // `video_overlay.py:1077-1078` and `1324-1335`).
     const allowed = answer.value.parts;
     const chosen = rules.parts.filter((part) => allowed.includes(part));
     parts.set(chosen);
