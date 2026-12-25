@@ -1,0 +1,541 @@
+//! The real libmpv adapter: one handle, one event thread, the SPEC §7.3
+//! teardown order.
+//!
+//! This is the only file in the engine that touches libmpv. It mirrors the
+//! P0.3 source layer (`render/source.rs`) deliberately: the same single
+//! `mpv_wait_event` thread per handle (ADR
+//! `0000-libmpv-dynamic-loading.md` §10), the same `mpv_wakeup` on close, and
+//! the same rule that `mpv_terminate_destroy` runs on a background thread with
+//! a bounded wait and is abandoned rather than blocking the app.
+//!
+//! Two option decisions worth the paragraph:
+//!
+//! - **`pause=yes` before `mpv_initialize`.** A session's `loadfile` then
+//!   starts paused, so a state machine command (`play`) is the only thing that
+//!   makes sound; a session opened with `autoplay` issues exactly one `play`
+//!   right after the load. Without it, a file would start playing before the
+//!   session had applied the mute/volume the UI shows.
+//! - **No `vo` option at all.** libmpv picks its render API output when a
+//!   render context attaches (SPEC §7.2); the P0.3 bridge owns that, and a
+//!   playback handle must never end up with `vo=null`.
+//!
+//! Every command goes through `mpv_command_async` with an argument **array**
+//! (`["loadfile", path, "replace"]`), never a concatenated string: a path with
+//! spaces, quotes, `#`, `%` or a leading `-` cannot be reinterpreted as an
+//! option or a shell word (SPEC §5.6).
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use crate::ffi::{abi, LoadedLibmpv, MpvError, MpvEventSnapshot, MpvHandle};
+
+use super::backend::{BackendError, BackendEvent, BackendEventKind, EndFileReason, EventSink, MpvBackend};
+use super::model::{MediaSource, TrackKind, DEFAULT_MUTED, DEFAULT_VOLUME_MAX_PERCENT};
+
+/// How long one `mpv_wait_event` waits before the loop re-checks the closing
+/// flag: short enough that a close never waits on mpv, long enough not to spin.
+const EVENT_WAIT_SECONDS: f64 = 0.2;
+/// The bounded wait of the SPEC §7.3.5 teardown (upstream's abandon rule).
+const STOP_WAIT: Duration = Duration::from_secs(5);
+
+/// State shared with the event thread. Nothing here needs the session lock,
+/// so the event thread never competes with commands.
+struct Shared {
+    closing: AtomicBool,
+    generation: AtomicU64,
+    sink: Mutex<Option<EventSink>>,
+}
+
+impl Shared {
+    fn sink(&self) -> Option<EventSink> {
+        self.sink
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    fn emit(&self, kind: BackendEventKind) {
+        let generation = self.generation.load(Ordering::SeqCst);
+        if let Some(sink) = self.sink() {
+            sink(BackendEvent::new(generation, kind));
+        }
+    }
+}
+
+/// A session's real libmpv player.
+pub struct RealMpvBackend {
+    state: Arc<Shared>,
+    handle: Mutex<Option<Arc<MpvHandle>>>,
+    events: Mutex<Option<JoinHandle<()>>>,
+    library_path: String,
+}
+
+impl std::fmt::Debug for RealMpvBackend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RealMpvBackend")
+            .field("library", &self.library_path)
+            .field("closing", &self.state.closing.load(Ordering::SeqCst))
+            .finish()
+    }
+}
+
+impl RealMpvBackend {
+    /// Create the handle, initialize it with the session's defaults, and start
+    /// its one event thread.
+    pub fn open(source: &MediaSource) -> Result<Arc<Self>, BackendError> {
+        Self::open_with_options(source, &[])
+    }
+
+    /// [`RealMpvBackend::open`] with extra pre-initialize options.
+    ///
+    /// `ao=null` lives here, not in the app's defaults: a playback handle must
+    /// keep the system audio output (SPEC §7.2), while an automated run — the
+    /// integration test in `tests/real_session.rs` — must be able to prove
+    /// playback without ever making a sound.
+    pub fn open_with_options(
+        _source: &MediaSource,
+        extra_options: &[(&str, &str)],
+    ) -> Result<Arc<Self>, BackendError> {
+        let library = LoadedLibmpv::load().map_err(|error| BackendError::local(error.to_string()))?;
+        let library_path = library.path().to_owned();
+        // Percent strings, because every option mpv takes from us is a string;
+        // the played volume is `min(request, cap)` and the default cap is 100
+        // (SPEC §6.4).
+        let volume = format!("{DEFAULT_VOLUME_MAX_PERCENT}");
+        let mute = if DEFAULT_MUTED { "yes" } else { "no" };
+        let mut options = vec![
+            ("pause", "yes"),
+            ("load-scripts", "no"),
+            ("keep-open", "yes"),
+            ("volume", volume.as_str()),
+            ("mute", mute),
+        ];
+        options.extend_from_slice(extra_options);
+        let handle = library
+            .create_initialized_handle(options)
+            .map_err(to_backend_error)?;
+        let handle = Arc::new(handle);
+
+        let state = Arc::new(Shared {
+            closing: AtomicBool::new(false),
+            generation: AtomicU64::new(1),
+            sink: Mutex::new(None),
+        });
+        let events = std::thread::Builder::new()
+            .name("mpv-session-events".to_owned())
+            .spawn({
+                let handle = Arc::clone(&handle);
+                let state = Arc::clone(&state);
+                move || event_worker(handle, state)
+            })
+            .map_err(|error| BackendError::local(format!("spawn the event thread: {error}")))?;
+
+        Ok(Arc::new(Self {
+            state,
+            handle: Mutex::new(Some(handle)),
+            events: Mutex::new(Some(events)),
+            library_path,
+        }))
+    }
+
+    /// The dylib backing this session (Checkup and logs).
+    pub fn library_path(&self) -> &str {
+        &self.library_path
+    }
+
+    fn handle(&self) -> Option<Arc<MpvHandle>> {
+        self.handle
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    fn events(&self) -> MutexGuard<'_, Option<JoinHandle<()>>> {
+        self.events
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// One async mpv command with an argv array.
+    fn command(&self, args: &[&str]) -> Result<(), BackendError> {
+        let Some(handle) = self.handle() else {
+            return Err(BackendError::local("the player was shut down"));
+        };
+        handle
+            .command_async(0, args)
+            .map_err(to_backend_error)
+    }
+
+    fn set(&self, name: &str, value: &str) -> Result<(), BackendError> {
+        self.command(&["set", name, value])
+    }
+}
+
+impl MpvBackend for RealMpvBackend {
+    fn load(&self, source: &MediaSource) -> Result<(), BackendError> {
+        // Per-source options first: they must be in place when the file opens
+        // (SPEC §7.8's timing rule for tracks and devices).
+        for (name, value) in &source.options {
+            self.set(name, value)?;
+        }
+        self.command(&["loadfile", &source.uri, "replace"])
+    }
+
+    fn play(&self) -> Result<(), BackendError> {
+        self.set("pause", "no")
+    }
+
+    fn pause(&self) -> Result<(), BackendError> {
+        self.set("pause", "yes")
+    }
+
+    fn stop(&self) -> Result<(), BackendError> {
+        self.command(&["stop"])
+    }
+
+    fn seek_absolute_ms(&self, position_ms: i64, exact: bool) -> Result<(), BackendError> {
+        let seconds = format!("{:.3}", position_ms.max(0) as f64 / 1000.0);
+        let flags = if exact { "absolute+exact" } else { "absolute" };
+        self.command(&["seek", seconds.as_str(), flags])
+    }
+
+    fn seek_relative_ms(&self, delta_ms: i64, exact: bool) -> Result<(), BackendError> {
+        let seconds = format!("{:.3}", delta_ms as f64 / 1000.0);
+        let flags = if exact { "relative+exact" } else { "relative" };
+        self.command(&["seek", seconds.as_str(), flags])
+    }
+
+    fn set_volume_percent(&self, percent: f64) -> Result<(), BackendError> {
+        let value = format!("{:.2}", percent.clamp(0.0, 200.0));
+        self.set("volume", &value)
+    }
+
+    fn set_muted(&self, muted: bool) -> Result<(), BackendError> {
+        self.set("mute", if muted { "yes" } else { "no" })
+    }
+
+    fn set_rate(&self, rate: f64) -> Result<(), BackendError> {
+        let value = format!("{rate:.4}");
+        self.set("speed", &value)
+    }
+
+    fn select_track(&self, kind: TrackKind, id: Option<i64>) -> Result<(), BackendError> {
+        match id {
+            Some(id) => {
+                let value = id.to_string();
+                self.set(kind.property(), &value)
+            }
+            None => self.set(kind.property(), "no"),
+        }
+    }
+
+    fn wake(&self) {
+        if let Some(handle) = self.handle() {
+            // Interrupt the event thread's `mpv_wait_event` at once
+            // (SPEC §7.3.3).
+            handle.wakeup();
+        }
+    }
+
+    fn set_event_sink(&self, sink: EventSink) {
+        *self
+            .state
+            .sink
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(sink);
+    }
+
+    fn set_generation(&self, generation: u64) {
+        self.state.generation.store(generation, Ordering::SeqCst);
+    }
+
+    fn shutdown(&self) {
+        self.begin_teardown();
+        if let Some(events) = self.events().take() {
+            // After a non-blocking shutdown this is the detached teardown
+            // thread (bounded by its own terminate wait); otherwise it is the
+            // event loop, which waits at most one `EVENT_WAIT_SECONDS` before
+            // it sees the closing flag.
+            let _ = events.join();
+        }
+        if let Some(handle) = self
+            .handle
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            match Arc::try_unwrap(handle) {
+                Ok(handle) => terminate_in_background(handle),
+                Err(handle) => {
+                    // A stuck event thread still owns a reference: leave the
+                    // core to it rather than destroying it underneath
+                    // (SPEC §7.3.5).
+                    eprintln!("nativeplayer: a handle reference outlived its event thread");
+                    drop(handle);
+                }
+            }
+        }
+    }
+
+    fn shutdown_nonblocking(&self) {
+        self.begin_teardown();
+        let handle = self
+            .handle
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        let events = self.events().take();
+        let spawned = std::thread::Builder::new()
+            .name("mpv-session-teardown".to_owned())
+            .spawn(move || {
+                if let Some(events) = events {
+                    let _ = events.join();
+                }
+                if let Some(handle) = handle
+                    && let Ok(handle) = Arc::try_unwrap(handle)
+                {
+                    handle.terminate_destroy();
+                }
+            });
+        match spawned {
+            // Kept so a later blocking `shutdown` (the quit teardown thread)
+            // can wait for the core to be down, bounded by the terminate wait.
+            Ok(thread) => *self.events() = Some(thread),
+            Err(error) => {
+                eprintln!("nativeplayer: cannot spawn the mpv teardown thread: {error}");
+            }
+        }
+    }
+
+    fn is_alive(&self) -> bool {
+        !self.state.closing.load(Ordering::SeqCst)
+    }
+}
+
+impl RealMpvBackend {
+    /// Flag closing and wake the event thread: no command may reach the handle
+    /// afterwards, because the session set `is_closing` under its own lock
+    /// before calling this.
+    fn begin_teardown(&self) {
+        self.state.closing.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.handle() {
+            handle.wakeup();
+        }
+    }
+}
+
+/// `mpv_terminate_destroy` blocks until the core is down, so it never runs on
+/// the thread that asked to close; the wait is bounded and a stuck core is
+/// logged and left to finish on its own (SPEC §7.3.5).
+fn terminate_in_background(handle: MpvHandle) {
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    let spawned = std::thread::Builder::new()
+        .name("mpv-session-terminate".to_owned())
+        .spawn(move || {
+            handle.terminate_destroy();
+            let _ = done_tx.send(());
+        });
+    match spawned {
+        Ok(thread) => match done_rx.recv_timeout(STOP_WAIT) {
+            Ok(()) => {
+                let _ = thread.join();
+            }
+            Err(_) => {
+                // Detached on purpose: joining it would block past the budget.
+                eprintln!("nativeplayer: mpv core did not stop within 5 s");
+            }
+        },
+        Err(error) => eprintln!("nativeplayer: cannot spawn the mpv terminate thread: {error}"),
+    }
+}
+
+/// The single `mpv_wait_event` caller for this handle (SPEC §7.3.3).
+fn event_worker(handle: Arc<MpvHandle>, state: Arc<Shared>) {
+    // Only the properties a session uses: position, duration, transport,
+    // volume, tracks, decoded size and end of file. Cache/network properties
+    // have no meaning for local files (issue #7's scope note).
+    const TIME_POS: u64 = 1;
+    const DURATION: u64 = 2;
+    const PAUSE: u64 = 3;
+    const VOLUME: u64 = 4;
+    const MUTE: u64 = 5;
+    const SPEED: u64 = 6;
+    const EOF_REACHED: u64 = 7;
+    const WIDTH: u64 = 8;
+    const HEIGHT: u64 = 9;
+    for (id, name, format) in [
+        (TIME_POS, "time-pos", abi::format::DOUBLE),
+        (DURATION, "duration", abi::format::DOUBLE),
+        (PAUSE, "pause", abi::format::FLAG),
+        (VOLUME, "volume", abi::format::DOUBLE),
+        (MUTE, "mute", abi::format::FLAG),
+        (SPEED, "speed", abi::format::DOUBLE),
+        (EOF_REACHED, "eof-reached", abi::format::FLAG),
+        (WIDTH, "width", abi::format::INT64),
+        (HEIGHT, "height", abi::format::INT64),
+    ] {
+        // Failures are not fatal: a property this libmpv does not have simply
+        // stays unreported, and playback goes on.
+        let _ = handle.observe_property(id, name, format);
+    }
+
+    while !state.closing.load(Ordering::SeqCst) {
+        let event = handle.wait_event(EVENT_WAIT_SECONDS);
+        match event.id() {
+            abi::event::PROPERTY_CHANGE => {
+                if let Some(kind) = property_event(&event) {
+                    state.emit(kind);
+                }
+            }
+            abi::event::FILE_LOADED => state.emit(BackendEventKind::FileLoaded),
+            abi::event::PLAYBACK_RESTART => state.emit(BackendEventKind::PlaybackRestart),
+            abi::event::SEEK => state.emit(BackendEventKind::SeekCompleted),
+            abi::event::END_FILE => {
+                if let Some(end) = event.end_file() {
+                    state.emit(BackendEventKind::EndFile(end_file_event(end)));
+                }
+            }
+            abi::event::SHUTDOWN => {
+                state.emit(BackendEventKind::Shutdown);
+                break;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Map `mpv_end_file_reason` plus its error code to the session's event.
+fn end_file_event(end: &abi::MpvEventEndFile) -> super::backend::EndFileEvent {
+    let reason = match end.reason {
+        abi::end_file_reason::EOF => EndFileReason::Eof,
+        abi::end_file_reason::STOP => EndFileReason::Stop,
+        abi::end_file_reason::QUIT => EndFileReason::Quit,
+        abi::end_file_reason::ERROR => EndFileReason::Error,
+        abi::end_file_reason::REDIRECT => EndFileReason::Redirect,
+        _ => EndFileReason::Unknown,
+    };
+    let error = (reason == EndFileReason::Error).then(|| {
+        // `mpv_error_string` is not reachable from here without the library
+        // table; the code alone is meaningless to a user, so the session layer
+        // shows this text plus the code the backend recorded.
+        format!("playback failed (mpv error {})", end.error)
+    });
+    super::backend::EndFileEvent { reason, error }
+}
+
+/// Copy an observed property's value while libmpv still owns it: the pointer
+/// is only valid until the next `mpv_wait_event` (see `MpvEventSnapshot`).
+///
+/// # Safety
+///
+/// Reading the payload is `unsafe` in `MpvEventSnapshot`'s terms; this
+/// function does it immediately, inside the event step.
+fn property_event(event: &MpvEventSnapshot) -> Option<BackendEventKind> {
+    let property = event.property()?;
+    if property.data.is_null() {
+        // `PROPERTY_UNAVAILABLE`: before a file loads, for instance.
+        return None;
+    }
+    // SAFETY: the format field says what the pointer refers to, and each value
+    // is read immediately, before the next `wait_event`.
+    unsafe {
+        match property.format {
+            abi::format::DOUBLE => {
+                let value = *(property.data.cast::<f64>());
+                if !value.is_finite() {
+                    return None;
+                }
+                match property.name {
+                    "time-pos" => Some(BackendEventKind::PositionMs(
+                        (value * 1000.0).round() as i64,
+                    )),
+                    "duration" => Some(BackendEventKind::DurationMs(
+                        (value.max(0.0) * 1000.0).round() as i64,
+                    )),
+                    "volume" => Some(BackendEventKind::VolumePercent(value)),
+                    "speed" => Some(BackendEventKind::Rate(value)),
+                    _ => None,
+                }
+            }
+            abi::format::FLAG => {
+                let value = *(property.data.cast::<std::ffi::c_int>()) != 0;
+                match property.name {
+                    "pause" => Some(BackendEventKind::Paused(value)),
+                    "mute" => Some(BackendEventKind::Muted(value)),
+                    "eof-reached" => Some(BackendEventKind::EofReached(value)),
+                    _ => None,
+                }
+            }
+            abi::format::INT64 => {
+                let value = *(property.data.cast::<i64>());
+                match property.name {
+                    "width" => Some(BackendEventKind::VideoWidth(
+                        u32::try_from(value.max(0)).unwrap_or(0),
+                    )),
+                    "height" => Some(BackendEventKind::VideoHeight(
+                        u32::try_from(value.max(0)).unwrap_or(0),
+                    )),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Map libmpv's structured error to the engine's (both carry `mpv_error_string`
+/// text, so the UI never shows a bare code).
+fn to_backend_error(error: MpvError) -> BackendError {
+    BackendError::new(error.code, error.message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_end_file_reason_maps_to_the_model() {
+        let base = abi::MpvEventEndFile {
+            reason: abi::end_file_reason::EOF,
+            error: 0,
+            playlist_entry_id: 0,
+            playlist_insert_id: 0,
+            playlist_insert_num_entries: 0,
+        };
+        assert_eq!(end_file_event(&base).reason, EndFileReason::Eof);
+        for (mpv, expected) in [
+            (abi::end_file_reason::STOP, EndFileReason::Stop),
+            (abi::end_file_reason::QUIT, EndFileReason::Quit),
+            (abi::end_file_reason::ERROR, EndFileReason::Error),
+            (abi::end_file_reason::REDIRECT, EndFileReason::Redirect),
+            (99, EndFileReason::Unknown),
+        ] {
+            let event = end_file_event(&abi::MpvEventEndFile { reason: mpv, ..base });
+            assert_eq!(event.reason, expected);
+        }
+    }
+
+    #[test]
+    fn an_error_end_file_carries_a_readable_message() {
+        let event = end_file_event(&abi::MpvEventEndFile {
+            reason: abi::end_file_reason::ERROR,
+            error: -13,
+            playlist_entry_id: 0,
+            playlist_insert_id: 0,
+            playlist_insert_num_entries: 0,
+        });
+        let message = event.error.expect("an error message");
+        assert!(message.contains("mpv error -13"), "{message}");
+        // A non-error reason carries no message.
+        let ok = end_file_event(&abi::MpvEventEndFile {
+            reason: abi::end_file_reason::EOF,
+            error: 0,
+            playlist_entry_id: 0,
+            playlist_insert_id: 0,
+            playlist_insert_num_entries: 0,
+        });
+        assert!(ok.error.is_none());
+    }
+}
