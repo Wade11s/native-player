@@ -1,0 +1,7 @@
+{
+  "name": "explicit_version_1_empty_settings",
+  "note": "",
+  "input_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1,\n  \"settings\": {}\n}",
+  "expected_dumps_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1\n}\n",
+  "expected_videos_model_dump": []
+}

@@ -1,0 +1,7 @@
+{
+  "name": "minimal_format_only",
+  "note": "Only format key: version omitted defaults to 1, settings omitted",
+  "input_text": "{\n  \"format\": \"gridplayer-playlist\"\n}",
+  "expected_dumps_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1\n}\n",
+  "expected_videos_model_dump": []
+}

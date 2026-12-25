@@ -1,0 +1,7 @@
+{
+  "name": "legacy_track_changes_false",
+  "note": "Legacy/validation oracle: legacy_track_changes_false",
+  "input_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"settings\": {\n    \"track_changes\": false\n  }\n}",
+  "expected_dumps_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1,\n  \"settings\": {\n    \"unsaved_changes\": \"discard\"\n  }\n}\n",
+  "expected_videos_model_dump": []
+}
