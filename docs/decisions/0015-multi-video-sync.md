@@ -163,7 +163,7 @@ defaults 5.0 / 15.0 / 30.0 in `settings.py:221-223`), read at the press:
 rounding. `seek_step` then shifts by `direction * seek_step_ms`
 (`video_block.py:2908-2912`) and reaches the manager as a normal seek of the
 landed position — so a relative step in timecode mode broadcasts the leader's
-landed moment **plus offsets**, not the raw delta. `step_sizes.rs` is ported in
+landed moment **plus offsets**, not the raw delta. The units are ported in
 `src/features/sync/types.ts::seekStepMs` and
 `ext/player-core/src/sync/model.rs::SeekSteps::step_ms`, and
 `sync_offset_rules.rs::the_seek_steps_are_seconds_turned_into_milliseconds` pins
