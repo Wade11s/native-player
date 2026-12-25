@@ -104,8 +104,14 @@ global settings default table and the key↔attribute maps the codec resolves
 defaults and overrides from.
 
 `ext/player-core/tests/gpls_oracle.rs` walks all of it: one test per positive
-case, one per error probe, plus a guard test so a new fixture cannot be silently
-ignored.
+case (30), one per error probe (11), plus a guard test so a new fixture cannot be
+silently ignored. Beyond the fixtures, unit tests assert the rules upstream
+applies *per entry* and therefore cannot show in one file-level dump: a broken
+list item or bookmark is dropped on its own, a bookmark colour that is not
+`#rrggbb` only loses its colour, `eq_preamp` stops at 8 dB, `ListItem.key` is
+never written back, and saving → reading → saving is a fixed point even with the
+entries NativePlayer preserves. `tests/fixtures/parity/settings_bindings_maps.json`
+also carries upstream's enum tables, which `enums.rs` checks value for value.
 
 Regenerating (needs a checkout of upstream at the pinned commit):
 

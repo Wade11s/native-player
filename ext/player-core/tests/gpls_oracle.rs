@@ -353,6 +353,15 @@ positive_cases! {
     legacy_gridplayer_text_format => 2,
     save_flags_exclude_position_state_window => 1,
     non_local_uris_upstream_loads => 4,
+    // The fix-round cases: per-item and per-bookmark leniency, empty/repeated
+    // list fields, equalizer bounds and every colour form.
+    list_with_broken_items => 0,
+    list_empty_and_linked_source => 0,
+    bookmarks_invalid_and_duplicates => 0,
+    bookmarks_cell_and_missing_file => 0,
+    bookmarks_bad_cell_dropped => 0,
+    audio_effects_out_of_range_skipped => 1,
+    color_forms => 12,
 }
 
 #[test]
@@ -382,6 +391,13 @@ fn every_positive_case_in_the_manifest_has_a_test() {
         "legacy_gridplayer_text_format",
         "save_flags_exclude_position_state_window",
         "non_local_uris_upstream_loads",
+        "list_with_broken_items",
+        "list_empty_and_linked_source",
+        "bookmarks_invalid_and_duplicates",
+        "bookmarks_cell_and_missing_file",
+        "bookmarks_bad_cell_dropped",
+        "audio_effects_out_of_range_skipped",
+        "color_forms",
     ]
     .into_iter()
     .collect();
@@ -399,6 +415,40 @@ fn every_positive_case_in_the_manifest_has_a_test() {
         );
     }
     assert_eq!(covered.len(), manifest["cases"].as_array().unwrap().len());
+}
+
+#[test]
+fn no_fixture_holds_a_path_from_the_machine_that_generated_it() {
+    // A fixture with the generator's own temp directory in it would pass on that
+    // machine (its files are still there) and fail everywhere else. Every path is
+    // `${BASE_DIR}`, relative, or an openly absolute `/tmp/np-…` the test needs
+    // to be missing.
+    let mut checked = 0;
+
+    for entry in std::fs::read_dir(fixtures_root().join("cases")).expect("the cases directory") {
+        let path = entry.expect("an entry").path();
+        let text = std::fs::read_to_string(&path).expect("a case file");
+        checked += 1;
+
+        for machine_root in ["/var/", "/private/", "/Users/", "/home/"] {
+            assert!(
+                !text.contains(machine_root),
+                "{} holds a path from the generating machine ({machine_root})",
+                path.display(),
+            );
+        }
+    }
+
+    assert!(checked >= 30, "every case was checked ({checked} found)");
+
+    let manifest =
+        std::fs::read_to_string(fixtures_root().join("manifest.json")).expect("manifest");
+    for machine_root in ["/var/", "/private/", "/Users/", "/home/"] {
+        assert!(
+            !manifest.contains(machine_root),
+            "the manifest holds {machine_root}"
+        );
+    }
 }
 
 #[test]

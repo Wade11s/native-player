@@ -240,8 +240,8 @@ impl PlaylistDocument {
         defaults: Defaults,
     ) -> PlaylistResult<Self> {
         // Upstream `parse`: `text.lstrip("\ufeff")`, then `lstrip()` to decide
-        // the format. A BOM may appear more than once in a damaged file, so this
-        // strips it repeatedly (a superset: upstream strips one).
+        // the format. Python's `lstrip` with a character set strips every leading
+        // BOM, so stripping them all here is the same rule, not a superset.
         let text = text.trim_start_matches('\u{feff}');
         let stripped = text.trim_start();
 
@@ -469,6 +469,11 @@ pub fn write_text_atomically(path: &Path, contents: &str) -> PlaylistResult<()> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Parse a JSON text, for comparing dumps field by field.
+    fn json_of(text: &str) -> Value {
+        serde_json::from_str(text).expect("a JSON text")
+    }
 
     const MINIMAL: &str = r#"{"format": "gridplayer-playlist"}"#;
 
@@ -770,6 +775,168 @@ mod tests {
             saved["videos"][0]["future_video_field"],
             Value::from("kept")
         );
+    }
+
+    #[test]
+    fn a_repeated_save_never_duplicates_or_grows_the_entries() {
+        // The preserved entries (a missing local file, a streaming one) are
+        // re-appended on save. Saving, reading and saving again must be a fixed
+        // point: no duplicate videos, no growth, byte-identical output.
+        let work = tempfile::tempdir().unwrap();
+        let base = work.path();
+        std::fs::write(base.join("here.mp4"), b"fixture").unwrap();
+
+        let text = r#"{"format": "gridplayer-playlist",
+            "settings": {"save_paths_relative": true},
+            "videos": [
+                {"uri": "here.mp4"},
+                {"uri": "unplugged.mp4"},
+                {"uri": "https://example.com/live.m3u8"},
+                {"uri": "also-unplugged.mkv"}
+            ]}"#;
+
+        let document = parse_playlist_text(text, Some(base)).expect("loads");
+        assert_eq!(document.playlist.videos.len(), 2, "one local, one stream");
+        assert_eq!(document.skipped_missing_local_raw.len(), 2);
+
+        let first = document.dumps(Some(base));
+        let count = |text: &str| {
+            serde_json::from_str::<Value>(text).unwrap()["videos"]
+                .as_array()
+                .map(Vec::len)
+                .unwrap_or_default()
+        };
+        assert_eq!(count(&first), 4, "the preserved two come back");
+
+        let mut previous = first;
+        for round in 0..3 {
+            let reloaded = parse_playlist_text(&previous, Some(base))
+                .unwrap_or_else(|error| panic!("round {round} must load: {error}"));
+            let next = reloaded.dumps(Some(base));
+
+            assert_eq!(count(&next), 4, "round {round} adds no entry");
+            assert_eq!(next, previous, "round {round} is a fixed point");
+            previous = next;
+        }
+    }
+
+    #[test]
+    fn a_list_is_kept_whole_when_one_of_its_items_is_broken() {
+        // `MediaList._drop_broken_items`, verified against upstream: the broken
+        // item goes, the list and the rest of its items stay.
+        let work = tempfile::tempdir().unwrap();
+        let base = work.path();
+        std::fs::write(base.join("a.mp4"), b"fixture").unwrap();
+        std::fs::write(base.join("b.mkv"), b"fixture").unwrap();
+
+        let text = r#"{"format": "gridplayer-playlist",
+            "lists": [{"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "L",
+                "items": [
+                    {"uri": "a.mp4"},
+                    "not-an-object",
+                    {"uri": 12345},
+                    {"nouri": true},
+                    {"uri": "b.mkv", "title": "Second", "key": 77}
+                ]}]}"#;
+
+        let document = parse_playlist_text(text, Some(base)).expect("loads");
+        let list = &document.playlist.lists[0];
+
+        assert_eq!(list.items.len(), 2, "the two real items stay");
+        assert_eq!(list.items[1].title.as_deref(), Some("Second"));
+        assert!(
+            document.report.skipped_invalid.is_empty(),
+            "no entry-level noise"
+        );
+
+        let saved = json_of(&document.dumps(Some(base)));
+        assert_eq!(
+            saved["lists"][0]["items"].as_array().unwrap().len(),
+            2,
+            "and the dump holds them",
+        );
+        assert!(
+            saved["lists"][0]["items"][1].get("key").is_none(),
+            "the item key is never written",
+        );
+    }
+
+    #[test]
+    fn a_broken_bookmark_costs_only_that_bookmark() {
+        let work = tempfile::tempdir().unwrap();
+        let base = work.path();
+        std::fs::write(base.join("a.mp4"), b"fixture").unwrap();
+
+        let text = r##"{"format": "gridplayer-playlist",
+            "bookmarks": [{"uri": "a.mp4", "bookmarks": [
+                {"time_ms": 500, "color": "red"},
+                {"time_ms": -5},
+                {"name": "no time at all"},
+                {"time_ms": 100, "color": "#00FF00"},
+                {"time_ms": 500, "name": "second at 500"}
+            ]}]}"##;
+
+        let document = parse_playlist_text(text, Some(base)).expect("loads");
+        let bookmarks = &document.playlist.bookmarks[0].bookmarks;
+
+        assert_eq!(bookmarks.len(), 2, "one entry per place, the first kept");
+        assert_eq!(bookmarks[0].time_ms, 100);
+        assert_eq!(bookmarks[0].color.as_deref(), Some("#00ff00"));
+        assert_eq!(bookmarks[1].time_ms, 500);
+        assert_eq!(
+            bookmarks[1].name, None,
+            "the first bookmark at 500 is the one kept",
+        );
+    }
+
+    #[test]
+    fn entries_that_are_not_objects_are_reported_not_panicked_on() {
+        // `lists`/`bookmarks` hold entries of any shape; reading one must not
+        // index into a non-object.
+        let text = r#"{"format": "gridplayer-playlist",
+            "lists": [5, "text", [], {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}],
+            "bookmarks": [5, [], {"uri": "/tmp/a.mp4"}]}"#;
+
+        let document = parse_playlist_text(text, None).expect("the playlist still loads");
+
+        assert_eq!(document.playlist.lists.len(), 1, "the one real list");
+        assert_eq!(
+            document.report.skipped_lists.len(),
+            3,
+            "the three that are no list"
+        );
+        // `bookmarks` is a required field of an entry, so the one object without
+        // it is skipped like the two that are not objects at all.
+        assert!(document.playlist.bookmarks.is_empty());
+        assert_eq!(document.report.skipped_invalid.len(), 3);
+    }
+
+    #[test]
+    fn the_equalizer_defaults_reach_a_video_through_the_overrides() {
+        // `#15` passes the user's global settings here; upstream's
+        // `new_video_effects()` then gives a new video the preset's own preamp
+        // and bands (verified: `video_defaults/equalizer = "rock"` gives
+        // `eq_preamp: -7.0` and rock's bands).
+        let mut overrides = BTreeMap::new();
+        overrides.insert(
+            "video_defaults/equalizer".to_owned(),
+            serde_json::Value::from("rock"),
+        );
+
+        let text = r#"{"format": "gridplayer-playlist", "videos": [
+            {"uri": "https://example.com/live.m3u8"}]}"#;
+        // A streaming entry, so nothing has to exist on disk.
+        let document = PlaylistDocument::parse_text_with(
+            text,
+            None,
+            Defaults::global().with_overrides(&overrides),
+        )
+        .expect("loads");
+
+        let effects = &document.playlist.videos[0].audio_effects;
+        assert_eq!(effects.eq_preset, "rock");
+        assert_eq!(effects.eq_preamp, -7.0);
+        assert_eq!(effects.eq_bands[0], 8.0);
     }
 
     #[test]

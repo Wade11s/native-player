@@ -255,6 +255,194 @@
       "off",
       "light",
       "strong"
+    ],
+    "GridMode": [
+      "auto_rows",
+      "auto_cols",
+      "auto_shapes",
+      "fixed",
+      "free",
+      "mosaic"
+    ],
+    "TileOverlap": [
+      "off",
+      "on",
+      "push"
+    ],
+    "TileResize": [
+      "fit",
+      "keep"
+    ],
+    "TilePull": [
+      "off",
+      "near",
+      "far"
+    ],
+    "TileSnap": [
+      "tile_edges",
+      "tile_middles",
+      "window_edges",
+      "window_middle",
+      "old_place",
+      "video_shape",
+      "equal_gaps"
+    ],
+    "OverlayShow": [
+      "pointer",
+      "always",
+      "never"
+    ],
+    "OverlayPart": [
+      "title",
+      "list_place",
+      "size",
+      "parameters",
+      "close",
+      "play_pause",
+      "previous_next",
+      "time",
+      "seek_bar",
+      "volume"
+    ],
+    "OverlayMark": [
+      "paused",
+      "sound_on",
+      "loud",
+      "live",
+      "speed",
+      "zoomed",
+      "sync_offset",
+      "loop",
+      "effects",
+      "list_place"
+    ],
+    "DropAction": [
+      "insert",
+      "replace"
+    ],
+    "VideoCellViewMode": [
+      "fill",
+      "fit",
+      "stretch"
+    ],
+    "VideoAnchor": [
+      "center",
+      "top",
+      "bottom",
+      "left",
+      "right",
+      "top_left",
+      "top_right",
+      "bottom_left",
+      "bottom_right"
+    ],
+    "VideoTransform": [
+      "rotate_90",
+      "rotate_180",
+      "rotate_270",
+      "hflip",
+      "vflip",
+      "transpose",
+      "antitranspose",
+      "none"
+    ],
+    "VideoDeinterlace": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "PictureScaling": [
+      "smooth",
+      "pixelated"
+    ],
+    "FolderKinds": [
+      "same",
+      "videos",
+      "music",
+      "pictures",
+      "videos_music",
+      "videos_pictures",
+      "music_pictures",
+      "everything"
+    ],
+    "VideoEndAction": [
+      "loop_file",
+      "next_file",
+      "previous_file",
+      "shuffle_file",
+      "pause",
+      "stop",
+      "close"
+    ],
+    "ListEndAction": [
+      "start_over",
+      "pause",
+      "stop",
+      "close"
+    ],
+    "ListSort": [
+      "name",
+      "length",
+      "group",
+      "views",
+      "published",
+      "shuffle"
+    ],
+    "ListSourceKind": [
+      "folder",
+      "file",
+      "url"
+    ],
+    "VideoInitialState": [
+      "playing",
+      "paused",
+      "stopped"
+    ],
+    "SeekSyncMode": [
+      "disabled",
+      "percent",
+      "timecode"
+    ],
+    "UnsavedChangesMode": [
+      "ask",
+      "discard",
+      "auto_save_discard",
+      "auto_save_ask"
+    ],
+    "NetworkRetryMode": [
+      "off",
+      "times",
+      "infinite"
+    ],
+    "AudioTrackMode": [
+      "default",
+      "preferred",
+      "disabled"
+    ],
+    "SubtitleTrackMode": [
+      "disabled",
+      "preferred",
+      "default"
+    ],
+    "SubtitleOutline": [
+      "none",
+      "thin",
+      "normal",
+      "thick"
+    ],
+    "Background": [
+      "theme",
+      "custom"
+    ],
+    "AudioChannelMode": [
+      "unset",
+      "stereo",
+      "rstereo",
+      "left",
+      "right",
+      "dolbys",
+      "headphones",
+      "mono"
     ]
   }
 }

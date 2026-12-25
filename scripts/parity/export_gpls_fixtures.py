@@ -119,6 +119,33 @@ def jsonable(value):
     return value
 
 
+def placeholder(text: str, base: Path | None) -> str:
+    """`${BASE_DIR}` for the temp directory, so a fixture is not tied to a run.
+
+    Every path in a case is a plain path string (upstream writes local paths
+    that way), so a textual substitution is exact: the Rust test creates its own
+    temp directory and substitutes it back in.
+    """
+    if base is None:
+        return text
+
+    for form in (str(base), str(base.absolute()), str(base.resolve())):
+        text = text.replace(form, "${BASE_DIR}")
+
+    return text
+
+
+def placeholder_deep(value, base: Path | None):
+    """`placeholder` over every string in a JSON-shaped value."""
+    if isinstance(value, str):
+        return placeholder(value, base)
+    if isinstance(value, list):
+        return [placeholder_deep(item, base) for item in value]
+    if isinstance(value, dict):
+        return {key: placeholder_deep(item, base) for key, item in value.items()}
+    return value
+
+
 def prune_case(case: dict) -> dict:
     """Drop keys that are derivable from what is kept (halves fixture size)."""
     return {key: value for key, value in case.items() if key != "expected_dumps_json"}
@@ -228,10 +255,16 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
     manifest["shape_probes"]["ListFailAction"] = [e.value for e in ListFailAction]
     manifest["shape_probes"]["LEGACY_VIEW_MODES"] = LEGACY_VIEW_MODES
 
-    def ensure_ids(name: str, doc: dict) -> dict:
+    def ensure_ids(name: str, doc: dict, base_dir: Path | None) -> dict:
+        """A stable id for every video that names none.
+
+        The seed uses the `${BASE_DIR}` form of the uri, so regenerating in a
+        different temp directory produces the same ids.
+        """
         for index, video in enumerate(doc.get("videos") or []):
             if isinstance(video, dict) and "id" not in video:
-                video["id"] = det_uuid(f"{name}-{index}-{video.get('uri')}")
+                uri = placeholder(str(video.get("uri")), base_dir)
+                video["id"] = det_uuid(f"{name}-{index}-{uri}")
         return doc
 
     def add_case(
@@ -247,7 +280,7 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
         try:
             if doc is not None:
                 doc = json.loads(json.dumps(doc))  # detach from the caller
-                doc = ensure_ids(name, doc)
+                doc = ensure_ids(name, doc, base_dir)
             if raw_text is None:
                 raw_text = json.dumps(doc, ensure_ascii=False, indent=2)
             playlist = Playlist.parse(raw_text, base_dir=base_dir)
@@ -277,7 +310,12 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
                     for video in (reloaded.videos or [])
                 ]
             (bundle / "cases" / f"{name}.json").write_text(
-                json.dumps(prune_case(case), ensure_ascii=False, indent=2) + "\n",
+                json.dumps(
+                    placeholder_deep(prune_case(case), base_dir),
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n",
                 encoding="utf-8",
             )
             manifest["cases"].append(
@@ -505,16 +543,19 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
     rebased = Playlist.parse(saved_as_text, base_dir=other_dir)
     (bundle / "cases" / "save_as_rebased_other_dir.json").write_text(
         json.dumps(
-            {
-                "name": "save_as_rebased_other_dir",
-                "note": "pl.dumps(base_dir=other_dir) written into other_dir, then"
-                " Playlist.parse(saved_text, base_dir=other_dir)",
-                "serialized_text": saved_as_text,
-                "expected_reloaded_videos_model_dump": [
-                    video.model_dump(mode="json", exclude_none=True)
-                    for video in (rebased.videos or [])
-                ],
-            },
+            placeholder_deep(
+                {
+                    "name": "save_as_rebased_other_dir",
+                    "note": "pl.dumps(base_dir=other_dir) written into other_dir,"
+                    " then Playlist.parse(saved_text, base_dir=other_dir)",
+                    "serialized_text": saved_as_text,
+                    "expected_reloaded_videos_model_dump": [
+                        video.model_dump(mode="json", exclude_none=True)
+                        for video in (rebased.videos or [])
+                    ],
+                },
+                base,
+            ),
             ensure_ascii=False,
             indent=2,
         )
@@ -791,6 +832,204 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
         " without a FilePath existence check",
     )
 
+    # 6b. Lists: what upstream keeps and what it leaves out.
+    #
+    # `MediaList._drop_broken_items` drops a broken item and keeps the list with
+    # the rest; `_media_list_data` drops only `is_linked: false`,
+    # `is_reversed: false` and an empty `removed_names`, so `name: ""` and
+    # `items: []` are written; `ListItem.key` is `exclude=True`, so a `key` in
+    # the file is read and never written back.
+    add_case(
+        "list_with_broken_items",
+        doc={
+            "format": "gridplayer-playlist",
+            "lists": [
+                {
+                    "id": LIST_ID,
+                    "name": "Mixed List",
+                    "items": [
+                        {"uri": str(base / "videos" / "Clip A.mp4")},
+                        "not-an-object",
+                        {"uri": 12345},
+                        {"nouri": True},
+                        {
+                            "uri": str(base / "videos" / "Clip B.mkv"),
+                            "title": "Second",
+                            "key": 77,
+                        },
+                    ],
+                    "removed": [str(base / "videos" / "gone.mp4")],
+                    "removed_names": ["Gone"],
+                }
+            ],
+        },
+        base_dir=base,
+        note="One broken item dropped, the list and its good items kept"
+        " (MediaList._drop_broken_items), and ListItem.key never written",
+    )
+    add_case(
+        "list_empty_and_linked_source",
+        doc={
+            "format": "gridplayer-playlist",
+            "lists": [
+                {"id": LIST_ID},
+                {
+                    "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    "name": "Linked",
+                    "items": [
+                        {
+                            "uri": str(base / "videos" / "Clip A.mp4"),
+                            "title": "T",
+                            "is_added": True,
+                        }
+                    ],
+                    "source": {
+                        "kind": "folder",
+                        "location": str(base / "videos"),
+                    },
+                    "is_linked": True,
+                    "is_reversed": True,
+                    "sort": "name",
+                    "read_at": 1_700_000_000,
+                    "update": "daily",
+                    "update_every_s": 60,
+                },
+            ],
+        },
+        base_dir=base,
+        note="An empty list still writes name and items; a linked list's source,"
+        " sort and update fields",
+    )
+
+    # 6c. Bookmarks: per-bookmark and per-entry leniency, colour normalization,
+    # deduplication and ordering (`models/bookmark.py`, `file_bookmarks.py`,
+    # `utils/bookmarks.py` `in_order`).
+    add_case(
+        "bookmarks_invalid_and_duplicates",
+        doc={
+            "format": "gridplayer-playlist",
+            "bookmarks": [
+                {
+                    "uri": str(base / "videos" / "Clip A.mp4"),
+                    "bookmarks": [
+                        {"time_ms": 500, "color": "red"},
+                        {"time_ms": 100, "color": "#00FF00"},
+                        {"time_ms": -5},
+                        {"name": "no time at all"},
+                        {"time_ms": "1000"},
+                        {"time_ms": 1000.5},
+                        {"time_ms": 500, "name": "second at 500"},
+                        {"time_ms": 1500, "color": "#12345"},
+                    ],
+                }
+            ],
+        },
+        base_dir=base,
+        note="A bookmark that makes no sense is dropped on its own, a bad colour"
+        " only costs the colour, 500 and 1000 are deduplicated and sorted",
+    )
+    add_case(
+        "bookmarks_cell_and_missing_file",
+        doc={
+            "format": "gridplayer-playlist",
+            "bookmarks": [
+                {
+                    "uri": "/tmp/np-not-there-bookmarks-88.mp4",
+                    "cell": VID_A,
+                    "bookmarks": [{"time_ms": 0, "name": "start"}],
+                }
+            ],
+        },
+        base_dir=base,
+        note="A missing file's bookmarks stay (a plain Path, not a FilePath)",
+    )
+    add_case(
+        "bookmarks_bad_cell_dropped",
+        doc={
+            "format": "gridplayer-playlist",
+            "bookmarks": [
+                {
+                    "uri": "/tmp/np-not-there-bookmarks-88.mp4",
+                    "cell": "not-a-uuid",
+                    "bookmarks": [{"time_ms": 0}],
+                }
+            ],
+        },
+        base_dir=base,
+        note="A cell that is no UUID costs the whole bookmarks entry",
+    )
+
+    # 6d. Equalizer bounds: upstream's Field(ge/le) fails the video, so the entry
+    # is skipped and its siblings stay (verified: eq_preamp 10.0 is out of range,
+    # the maximum being 8.0).
+    add_case(
+        "audio_effects_out_of_range_skipped",
+        doc={
+            "format": "gridplayer-playlist",
+            "videos": [
+                {
+                    "id": VID_A,
+                    "uri": str(base / "videos" / "Clip A.mp4"),
+                    "audio_effects": {"eq_preamp": 10.0},
+                },
+                {
+                    "id": VID_B,
+                    "uri": str(base / "videos" / "Clip B.mkv"),
+                    "audio_effects": {"eq_bands": [25.0, 0, 0, 0, 0, 0, 0, 0, 0, 0]},
+                },
+                {
+                    "id": VID_C,
+                    "uri": str(base / "videos" / "Clip C.mp4"),
+                    "audio_effects": {"eq_bands": [0.0] * 11},
+                },
+                {
+                    "id": "44444444-4444-4444-8444-444444444444",
+                    "uri": str(base / "videos" / "space name.mp4"),
+                    "audio_effects": {
+                        "eq_preset": "rock",
+                        "eq_preamp": 8.0,
+                        "eq_bands": [-20.0, 20.0, 0, 0, 0, 0, 0, 0, 0, 0],
+                    },
+                },
+            ],
+        },
+        base_dir=base,
+        note="A preamp above 8, a band above 20 and eleven bands each skip that"
+        " video; the maximums themselves load",
+    )
+
+    # 6e. Colour forms: named, hex (3/4/6/8), rgb()/rgba() in both syntaxes,
+    # hsl()/hsla() with plain and turn hues, and `transparent`, all as upstream's
+    # `pydantic_extra_types.color` reads and writes them.
+    add_case(
+        "color_forms",
+        doc={
+            "format": "gridplayer-playlist",
+            "videos": [
+                {
+                    "uri": str(base / "videos" / "Clip A.mp4"),
+                    "color": value,
+                }
+                for value in [
+                    "hsl(120, 50%, 50%)",
+                    "hsl(120 50% 50%)",
+                    "hsla(120, 50%, 50%, 0.5)",
+                    "hsl(270, 60%, 40%)",
+                    "hsl(1.5turn, 100%, 50%)",
+                    "rgb(10.5, 20, 30)",
+                    "rgba(0, 0, 255, 50%)",
+                    "rgb(255 0 0 / 0.5)",
+                    "transparent",
+                    "RED",
+                    "#ABC",
+                    "0x00ff00",
+                ]
+            ],
+        },
+        base_dir=base,
+        note="Every colour form upstream accepts, written back as it writes them",
+    )
+
     # 7. Whole-file error probes.
     add_error_case(
         "version_2_unsupported",
@@ -832,8 +1071,12 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
         ),
         "error_probes": len(manifest["errors"]),
     }
+    # `default=str` for the shape probes that carry the enums themselves
+    # (`LEGACY_VIEW_MODES` maps to `VideoCellViewMode` members), which the
+    # committed manifest records as `"VideoCellViewMode.FILL"`.
     (bundle / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(manifest, ensure_ascii=False, indent=2, default=str) + "\n",
+        encoding="utf-8",
     )
 
     # The default settings table comes from the real Settings object.
@@ -850,10 +1093,23 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
     )
 
     def enum_classes() -> dict:
-        """Every enum the codec reads or writes, by name."""
+        """Every enum the codec reads or writes, by name, in a stable order.
+
+        The first eight are the ones the first export recorded; the rest are the
+        codec's other enums, appended so a regeneration only ever adds to the
+        file.
+        """
         import gridplayer.params.static as static_params
 
         names = (
+            "ListFailAction",
+            "AddMode",
+            "StripMode",
+            "StripSide",
+            "ListView",
+            "ListUpdate",
+            "VideoDeinterlaceMode",
+            "Levelling",
             "GridMode",
             "TileOverlap",
             "TileResize",
@@ -862,8 +1118,6 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
             "OverlayShow",
             "OverlayPart",
             "OverlayMark",
-            "StripMode",
-            "StripSide",
             "DropAction",
             "VideoCellViewMode",
             "VideoAnchor",
@@ -873,11 +1127,7 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
             "PictureScaling",
             "FolderKinds",
             "VideoEndAction",
-            "ListFailAction",
             "ListEndAction",
-            "AddMode",
-            "ListView",
-            "ListUpdate",
             "ListSort",
             "ListSourceKind",
             "VideoInitialState",
@@ -890,10 +1140,11 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
             "Background",
             "AudioChannelMode",
         )
-        found = {name: getattr(static_params, name) for name in names}
         from gridplayer.models.audio_effects import Levelling
 
-        found["Levelling"] = Levelling
+        found = {}
+        for name in names:
+            found[name] = Levelling if name == "Levelling" else getattr(static_params, name)
         return found
 
     bindings = {
@@ -907,15 +1158,13 @@ def export_from_upstream(upstream: Path, out: Path) -> None:
             attr: key for key, attr in VIDEO_DEFAULT_ATTRS.items()
         },
         "enums": {
-            name: {
-                member: getattr(enum_cls, member).value
-                for member in enum_cls.__members__
-            }
+            name: [enum_cls[member].value for member in enum_cls.__members__]
             for name, enum_cls in enum_classes().items()
         },
     }
+    # Insertion order (upstream's own), so regenerating keeps the file stable.
     (bundle / "settings_bindings_maps.json").write_text(
-        json.dumps(bindings, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        json.dumps(bindings, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 

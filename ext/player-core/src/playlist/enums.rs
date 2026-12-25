@@ -245,7 +245,7 @@ gpls_enum! {
         Yadif => "yadif",
         Yadif2x => "yadif2x",
         Phosphor => "phosphor",
-        Ivct => "ivtc",
+        Ivtc => "ivtc",
     }
 }
 
@@ -465,7 +465,7 @@ mod tests {
         assert_eq!(VideoTransform::Rotate270.as_str(), "rotate_270");
         assert_eq!(VideoTransform::Antitranspose.as_str(), "antitranspose");
         assert_eq!(VideoDeinterlaceMode::Yadif2x.as_str(), "yadif2x");
-        assert_eq!(VideoDeinterlaceMode::Ivct.as_str(), "ivtc");
+        assert_eq!(VideoDeinterlaceMode::Ivtc.as_str(), "ivtc");
         assert_eq!(VideoAnchor::TopLeft.as_str(), "top_left");
         assert_eq!(ListEndAction::StartOver.as_str(), "start_over");
         assert_eq!(ListFailAction::PlayNext.as_str(), "play_next");
@@ -520,6 +520,258 @@ mod tests {
             serde_json::from_str::<VideoCellViewMode>("\"16:9\"").is_err(),
             "a legacy aspect ratio string is no view mode (oracle case \
              legacy_aspect_ratio_string_rejected)",
+        );
+    }
+
+    /// Upstream's own enum tables, exported by running its bindings probe
+    /// (`scripts/parity/export_gpls_fixtures.py`, `enums` in
+    /// `settings_bindings_maps.json`).
+    const UPSTREAM_ENUMS: &str =
+        include_str!("../../../../tests/fixtures/parity/settings_bindings_maps.json");
+
+    /// Every enum here, by the name upstream calls it. A new enum has to be
+    /// added to this list to be checked.
+    fn our_enums() -> Vec<(&'static str, Vec<&'static str>)> {
+        vec![
+            (
+                "GridMode",
+                GridMode::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "TileOverlap",
+                TileOverlap::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "TileResize",
+                TileResize::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "TilePull",
+                TilePull::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "TileSnap",
+                TileSnap::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "OverlayShow",
+                OverlayShow::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "OverlayPart",
+                OverlayPart::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "OverlayMark",
+                OverlayMark::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "StripMode",
+                StripMode::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "StripSide",
+                StripSide::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "DropAction",
+                DropAction::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "VideoCellViewMode",
+                VideoCellViewMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "VideoAnchor",
+                VideoAnchor::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "VideoTransform",
+                VideoTransform::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "VideoDeinterlace",
+                VideoDeinterlace::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "VideoDeinterlaceMode",
+                VideoDeinterlaceMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "PictureScaling",
+                PictureScaling::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "FolderKinds",
+                FolderKinds::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "VideoEndAction",
+                VideoEndAction::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "ListFailAction",
+                ListFailAction::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "ListEndAction",
+                ListEndAction::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "AddMode",
+                AddMode::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "ListView",
+                ListView::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "ListUpdate",
+                ListUpdate::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "ListSort",
+                ListSort::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "ListSourceKind",
+                ListSourceKind::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "VideoInitialState",
+                VideoInitialState::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "SeekSyncMode",
+                SeekSyncMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "UnsavedChangesMode",
+                UnsavedChangesMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "NetworkRetryMode",
+                NetworkRetryMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "AudioTrackMode",
+                AudioTrackMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "SubtitleTrackMode",
+                SubtitleTrackMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "SubtitleOutline",
+                SubtitleOutline::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "Background",
+                Background::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+            (
+                "AudioChannelMode",
+                AudioChannelMode::ALL
+                    .iter()
+                    .map(|value| value.as_str())
+                    .collect(),
+            ),
+            (
+                "Levelling",
+                Levelling::ALL.iter().map(|value| value.as_str()).collect(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn every_value_matches_the_exported_upstream_tables() {
+        let bindings: serde_json::Value =
+            serde_json::from_str(UPSTREAM_ENUMS).expect("the bindings fixture is JSON");
+        let upstream = bindings["enums"].as_object().expect("an enums object");
+
+        for (name, values) in our_enums() {
+            let theirs = upstream[name]
+                .as_array()
+                .unwrap_or_else(|| panic!("{name} is in the fixture"))
+                .iter()
+                .map(|value| value.as_str().expect("a string value"))
+                .collect::<Vec<_>>();
+
+            assert_eq!(values, theirs, "{name} drifted from upstream");
+        }
+
+        assert_eq!(
+            our_enums().len(),
+            upstream.len(),
+            "every exported enum is checked (ours: {}, upstream: {})",
+            our_enums().len(),
+            upstream.len(),
         );
     }
 

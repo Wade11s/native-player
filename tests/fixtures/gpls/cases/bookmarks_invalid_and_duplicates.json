@@ -1,0 +1,7 @@
+{
+  "name": "bookmarks_invalid_and_duplicates",
+  "note": "A bookmark that makes no sense is dropped on its own, a bad colour only costs the colour, 500 and 1000 are deduplicated and sorted",
+  "input_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"bookmarks\": [\n    {\n      \"uri\": \"${BASE_DIR}/videos/Clip A.mp4\",\n      \"bookmarks\": [\n        {\n          \"time_ms\": 500,\n          \"color\": \"red\"\n        },\n        {\n          \"time_ms\": 100,\n          \"color\": \"#00FF00\"\n        },\n        {\n          \"time_ms\": -5\n        },\n        {\n          \"name\": \"no time at all\"\n        },\n        {\n          \"time_ms\": \"1000\"\n        },\n        {\n          \"time_ms\": 1000.5\n        },\n        {\n          \"time_ms\": 500,\n          \"name\": \"second at 500\"\n        },\n        {\n          \"time_ms\": 1500,\n          \"color\": \"#12345\"\n        }\n      ]\n    }\n  ]\n}",
+  "expected_dumps_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1,\n  \"bookmarks\": [\n    {\n      \"uri\": \"${BASE_DIR}/videos/Clip A.mp4\",\n      \"bookmarks\": [\n        {\n          \"time_ms\": 100,\n          \"color\": \"#00ff00\"\n        },\n        {\n          \"time_ms\": 500\n        },\n        {\n          \"time_ms\": 1000\n        },\n        {\n          \"time_ms\": 1500\n        }\n      ]\n    }\n  ]\n}\n",
+  "expected_videos_model_dump": []
+}

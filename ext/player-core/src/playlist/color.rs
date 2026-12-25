@@ -342,23 +342,37 @@ impl Color {
         }
     }
 
-    /// Parse the text forms a `.gpls` holds.
+    /// Parse the text forms a `.gpls` holds, exactly as upstream
+    /// `pydantic_extra_types.color.parse_str` does: a CSS name, hex in 3/4/6/8
+    /// digits, `rgb()`/`rgba()` in comma or space syntax, `hsl()`/`hsla()` with
+    /// bare/`deg`/`rad`/`turn` hues, and `transparent`. Anything else is no
+    /// colour at all.
     pub fn parse(text: &str) -> Option<Self> {
-        let trimmed = text.trim();
-        let lowered = trimmed.to_ascii_lowercase();
+        let lowered = text.trim().to_ascii_lowercase();
 
-        if let Some(rgba) = parse_hex(&lowered) {
-            return Some(rgba);
+        // Upstream checks the name first (a name never looks like hex).
+        if let Some((_, hex)) = NAME_TO_RGB.iter().find(|(name, _)| *name == lowered) {
+            return parse_hex(hex);
         }
 
-        if let Some(rgba) = parse_rgb_function(&lowered) {
-            return Some(rgba);
+        if let Some(color) = parse_hex(&lowered) {
+            return Some(color);
         }
 
-        NAME_TO_RGB
-            .iter()
-            .find(|(name, _)| *name == lowered)
-            .and_then(|(_, hex)| parse_hex(hex))
+        if let Some(color) = parse_rgb_function(&lowered) {
+            return Some(color);
+        }
+
+        if let Some(color) = parse_hsl_function(&lowered) {
+            return Some(color);
+        }
+
+        // `transparent` is black with no alpha at all.
+        if lowered == "transparent" {
+            return Some(Self::rgba(0, 0, 0, Some(0)));
+        }
+
+        None
     }
 
     /// The red channel.
@@ -440,87 +454,232 @@ fn parse_hex(text: &str) -> Option<Color> {
         .or_else(|| text.strip_prefix("0x"))
         .unwrap_or(text);
 
-    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
     }
 
-    let channel = |index: usize| u8::from_str_radix(&digits[index..index + 1], 16).ok();
+    let short = |index: usize| u8::from_str_radix(&digits[index..index + 1], 16).ok();
+    let long = |index: usize| u8::from_str_radix(&digits[index..index + 2], 16).ok();
 
+    // Upstream keeps alpha as a 0..1 float, so a short hex's alpha goes through
+    // `/255` and back out as the same byte.
     match digits.len() {
-        3 | 4 => {
-            let expand = |index: usize| {
-                let value = channel(index)?;
-                Some(value * 17)
-            };
-            Some(Color {
-                red: expand(0)?,
-                green: expand(1)?,
-                blue: expand(2)?,
-                alpha: if digits.len() == 4 {
-                    Some(expand(3)?)
-                } else {
-                    None
-                },
-            })
-        }
-        6 | 8 => {
-            let pair = |index: usize| u8::from_str_radix(&digits[index..index + 2], 16).ok();
-            Some(Color {
-                red: pair(0)?,
-                green: pair(2)?,
-                blue: pair(4)?,
-                alpha: if digits.len() == 8 {
-                    Some(pair(6)?)
-                } else {
-                    None
-                },
-            })
-        }
+        3 | 4 => Some(Color {
+            red: short(0)? * 17,
+            green: short(1)? * 17,
+            blue: short(2)? * 17,
+            alpha: if digits.len() == 4 {
+                Some(short(3)? * 17)
+            } else {
+                None
+            },
+        }),
+        6 | 8 => Some(Color {
+            red: long(0)?,
+            green: long(2)?,
+            blue: long(4)?,
+            alpha: if digits.len() == 8 {
+                Some(long(6)?)
+            } else {
+                None
+            },
+        }),
         _ => None,
     }
 }
 
-/// `rgb(1, 2, 3)` and `rgba(1, 2, 3, 0.5)` in their comma form.
+/// `rgb(1, 2, 3)` / `rgba(1, 2, 3, 0.5)` in the comma form, and
+/// `rgb(1 2 3)` / `rgb(1 2 3 / 0.5)` in the CSS4 space form.
 fn parse_rgb_function(text: &str) -> Option<Color> {
     let inner = text
         .strip_prefix("rgba(")
         .or_else(|| text.strip_prefix("rgb("))?
         .strip_suffix(')')?;
 
-    let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+    let (channels, alpha) = split_color_arguments(inner)?;
 
-    if parts.len() < 3 || parts.len() > 4 {
+    if channels.len() != 3 {
         return None;
     }
 
-    let channel = |part: &str| -> Option<u8> {
-        let value: f64 = part.parse().ok()?;
-        if !(0.0..=255.0).contains(&value) {
-            return None;
-        }
-        Some(value.round() as u8)
-    };
+    Some(Color {
+        red: parse_channel(channels[0])?,
+        green: parse_channel(channels[1])?,
+        blue: parse_channel(channels[2])?,
+        alpha: parse_alpha(alpha)?,
+    })
+}
 
-    let alpha = match parts.get(3) {
-        Some(part) => {
-            let value = part.strip_suffix('%').map_or_else(
-                || part.parse::<f64>().ok(),
-                |percent| percent.parse::<f64>().ok().map(|percent| percent / 100.0),
-            )?;
-            if !(0.0..=1.0).contains(&value) {
-                return None;
-            }
-            Some((value * 255.0).round() as u8)
-        }
-        None => None,
-    };
+/// `hsl(120, 50%, 50%)` / `hsla(120, 50%, 50%, 0.5)` in the comma form, and
+/// `hsl(120 50% 50%)` / `hsl(120 50% 50% / 0.5)` in the CSS4 space form.
+///
+/// The conversion is Python's `colorsys.hls_to_rgb`, which is what upstream
+/// calls, so the bytes match exactly.
+fn parse_hsl_function(text: &str) -> Option<Color> {
+    let inner = text
+        .strip_prefix("hsla(")
+        .or_else(|| text.strip_prefix("hsl("))?
+        .strip_suffix(')')?;
+
+    let (parts, alpha) = split_color_arguments(inner)?;
+
+    if parts.len() != 3 {
+        return None;
+    }
+
+    let hue = parse_hue(parts[0])?;
+    let saturation = parse_percentage(parts[1])?;
+    let lightness = parse_percentage(parts[2])?;
+
+    let (red, green, blue) = hls_to_rgb(hue, lightness, saturation);
 
     Some(Color {
-        red: channel(parts[0])?,
-        green: channel(parts[1])?,
-        blue: channel(parts[2])?,
-        alpha,
+        red: float_to_255(red),
+        green: float_to_255(green),
+        blue: float_to_255(blue),
+        alpha: parse_alpha(alpha)?,
     })
+}
+
+/// Split a colour function's arguments: the comma form's parts, or the CSS4
+/// space form's, with an optional `/ alpha` after them.
+fn split_color_arguments(inner: &str) -> Option<(Vec<&str>, Option<&str>)> {
+    let inner = inner.trim();
+
+    if inner.contains(',') {
+        let mut parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+
+        if parts.len() < 3 || parts.len() > 4 {
+            return None;
+        }
+
+        let alpha = if parts.len() == 4 { parts.pop() } else { None };
+
+        return Some((parts, alpha));
+    }
+
+    // CSS4: `r g b`, optionally `/ alpha`.
+    let (channels, alpha) = match inner.split_once('/') {
+        Some((channels, alpha)) => (channels, Some(alpha.trim())),
+        None => (inner, None),
+    };
+
+    let parts: Vec<&str> = channels.split_whitespace().collect();
+
+    if parts.len() != 3 {
+        return None;
+    }
+
+    Some((parts, alpha))
+}
+
+/// One `rgb()` channel: 0 to 255, read as upstream's `parse_color_value` does.
+fn parse_channel(part: &str) -> Option<u8> {
+    let value: f64 = part.parse().ok()?;
+
+    if !(0.0..=255.0).contains(&value) {
+        return None;
+    }
+
+    Some(float_to_255(value / 255.0))
+}
+
+/// One `hsl()` saturation or lightness: a percentage, 0 to 100.
+fn parse_percentage(part: &str) -> Option<f64> {
+    let percent = part.strip_suffix('%')?;
+    let value: f64 = percent.parse().ok()?;
+
+    if !(0.0..=100.0).contains(&value) {
+        return None;
+    }
+
+    Some(value / 100.0)
+}
+
+/// One `hsl()` hue, in degrees (bare or `deg`), `rad` or `turn`, normalized to
+/// `0..1` as upstream's `parse_hsl` does.
+fn parse_hue(part: &str) -> Option<f64> {
+    let (number, unit) = if let Some(number) = part.strip_suffix("deg") {
+        (number, "deg")
+    } else if let Some(number) = part.strip_suffix("rad") {
+        (number, "rad")
+    } else if let Some(number) = part.strip_suffix("turn") {
+        (number, "turn")
+    } else {
+        (part, "deg")
+    };
+
+    let value: f64 = number.trim().parse().ok()?;
+
+    Some(match unit {
+        "rad" => value.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU,
+        "turn" => value.rem_euclid(1.0),
+        _ => value.rem_euclid(360.0) / 360.0,
+    })
+}
+
+/// Upstream's `parse_float_alpha`: nothing for no argument, a `%` taken as a
+/// share, and a full alpha (1.0) as no alpha channel at all.
+fn parse_alpha(part: Option<&str>) -> Option<Option<u8>> {
+    let Some(part) = part else {
+        return Some(None);
+    };
+
+    let value = match part.strip_suffix('%') {
+        Some(percent) => percent.parse::<f64>().ok()? / 100.0,
+        None => part.parse::<f64>().ok()?,
+    };
+
+    if !(0.0..=1.0).contains(&value) {
+        return None;
+    }
+
+    // `math.isclose(alpha, 1)` upstream: a full alpha is no alpha channel.
+    if (value - 1.0).abs() < 1e-9 {
+        return Some(None);
+    }
+
+    Some(Some(float_to_255(value)))
+}
+
+/// Upstream's `float_to_255`: a 0..1 value as a byte, rounded the way Python's
+/// `round` rounds — half to even, so `10.5` is `10` and `127.5` is `128`.
+fn float_to_255(value: f64) -> u8 {
+    (value * 255.0).round_ties_even().clamp(0.0, 255.0) as u8
+}
+
+/// Python's `colorsys.hls_to_rgb`, which upstream's `parse_hsl` uses.
+fn hls_to_rgb(hue: f64, lightness: f64, saturation: f64) -> (f64, f64, f64) {
+    if saturation == 0.0 {
+        return (lightness, lightness, lightness);
+    }
+
+    let m2 = if lightness <= 0.5 {
+        lightness * (1.0 + saturation)
+    } else {
+        lightness + saturation - (lightness * saturation)
+    };
+    let m1 = 2.0 * lightness - m2;
+
+    let channel = |hue: f64| {
+        let hue = hue.rem_euclid(1.0);
+
+        if hue < 1.0 / 6.0 {
+            m1 + (m2 - m1) * hue * 6.0
+        } else if hue < 0.5 {
+            m2
+        } else if hue < 2.0 / 3.0 {
+            m1 + (m2 - m1) * (2.0 / 3.0 - hue) * 6.0
+        } else {
+            m1
+        }
+    };
+
+    (
+        channel(hue + 1.0 / 3.0),
+        channel(hue),
+        channel(hue - 1.0 / 3.0),
+    )
 }
 
 impl std::fmt::Display for Color {
@@ -545,6 +704,94 @@ impl<'de> serde::Deserialize<'de> for Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every form below is what upstream `pydantic_extra_types.color` writes
+    /// back, captured by running `Playlist.parse`/`dumps` on a video's `color`.
+    #[test]
+    fn the_forms_upstream_accepts_write_back_as_it_writes_them() {
+        let cases = [
+            ("hsl(120, 50%, 50%)", "#40bf40"),
+            ("hsl(120 50% 50%)", "#40bf40"),
+            ("hsla(120, 50%, 50%, 0.5)", "#40bf4080"),
+            ("hsl(270, 60%, 40%)", "#6629a3"),
+            ("hsl(1.5turn, 100%, 50%)", "cyan"),
+            ("hsl(0.5turn, 100%, 50%)", "cyan"),
+            ("hsl(3.14159rad, 100%, 50%)", "cyan"),
+            ("rgb(10.5, 20, 30)", "#0a141e"),
+            ("rgba(0, 0, 255, 50%)", "#0000ff80"),
+            ("rgb(255 0 0 / 0.5)", "#ff000080"),
+            ("rgb(255 0 0 / 100%)", "red"),
+            ("transparent", "#0000"),
+            ("RED", "red"),
+            ("#ABC", "#abc"),
+            ("0x00ff00", "lime"),
+        ];
+
+        for (input, expected) in cases {
+            let colour = Color::parse(input).unwrap_or_else(|| panic!("{input} parses"));
+            assert_eq!(colour.to_file_string(), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn round_half_to_even_as_python_rounds() {
+        // Python's `round` rounds halves to even, so 10.5 is 10 and 127.5 is 128;
+        // upstream's `float_to_255` calls it (verified: `rgb(10.5, 20, 30)` is
+        // `#0a141e`).
+        assert_eq!(
+            float_to_255(10.5 / 255.0),
+            10,
+            "10.5 is a tie, and 10 is even"
+        );
+        assert_eq!(
+            float_to_255(11.5 / 255.0),
+            12,
+            "11.5 is a tie, and 12 is even"
+        );
+        assert_eq!(float_to_255(127.5 / 255.0), 128);
+        assert_eq!(float_to_255(0.0), 0);
+        assert_eq!(float_to_255(1.0), 255);
+    }
+
+    #[test]
+    fn a_full_alpha_is_no_alpha_channel() {
+        // `parse_float_alpha`: `math.isclose(alpha, 1)` means no alpha at all.
+        assert_eq!(parse_alpha(Some("1")), Some(None));
+        assert_eq!(parse_alpha(Some("100%")), Some(None));
+        assert_eq!(parse_alpha(None), Some(None));
+        assert_eq!(parse_alpha(Some("0")), Some(Some(0)));
+        assert_eq!(parse_alpha(Some("50%")), Some(Some(128)));
+        assert_eq!(parse_alpha(Some("2")), None, "outside 0..1");
+    }
+
+    #[test]
+    fn hsl_without_saturation_is_grey() {
+        // `colorsys.hls_to_rgb` short-circuits at zero saturation.
+        let grey = Color::parse("hsl(200, 0%, 40%)").expect("parses");
+        assert_eq!(grey.red(), 0x66);
+        assert_eq!(
+            grey.to_file_string(),
+            "#666",
+            "0x66 is a doubled channel, so upstream writes the short hex",
+        );
+        assert_eq!(grey.alpha(), None);
+    }
+
+    #[test]
+    fn forms_upstream_rejects_are_rejected() {
+        for input in [
+            "rgb(100%, 0%, 0%)",
+            "hsl(120, 50, 50)",
+            "hsl(120, 50%, 101%)",
+            "rgb(300, 0, 0)",
+            "rgb(1, 2)",
+            "rgba(1, 2, 3, 2)",
+            "#12345",
+            "",
+        ] {
+            assert!(Color::parse(input).is_none(), "{input} is no colour");
+        }
+    }
 
     #[test]
     fn named_colours_come_back_as_names() {

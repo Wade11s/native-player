@@ -322,7 +322,7 @@ mod tests {
         assert_eq!(
             defaults.video_default("video_defaults/crop"),
             serde_json::json!([0, 0, 0, 0]),
-            "crop defaults are ints, as the RC4 named tuple is",
+            "crop holds four integers: upstream's VideoCrop named tuple",
         );
     }
 

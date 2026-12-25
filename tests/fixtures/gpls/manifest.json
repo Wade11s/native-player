@@ -458,6 +458,48 @@
       "ok": true,
       "videos_loaded": 4,
       "note": "Upstream loads strings containing :// as str URI branch without FilePath existence check"
+    },
+    {
+      "name": "list_with_broken_items",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "One broken item dropped, the list and its good items kept (MediaList._drop_broken_items), and ListItem.key never written"
+    },
+    {
+      "name": "list_empty_and_linked_source",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "An empty list still writes name and items; a linked list's source, sort and update fields"
+    },
+    {
+      "name": "bookmarks_invalid_and_duplicates",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "A bookmark that makes no sense is dropped on its own, a bad colour only costs the colour, 500 and 1000 are deduplicated and sorted"
+    },
+    {
+      "name": "bookmarks_cell_and_missing_file",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "A missing file's bookmarks stay (a plain Path, not a FilePath)"
+    },
+    {
+      "name": "bookmarks_bad_cell_dropped",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "A cell that is no UUID costs the whole bookmarks entry"
+    },
+    {
+      "name": "audio_effects_out_of_range_skipped",
+      "ok": true,
+      "videos_loaded": 1,
+      "note": "A preamp above 8, a band above 20 and eleven bands each skip that video; the maximums themselves load"
+    },
+    {
+      "name": "color_forms",
+      "ok": true,
+      "videos_loaded": 12,
+      "note": "Every colour form upstream accepts, written back as it writes them"
     }
   ],
   "errors": [
@@ -551,7 +593,7 @@
     }
   ],
   "summary": {
-    "total_cases": 23,
+    "total_cases": 30,
     "case_failures_unexpected": 0,
     "error_probes": 11
   }

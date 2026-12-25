@@ -40,6 +40,19 @@ const LEGACY_END_ACTION: &[(&str, &str)] = &[
 const LEGACY_VIEW_MODES: &[(&str, &str)] =
     &[("fit", "fill"), ("none", "fit"), ("stretch", "stretch")];
 
+/// Python truthiness for a JSON value: `None`/`False`/`0`/`""`/`[]`/`{}` are
+/// falsy, everything else is truthy.
+pub fn is_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64().is_some_and(|value| value != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+    }
+}
+
 /// `migrate_end_action`: an old end-action word to today's.
 pub fn migrate_end_action(value: &Value) -> Value {
     let Some(text) = value.as_str() else {
@@ -136,17 +149,7 @@ pub fn overlay_from_legacy(
     is_disabled: &Value,
     is_hidden_on_timeout: &Value,
 ) -> Vec<(&'static str, Value)> {
-    // Python truthiness: `None`/`False`/`0`/`""` are all "not set".
-    let truthy = |value: &Value| match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|value| value != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(map) => !map.is_empty(),
-    };
-
-    if truthy(is_disabled) {
+    if is_truthy(is_disabled) {
         // The active cell's border was part of the overlay.
         return vec![
             ("overlay_show", Value::from(OverlayShow::Never.as_str())),
@@ -154,7 +157,7 @@ pub fn overlay_from_legacy(
         ];
     }
 
-    if !is_hidden_on_timeout.is_null() && !truthy(is_hidden_on_timeout) {
+    if !is_hidden_on_timeout.is_null() && !is_truthy(is_hidden_on_timeout) {
         return vec![("overlay_show", Value::from(OverlayShow::Always.as_str()))];
     }
 
@@ -187,10 +190,14 @@ fn migrate_legacy_track_changes(data: &mut Map<String, Value>) {
 /// `PlaylistVideoDefaults._migrate_paused_default`: the video-defaults object's
 /// legacy `paused`, `repeat` and `aspect` keys.
 pub fn migrate_video_defaults(data: &mut Map<String, Value>) {
+    // `paused = data.pop("paused", None)` then `if paused is not None`: a null
+    // migrates nothing (verified: `{"paused": null}` leaves no `initial_state`).
     if let Some(paused) = data.remove("paused")
+        && !paused.is_null()
         && !data.contains_key("initial_state")
     {
-        let is_paused = matches!(paused, Value::Bool(true));
+        // Python truthiness: any truthy value said paused, any other said playing.
+        let is_paused = is_truthy(&paused);
         data.insert(
             "initial_state".to_owned(),
             Value::from(if is_paused { "paused" } else { "playing" }),
@@ -252,14 +259,7 @@ pub fn migrate_video(data: &mut Map<String, Value>) {
 
 /// `_playback_state_from_legacy`: `is_stopped`, then `is_paused`.
 fn playback_state_from_legacy(data: &Map<String, Value>) -> Option<&'static str> {
-    let truthy = |key: &str| {
-        data.get(key).is_some_and(|value| match value {
-            Value::Bool(flag) => *flag,
-            Value::Number(number) => number.as_i64().is_some_and(|value| value != 0),
-            Value::String(text) => !text.is_empty(),
-            _ => false,
-        })
-    };
+    let truthy = |key: &str| data.get(key).is_some_and(is_truthy);
 
     if truthy("is_stopped") {
         return Some("stopped");
@@ -285,6 +285,14 @@ fn playback_state_from_legacy(data: &Map<String, Value>) -> Option<&'static str>
 /// file's.
 fn audio_selection_from_legacy(data: &Map<String, Value>) -> Option<Value> {
     let mode = data.get("audio_track_mode")?;
+
+    // `mode = data.get("audio_track_mode"); mode = getattr(mode, "value", mode)`
+    // then `if mode is None: return None`: a null says nothing, while any other
+    // non-string (a number, say) falls through to `preferred` (verified).
+    if mode.is_null() {
+        return None;
+    }
+
     let mode = mode.as_str().unwrap_or_default();
 
     if mode == "disabled" {
@@ -448,6 +456,82 @@ mod tests {
         let mut map = json!({"paused": false}).as_object().unwrap().clone();
         migrate_video_defaults(&mut map);
         assert_eq!(map["initial_state"], json!("playing"));
+    }
+
+    #[test]
+    fn a_null_legacy_value_migrates_nothing() {
+        // Verified against upstream `Playlist.parse`: every one of these leaves
+        // the settings object empty, because `paused is not None` fails and
+        // `track_changes is False` / `is True` match nothing.
+        for settings in [
+            serde_json::json!({"paused": null}),
+            serde_json::json!({"repeat": null}),
+            serde_json::json!({"aspect": null}),
+            serde_json::json!({"track_changes": null}),
+            serde_json::json!({"disable_overlay": null, "overlay_hide_on_timeout": null}),
+            serde_json::json!({"disable_click_pause": null}),
+            serde_json::json!({"track_changes": 1}),
+        ] {
+            let mut map = settings.as_object().unwrap().clone();
+            migrate_playlist_settings(&mut map);
+            if let Some(Value::Object(defaults)) = map.get("video_defaults") {
+                let mut defaults = defaults.clone();
+                migrate_video_defaults(&mut defaults);
+                assert!(
+                    defaults.is_empty(),
+                    "{settings} must migrate nothing, got {defaults:?}",
+                );
+            }
+
+            for key in [
+                "initial_state",
+                "end_action",
+                "cell_view_mode",
+                "unsaved_changes",
+                "overlay_show",
+            ] {
+                assert!(
+                    map.get(key).is_none() || map[key].is_null(),
+                    "{settings} must not set {key}",
+                );
+            }
+        }
+
+        // `disable_click_pause: null` is still renamed: the key is read and the
+        // field it fills is nullable, so the file simply says nothing.
+        let mut map = json!({"disable_click_pause": null})
+            .as_object()
+            .unwrap()
+            .clone();
+        migrate_playlist_settings(&mut map);
+        assert_eq!(map["disable_mouse_click_events"], Value::Null);
+        assert!(map.get("disable_click_pause").is_none());
+    }
+
+    #[test]
+    fn a_null_legacy_audio_mode_migrates_nothing() {
+        // `_audio_selection_from_legacy`: `if mode is None: return None`, while
+        // any other non-string falls through to `preferred` (verified).
+        let nothing = migrate_video_entry(json!({"audio_track_mode": null}));
+        assert!(nothing.get("audio_selection").is_none());
+        assert!(
+            nothing.get("audio_track_mode").is_none(),
+            "the key is dropped"
+        );
+
+        let number = migrate_video_entry(json!({"audio_track_mode": 5}));
+        assert_eq!(number["audio_selection"], json!({"kind": "preferred"}));
+    }
+
+    #[test]
+    fn a_null_video_end_action_or_view_mode_keeps_no_video() {
+        // Upstream sets the field to `None`, which the non-nullable `Video`
+        // fields reject, so the entry is skipped rather than the playlist.
+        let repeat = migrate_video_entry(json!({"repeat_mode": null}));
+        assert_eq!(repeat["end_action"], Value::Null);
+
+        let aspect = migrate_video_entry(json!({"aspect_mode": null}));
+        assert_eq!(aspect["cell_view_mode"], Value::Null);
     }
 
     #[test]

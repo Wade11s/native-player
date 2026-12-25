@@ -26,12 +26,11 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use super::defaults::Defaults;
-use super::enums::Levelling;
 use super::error::{PlaylistError, PlaylistResult};
 use super::migrate;
 use super::model::{
-    AudioEffects, AudioSelection, FileBookmarks, GridState, MediaList, Playlist, PlaylistSettings,
-    SaveFlag, SubtitleSelection, VIDEO_FIELD_SESSION_KEYS, Video,
+    AudioEffects, AudioSelection, Bookmark, FileBookmarks, GridState, ListItem, MediaList,
+    Playlist, PlaylistSettings, SaveFlag, SubtitleSelection, VIDEO_FIELD_SESSION_KEYS, Video,
 };
 use super::uri::{dump_uri, is_existing_file, is_url, parse_uri};
 
@@ -482,19 +481,10 @@ fn fill_video_defaults(args: &mut Map<String, Value>, defaults: &Defaults) {
     }
 
     if !args.contains_key("audio_effects") {
-        // `new_video_effects()` in upstream: the defaults for new videos.
-        let effects = AudioEffects {
-            levelling: defaults
-                .str("video_defaults/audio_levelling")
-                .and_then(super::enums::Levelling::parse)
-                .unwrap_or(Levelling::Off),
-            is_night_mode: defaults.bool("video_defaults/night_mode").unwrap_or(false),
-            eq_preset: defaults
-                .str("video_defaults/equalizer")
-                .unwrap_or("off")
-                .to_owned(),
-            ..AudioEffects::default()
-        };
+        // `new_video_effects()` in upstream: the defaults for new videos, with
+        // the preset's own preamp and bands (an unknown preset, `custom`
+        // included, comes out as `off`).
+        let effects = AudioEffects::from_defaults(defaults);
         args.insert("audio_effects".to_owned(), to_json(&effects));
     }
 }
@@ -547,6 +537,10 @@ fn parse_lists(
 /// Resolve a list's items, removed entries and source location against the
 /// playlist (upstream `_parse_json_lists`).
 fn resolve_list_paths(args: &mut Map<String, Value>, base_dir: Option<&Path>) {
+    // Upstream `_parse_json_lists` resolves each item's path first
+    // (`_resolved_item`), then `MediaList._drop_broken_items` drops the items
+    // that make no sense and keeps the list with the rest: one bad item never
+    // costs a whole list (verified by running upstream).
     if let Some(Value::Array(items)) = args.get("items").cloned() {
         let resolved: Vec<Value> = items
             .into_iter()
@@ -562,6 +556,7 @@ fn resolve_list_paths(args: &mut Map<String, Value>, base_dir: Option<&Path>) {
 
                 Value::Object(item)
             })
+            .filter(|item| serde_json::from_value::<ListItem>(item.clone()).is_ok())
             .collect();
         args.insert("items".to_owned(), Value::Array(resolved));
     }
@@ -626,9 +621,23 @@ fn parse_bookmarks(
             args.insert("uri".to_owned(), Value::from(resolved));
         }
 
+        // `FileBookmarks._drop_broken_bookmarks`: a bookmark that makes no sense
+        // is left out, rather than the rest of its file's. What is put back is
+        // the bookmark as upstream would hold it — `time_ms` as an integer, the
+        // colour normalized — so the entry's own validation cannot trip over a
+        // form the model accepts (`"1000"` is read as `1000`).
+        if let Some(Value::Array(items)) = args.get("bookmarks").cloned() {
+            let kept: Vec<Value> = items
+                .iter()
+                .filter_map(Bookmark::from_value)
+                .filter_map(|bookmark| serde_json::to_value(bookmark).ok())
+                .collect();
+            args.insert("bookmarks".to_owned(), Value::Array(kept));
+        }
+
         match serde_json::from_value::<FileBookmarks>(Value::Object(args)) {
             Ok(mut entry) => {
-                entry.bookmarks = FileBookmarks::sort_bookmarks(entry.bookmarks);
+                entry.bookmarks = FileBookmarks::normalize_bookmarks(entry.bookmarks);
                 bookmarks.push(entry);
             }
             Err(error) => entries

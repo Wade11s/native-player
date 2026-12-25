@@ -401,26 +401,108 @@ impl SubtitleSelection {
 // ---------------------------------------------------------------------------
 
 /// `Bookmark`: a place in a video the viewer marked.
+///
+/// Three things upstream does per bookmark, all verified by running it:
+///
+/// - `time_ms` is a required, non-negative integer (a numeric string is
+///   accepted, `1000.5` is not);
+/// - a `color` that is not exactly `#rrggbb` becomes `None` — it costs the
+///   bookmark its colour, never the bookmark;
+/// - a bookmark that fails any other rule is **dropped on its own**, and its
+///   file's other bookmarks stay (`FileBookmarks._drop_broken_bookmarks`).
+///
+/// The first two are enforced by the field deserializers below, so no caller can
+/// skip them; [`Bookmark::from_value`] is the "read it or drop it" wrapper.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Bookmark {
     /// Where it is, in milliseconds.
+    #[serde(deserialize_with = "deserialize_time_ms")]
     pub time_ms: i64,
     /// What the viewer called it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// `#rrggbb`, or `None` for the bookmarks' own colour.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_bookmark_color",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub color: Option<String>,
     /// Keys this build does not know.
     #[serde(flatten)]
     pub extra: Extra,
 }
 
+impl Bookmark {
+    /// One file bookmark as upstream reads it: `None` when the entry is not a
+    /// bookmark at all (no usable `time_ms`, a `name` that is no string), with
+    /// `color` normalized.
+    pub fn from_value(value: &Value) -> Option<Self> {
+        serde_json::from_value(value.clone()).ok()
+    }
+}
+
+/// The largest `time_ms` an f64 holds exactly (`2^53`); a float beyond it is no
+/// integer any more.
+const MAX_TIME_MS: f64 = 9_007_199_254_740_992.0;
+
+/// Read `Bookmark.time_ms` as upstream's `int` field with `ge=0` does: an
+/// integer, an integral float, or a numeric string, and never negative.
+fn deserialize_time_ms<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+
+    let time_ms = match &value {
+        Value::Number(number) => {
+            let number = number
+                .as_f64()
+                .ok_or_else(|| serde::de::Error::custom("time_ms is no number"))?;
+
+            if number.fract() != 0.0 || number.abs() > MAX_TIME_MS {
+                return Err(serde::de::Error::custom(
+                    "time_ms is no whole number of milliseconds",
+                ));
+            }
+
+            number as i64
+        }
+        // Pydantic's lax mode reads a numeric string as an int.
+        Value::String(text) => text
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| serde::de::Error::custom("time_ms is no number"))?,
+        _ => return Err(serde::de::Error::custom("time_ms must be a number")),
+    };
+
+    if time_ms < 0 {
+        return Err(serde::de::Error::custom("time_ms must not be negative"));
+    }
+
+    Ok(time_ms)
+}
+
+/// Deserialize `Bookmark.color` the way upstream's before-validator does: any
+/// value at all, kept only as a lowercase `#rrggbb`.
+fn deserialize_bookmark_color<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+
+    Ok(bookmark_color(Some(&value)))
+}
+
 /// A colour as a bookmark keeps it: lowercase `#rrggbb`, else `None`
-/// (upstream `bookmark_color`).
+/// (upstream `models/bookmark.py` `bookmark_color`).
 ///
-/// A playlist is a text file anybody can edit, so a colour gone wrong costs
-/// the bookmark its colour, not the bookmark.
+/// Only exactly six hex digits after a `#` count: a named colour, `#abc`,
+/// `#rrggbbaa`, `hsl(...)` and anything that is not a string all become `None`.
+/// A playlist is a text file anybody can edit, so a colour gone wrong costs the
+/// bookmark its colour, not the bookmark. (A video's own colour is a different
+/// thing entirely — it takes named, hex, `rgb()` and `hsl()` forms; see
+/// `color::Color`.)
 pub fn bookmark_color(color: Option<&Value>) -> Option<String> {
     let text = color?.as_str()?.trim().to_lowercase();
 
@@ -432,6 +514,11 @@ pub fn bookmark_color(color: Option<&Value>) -> Option<String> {
 }
 
 /// `FileBookmarks`: the bookmarks the playlist keeps for one file.
+///
+/// `uri` is a plain `Path | str`, not a `FilePath`: a file that is gone stays a
+/// path so its bookmarks can be seen and cleared away. `cell` is a UUID or
+/// nothing, so a malformed one costs the whole entry (upstream validates the
+/// field, and `_parse_json_bookmarks` skips the entry).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileBookmarks {
     /// The file or link, resolved against the playlist.
@@ -439,7 +526,7 @@ pub struct FileBookmarks {
     /// The cell whose own bookmarks these are, where the playlist keeps them
     /// that way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cell: Option<String>,
+    pub cell: Option<Uuid>,
     /// The marks, first to last, one to a place.
     pub bookmarks: Vec<Bookmark>,
     /// Keys this build does not know.
@@ -450,6 +537,10 @@ pub struct FileBookmarks {
 impl FileBookmarks {
     /// First to last, and only one to a place: the first of those at one
     /// (upstream `utils/bookmarks.py` `in_order`).
+    ///
+    /// Upstream builds `{time_ms: bookmark for bookmark in reversed(bookmarks)}`,
+    /// so a later assignment wins and the dict ends up holding the **first**
+    /// bookmark of the file at each time; then it sorts by `time_ms`.
     pub fn sort_bookmarks(bookmarks: Vec<Bookmark>) -> Vec<Bookmark> {
         let mut first_at_time: BTreeMap<i64, Bookmark> = BTreeMap::new();
 
@@ -458,6 +549,14 @@ impl FileBookmarks {
         }
 
         first_at_time.into_values().collect()
+    }
+
+    /// Keep only the bookmarks upstream would keep, in upstream's order.
+    ///
+    /// This is `_drop_broken_bookmarks` (per-bookmark) followed by
+    /// `_sort_bookmarks` (`in_order`).
+    pub fn normalize_bookmarks(bookmarks: Vec<Bookmark>) -> Vec<Bookmark> {
+        Self::sort_bookmarks(bookmarks)
     }
 }
 
@@ -1704,8 +1803,159 @@ impl VideoPicture {
     }
 }
 
+/// The lowest equalizer band gain, in dB (`EQ_BAND_MIN`).
+pub const EQ_BAND_MIN: f64 = -20.0;
+/// The highest equalizer band gain, in dB (`EQ_BAND_MAX`).
+pub const EQ_BAND_MAX: f64 = 20.0;
+/// The lowest preamp, in dB (`EQ_PREAMP_MIN`).
+pub const EQ_PREAMP_MIN: f64 = -20.0;
+/// The highest preamp, in dB (`EQ_PREAMP_MAX`).
+///
+/// 8, not 20: VLC's own preamp runs to 20 dB, and GridPlayer keeps it plain,
+/// 12 dB below that (`VLC_PREAMP_NONE`), so a maximum of 8 dB is the top.
+pub const EQ_PREAMP_MAX: f64 = 8.0;
+
+/// `EQ_OFF`: the equalizer turned off.
+pub const EQ_OFF: &str = "off";
+/// `EQ_CUSTOM`: the bands as the viewer set them, no preset's.
+pub const EQ_CUSTOM: &str = "custom";
+
+/// `EQ_PRESETS`: VLC's presets as GridPlayer keeps them — the preamp in plain
+/// dB, then the ten bands, in dB. Generated from `_VLC_PRESETS` in
+/// `models/audio_effects.py` (each preamp 12 dB below VLC's own).
+pub const EQ_PRESETS: &[(&str, f64, [f64; EQ_BAND_COUNT])] = &[
+    (
+        "flat",
+        0.0,
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ),
+    (
+        "classical",
+        0.0,
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -7.2, -7.2, -7.2, -9.6],
+    ),
+    (
+        "club",
+        -6.0,
+        [0.0, 0.0, 8.0, 5.6, 5.6, 5.6, 3.2, 0.0, 0.0, 0.0],
+    ),
+    (
+        "dance",
+        -7.0,
+        [9.6, 7.2, 2.4, 0.0, 0.0, -5.6, -7.2, -7.2, 0.0, 0.0],
+    ),
+    (
+        "full_bass",
+        -7.0,
+        [-8.0, 9.6, 9.6, 5.6, 1.6, -4.0, -8.0, -10.4, -11.2, -11.2],
+    ),
+    (
+        "full_bass_treble",
+        -8.0,
+        [7.2, 5.6, 0.0, -7.2, -4.8, 1.6, 8.0, 11.2, 12.0, 12.0],
+    ),
+    (
+        "full_treble",
+        -9.0,
+        [-9.6, -9.6, -9.6, -4.0, 2.4, 11.2, 16.0, 16.0, 16.0, 16.8],
+    ),
+    (
+        "headphones",
+        -8.0,
+        [4.8, 11.2, 5.6, -3.2, -2.4, 1.6, 4.8, 9.6, 12.8, 14.4],
+    ),
+    (
+        "large_hall",
+        -7.0,
+        [10.4, 10.4, 5.6, 5.6, 0.0, -4.8, -4.8, -4.8, 0.0, 0.0],
+    ),
+    (
+        "live",
+        -5.0,
+        [-4.8, 0.0, 4.0, 5.6, 5.6, 5.6, 4.0, 2.4, 2.4, 2.4],
+    ),
+    (
+        "party",
+        -6.0,
+        [7.2, 7.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 7.2, 7.2],
+    ),
+    (
+        "pop",
+        -6.0,
+        [-1.6, 4.8, 7.2, 8.0, 5.6, 0.0, -2.4, -2.4, -1.6, -1.6],
+    ),
+    (
+        "reggae",
+        -4.0,
+        [0.0, 0.0, 0.0, -5.6, 0.0, 6.4, 6.4, 0.0, 0.0, 0.0],
+    ),
+    (
+        "rock",
+        -7.0,
+        [8.0, 4.8, -5.6, -8.0, -3.2, 4.0, 8.8, 11.2, 11.2, 11.2],
+    ),
+    (
+        "ska",
+        -6.0,
+        [-2.4, -4.8, -4.0, 0.0, 4.0, 5.6, 8.8, 9.6, 11.2, 9.6],
+    ),
+    (
+        "soft",
+        -7.0,
+        [4.8, 1.6, 0.0, -2.4, 0.0, 4.0, 8.0, 9.6, 11.2, 12.0],
+    ),
+    (
+        "soft_rock",
+        -5.0,
+        [4.0, 4.0, 2.4, 0.0, -4.0, -5.6, -3.2, 0.0, 2.4, 8.8],
+    ),
+    (
+        "techno",
+        -7.0,
+        [8.0, 5.6, 0.0, -5.6, -4.8, 0.0, 8.0, 9.6, 9.6, 8.8],
+    ),
+];
+
 impl AudioEffects {
-    /// The ranges upstream enforces on the equalizer.
+    /// A video's effects as `Video`'s `new_video_effects()` builds them: the
+    /// defaults for new videos, with the preset's own preamp and bands.
+    ///
+    /// Upstream `with_setting("eq_preset", value)` keeps only a preset it knows;
+    /// anything else — including `custom`, which names no preset — comes out as
+    /// `off`. Verified by running upstream with
+    /// `Settings().set("video_defaults/equalizer", "rock")`, which gives a new
+    /// video `eq_preamp: -7.0` and rock's bands.
+    pub fn from_defaults(defaults: &Defaults) -> Self {
+        let levelling = defaults
+            .str("video_defaults/audio_levelling")
+            .and_then(super::enums::Levelling::parse)
+            .unwrap_or(Levelling::Off);
+
+        let mut effects = Self {
+            levelling,
+            is_night_mode: defaults.bool("video_defaults/night_mode").unwrap_or(false),
+            ..Self::default()
+        };
+
+        let preset = defaults.str("video_defaults/equalizer").unwrap_or(EQ_OFF);
+
+        match EQ_PRESETS.iter().find(|(name, _, _)| *name == preset) {
+            Some((name, preamp, bands)) => {
+                effects.eq_preset = (*name).to_owned();
+                effects.eq_preamp = *preamp;
+                effects.eq_bands = bands.to_vec();
+            }
+            None => effects.eq_preset = EQ_OFF.to_owned(),
+        }
+
+        effects
+    }
+
+    /// The ranges upstream enforces on the equalizer, as `Field(ge=…, le=…)`:
+    /// exactly ten bands, each between -20 and 20 dB, and a preamp between -20
+    /// and 8 dB. A value outside them fails the video's validation, so the
+    /// **entry** is skipped (verified by running upstream: a video with
+    /// `eq_preamp: 10.0` is dropped, the rest of the playlist stays).
     pub fn validate(&self) -> Result<(), String> {
         if self.eq_bands.len() != EQ_BAND_COUNT {
             return Err(format!(
@@ -1714,16 +1964,18 @@ impl AudioEffects {
             ));
         }
 
-        if !(-20.0..=20.0).contains(&self.eq_preamp) {
+        if !(EQ_PREAMP_MIN..=EQ_PREAMP_MAX).contains(&self.eq_preamp) {
             return Err(format!(
-                "audio_effects.eq_preamp {} is not between -20 and 8",
+                "audio_effects.eq_preamp {} is not between {EQ_PREAMP_MIN} and {EQ_PREAMP_MAX}",
                 self.eq_preamp,
             ));
         }
 
         for band in &self.eq_bands {
-            if !(-20.0..=20.0).contains(band) {
-                return Err(format!("audio_effects band {band} is out of range"));
+            if !(EQ_BAND_MIN..=EQ_BAND_MAX).contains(band) {
+                return Err(format!(
+                    "audio_effects band {band} is not between {EQ_BAND_MIN} and {EQ_BAND_MAX}",
+                ));
             }
         }
 
@@ -1773,6 +2025,11 @@ pub struct ItemShape {
 }
 
 /// `ListItem`: one file or link on a list.
+///
+/// `key` is upstream's runtime item key: a file can be on a list twice and its
+/// items move about as it is edited, so the app needs one. The field exists on
+/// the model but has `exclude=True`, so a `key` in a file is read and **never
+/// written** — hence `skip_serializing` rather than a flattened unknown key.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListItem {
     /// The file or link, resolved against the playlist.
@@ -1801,6 +2058,10 @@ pub struct ListItem {
     /// What the site it is on says of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<ItemDetails>,
+    /// Upstream's runtime item key: read from a file, never written to one
+    /// (`Field(exclude=True)`).
+    #[serde(default, skip_serializing)]
+    pub key: i64,
     /// Keys this build does not know.
     #[serde(flatten)]
     pub extra: Extra,
@@ -1814,7 +2075,11 @@ pub struct ListSource {
     /// Where, resolved against the playlist.
     pub location: String,
     /// Whether a folder's subfolders were read as well.
-    #[serde(default, skip_serializing_if = "is_false")]
+    ///
+    /// Written even when `false`: upstream's `_without_defaults` for a list
+    /// names only `is_linked`, `is_reversed` and `removed_names`, so
+    /// `is_recursive: false` stays in the file (verified by running it).
+    #[serde(default)]
     pub is_recursive: bool,
     /// Keys this build does not know.
     #[serde(flatten)]
@@ -1832,10 +2097,14 @@ pub struct MediaList {
     #[serde(default = "new_video_id")]
     pub id: Uuid,
     /// What the list is called.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    ///
+    /// Written even when empty: upstream's `_media_list_data` sets `items`
+    /// unconditionally and drops only `is_linked`, `is_reversed` and
+    /// `removed_names`, so an empty list is `{"id": …, "name": "", "items": []}`.
+    #[serde(default)]
     pub name: String,
     /// The items, in order.
-    #[serde(default, skip_serializing_if = "is_empty")]
+    #[serde(default)]
     pub items: Vec<ListItem>,
     /// Where they were read from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2377,6 +2646,92 @@ mod tests {
     }
 
     #[test]
+    fn equalizer_bounds_are_upstreams() {
+        // `EQ_PREAMP_MAX = 8.0` (not 20), bands -20..20, exactly ten of them.
+        let mut effects = AudioEffects::default();
+        assert!(effects.validate().is_ok());
+
+        effects.eq_preamp = EQ_PREAMP_MAX;
+        assert!(effects.validate().is_ok(), "8 dB is still allowed");
+        effects.eq_preamp = 8.1;
+        assert!(effects.validate().is_err(), "above 8 dB is not");
+        effects.eq_preamp = EQ_PREAMP_MIN;
+        assert!(effects.validate().is_ok(), "-20 dB is allowed");
+        effects.eq_preamp = -20.1;
+        assert!(effects.validate().is_err());
+
+        effects.eq_preamp = 0.0;
+        effects.eq_bands[3] = EQ_BAND_MAX;
+        assert!(effects.validate().is_ok());
+        effects.eq_bands[3] = 20.1;
+        assert!(effects.validate().is_err());
+        effects.eq_bands[3] = 0.0;
+
+        effects.eq_bands.pop();
+        assert!(effects.validate().is_err(), "eleven bands are not ten");
+        effects.eq_bands.push(0.0);
+        effects.eq_bands.push(0.0);
+        assert!(effects.validate().is_err(), "eleven bands are not ten");
+    }
+
+    #[test]
+    fn equalizer_defaults_take_the_preset_preamp_and_bands() {
+        // `new_video_effects().with_setting("eq_preset", …)`: a known preset
+        // brings its preamp and bands, anything else (`custom` included) is off.
+        let mut overrides = BTreeMap::new();
+        overrides.insert(
+            "video_defaults/equalizer".to_owned(),
+            serde_json::json!("rock"),
+        );
+
+        let defaults = Defaults::global().with_overrides(&overrides);
+        let effects = AudioEffects::from_defaults(&defaults);
+
+        assert_eq!(effects.eq_preset, "rock");
+        assert_eq!(effects.eq_preamp, -7.0);
+        assert_eq!(
+            effects.eq_bands,
+            vec![8.0, 4.8, -5.6, -8.0, -3.2, 4.0, 8.8, 11.2, 11.2, 11.2],
+        );
+
+        overrides.insert(
+            "video_defaults/equalizer".to_owned(),
+            serde_json::json!("custom"),
+        );
+        let effects = AudioEffects::from_defaults(&Defaults::global().with_overrides(&overrides));
+        assert_eq!(effects.eq_preset, "off", "`custom` names no preset");
+        assert_eq!(effects.eq_preamp, 0.0);
+        assert_eq!(effects.eq_bands, vec![0.0; EQ_BAND_COUNT]);
+
+        overrides.insert(
+            "video_defaults/equalizer".to_owned(),
+            serde_json::json!("nonsense"),
+        );
+        let effects = AudioEffects::from_defaults(&Defaults::global().with_overrides(&overrides));
+        assert_eq!(effects.eq_preset, "off", "an unknown preset is off");
+    }
+
+    #[test]
+    fn every_preset_in_the_table_is_within_the_bounds() {
+        // The table is generated from upstream; if a bass band ever leaves the
+        // allowed range, a video that takes that preset would fail validation.
+        for (name, preamp, bands) in EQ_PRESETS {
+            let effects = AudioEffects {
+                eq_preset: (*name).to_owned(),
+                eq_preamp: *preamp,
+                eq_bands: bands.to_vec(),
+                ..AudioEffects::default()
+            };
+
+            assert!(
+                effects.validate().is_ok(),
+                "preset {name} is out of bounds: {effects:?}",
+            );
+        }
+        assert_eq!(EQ_PRESETS.len(), 18, "VLC's presets, all of them");
+    }
+
+    #[test]
     fn picture_and_effects_defaults_are_upstreams() {
         assert_eq!(
             serde_json::to_value(VideoPicture::default()).unwrap(),
@@ -2503,6 +2858,99 @@ mod tests {
     }
 
     #[test]
+    fn a_bookmark_is_read_the_way_upstream_reads_it() {
+        // Verified against upstream `Playlist.parse`: a numeric string's
+        // `time_ms` is read, a fractional or negative or missing one is not, and
+        // a colour that is not exactly `#rrggbb` costs only the colour.
+        let from = |value: serde_json::Value| Bookmark::from_value(&value);
+
+        assert_eq!(
+            from(serde_json::json!({"time_ms": 100, "color": "#00FF00"}))
+                .expect("a plain bookmark")
+                .color
+                .as_deref(),
+            Some("#00ff00"),
+            "the colour is lowercased",
+        );
+        assert_eq!(
+            from(serde_json::json!({"time_ms": 500, "color": "red"}))
+                .expect("a named colour is still a bookmark")
+                .color,
+            None,
+            "a colour that is no #rrggbb only costs the colour",
+        );
+        for bad_colour in ["#12345", "#1234567", "hsl(120, 50%, 50%)", "#12345678"] {
+            assert_eq!(
+                from(serde_json::json!({"time_ms": 1, "color": bad_colour}))
+                    .unwrap_or_else(|| panic!("{bad_colour} keeps the bookmark"))
+                    .color,
+                None,
+                "{bad_colour} is no #rrggbb",
+            );
+        }
+
+        assert!(
+            from(serde_json::json!({"time_ms": -5})).is_none(),
+            "negative"
+        );
+        assert!(
+            from(serde_json::json!({"name": "no time"})).is_none(),
+            "missing"
+        );
+        assert!(
+            from(serde_json::json!({"time_ms": 1000.5})).is_none(),
+            "a fraction is no millisecond",
+        );
+        assert!(from(serde_json::json!({"time_ms": true})).is_none());
+        assert!(from(serde_json::json!("not an object")).is_none());
+        assert!(
+            from(serde_json::json!({"time_ms": 0})).is_some(),
+            "zero is a place"
+        );
+        assert_eq!(
+            from(serde_json::json!({"time_ms": "1000"}))
+                .expect("a numeric string is read")
+                .time_ms,
+            1000,
+        );
+        assert!(
+            from(serde_json::json!({"time_ms": 1000, "name": 5})).is_none(),
+            "a name that is no string is no bookmark",
+        );
+    }
+
+    #[test]
+    fn bookmarks_are_deduplicated_by_place_keeping_the_first() {
+        // `in_order`: `{time_ms: b for b in reversed(bookmarks)}`, so the first
+        // bookmark of the file at each time survives, sorted by time.
+        let bookmark = |time_ms: i64, name: &str| Bookmark {
+            time_ms,
+            name: Some(name.to_owned()),
+            color: None,
+            extra: Extra::new(),
+        };
+
+        let sorted = FileBookmarks::normalize_bookmarks(vec![
+            bookmark(500, "first at 500"),
+            bookmark(100, "only at 100"),
+            bookmark(500, "second at 500"),
+            bookmark(1500, "only at 1500"),
+        ]);
+
+        assert_eq!(
+            sorted
+                .iter()
+                .map(|bookmark| (bookmark.time_ms, bookmark.name.as_deref()))
+                .collect::<Vec<_>>(),
+            vec![
+                (100, Some("only at 100")),
+                (500, Some("first at 500")),
+                (1500, Some("only at 1500")),
+            ],
+        );
+    }
+
+    #[test]
     fn bookmark_colour_is_validated_not_trusted() {
         assert_eq!(
             bookmark_color(Some(&Value::from("#00FF00"))),
@@ -2528,6 +2976,7 @@ mod tests {
                 is_added: false,
                 is_renamed: false,
                 details: None,
+                key: 0,
                 extra: Extra::new(),
             }],
             source: None,
@@ -2554,6 +3003,80 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_list_still_writes_its_name_and_items() {
+        // Upstream `_media_list_data`: `items` is set unconditionally and only
+        // `is_linked`, `is_reversed` and `removed_names` are dropped, so an
+        // empty list is exactly `{"id": …, "name": "", "items": []}`
+        // (verified by running upstream).
+        let list = MediaList {
+            id: Uuid::parse_str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").unwrap(),
+            name: String::new(),
+            items: Vec::new(),
+            source: None,
+            removed: Vec::new(),
+            is_linked: false,
+            sort: None,
+            is_reversed: false,
+            read_at: None,
+            update: None,
+            update_every_s: None,
+            removed_names: Vec::new(),
+            extra: Extra::new(),
+        };
+
+        assert_eq!(
+            list.to_file_value(false, None),
+            serde_json::json!({
+                "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "name": "",
+                "items": [],
+            }),
+        );
+    }
+
+    #[test]
+    fn a_list_item_key_is_read_and_never_written() {
+        // `ListItem.key` is `Field(exclude=True)` upstream: a file may carry one,
+        // and the dump never has it (verified by running upstream).
+        let item: ListItem =
+            serde_json::from_value(serde_json::json!({"uri": "/tmp/a.mp4", "key": 77}))
+                .expect("an item with a key reads");
+
+        assert_eq!(item.key, 77, "the key is read");
+        assert_eq!(
+            item.extra.len(),
+            0,
+            "and is not mistaken for an unknown key"
+        );
+        assert_eq!(
+            serde_json::to_value(&item).unwrap(),
+            serde_json::json!({"uri": "/tmp/a.mp4"}),
+            "and is never written",
+        );
+    }
+
+    #[test]
+    fn a_list_source_writes_is_recursive_even_when_false() {
+        // `_without_defaults` for a list names only `is_linked`, `is_reversed`
+        // and `removed_names`, so this stays in the file (verified).
+        let source = ListSource {
+            kind: crate::playlist::enums::ListSourceKind::Folder,
+            location: "/videos".to_owned(),
+            is_recursive: false,
+            extra: Extra::new(),
+        };
+
+        assert_eq!(
+            serde_json::to_value(&source).unwrap(),
+            serde_json::json!({
+                "kind": "folder",
+                "location": "/videos",
+                "is_recursive": false,
+            }),
+        );
+    }
+
+    #[test]
     fn media_list_rewrites_paths_like_the_videos_do() {
         let list = MediaList {
             id: Uuid::parse_str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").unwrap(),
@@ -2568,6 +3091,7 @@ mod tests {
                 is_added: true,
                 is_renamed: false,
                 details: None,
+                key: 0,
                 extra: Extra::new(),
             }],
             source: Some(ListSource {
@@ -2615,6 +3139,7 @@ mod tests {
             is_added,
             is_renamed,
             details: None,
+            key: 0,
             extra: Extra::new(),
         };
 

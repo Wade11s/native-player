@@ -1,0 +1,7 @@
+{
+  "name": "list_with_broken_items",
+  "note": "One broken item dropped, the list and its good items kept (MediaList._drop_broken_items), and ListItem.key never written",
+  "input_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"lists\": [\n    {\n      \"id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Mixed List\",\n      \"items\": [\n        {\n          \"uri\": \"${BASE_DIR}/videos/Clip A.mp4\"\n        },\n        \"not-an-object\",\n        {\n          \"uri\": 12345\n        },\n        {\n          \"nouri\": true\n        },\n        {\n          \"uri\": \"${BASE_DIR}/videos/Clip B.mkv\",\n          \"title\": \"Second\",\n          \"key\": 77\n        }\n      ],\n      \"removed\": [\n        \"${BASE_DIR}/videos/gone.mp4\"\n      ],\n      \"removed_names\": [\n        \"Gone\"\n      ]\n    }\n  ]\n}",
+  "expected_dumps_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1,\n  \"lists\": [\n    {\n      \"id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Mixed List\",\n      \"items\": [\n        {\n          \"uri\": \"${BASE_DIR}/videos/Clip A.mp4\"\n        },\n        {\n          \"uri\": \"${BASE_DIR}/videos/Clip B.mkv\",\n          \"title\": \"Second\"\n        }\n      ],\n      \"removed\": [\n        \"${BASE_DIR}/videos/gone.mp4\"\n      ],\n      \"removed_names\": [\n        \"Gone\"\n      ]\n    }\n  ]\n}\n",
+  "expected_videos_model_dump": []
+}
