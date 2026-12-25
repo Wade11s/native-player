@@ -634,6 +634,16 @@ test("zoom steps climb upstream's rungs and stop at the ends", () => {
   expect(zoomStepped(9.9, 1)).toBe(MAX_ZOOM);
 });
 
+test("a scrub preview is throttled to a tenth of a second", () => {
+  // Under the window: dropped, so a drag does not flood the engine with seeks
+  // it will overtake (`SCRUB_PREVIEW_MS`, 100).
+  expect(isNewScrubPreview(1_000, 1_099)).toBe(false);
+  expect(isNewScrubPreview(1_000, 1_050)).toBe(false);
+  // At the window, and either way, it is a new preview.
+  expect(isNewScrubPreview(1_000, 1_100)).toBe(true);
+  expect(isNewScrubPreview(1_100, 1_000)).toBe(true);
+});
+
 test("a wheel's percentage becomes a seek in milliseconds", () => {
   expect(seekMsForPercent(1, 240_000)).toBe(2_400);
   expect(seekMsForPercent(-5, 240_000)).toBe(-12_000);
