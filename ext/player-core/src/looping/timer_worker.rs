@@ -134,6 +134,16 @@ impl TimerWorker {
 }
 
 impl Drop for TimerWorker {
+    /// Stop the worker and join it.
+    ///
+    /// The join is bounded in practice by the lock-order invariant documented
+    /// on `SessionLoop::lock`: the worker's callback is run **outside** this
+    /// worker's internal state lock and outside the runtime mutex where it
+    /// re-checks a mark, and no runtime-lock holder blocks on libmpv, so
+    /// `stopping` is observed at the next loop top or wait return without
+    /// waiting on a stalled command. The condvar is notified before the join
+    /// so a worker parked on its deadline wakes at once
+    /// (`dropping_the_worker_stops_it_promptly` pins < 200 ms).
     fn drop(&mut self) {
         {
             let (state, wake) = &*self.shared;

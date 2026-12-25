@@ -132,6 +132,44 @@ once and sends `absolute+exact` to `exact_s` instead. This port keeps that
 exactly (`MpvSeekDriver`), including "once only" and "a failed command arms
 nothing", and the 100-case oracle section records it.
 
+**The guard's lifecycle in the live runtime** (both ends were unwired before
+round-1 review; `SessionLoop` now connects them, `tests/loop_seek_session.rs`
+proves it):
+
+1. **Arming** — `SessionLoop::seek_absolute_for`/`seek_shift` capture the seek
+   number the driver assigned, dispatch the commands outside the runtime lock,
+   and then call `MpvSeekDriver::on_command_taken(seek_no, true)` — the exact
+   call the pure unit tests use. Dispatch failure calls it with `false`, which
+   arms nothing (a refused command has no landing). This is upstream's command
+   callback (`_on_forward_seek_taken`), whose error branch is the same no-op.
+2. **Landing** — upstream checks the guard on every `PLAYBACK_RESTART`
+   (`player.py:1926`). `SessionLoop::observe` is this app's report hook, and the
+   report that lands a seek is its `PLAYBACK_RESTART` equivalent. The one
+   difference is that `PlayerSession::seek_seconds` publishes a seek's target
+   at once (`live_position_ms = at_s`), so the first report after an issued
+   seek is the runtime's own value: `observe` recognises it (it equals the
+   pending `seek_target_ms`) and must not spend the guard on it. The first
+   report that differs from that target is mpv's; a position at or behind
+   `from_s` there means mpv went to the file's start, and `observe` returns
+   `absolute+exact` at `exact_s` (run by `SessionLoop::observe` outside the
+   runtime lock through `PlayerSession::seek_seconds`, the same seam the loop
+   jump uses). `seek_target_ms` is set to the fallback's target, so the
+   position tracking stays coherent, and the guard is consumed by that check —
+   a later report never repeats the fallback. A landing past `from_s` consumes
+   the guard without sending anything (no false positives).
+3. **Disarming** — every other seek clears it the way upstream does
+   (`seek_exact`/`seek_key_frame`, `player.py:1179,1195`). The loop jump here is
+   the engine's whole-millisecond `seek_absolute_ms` rather than a driver seek,
+   so `jump_to` and the timer's `fire_loop_mark` call
+   `MpvSeekDriver::clear_forward_seek` explicitly; `drop_steps` replaces the
+   driver outright.
+
+The three session tests pin the exact command sequences:
+`a_forward_keyframe_seek_that_lands_behind_falls_back_exactly_once` (one
+fallback, even though the runtime's own published target is reported first),
+`a_forward_keyframe_seek_that_lands_past_its_start_gets_no_fallback` and
+`a_failed_keyframe_dispatch_never_arms_the_guard`.
+
 **Formatting seconds.** `RealMpvBackend::seek_absolute_ms` formats `{:.3}`
 (whole milliseconds). A half-frame offset such as `2.891667` would become
 `2.892`; the planner's seconds therefore go to mpv through the new
@@ -152,11 +190,20 @@ lasts (unpaused for that long). A backward step is mpv's own `frame-back-step`
 (`player.py:1222-1275`); a stuck step is abandoned after `_STEP_GIVE_UP_S = 5`
 seconds (`player.py:146`); an ordinary seek drops the queue
 (`_drop_steps`, `player.py:1272`, called from `seek_exact`/`seek_key_frame`).
+That rule is wired at the player layer this port actually has: every ordinary
+seek runs through `LoopRuntime::issue` (the `seek_absolute_for` and `seek_shift`
+funnels, and the TS `controller.seekTo` through the bridge reaches them), and
+`issue` drops the queue in both the `SeekExact` and the `SeekKeyFrame` arm —
+`tests/loop_seek_session.rs::an_ordinary_seek_drops_a_queued_step_burst` proves
+that a queued burst leaves no command behind after either.
 
-On real media this measures ten presses → **7.98–10.02 frames** at 60 fps
-(`/tmp/np-i16-bench.log`, `STEPS … frames=`), i.e. one frame per press most of
-the time and a frame short occasionally — mpv's own five-millisecond seek
-granularity, which `docs/findings/MPV.md` records for 240 fps and up.
+On real media this measures ten presses → **7.98 frames** in the preserved run
+(`/tmp/np-i16-bench.log`, `STEPS … frames=7.98`), inside the test's asserted
+bounds of `7.0..=11.0`; the deterministic proof of the rule is at the queue
+level (one command per press, ten in all, nothing sent while one is in flight —
+`frame_step.rs::rapid_presses_queue_and_drain_one_frame_at_a_time` and the
+session burst test). A frame short occasionally is mpv's own five-millisecond
+seek granularity, which `docs/findings/MPV.md` records for 240 fps and up.
 
 ## Threading model
 

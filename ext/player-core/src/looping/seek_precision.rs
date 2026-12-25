@@ -464,6 +464,18 @@ impl MpvSeekDriver {
         self.on_command_taken(seek_no, ok);
     }
 
+    /// Disarm the forward guard without touching the seek numbering.
+    ///
+    /// Upstream's guard dies on every seek because every seek runs through
+    /// `seek_exact`/`seek_key_frame` (`player.py:1179,1195`), which clear it.
+    /// The loop jump here is an engine-level `seek_absolute_ms` (a whole-ms
+    /// exact seek), so it clears the guard through this instead of renumbering
+    /// the driver.
+    pub fn clear_forward_seek(&mut self) {
+        self.forward_seek = None;
+        self.pending_forward = None;
+    }
+
     /// `_check_forward_seek`: once, if a forward key-frame seek landed at or
     /// before where it started, go there exactly instead.
     ///

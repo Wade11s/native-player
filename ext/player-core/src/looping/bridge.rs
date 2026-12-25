@@ -24,7 +24,7 @@
 //!   unsound (NSH signals are engine-thread only).
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use nsh_core::prelude::*;
 use serde_json::{json, Value};
@@ -35,8 +35,8 @@ use super::seek_precision::{SeekAim, SeekPrecision};
 use super::session_loop::{FrameStepOutcome, LoopSnapshot, ObserveAction, SessionLoop};
 
 /// Every attached runtime, by session id.
-fn sessions() -> &'static Mutex<BTreeMap<String, SessionLoop>> {
-    static SESSIONS: OnceLock<Mutex<BTreeMap<String, SessionLoop>>> = OnceLock::new();
+fn sessions() -> &'static Mutex<BTreeMap<String, Arc<SessionLoop>>> {
+    static SESSIONS: OnceLock<Mutex<BTreeMap<String, Arc<SessionLoop>>>> = OnceLock::new();
     SESSIONS.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
@@ -46,10 +46,21 @@ fn precision() -> &'static Mutex<SeekPrecision> {
     PRECISION.get_or_init(|| Mutex::new(SeekPrecision::default()))
 }
 
-fn lock_sessions() -> MutexGuard<'static, BTreeMap<String, SessionLoop>> {
+fn lock_sessions() -> MutexGuard<'static, BTreeMap<String, Arc<SessionLoop>>> {
     sessions()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
+}
+
+/// The runtime for `id`, as a clone of the map's handle with the sessions mutex
+/// **already released**.
+///
+/// Every bridge method that may run a synchronous libmpv command goes through
+/// this: a command can take as long as mpv takes, and holding the global
+/// sessions mutex across it would stall every other session's bridge call (and
+/// `observe` in particular). The map only lends the handle, never the command.
+fn runtime_of(id: &str) -> Option<Arc<SessionLoop>> {
+    lock_sessions().get(id).cloned()
 }
 
 fn lock_precision() -> MutexGuard<'static, SeekPrecision> {
@@ -135,7 +146,7 @@ impl LoopSeek {
                 Err(error) => return failure(error),
             };
             runtime.set_precision(*lock_precision());
-            sessions.insert(id.clone(), runtime);
+            sessions.insert(id.clone(), Arc::new(runtime));
         }
         drop(sessions);
 
@@ -230,8 +241,7 @@ impl LoopSeek {
 
     /// `_seek_loop_start`: go exactly to where a pass starts.
     pub fn seek_to_loop_start(id: String) -> String {
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         match runtime.seek_to_loop_start() {
@@ -257,8 +267,7 @@ impl LoopSeek {
             },
         };
 
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         match runtime.seek_absolute_for(target_ms, aim, fps) {
@@ -285,8 +294,7 @@ impl LoopSeek {
             },
         };
 
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         match runtime.seek_shift(delta_ms, aim) {
@@ -310,8 +318,7 @@ impl LoopSeek {
         if direction == 0 {
             return failure("a frame step needs a direction: 1 or -1");
         }
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         match runtime.frame_step(direction.signum()) {
@@ -324,8 +331,7 @@ impl LoopSeek {
     /// playback for this session. The next queued step goes, or the burst is
     /// over.
     pub fn step_landed(id: String) -> String {
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         match runtime.step_landed() {
@@ -336,8 +342,7 @@ impl LoopSeek {
 
     /// Drop every queued step (an ordinary seek, a reload, a pause).
     pub fn drop_steps(id: String) -> String {
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         runtime.drop_steps();
@@ -349,8 +354,7 @@ impl LoopSeek {
     /// loop's start when the report is past its end, and aims the loop timer at
     /// the mark the next report would miss.
     pub fn observe(id: String) -> String {
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         // A session the engine already reaped: the shell should detach.
@@ -380,8 +384,7 @@ impl LoopSeek {
 
     /// How many loop jumps the timer made for `id` (a trace and test counter).
     pub fn loop_jumps(id: String) -> String {
-        let sessions = lock_sessions();
-        let Some(runtime) = sessions.get(&id) else {
+        let Some(runtime) = runtime_of(&id) else {
             return failure(format!("no loop runtime for session {id}"));
         };
         json!({ "ok": true, "loopJumps": runtime.loop_jumps() }).to_string()
@@ -391,17 +394,16 @@ impl LoopSeek {
 impl LoopSeek {
     /// Apply a loop change, commit it to the session and answer the new state.
     fn change(id: String, change: impl FnOnce(&SessionLoop) -> super::loop_control::LoopEvent) -> String {
-        let event = {
-            let sessions = lock_sessions();
-            let Some(runtime) = sessions.get(&id) else {
-                return failure(format!("no loop runtime for session {id}"));
-            };
-            let event = change(runtime);
-            if let Err(error) = runtime.commit_to_session() {
-                return failure(error);
-            }
-            event
+        // The sessions mutex is released before the change commits: the commit
+        // is a synchronous libmpv property set, and holding the global map
+        // across it would stall every other session's bridge call.
+        let Some(runtime) = runtime_of(&id) else {
+            return failure(format!("no loop runtime for session {id}"));
         };
+        let event = change(&runtime);
+        if let Err(error) = runtime.commit_to_session() {
+            return failure(error);
+        }
 
         let detail = json!({
             "loopStartMs": event.loop_start,

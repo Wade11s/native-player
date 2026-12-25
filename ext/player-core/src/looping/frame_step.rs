@@ -334,6 +334,23 @@ impl StepQueuePlanner {
         self.seeks_made
     }
 
+    /// Whether the step in flight has had its command callback confirm it
+    /// (`_step_taken == _step_seek`, `player.py:1918-1921`): only then may a
+    /// landing advance the burst.
+    pub fn is_step_taken(&self) -> bool {
+        self.step_seek.is_some() && self.step_taken == self.step_seek
+    }
+
+    /// Forget the take confirmation of the step in flight.
+    ///
+    /// Production never needs this: `SessionLoop` records the confirmation as
+    /// soon as the command is accepted. It exists so a test can hold a burst at
+    /// the gate a stray `PLAYBACK_RESTART` would otherwise open.
+    #[doc(hidden)]
+    pub fn clear_taken(&mut self) {
+        self.step_taken = None;
+    }
+
     /// A press: queue it behind the step still landing, unless that step is
     /// stuck (`_STEP_GIVE_UP_S`), in which case the queue resets and this press
     /// goes now.
