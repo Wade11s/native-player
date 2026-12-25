@@ -177,3 +177,37 @@ reduced motion (`motion-reduce:transition-none` on the only transition) ✓.
 Screenshots are deferred to the cloud CI native VM under the temporary local
 headless-only rule (see `docs/spike/p1.7-actions-verification.md`); no image is
 fabricated.
+
+## Motion inventory — Settings & dialogs (P1.9)
+
+Written before the screen code (`src/features/settings/SettingsDialog.tsx`).
+The dialog is the `ui` layer's `Dialog` (a `nsh/base` `Dialog`) and every
+control in it is a `ui` control, so **no new motion token or curve is
+introduced**: each row below names the existing token it uses, or says that the
+change has no motion by design.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Settings dialog opens | `ui` `Dialog`'s `animation="fade"`, the platform's own fade (NSH owns its duration) | The platform's reduced-motion behavior | `SettingsDialog.test.tsx`: opens by label press, every section reachable |
+| Settings dialog closes (Done, Escape) | The same fade out; Done flushes a pending write first, so no row flickers back | The platform's | `SettingsDialog.test.tsx`: Done closes; Escape closes and reopens |
+| Section changes (General → Playback → …) | None: the section body is replaced and the pressed section button swaps from `ghost` to `secondary` with a `transition-colors`, `fast` (180 ms) ease-out — the token `ui` `Button` already carries | Instant color swap: `motion-reduce:transition-none` | Every section is opened in the test; the controls of each are asserted by label |
+| Switch on/off (mute, save flags, overlay on load) | The thumb travels and the track colors cross-fade, `fast` (180 ms) ease-in-out, from `ui` `Switch` | The thumb jumps, the color swaps at once | The muted and unsaved-mode tests press the controls and read the published value |
+| Select popup (language, appearance, fit, end action, grid mode, unsaved mode) | Grows from its trigger (`origin-top`, 0.97 scale) and fades in, `base` (240 ms) ease-out; leaves the same way, from `ui` `Select` | Appears and leaves at once | Language, volume-limit and unsaved-mode selects are opened and chosen in the test |
+| Slider drag (rate, volume, overlay timing, seek steps) | The thumb and range follow the pointer 1:1 (set, never eased) from `ui` `Slider`; the row's value text changes with the same frame | Same (already 1:1) | Slider rows are asserted to show their stored value (`Playback rate — 1.0`) |
+| Playlist override marker appears / Reset pressed | None: the marker is one line of text and the Reset button appears where the row already is, so the rows below never move; the button's own press scale is `fast` (180 ms) | No motion to reduce | `SettingsDialog.test.tsx`: the playlist scope shows the marker and Reset clears it |
+| Field focus / error (screenshot folder) | Border color transition, `instant` (120 ms) ease-out, from `ui` `Field` | Instant | Field is present by label in the general section |
+| Settings dialog reopened after a write | None: the values are read from the store's snapshot, so the dialog opens on them | Same | The switch test closes, reopens and reads the published value |
+
+Finishing checklist (P1.9 surface): radius (`--radius` on the dialog, every
+`ui` control) ✓, typography (`text-sm` rows, `font-medium` labels, `text-xs`
+help) ✓, spacing (Tailwind scale only: `gap-4` rows, `gap-1.5` label/control) ✓,
+alignment (label left, control under it, Reset right) ✓, color (semantic tokens
+only: `text-foreground`, `text-muted-foreground`, `border-input`,
+`bg-background`, `text-destructive`; no raw hex) ✓, hover/pressed/focus-visible
+(the `ui` controls carry them; every control has a role and a name) ✓, states
+(Switch on/off, Select chosen, Slider value, override marker, Reset) ✓, motion
+(this inventory; no decorative motion added) ✓, reduced motion
+(`motion-reduce:transition-none` on every transition; the dialog is the
+platform's) ✓. Light/dark screenshots are deferred to the cloud CI native VM
+under the temporary local headless-only rule (see
+`docs/spike/p1.9-settings-verification.md`); no image is fabricated.
