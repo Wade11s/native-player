@@ -30,6 +30,19 @@ claimed as run locally.
     `CLOSE_MS = 700` ms on MPV, and writes the gap down (not a failure) on VLC.
 - "Row N" numbers are this checklist's; upstream's checks are named in each row.
 
+## How the continuous-clock half is proved
+
+Upstream's `VideoBlocksManager.follow_clock` (`player/managers/video_blocks.py:781-810`),
+the three `SyncControl` timers (`_start_timer`, `_hold_timer`, the catch-up's
+0 ms single shot) and `hold_at_end` are **driven**, not merely ported:
+`SyncCoordinator::follow_clock` / `tick` / `note_end_reached`, reachable from TS as
+`Sync.followClock` / `tick` / `noteEndReached` and `SyncController`'s same three
+methods. `now_ms` is the caller's monotonic clock in milliseconds, so every row
+below that depends on a timer is a deterministic `cargo test` case in
+`ext/player-core/tests/sync_driver.rs`, not a cloud item. What stays
+cloud-deferred is only the **windowed** part: real decoders' reported positions,
+the visible labels in a native window, and the screenshots.
+
 ## A. Sync offsets (`sync_offset.py`)
 
 Setup: film `feature.mkv` (60 s) + clip `a.mp4` (20 s), both paused; film at
@@ -41,10 +54,10 @@ Setup: film `feature.mkv` (60 s) + clip `a.mp4` (20 s), both paused; film at
 | 2 | "Line Up Here" on the film at 0:10 with the clip at 0:07 | offsets `(0, -3000)`; mode becomes `timecode`; the clip's bar shows `-0:03`, the film's `""` | `line_up_here_makes_what_every_video_shows_now_the_same_moment`; `the_offset_note_is_shown_only_by_time_and_only_with_an_offset`; `the_offset_text_is_upstream_s_exact_format` | N (cloud native-cloud deferred) |
 | 3 | "Offset +0.1 s" on the clip | the clip alone moves to ≈ 7.1 s (`|Δ| < 60 ms`); the film stays at 10.0 s | `setting_an_offset_while_playing_moves_the_cell_at_once`; `a_relative_seek_step_lands_and_the_others_follow_its_moment` | N (cloud native-cloud deferred) |
 | 4 | "Offset -0.1 s" | back to `-3000` | `src/features/sync/syncController.test.ts` "the offset commands move the cell and answer the bar's text" | — (pure state) |
-| 5 | Play; seek the film to 0:01 | the clip waits on its first frame (`WAITING`), label "Starts in 0:0x", then starts at its start (< 700 ms) and both are in step (`|gap| < 400 ms` by reported times) | `before_its_start_a_video_waits_on_its_first_frame`; `waiting_says_when_it_starts_and_ended_says_it_ended`; the port's start-timer path is a deterministic field update; the timer-driven start of a **real** player is cloud-deferred | N (cloud native-cloud deferred) |
+| 5 | Play; seek the film to 0:01 | the clip waits on its first frame (`WAITING`), label "Starts in 0:02", then starts at its start and both are in step (`|gap| < 400 ms` by reported times) | **implemented and verified deterministically**: `sync_offset_rules.rs::before_its_start_a_video_waits_on_its_first_frame`, `waiting_says_when_it_starts_and_ended_says_it_ended`; `sync_driver.rs::the_timed_start_counts_down_and_fires_at_its_exact_millisecond` (the `_start_timer` fires at the boundary ms through `SyncCoordinator::tick`), `a_held_cell_waiting_before_its_start_goes_back_in_when_the_clock_reaches_it` (released by the shared clock through `follow_clock`), `a_late_follower_is_caught_up_where_the_time_is_by_the_time_it_lands`. Only the *windowed* decoder alignment (< 700 ms on a real player) is cloud-deferred | N (cloud native-cloud deferred: windowed decoder alignment only) |
 | 6 | Seek the film to 0:40 | the clip is held on its last frame (`ENDED`, 19.75 s), paused, in `(19:000, 20:000)` | `past_its_end_a_video_stays_on_its_last_frame`; `a_seek_to_the_end_holds_at_the_last_frame_boundary` (`sync_coordinator.rs`) | N (cloud native-cloud deferred) |
 | 7 | Seek the film to 0:12 | the clip is back playing at 0:09, in step | `the_shared_time_returning_to_the_file_takes_it_back`; `back_in_its_file_it_plays_as_it_did` | N (cloud native-cloud deferred) |
-| 8 | Seek the film to 0:21.5 (the clip plays to its end) | held at its end, not looped | `past_its_end_a_video_stays_on_its_last_frame`; `hold_at_end`'s port is covered by `one_looping_a_part_of_its_own_is_left_to_its_loop` (own-loop exemption) | N (cloud native-cloud deferred) |
+| 8 | Seek the film to 0:21.5 (the clip plays to its end) | held at its end, not looped | `past_its_end_a_video_stays_on_its_last_frame` (the shared-time hold); `sync_driver.rs::a_cell_played_to_its_end_is_held_there_in_place_of_starting_over` (`hold_at_end` itself, through `SyncCoordinator::note_end_reached`), `a_held_cell_at_its_end_stays_held_while_the_clock_is_still_past_it`, `a_held_cell_at_its_end_goes_back_in_when_a_looping_leader_wraps` (the loop wrap), `hold_at_end_leaves_a_cell_whose_own_loop_or_no_clock_releases_it` (own-loop and no-clock exemptions) | N (cloud native-cloud deferred) |
 | 9 | A frame step on the film ("Next frame" ×2) | both paused; their shared gap < 300 ms | `a_frame_step_pauses_the_others_and_takes_them_where_it_landed` | N (cloud native-cloud deferred) |
 | 10 | Put the clip elsewhere alone, then Play on the film | both playing, in step again (the play lines them up first) | `a_play_with_offsets_lines_the_others_up_first` | N (cloud native-cloud deferred) |
 | 11 | Hold the clip at its end; "Reload" it | still held at its end, paused | `reloaded_held_and_paused_it_stays_held`; `loading_again_it_follows_no_clock` | N (cloud native-cloud deferred) |

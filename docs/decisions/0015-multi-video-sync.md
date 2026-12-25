@@ -97,6 +97,12 @@ A held cell only takes the offset; its place comes with the next time.
 - On a non-timecode seek (`seek_others_timecode` called directly, e.g. "Seek
   Others (Timecode)" once), the others get the raw time with **no** offsets
   (`video_blocks.py:584-609`).
+- "Seek Others (Percent)" is the other one-shot, and it is the opposite in one
+  respect: `sync_others_percent` (`video_block.py:1110-1113`) emits the active
+  cell's `self.position` to `all_seek_percent`, which **every** block's
+  `seek_percent` is connected to (`video_blocks.py:1105,1119`) — the leader
+  included. `SyncAction::UserSeekOthersPercent` mirrors that exactly; the
+  mode-gated `Seek Sync (Percent)` keeps skipping the leader.
 - `set_seek_sync_mode` shows every cell's offset and lets go of every hold when
   seeks stop going by the time (`video_blocks.py:614-624`) — upstream's own
   "seeks no longer by the time: nothing is held" step in
@@ -110,9 +116,21 @@ frame, held twice, played along while held, reload while held/paused, reload whi
 playing, own loop, another file) and `TestWaiting`/`TestEnded`'s labels. The
 catch-up and hold watchers (`_catch_up_from_here`, `note_own_time`,
 `_seek_to_catch_up`, `_check_hold`, `follow_clock`) are ported with an injected
-`now_ms` (frozen at 100.0 in the oracle replay, as the generator's
-`monotonic` stub was), so those paths are deterministic too; the oracle corpus
-exercises their *synchronous* state effects (`stop_catching_up`, holds).
+`now_ms` — the caller's monotonic clock in milliseconds, never the wall clock —
+**and they are driven**, not merely ported:
+
+| upstream | this port | driven from |
+|---|---|---|
+| `VideoBlocksManager.follow_clock` (`video_blocks.py:781-810`) | `SyncModel::follow_clock` → `SyncCoordinator::follow_clock` | every position report (`Sync.followClock` / `SyncController.followClock`) |
+| `_start_timer`, `_hold_timer`, the catch-up's 0 ms single shot (`video_block_sync.py:104-145`) | `SyncModel::tick` → `SyncCoordinator::tick` | a UI timer (`Sync.tick` / `SyncController.tick`, 400 ms = `HOLD_CHECK_MS`) |
+| `hold_at_end` (`video_block_sync.py:288-330`), called from `_loop_wrapped`/`loop_end_action` (`video_block.py:1956,2013`) | `SyncModel::hold_at_end` → `SyncCoordinator::note_end_reached` | the loop-wrap and end-of-file events (`Sync.noteEndReached`) |
+
+The timers are **due times** in the caller's clock, so `cargo test` drives the
+whole hold/start/catch-up machinery with plain numbers
+(`tests/sync_driver.rs`): a held cell released by the shared clock, a timed start
+fired at its exact millisecond, a late follower caught up and then given up on,
+and `hold_at_end` on a loop wrap. The oracle corpus still exercises the
+*synchronous* state effects of the same paths (`stop_catching_up`, holds).
 
 ## Decision 4 — who participates in a broadcast
 
@@ -139,10 +157,19 @@ VIEW_SYNCED = frozenset({"zoom", "anchor", "x", "y", "shift", "zoom_at"})
 other parameters are not "view" at all.
 
 A frame step pauses the others when play/pause or seek syncing is on
-(`sync_frame_step_pause`, `video_blocks.py:812-817`) and then takes them where the
-step landed (`sync_frame_step`, `:819-834`). A play with by-time offsets and any
-offset lines the others up first (`sync_pause` → `seek_others_timecode`, `:755-758`,
+(`sync_frame_step_pause`, `video_blocks.py:812-817`) **and** the stepped cell has
+video tracks (`manual_seek` emits the step's pause only `if self.video_tracks`,
+`video_block.py:1095`) and then takes them where the step landed
+(`sync_frame_step`, `:819-834`). A play with by-time offsets and any offset lines
+the others up first (`sync_pause` → `seek_others_timecode`, `:755-758`,
 `_is_lined_up_on_play` `:778-779`).
+
+Who is followed, and who is not, is `VideoBlocksManager.follow_clock`
+(`:781-810`) plus `is_clock` (`video_block_sync.py:97-105`): an initialized,
+seekable, unheld, unpaused block tells the shared time; a live stream or a still
+cannot be a clock to catch others up to, and `is_clock_to_catch_up_to` refuses
+one that is catching up itself, was left out of step, or is looping a part of its
+own (`video_block_sync.py:156-172`).
 
 ## Decision 5 — scrubbing is continuous, one seek per move
 
@@ -268,10 +295,25 @@ A shell adapter (outside this issue's files, since `src/runtime/` is not ours):
 const coordinator = createSyncController({ port: rustSyncPort(), cells });
 coordinator.attach();
 
-// Engine reports: `SessionSnapshot` → CellObservation.
+// Engine reports: `SessionSnapshot` → CellObservation, **and** the same report
+// drives the continuous-clock pass (`VideoBlocksManager.follow_clock`):
+// `nowMs` is the shell's monotonic clock, passed in so the rules stay pure.
 coordinator.report({ cell, positionMs: snapshot.positionMs,
   durationMs: snapshot.durationMs, isPaused: snapshot.playback === "paused",
   rate: snapshot.rate, msPerFrame: 1000 / fps });
+coordinator.followClock(cell, snapshot.positionMs, monotonicMs());
+
+// The timer: upstream's `_start_timer`, `_hold_timer` and the catch-up's 0 ms
+// single shot. 400 ms is upstream's shortest period (`HOLD_CHECK_MS`).
+const timer = setInterval(() => coordinator.tick(monotonicMs()), 400);
+
+// The loop / end-of-file seam: the `#16` loop wrap and an `end_action` of
+// `LOOP_FILE` at end of media (upstream `_loop_wrapped`, `loop_end_action`),
+// before the player starts over. The cell is held on its last frame instead.
+engine.on("loop-wrapped", ({ cell }) => coordinator.noteEndReached(cell, monotonicMs()));
+engine.on("end-of-media", ({ cell, endAction }) => {
+  if (endAction === "loop-file") coordinator.noteEndReached(cell, monotonicMs());
+});
 
 // What the viewer did.
 coordinator.playPause(cell, snapshot.playback !== "paused");
@@ -280,6 +322,8 @@ coordinator.seekStep(cell, "short", 1);         // playlist/seek_step_short
 coordinator.setRate(cell, 1.5);
 coordinator.setView(cell, { zoom });            // VIEW_SYNCED fields only
 coordinator.openOffsetDialog(cell);
+coordinator.seekOthersPercent(cell);            // "Seek Others (Percent)"
+coordinator.seekOthersTimecode(cell);           // "Seek Others (Timecode)"
 
 // Apply what it planned, then report each broadcast's state back with its token.
 for (const command of coordinator.lastOutcome()?.commands ?? []) {
@@ -295,6 +339,15 @@ for (const command of coordinator.lastOutcome()?.commands ?? []) {
 coordinator.reportApplied(cell, paused, coordinator.lastOutcome()?.token ?? null);
 ```
 
+- The three drivers are the exact three entry points upstream's timer slots and
+  signal connections call; the port keeps them (`Sync.followClock`,
+  `Sync.tick`, `Sync.noteEndReached`) and so does the controller. `now_ms` is
+  always the caller's, never `Instant::now()`, so the same calls are
+  deterministic in `cargo test` (`tests/sync_driver.rs`).
+- The notes a hold makes ("Starts in 0:02"/"Ended") arrive in `outcome.notes`
+  next to the commands, and `Sync.goTo` answers `{ commands, notes }` so a TS
+  caller never loses them.
+
 - `PlayerSession`'s methods (`ext/player-core/src/engine/session.rs:290-465`) are
   exactly what the sink needs; **no** `engine/` file is modified by this issue.
 - Issue #16's `LoopSeek` owns precision-aware seeks and the loop-aware step; the
@@ -307,6 +360,51 @@ coordinator.reportApplied(cell, paused, coordinator.lastOutcome()?.token ?? null
   controller wraps it (`SyncBridgePort`) so tests use a recording/memory port.
 - `#13`'s registry gets upstream's ids from `createSyncActionIntents()`; the shell
   registers them without this feature touching `src/runtime/`.
+
+## Decision 10 — the surfaces that make the rules reachable
+
+- **The two "Seek Others" one-shots** (`params/actions.py:1479,1486`) are real
+  actions, not prose: `SyncAction::UserSeekOthersPercent` mirrors
+  `sync_others_percent` → `all_seek_percent` (every cell, the leader included,
+  `video_block.py:1110-1113`, `video_blocks.py:1105,1119`), and
+  `SyncAction::UserSeekOthersTimecode` mirrors `sync_others_time` →
+  `seek_others_timecode` (the others only; each by its offset where seeks go by
+  the time, the raw moment where they do not, `video_blocks.py:595-609`). Both
+  take their moment from the active cell when the caller gives none, and both are
+  exposed as `SyncController::seekOthersPercent` / `seekOthersTimecode` and as
+  `createSyncActionIntents()` ids.
+- **A viewer's own seek is unclamped** (`manual_seek` → `seek`,
+  `video_block.py:1065-1074,2930`). `length - END_HOLD_MS` is a rule of the
+  **shared-time** seek only (`SyncControl.go_to`), so
+  `UserSeek { position_ms: 60_000 }` on a 60 s film plans a seek to 60 000 while
+  the follower following the shared time is held at 59 750
+  (`sync_surfaces.rs::a_viewer_seek_to_the_very_end_lands_exactly_where_it_was_asked`).
+  The in-memory TS port mirrors that split (`seekCommand` unclamped,
+  `goToCommand` at the boundary), which is what round 1's M2 finding asked for.
+- **A seek on its way is kept until it lands.** `arriving_time` reads the target
+  while `0 <= target - time <= SEEK_LANDING_MS = 20 000`
+  (`vlc_player/static.py:82-92`), and `SyncCoordinator::observe` clears it only
+  when the time is seen at or past the aim, or so far short that it cannot be
+  this seek (`_follow_seek`, `video_block.py:1842-1908`). Every `Seek` the
+  coordinator plans calls `note_seek_issued`
+  (`sync_surfaces.rs::a_seek_on_its_way_is_not_dropped_by_an_intermediate_report`).
+- **`CellDescriptor.session_id` is used.** `SyncCellView.session_id` and
+  `Sync.cellState`'s `sessionId` are the session when the shell names one, and
+  the cell id otherwise.
+- **The sink seam is connected and proved.** `dispatch(outcome, sessions, views)`
+  applies every command kind to its sink with its origin; the cell the viewer
+  acted on (`outcome.source`) carries a **direct** command, every other one the
+  broadcast's token
+  (`sync_surfaces.rs::dispatch_applies_every_command_kind_to_its_sink_with_the_broadcast_origin`).
+- **`follow_rate` is not gated on being initialized** ("one that is not playing
+  yet plays at it once it is", `video_block.py:3163-3172`): the coordinator plans
+  the `SetRate` command for **any** non-live cell, a loading one included, and
+  keeps the value in the model so a later `file_changed` re-applies it
+  (`sync_surfaces.rs::a_cell_not_playing_yet_still_follows_the_speed`). The
+  shell's adapter hands the command to the session that exists for that cell
+  (`PlayerSession::set_rate` sets a property, valid before a file is loaded); if
+  a cell has no session at all yet, the adapter drops the command and the model's
+  value is applied when the file loads.
 
 ## What is not verified here, and why
 
