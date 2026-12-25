@@ -47,6 +47,13 @@ pub mod platform;
 /// window is away, plus the visibility policy behind hidden cells.
 pub mod windowing;
 
+/// The cell overlay (P1.6, issue #12): upstream's overlay rules, the four
+/// size-adaptive layouts, the marks and the line that stay with the controls
+/// gone, the overlay's timing, the buffering detector, and the mouse and
+/// trackpad bindings — pure Rust, proved by `cargo test`, behind the
+/// `OverlayEngine` nshm.
+pub mod overlay;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -69,6 +76,9 @@ fn native(registry: &mut Registry) {
     // Local media (P1.3, issue #9): `Library.scanFolder(...)`,
     // `Library.intakePaths(...)`, `Library.applyEffects(...)`.
     registry.module::<library::Library>();
+    // The cell overlay (P1.6, issue #12): `OverlayEngine.rulesFromSettings`,
+    // `.layoutFor`, `.reduce`, `.overlayTrace`, `.wheelNotches`, `.mouseAction`.
+    registry.module::<overlay::OverlayEngine>();
     // Native window behaviors (P1.8, issue #14): `Windowing.updateTitle(...)`,
     // `powerRefresh(...)`, the cursor policy and `sessionAway(...)`.
     registry.module::<windowing::Windowing>();
