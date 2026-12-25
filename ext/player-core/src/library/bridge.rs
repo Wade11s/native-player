@@ -24,6 +24,8 @@
 //!   the notices to show and the advances to schedule.
 //! - `Library.mediaKind(name)`, `Library.supportedExtensions()` → the
 //!   classification the shell shows and the filter it describes.
+//! - `Library.closeAll()` → every session closed **and** the cells that played
+//!   through them forgotten, so a command after it says "no session".
 
 use nsh_core::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -275,6 +277,19 @@ impl Library {
             "code": super::intake::STREAMING_UNSUPPORTED_CODE,
         }))
         .unwrap_or_else(|_| "{}".to_owned())
+    }
+
+    /// Close every engine session and forget the cells that played through
+    /// them.
+    ///
+    /// This is `PlayerEngine.closeAll()` plus the cell → session map: the
+    /// engine closes the sessions but cannot reach the map, and a map left
+    /// holding dead ids makes a later `Play`/`Stop` for a cell report a
+    /// session that is gone instead of "no session". The shell calls this
+    /// where it used to call `PlayerEngine.closeAll()` alone.
+    pub fn close_all() {
+        crate::engine::bridge::PlayerEngine::close_all();
+        super::executor::EngineGateway::clear();
     }
 
     /// Run `ListEffect`s through the engine and answer an `EffectsReport`

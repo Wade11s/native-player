@@ -6,7 +6,7 @@
 //!
 //! | effect | engine calls |
 //! | --- | --- |
-//! | `LoadPath` | `closeSession` (the cell's previous session), `createSession(uri, options)` — a new file in a cell is a new session, which is the seam the engine has today; the returned id is kept per cell |
+//! | `LoadPath` | read the cell's settings, `closeSession` (the cell's previous session), `createSession(uri, options)`, put the settings back — a new file in a cell is a new session, which is the seam the engine has today; the returned id is kept per cell |
 //! | `Play` / `Pause` / `Stop` | `play` / `pause` / `stop` |
 //! | `SeekZero` | `seekAbsolute(0, exact)` |
 //! | `CloseCell` | `closeSession` and forget the cell's mapping |
@@ -18,6 +18,18 @@
 //! bounded background teardown. No mpv call is made on the render or JS
 //! thread.
 //!
+//! **A replaced session gets the cell's settings back.** A new session starts
+//! at the engine defaults, but upstream `switch_to`
+//! (`video_block_navigation.py:724`) keeps the cell's `video_params`: volume,
+//! mute and rate are the viewer's, not the file's. [`CarriedPlaybackSettings`]
+//! is what `LoadPath` reads from the session it closes and puts back on the
+//! one it opens; a cell that had no session keeps the engine defaults.
+//!
+//! **The cell → session map is dropped with the sessions.** `CloseCell`
+//! removes one entry; [`EngineGateway::clear`] drops them all, and the
+//! library bridge calls it beside `PlayerEngine.closeAll()` so a `Play` after
+//! a close-all says "no session", never a dead id.
+//!
 //! The cell → session map lives in a `static` because an nshm module method
 //! is a static function: the engine already owns one map of its own, and this
 //! one only remembers which session a grid cell was given (a cell is a UI
@@ -28,6 +40,20 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use super::navigation::ListEffect;
 
+/// The playback settings a cell keeps when its session is replaced: the
+/// viewer's own tuning, which upstream `switch_to` never resets.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CarriedPlaybackSettings {
+    /// The requested volume, in percent (may exceed the cap).
+    pub volume_percent: f64,
+    /// The volume cap: 100, 150 or 200 percent.
+    pub volume_max_percent: u16,
+    /// Whether the cell is muted.
+    pub muted: bool,
+    /// The playback speed.
+    pub rate: f64,
+}
+
 /// The session calls a cell's effects need. A test drives a fake; the app
 /// drives [`EngineGateway`].
 pub trait SessionGateway {
@@ -35,6 +61,21 @@ pub trait SessionGateway {
     fn load(&mut self, cell_id: &str, uri: &str) -> Result<(), String>;
     /// Close the cell's session, if it has one.
     fn close(&mut self, cell_id: &str) -> Result<(), String>;
+    /// The settings the cell's session has now, or `None` when the cell has
+    /// no session yet (a fresh cell keeps the engine's defaults).
+    fn settings(&mut self, _cell_id: &str) -> Option<CarriedPlaybackSettings> {
+        None
+    }
+    /// Put `settings` on the session `load` just made for the cell. The
+    /// defaults carry nothing: a gateway with no settings to keep is a
+    /// legitimate test double.
+    fn apply_settings(
+        &mut self,
+        _cell_id: &str,
+        _settings: &CarriedPlaybackSettings,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     /// Start (or resume) the cell.
     fn play(&mut self, cell_id: &str) -> Result<(), String>;
     /// Pause the cell.
@@ -80,9 +121,24 @@ pub fn execute(gateway: &mut dyn SessionGateway, effect: &ListEffect) -> EffectO
         LoadPath { uri, .. } => {
             // A new file in a cell is a new session: the engine has no
             // load-into-an-existing-session command, and a session's
-            // render target is bound by the cell after the load.
+            // render target is bound by the cell after the load. The cell's
+            // own settings are read **before** the close (the session that
+            // holds them goes with it) and put back on the new session, so a
+            // list advancing does not undo the viewer's volume, mute or rate
+            // (upstream `switch_to` keeps `video_params`). A fresh cell has
+            // none, and keeps the engine's defaults.
+            let carried = gateway.settings(cell_id);
             let _ = gateway.close(cell_id);
-            gateway.load(cell_id, uri)
+
+            match gateway.load(cell_id, uri) {
+                // A failure to put a setting back is reported but does not
+                // undo the load: the cell plays the new file with whatever
+                // settings did apply.
+                Ok(()) => carried.map_or(Ok(()), |settings| {
+                    gateway.apply_settings(cell_id, &settings)
+                }),
+                Err(error) => Err(error),
+            }
         }
         Play { .. } => gateway.play(cell_id),
         Pause { .. } => gateway.pause(cell_id),
@@ -169,6 +225,14 @@ impl EngineGateway {
     pub fn session_of(cell_id: &str) -> Option<String> {
         locked(sessions()).get(cell_id).cloned()
     }
+
+    /// Forget every cell → session mapping. `PlayerEngine.closeAll()` closes
+    /// the sessions but cannot reach this map, so the shell calls this beside
+    /// it: otherwise a later `Play`/`Stop` for a cell would look up a session
+    /// that no longer exists and report it instead of "no session".
+    pub fn clear() {
+        locked(sessions()).clear();
+    }
 }
 
 impl SessionGateway for EngineGateway {
@@ -183,6 +247,62 @@ impl SessionGateway for EngineGateway {
             return Ok(());
         };
         crate::engine::bridge::PlayerEngine::close_session(id)
+    }
+
+    fn settings(&mut self, cell_id: &str) -> Option<CarriedPlaybackSettings> {
+        let id = EngineGateway::session_of(cell_id)?;
+        // The roster carries each session's volume, mute and rate; reading it
+        // is a read of the engine's own snapshots, not an mpv call.
+        let summary = crate::engine::bridge::PlayerEngine::snapshot()
+            .into_iter()
+            .find(|summary| summary.id == id)?;
+
+        Some(CarriedPlaybackSettings {
+            volume_percent: summary.volume_percent,
+            volume_max_percent: summary.volume_max_percent,
+            muted: summary.muted,
+            rate: summary.rate,
+        })
+    }
+
+    fn apply_settings(
+        &mut self,
+        cell_id: &str,
+        settings: &CarriedPlaybackSettings,
+    ) -> Result<(), String> {
+        use crate::engine::bridge::PlayerEngine;
+
+        // `load` has just mapped the new session; a cell without one (already
+        // closed by the caller) simply has nothing to put the settings on.
+        let Some(id) = EngineGateway::session_of(cell_id) else {
+            return Ok(());
+        };
+
+        let mut first_error: Option<String> = None;
+        let mut record = |result: Result<(), String>| {
+            if first_error.is_none() {
+                first_error = result.err();
+            }
+        };
+
+        // The cap before the volume it clamps, then the rest of the cell's
+        // own settings. Every one is attempted, so one refusal does not cost
+        // the others.
+        record(PlayerEngine::set_volume_max(
+            id.clone(),
+            settings.volume_max_percent,
+        ));
+        record(PlayerEngine::set_volume_percent(
+            id.clone(),
+            settings.volume_percent,
+        ));
+        record(PlayerEngine::set_muted(id.clone(), settings.muted));
+        record(PlayerEngine::set_rate(id, settings.rate));
+
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     fn play(&mut self, cell_id: &str) -> Result<(), String> {
@@ -219,6 +339,10 @@ mod tests {
     struct Recorder {
         calls: Vec<String>,
         sessions: HashMap<String, String>,
+        /// What each cell's session shows now, as the engine's roster would.
+        settings: HashMap<String, CarriedPlaybackSettings>,
+        /// When set, putting the settings back fails with this message.
+        settings_error: Option<String>,
     }
 
     impl SessionGateway for Recorder {
@@ -231,7 +355,33 @@ mod tests {
         fn close(&mut self, cell_id: &str) -> Result<(), String> {
             self.calls.push(format!("close {cell_id}"));
             self.sessions.remove(cell_id);
+            self.settings.remove(cell_id);
             Ok(())
+        }
+        fn settings(&mut self, cell_id: &str) -> Option<CarriedPlaybackSettings> {
+            self.calls.push(format!("settings {cell_id}"));
+            self.settings.get(cell_id).copied()
+        }
+        fn apply_settings(
+            &mut self,
+            cell_id: &str,
+            settings: &CarriedPlaybackSettings,
+        ) -> Result<(), String> {
+            // The cap first: the volume is clamped to it.
+            self.calls.push(format!(
+                "volume_max {cell_id} {}",
+                settings.volume_max_percent
+            ));
+            self.calls
+                .push(format!("volume {cell_id} {}", settings.volume_percent));
+            self.calls
+                .push(format!("muted {cell_id} {}", settings.muted));
+            self.calls.push(format!("rate {cell_id} {}", settings.rate));
+
+            match self.settings_error.take() {
+                Some(error) => Err(error),
+                None => Ok(()),
+            }
         }
         fn play(&mut self, cell_id: &str) -> Result<(), String> {
             self.calls.push(format!("play {cell_id}"));
@@ -305,9 +455,125 @@ mod tests {
 
         assert_eq!(
             gateway.calls,
-            vec!["close cell-1".to_owned(), "load cell-1 /v/b.mp4".to_owned()],
-            "the old session is closed before the new one loads"
+            vec![
+                "settings cell-1".to_owned(),
+                "close cell-1".to_owned(),
+                "load cell-1 /v/b.mp4".to_owned()
+            ],
+            "the old session is read and closed before the new one loads"
         );
+    }
+
+    fn carried() -> CarriedPlaybackSettings {
+        CarriedPlaybackSettings {
+            volume_percent: 120.0,
+            volume_max_percent: 150,
+            muted: true,
+            rate: 1.5,
+        }
+    }
+
+    #[test]
+    fn a_load_puts_the_cells_settings_back_on_the_new_session() {
+        let mut gateway = Recorder::default();
+        gateway.load("cell-1", "/v/a.mp4").expect("first load");
+        gateway.settings.insert("cell-1".to_owned(), carried());
+        gateway.calls.clear();
+
+        let outcome = execute(
+            &mut gateway,
+            &ListEffect::LoadPath {
+                cell_id: cell(),
+                uri: "/v/b.mp4".to_owned(),
+                start_index: 1,
+                is_list_item: true,
+            },
+        );
+
+        assert!(outcome.applied);
+        assert_eq!(outcome.error, None);
+        // Upstream `switch_to` keeps `video_params`: the cell's volume, cap,
+        // mute and rate survive the file change, in an order where the cap
+        // is set before the volume it clamps.
+        assert_eq!(
+            gateway.calls,
+            vec![
+                "settings cell-1".to_owned(),
+                "close cell-1".to_owned(),
+                "load cell-1 /v/b.mp4".to_owned(),
+                "volume_max cell-1 150".to_owned(),
+                "volume cell-1 120".to_owned(),
+                "muted cell-1 true".to_owned(),
+                "rate cell-1 1.5".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_fresh_cell_keeps_the_engines_defaults() {
+        let mut gateway = Recorder::default();
+
+        let outcome = execute(
+            &mut gateway,
+            &ListEffect::LoadPath {
+                cell_id: cell(),
+                uri: "/v/a.mp4".to_owned(),
+                start_index: 0,
+                is_list_item: false,
+            },
+        );
+
+        assert!(outcome.applied);
+        assert_eq!(
+            gateway.calls,
+            vec![
+                "settings cell-1".to_owned(),
+                "close cell-1".to_owned(),
+                "load cell-1 /v/a.mp4".to_owned(),
+            ],
+            "a cell that played nothing has no settings to carry"
+        );
+    }
+
+    #[test]
+    fn a_settings_failure_is_reported_and_the_new_session_stays() {
+        let mut gateway = Recorder::default();
+        gateway.load("cell-1", "/v/a.mp4").expect("first load");
+        gateway.settings.insert("cell-1".to_owned(), carried());
+        gateway.settings_error = Some("the volume cap was refused".to_owned());
+        gateway.calls.clear();
+
+        let outcome = execute(
+            &mut gateway,
+            &ListEffect::LoadPath {
+                cell_id: cell(),
+                uri: "/v/b.mp4".to_owned(),
+                start_index: 1,
+                is_list_item: true,
+            },
+        );
+
+        assert_eq!(outcome.error.as_deref(), Some("the volume cap was refused"));
+        // The load itself is not undone: the cell plays the new file, and a
+        // later `Play` still finds its session.
+        assert_eq!(
+            gateway.sessions.get("cell-1").map(String::as_str),
+            Some("session-cell-1")
+        );
+        assert!(gateway.calls.contains(&"load cell-1 /v/b.mp4".to_owned()));
+    }
+
+    #[test]
+    fn clearing_the_map_forgets_every_cell() {
+        // `PlayerEngine.closeAll()` closes the sessions; this map has to be
+        // dropped with them or a later command would report a dead id.
+        locked(sessions()).insert("cell-clear".to_owned(), "session-dead".to_owned());
+        assert!(EngineGateway::session_of("cell-clear").is_some());
+
+        EngineGateway::clear();
+
+        assert_eq!(EngineGateway::session_of("cell-clear"), None);
+        assert_eq!(EngineGateway::session_of("cell-1"), None);
     }
 
     #[test]
