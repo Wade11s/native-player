@@ -65,6 +65,12 @@ pub mod actions;
 /// session — behind the `SettingsStore` and `PlaylistSettings` nshm modules.
 pub mod settings;
 
+/// The Parameters inspector's Audio & Subtitles half (P2.2, issue #17):
+/// upstream's audio filter graphs and equalizer presets, the subtitle style
+/// formulas, track selection with its fallbacks, external file discovery and
+/// language matching — pure Rust behind the `AudioSubParams` nshm.
+pub mod avparams;
+
 /// Exact seeking, frame stepping and A-B loops (P2.1, issue #16): the
 /// upstream `TimeAhead` mark scheduler, the seek-precision planner with its
 /// forward key-frame guard, the frame-step burst queue and the loop bounds —
@@ -108,6 +114,11 @@ fn native(registry: &mut Registry) {
     // playlist overrides and the three-tier resolution.
     registry.module::<settings::SettingsStore>();
     registry.module::<settings::PlaylistSettings>();
+    // The Parameters inspector's Audio & Subtitles tabs (P2.2, issue #17):
+    // `AudioSubParams` — the parameters value, the coalesced command planner,
+    // tracks/labels, sidecar discovery and the `execute` that routes through
+    // `PlayerSession`'s lock.
+    registry.module::<avparams::AudioSubParams>();
     // Loop, seek precision and frame stepping (P2.1, issue #16): `LoopSeek` —
     // one runtime per attached session, the loop bounds, precision-aware seeks
     // and the frame-step queue.

@@ -287,6 +287,54 @@ platform's) ✓. Light/dark screenshots are deferred to the cloud CI native VM
 under the temporary local headless-only rule (see
 `docs/spike/p1.9-settings-verification.md`); no image is fabricated.
 
+## Motion inventory — Parameters Audio & Subtitles (P2.2)
+
+Written before the tab code (`src/features/parameters/`, issue #17). The
+panel's styled layer is the **existing project `src/ui`** (`Button`, `Select`,
+`Switch`, `Slider`, `Field`): it is the coherent non-`nsh-longbridge` choice the
+issue describes ("build `src/ui/` form wrappers on `nsh/base` controls before
+writing the tabs"), and those wrappers already exist from P0.1. No new styled
+layer, no `nsh add`, no `nsh-longbridge`. The tab strip is a labeled row of
+`src/ui` `Button`s because `src/ui` has no `Tabs` wrapper and `src/ui` is owned
+elsewhere; each tab button carries its own `accessibilityLabel` and `testID`.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Parameters window opens / closes | The window is a non-modal `Window` of kind `panel`: the platform's own panel show/hide. No in-app entrance animation and no layout change in the grid | Platform's | Mounted checks open on Audio and switch tabs; the window itself is deferred to the cloud native VM (`docs/spike/p2.2-audio-sub-verification.md`) |
+| Tab switch (Playback / Audio / Subtitles / View) | No slide: the content is replaced, the selected tab's button takes `primary` and the others `ghost`, `transition-colors` `fast` (180 ms) | Instant token swap (`motion-reduce:transition-none` through the `src/ui` Button) | `Parameters.test.tsx`: every tab pressed by its label, Playback/View placeholders asserted |
+| Scope switch (This cell / All open cells) | Same `Button` variant cross-fade; the scope text updates in place | Instant | `Parameters.test.tsx`: scope text `cell` → `all` → paste routes to both sessions |
+| Copy / Paste press | `src/ui` Button press scale (`motion.pressScale`, `fast`), no other motion; Paste stays disabled until a subset is copied | Press feedback instant | `Parameters.test.tsx`: Paste `enabled()` is false, then true after Copy; notice line appears |
+| Audio/subtitle delay step buttons | No motion: the value text changes and the command goes out at once (a delay is judged by ear/eye, not by a transition) | Same | `Parameters.test.tsx`: −500/−50/+50/+500 press → exact seconds command and clamp at ±60000 / ±300000 ms |
+| Slider drag (volume, preamp, ten EQ bands, size, raise) | Thumb follows the pointer 1:1 (no easing); the `af`/`sub-*` update is coalesced to ≤30 Hz by the Rust planner and flushed on release (`onChangeEnd`) | Same (already 1:1) | Slider presence asserted; the commands are proved by probe buttons and by `cargo test`'s coalescing test (10 identical ticks → 0 commands, one change → 1 `af`) |
+| Switch toggle (Mute, Night mode, Bold, Shadow, Background box) | `src/ui` Switch thumb travel `fast` (180 ms) ease-in-out; the effect rebuild is immediate | Thumb jumps | `Parameters.test.tsx`: mute/night/bold/shadow/background pressed, command and style summary asserted |
+| Select popup (track, EQ preset, levelling, channel mode, encoding, outline, volume cap) | Grows from its trigger and fades (`motion.base`, 240 ms), leaves the same way — `src/ui` Select's own motion | Appears at once | `Parameters.test.tsx`: track, preset, levelling, channel, encoding and volume-cap selects opened and an option pressed by label |
+| Degraded Headphones hint | Appears with the rest of the card, no animation: a static `text-xs text-muted-foreground` line (semantic tokens only) | Same | `Parameters.test.tsx`: with `sofalizer: false`, the note appears and no `sofalizer` filter is sent |
+| External audio/subtitle row removal | The row leaves at once; no collapse animation (a long list would jump) | Same | `Parameters.test.tsx`: add → row, `audio-add`/`sub-add` once; Remove → `audio-remove`/`sub-remove` by track id |
+| Window close | Platform panel dismissal; the controller keeps each cell's parameters value, so reopening restores it | Platform's | Not run locally (no native window); deferred to the cloud native VM |
+| Invalid color / font field | Field keeps the typed draft; Apply commits and the Rust validator normalises (`#RRGGBB` lower case, invalid → field default) with no visual flash | Same | Style probes assert `#00FF88` → `#00ff88` and the reset summary |
+
+Finishing checklist (P2.2 surfaces): radius (`--radius` on every control and
+the panel card) ✓, typography (`text-sm` labels, `text-xs` meta, one
+`font-semibold` section heading) ✓, spacing (Tailwind scale, `gap-2`/`gap-5`,
+`p-4`) ✓, alignment (label-left/control-right rows, stable widths so a value
+change never reflows the tab) ✓, colour (semantic tokens only:
+`text-foreground`, `text-muted-foreground`, `border-border`, `border-input`,
+`bg-card`, `bg-background`; no raw hex in presentation code — colour *values*
+the user edits are data, not styling) ✓, hover/pressed/focus (all inherited
+from `src/ui`, `focus-visible:` included) ✓, states (selected tab, disabled
+Paste, switch on/off, slider value, degraded note, error notice) ✓, motion
+(this inventory) ✓, reduced motion (`motion-reduce:transition-none` through the
+`src/ui` wrappers; no decorative motion added) ✓.
+
+**Native visual evidence is deferred, not fabricated.** Light/dark screenshots
+of the Audio and Subtitles tabs, and the Retina 1×/2× `fit` vs `fill`/zoom
+subtitle-consistency captures the issue's acceptance criteria ask for, need a
+real macOS host window. Local verification is pure headless only (the owner's
+Mac must not be taken over), so those images are captured by the orchestrator's
+cloud `native-cloud` `workflow_dispatch` run on a GitHub macOS VM. No PNG is
+checked in for this issue and none is invented; `docs/spike/p2.2-audio-sub-verification.md`
+records exactly what remains.
+
 ## Motion inventory — Loop & seek bar (P2.1)
 
 Written before the screen code (`src/features/loop/LoopSeekBar.tsx`). Every part
