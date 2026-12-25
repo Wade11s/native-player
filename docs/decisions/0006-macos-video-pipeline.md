@@ -135,7 +135,7 @@ The missing link is on the **wgpu/NSH side**, verified in the pinned sources:
 | what Path B needs | what `nsh-gpu` 0.10.1 / `wgpu` 30.0.2 actually expose | verdict |
 | --- | --- | --- |
 | The wgpu device to create a texture from an existing `MTLTexture` (the IOSurface wrap) | `wgpu::Device::create_texture_from_hal::<wgpu::hal::api::Metal>` exists, but takes `wgpu_hal::metal::Texture`; that type's fields are private and it has **no constructor from a raw `MTLTexture`** — only `raw_handle()` outward (`wgpu-hal-30.0.2/src/metal/mod.rs:870–889`) | **blocked** |
-| Alternatively, blit the IOSurface into `frame.target` with a Metal command buffer | `frame.target()` is a `wgpu::TextureView`; `TextureView::texture()` → `Texture::as_hal::<Metal>()` → `hal::metal::Texture::raw_handle()` is reachable, and `Queue::as_hal::<Metal>()` exposes the raw `MTLCommandQueue` (`as_raw()`, `queue.rs:492`). But the submission order against wgpu's own encoder/submit is undocumented, and wgpu-core is never told about a foreign write to a texture it tracks | **possible but unsupported/fragile** |
+| Alternatively, blit the IOSurface into `frame.target` with a Metal command buffer | `frame.target()` is a `wgpu::TextureView`; `TextureView::texture()` → `Texture::as_hal::<Metal>()` → `hal::metal::Texture::raw_handle()` is reachable, and `Queue::as_hal::<Metal>()` exposes the raw `MTLCommandQueue` (`as_raw()`, `wgpu-hal-30.0.2/src/metal/mod.rs:492`). But the submission order against wgpu's own encoder/submit is undocumented, and wgpu-core is never told about a foreign write to a texture it tracks | **possible but unsupported/fragile** |
 | A native hook to present an external surface instead of `frame.target` | `GpuFrame` exposes `device`/`queue`/`target`/`format`/size/`scale`/`time`/`encoder`/`emit`/`on_gpu_done` (`nsh-gpu-0.10.1/src/lib.rs:203–330`); `GpuContext` exposes only `device()`, `queue()`, `waker()` (no `adapter()`/`instance()`), and nothing takes or returns an `IOSurface` | **absent** |
 
 The `wgpu` HDR/metadata question is separate and irrelevant here (SDR target,
@@ -177,8 +177,9 @@ SPEC §8.8): the blocker is texture interop, not colour.
   `videotoolbox-copy` ⇒ switch to `hwdec=no` and keep playing; a 4K HEVC stream
   whose playback rate stays below ~0.95 with copy-back ⇒ software decode (the
   measurement above shows copy-back is the first thing to fall over).
-- **RSS budget**: copy-back adds ~35 MB per 1080p stream and ~1.3 GB across four
-  4K streams, so a 3×3 4K grid cannot enable copy-back at once on a 16 GB
+- **RSS budget**: copy-back adds ~35 MB per 1080p stream, while four 4K copy-back
+  streams consume ~1.3 GB **in total** (of which copy-back itself adds only ~3 MB — the bulk
+  is 4K decode and 4K→1080p conversion buffers), so a 3×3 4K grid cannot enable copy-back at once on a 16 GB
   machine; the session engine must budget it (per-cell opt-in, P2.3's settings).
 - **Panels** (the other half of P0.5) are independent of this decision; they use
   extension lists rather than `allowedContentTypes` (`UTType`) because `.gpls`
