@@ -79,16 +79,7 @@ impl PlaylistCodec {
     pub fn inspect(text: String) -> String {
         let summary = match inspect_text(&text) {
             Ok(document) => {
-                let format = if text
-                    .trim_start()
-                    .trim_start_matches('\u{feff}')
-                    .starts_with('{')
-                {
-                    "json"
-                } else {
-                    "legacy"
-                };
-
+                let format = super::detect_format(&text).as_str();
                 PlaylistInspection::from_document(&document, format)
             }
             Err(error) => PlaylistInspection::from_error(&error),
@@ -103,8 +94,8 @@ impl PlaylistCodec {
 
 /// Inspect text the way the module does, for tests on both sides of the bridge.
 ///
-/// No `base_dir`: a summary never touches the filesystem, so a relative path
-/// stays relative and any local entry counts as local.
+/// Parses as upstream does without a `base_dir`: relative paths resolve
+/// against the process working directory and missing local files are skipped.
 pub fn inspect_text(text: &str) -> PlaylistResult<super::PlaylistDocument> {
     super::parse_playlist_text(text, None)
 }
