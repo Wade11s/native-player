@@ -1,4 +1,4 @@
-# 0002 — Rust owns each cell's session; TSX reads two signals and calls commands
+# 0005 — Rust owns each cell's session; TSX reads two signals and calls commands
 
 - **Status:** accepted (P1.1, issue #7)
 - **Date:** 2026-12-25
@@ -6,6 +6,9 @@
   libmpv 0.42 dynamic loading (ADR 0000), P0.3 `gpuView` bridge (ADR 0001)
 - **Evidence:** `ext/player-core/src/engine/`, `ext/player-core/tests/{session_engine,real_session}.rs`,
   `Engine.test.tsx`
+- **Number:** `0002`/`0003` are reserved by SPEC §7.7/§13 for the loop-mechanism
+  and update-strategy decisions, and `0004` is claimed by the picture-geometry
+  decision (issue #11) — so this one takes the next free number, `0005`.
 
 ## Decision
 
@@ -35,8 +38,17 @@
    video, no GPU.
 5. **Only `engine/real.rs` touches libmpv**: one `mpv_wait_event` thread per
    handle, `mpv_wakeup` to interrupt it, `mpv_terminate_destroy` on a background
-   thread with a 5 s bound, and a non-blocking quit path that only marks
-   sessions closing and posts teardown.
+   thread with a 5 s bound on **both** teardown paths (the blocking close and
+   the non-blocking quit thread), and a non-blocking quit path that only marks
+   sessions closing and posts teardown. A hung core therefore delays the quit
+   loop by at most `STOP_WAIT` per session instead of parking it forever.
+6. **The handle's pre-initialize options mirror upstream** (`player.py:880-890`):
+   `pause=yes`, `load-scripts=no`, `keep-open=always` (a `stop` keeps the last
+   frame), `osd-level=0` (no OSD burned into the video), `volume` = the default
+   requested volume (multiplier `1.0`), `volume-max=200` = upstream
+   `max(VOLUME_MAXIMUMS)`, `mute=yes`. `volume-max` is load-bearing: mpv's own
+   default of 130 **rejects** a 150 % set outright, so a 150/200 % cap would be
+   unachievable and the played volume could never follow the request.
 
 ## Why
 
@@ -74,7 +86,26 @@
 - Volume is the upstream **multiplier** in state (`1.0` = 100 %) and percent at
   the mpv boundary; the played volume is `min(requested, volume_max)` so
   lowering the cap never destroys the request, and new sessions start
-  `muted = true` (upstream `_default_settings`).
+  `muted = true` (upstream `_default_settings`). The 150/200 % caps only work
+  because `volume-max` is raised at handle creation (item 6).
+- **Opening a session is synchronous on the engine thread** (dlopen +
+  `mpv_initialize`). That is a conscious, recorded tradeoff: it is bounded
+  (`load-scripts=no`, no config loading, matching upstream, which also
+  initializes on its main thread) and fine at 16 cells, but a hung dylib load
+  would freeze the UI. An **async open** (create the handle on a worker, hand
+  the session to the engine when ready) is deliberately deferred to later
+  engine wiring, not forgotten; the seam for it is
+  `Engine::factory`/`BackendFactory`, which already returns the backend before
+  the session is inserted.
+- **Test isolation: never call the real process-wide quit hook from a TSX
+  test.** `nsh test` runs the files of one runner chunk sequentially **in one
+  OS process** (`nsh-testing-0.10.1` `src/run.rs`), so
+  `PlayerEngine.shutdownNonblocking()` latches the `OnceLock<Engine>` for every
+  later file in that chunk. `Engine.test.tsx` therefore exercises the quit hook
+  through a `modules` stand-in, and the real pump/queue/shutdown semantics are
+  proved on isolated `Engine` instances in `cargo test`
+  (`tests/session_engine.rs`, `src/engine/queue.rs`). The same rule applies to
+  any future test: per-test engines in Rust, stand-ins in TSX.
 - **The render context is not part of a session yet.** P0.3's `SourceRegistry`
   owns the `gpuView` sources and their render threads; P1.1 owns transport,
   state and teardown. When the grid binds a cell's `gpuView` to its session
