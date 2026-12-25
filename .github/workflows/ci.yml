@@ -15,7 +15,9 @@ permissions:
 # Cancel superseded runs on the same PR/branch (prevents queued backlog under fast autopilot pushes).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a running main CI job: cancelling skips actions/cache post-save
+  # and leaves main cache stale. Pending main runs still collapse to newest.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # NSH builds its generated host workspace (`.nsh/rust`) through Cargo;
