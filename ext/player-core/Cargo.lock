@@ -1421,6 +1421,7 @@ checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
 dependencies = [
  "bitflags 2.13.2",
  "block2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
 ]
@@ -1596,12 +1597,16 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "player-core"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "libc",
  "libloading",
  "nsh-base",
  "nsh-core",
  "nsh-gpu",
  "nsh-platform-macos",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tempfile",

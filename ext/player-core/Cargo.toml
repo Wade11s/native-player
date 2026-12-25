@@ -31,6 +31,26 @@ uuid = { version = "1.30.0", features = ["serde", "v4"] }
 # panels and dialogs of the later phases register through it.
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "=0.10.1", default-features = false }
+# Native open/save panels (P0.5, issue #6). These are the exact `objc2`
+# versions the pinned `nsh-platform-macos` already resolves (`cargo tree -p
+# nsh-platform-macos`), so the workspace has one Objective-C runtime and the
+# `MainThreadMarker`/`Retained` types cross the crate boundary unchanged.
+objc2 = "0.6.5"
+objc2-foundation = "0.3.2"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "block2",
+    "NSApplication",
+    "NSOpenPanel",
+    "NSPanel",
+    "NSResponder",
+    "NSSavePanel",
+    "NSView",
+    "NSWindow",
+] }
+# `beginSheetModalForWindow:completionHandler:` takes a block; same version as
+# the one NSH's own panels use.
+block2 = "0.6.2"
 
 [dev-dependencies]
 # Temporary directories for the playlist codec's path, save and round-trip
