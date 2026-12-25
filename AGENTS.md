@@ -35,18 +35,22 @@ Use the `pi-rex-subagent` extension's accounting-aware **tools** (`rex_spawn`, `
 - Attach the issue brief file via `files` (write `gh issue view <N> --json body --jq .body` plus relevant `docs/SPEC.md` excerpts into a file under `/tmp/np-prompts/` and pass its path in `files`).
 - Specify `provider: "magpie"`, `model`, and `thinking` explicitly from the pool in §2.3 (children must not use models outside the approved pool).
 
-### 2.3 Approved subagent model pool and thinking levels
+### 2.3 Subagent model assignment (owner-updated policy — supersedes earlier pool table)
 
-Only these four models are used for implementer and reviewer subagents (`provider` is `"magpie"` in all four):
+Owner-assigned roles (all use `provider: "magpie"` passed explicitly in `rex_spawn`):
 
-| `model` value (pass together with `provider: "magpie"`) | Model family | Preferred subagent roles | Default `thinking` |
-|---|---|---|---|
-| `mistral-vibe/zai-glm-5-3` | GLM (full) | Complex Rust architecture, FFI, threading/session engine, render bridge, deep reviewer | `"high"` (review/design); `"high"` or `"medium"` for standard work |
-| `mistral-vibe/deepseek-v4-1-flash-1017` | DeepSeek | Algorithmic modules (geometry, `.gpls` codec, layout, list state machines), Rust logic, strong reviewer alternative | `"high"` for tricky algorithms; `"medium"` for standard features |
-| `mistral-vibe/zai-glm-5-3-flash` | GLM (flash) | TSX UI, overlays, menus, settings/parameters dialogs, i18n, UI tests, scaffolding | `"medium"` |
-| `mistral-vibe/mistral-5-flash` | Mistral | Cross-family reviewer, independent test design, focused verification | `"high"` for review of playback/FFI/format logic; `"medium"` for UI review |
+1. **Primary development model — most development tasks**: `model: "mistral-vibe/deepseek-v4-1-flash-1017"`
+   - Carries **the large majority of implementation work** (Rust, FFI, TSX UI, state machines, codecs, layout, tests, tooling).
+   - `thinking` chosen by orchestrator per task complexity: `"medium"` for standard implementation, `"high"` for complex Rust/FFI/concurrency/geometry/algorithmic or debugging-heavy tasks.
+2. **Primary review model — reviews**: `model: "mistral-vibe/zai-glm-5-3"` (GLM 5.3 full)
+   - Performs `open-code-review-delegate` reviews (and focused re-reviews).
+   - `thinking`: `"high"` by default for reviews (`"medium"` acceptable only for tiny docs/config-only diffs). Reviewer gets read-only tools (`tools: "read,bash,grep,find"`).
+   - Since DeepSeek implements and GLM reviews by default, reviewer and implementer are naturally from different model families (cross-family review satisfied).
+3. **Backup-only pool models** (use only when a primary model errors, rate-limits, or repeatedly fails to progress):
+   - Backup reviewer when review target was written by GLM: `model: "mistral-vibe/mistral-5-flash"` (`thinking: "high"`/`"medium"`).
+   - Backup implementer: `model: "mistral-vibe/mistral-5-flash"` or `model: "mistral-vibe/zai-glm-5-3-flash"` (if implementer is GLM-family `zai-glm-5-3-flash` and a second backup reviewer is needed, prefer `mistral-vibe/mistral-5-flash`; default review remains `zai-glm-5-3`).
 
-Parent orchestrator chooses `thinking` per task within the guidance above (`"low"` only for trivial mechanical edits).
+Parent orchestrator decides `thinking` within the guidance above (`"low"` only for trivial mechanical edits).
 
 ### 2.4 Required prompt contents for every delegated task
 
@@ -85,7 +89,7 @@ Every child prompt must explicitly state all four blocks (per global rules):
 
 ### 3.3 Mandatory independent review (`open-code-review-delegate`)
 
-Every review task — direct or delegated — **must read and follow** `~/.agents/skills/open-code-review-delegate/SKILL.md`. Reviewer subagents get **read-only tools** (`tools: "read,bash,grep,find"`), never edit code, and use a **different model family (GLM / DeepSeek / Mistral)** from the implementer.
+Every review task — direct or delegated — **must read and follow** `~/.agents/skills/open-code-review-delegate/SKILL.md`. Reviewer subagents get **read-only tools** (`tools: "read,bash,grep,find"`), never edit code, and use the primary review model **`magpie/mistral-vibe/zai-glm-5-3`** (per owner policy; with DeepSeek implementer this is automatically cross-family).
 
 Reviewer workflow:
 
