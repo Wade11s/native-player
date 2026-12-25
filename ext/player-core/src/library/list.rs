@@ -180,8 +180,16 @@ pub fn list_place(items: &[PlayItem], uri: &str, hint: Option<i64>, key: Option<
     }
 }
 
-/// Whether two URIs name the same file (upstream `file_key`: case-folded on
-/// macOS, where the filesystem is).
+/// Whether two local URIs name the same file.
+///
+/// **A deliberate local adaptation, not upstream's rule:** macOS (APFS,
+/// HFS+) is case-insensitive by default, so `/v/Clip.mp4` and `/v/clip.mp4`
+/// are one file and are compared case-insensitively here. Upstream's
+/// `file_key` (`bookmarks.py:62`) is `os.path.normcase(os.path.normpath(uri))`,
+/// which on POSIX is case-**sensitive** and collapses `..`, doubled and
+/// trailing separators; this port keeps the case-insensitive comparison the
+/// platform's filesystem already makes and does no path normalization (the
+/// app's own URIs are already absolute, canonical paths — see ADR 0008 §2).
 pub fn same_file(one: &str, other: &str) -> bool {
     if is_url(one) || is_url(other) {
         return one == other;
