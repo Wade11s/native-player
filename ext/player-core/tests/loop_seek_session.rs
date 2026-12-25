@@ -24,7 +24,9 @@ use player_core::engine::VideoEndAction;
 use player_core::looping::{SeekAim, SeekPrecision, SessionLoop, FLAGS_RELATIVE_EXACT};
 
 /// How long a polled expectation may take before the test fails.
-const DEADLINE: Duration = Duration::from_secs(5);
+// Failure ceiling only: ten seconds so a genuinely stuck worker is reported
+/// with room to spare on heavily loaded CI runners (passing runs finish at ~26 ms).
+const DEADLINE: Duration = Duration::from_secs(10);
 
 /// A loaded, playing fake session at `position_ms` with a 10 s file.
 fn playing_session(position_ms: i64) -> (Arc<PlayerSession>, Arc<FakeMpvBackend>) {
@@ -231,9 +233,16 @@ fn the_loop_timer_jumps_to_the_start_between_reports() {
     // cadence (a first report never aims), the second aims at the mark.
     let first = runtime.observe();
     assert_eq!(first.action, player_core::looping::ObserveAction::Idle);
-    std::thread::sleep(Duration::from_millis(120));
+    // An ~850 ms report gap is still inside `GAP_MAX_S` (1.2 s) so it is kept as a
+    // cadence sample, giving an overdue window of `1.25 * max_gap` ≈ 1.06 s after
+    // the report. Reporting 1 075 ms with the mark at 1 101 ms arms the timer
+    // for only ~26 ms, leaving >1 s of OS thread-scheduling slack after the
+    // timer's due time before `is_report_overdue` cancels the fire on a loaded
+    // CI runner. (A 120 ms gap with a 101 ms wait left only ~49 ms of slack and
+    // worker wake-up jitter could make a healthy timer fire look overdue.)
+    std::thread::sleep(Duration::from_millis(850));
 
-    backend.emit_current(BackendEventKind::PositionMs(1_000));
+    backend.emit_current(BackendEventKind::PositionMs(1_075));
     let second = runtime.observe();
     assert_eq!(second.action, player_core::looping::ObserveAction::Armed);
     assert_eq!(second.due_ms, Some(1_101));
