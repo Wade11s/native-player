@@ -1,4 +1,4 @@
-// The Parameters feature's public surface (P2.2, issue #17).
+// The Parameters feature's public surface (P2.2 #17, P2.3 #18).
 //
 // The shell imports from here only: the controller factory, the production
 // window, the intents it spreads into `ActionRoot`, and the bridge's
@@ -7,7 +7,20 @@
 
 export { AudioTab } from "./AudioTab";
 export { bridgeAvailable, rustParametersBridge } from "./audioSubBridge";
+export { CropRatioDialog } from "./CropRatioDialog";
 export { ParametersPanelContent } from "./ParametersPanelContent";
+export { PlaybackTab } from "./PlaybackTab";
+export { ViewTab } from "./ViewTab";
+export {
+  describeViewCommand,
+  rustViewPlaybackBridge,
+  viewPlaybackAvailable,
+} from "./viewPlaybackBridge";
+export {
+  createViewPlaybackController,
+  type ViewPlaybackController,
+  type ViewPlaybackDeps,
+} from "./viewPlaybackController";
 export { ParametersWindow } from "./ParametersWindow";
 export { SubtitlesTab } from "./SubtitlesTab";
 export {
