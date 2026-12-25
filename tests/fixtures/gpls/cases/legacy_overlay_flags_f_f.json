@@ -1,0 +1,7 @@
+{
+  "name": "legacy_overlay_flags_f_f",
+  "note": "Legacy/validation oracle: legacy_overlay_flags_f_f",
+  "input_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"settings\": {\n    \"disable_overlay\": false,\n    \"overlay_hide_on_timeout\": false\n  }\n}",
+  "expected_dumps_text": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1,\n  \"settings\": {\n    \"overlay_show\": \"always\"\n  }\n}\n",
+  "expected_videos_model_dump": []
+}

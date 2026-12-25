@@ -1,0 +1,600 @@
+{
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "format_id": "gridplayer-playlist",
+  "format_version": 1,
+  "shape_probes": {
+    "empty_playlist_dumps_raw": "{\n  \"format\": \"gridplayer-playlist\",\n  \"version\": 1\n}\n",
+    "empty_playlist_parsed_json": {
+      "format": "gridplayer-playlist",
+      "version": 1
+    },
+    "Video_fields": [
+      "id",
+      "uri",
+      "title",
+      "color",
+      "current_position",
+      "loop_start",
+      "loop_end",
+      "sync_offset_ms",
+      "end_action",
+      "picture_time_sec",
+      "is_dir_recursive",
+      "folder_kinds",
+      "dir_root",
+      "list_id",
+      "list_index",
+      "list_end_action",
+      "list_fail_action",
+      "list_fail_wait_sec",
+      "read_as_list",
+      "http_headers",
+      "is_start_random",
+      "rate",
+      "cell_view_mode",
+      "aspect_ratio",
+      "is_muted",
+      "playback_state",
+      "scale",
+      "is_zoom_to_cursor",
+      "picture_scaling",
+      "crop",
+      "crop_ratio",
+      "anchor",
+      "shift",
+      "is_shift_past_edges",
+      "volume",
+      "volume_max",
+      "transform",
+      "deinterlace",
+      "deinterlace_mode",
+      "picture",
+      "stream_quality",
+      "quality_adapt_delay_sec",
+      "network_retry_mode",
+      "network_retry_times",
+      "auto_reload_timer_min",
+      "video_track_id",
+      "audio_selection",
+      "audio_channel_mode",
+      "audio_delay_ms",
+      "audio_effects",
+      "audio_languages",
+      "audio_device",
+      "external_audio",
+      "is_external_audio_autodiscover",
+      "subtitle_selection",
+      "subtitle_delay_ms",
+      "subtitle_size",
+      "subtitle_margin",
+      "subtitle_color",
+      "subtitle_font",
+      "subtitle_bold",
+      "subtitle_outline",
+      "subtitle_outline_color",
+      "subtitle_shadow",
+      "subtitle_shadow_color",
+      "subtitle_background",
+      "subtitle_background_color",
+      "subtitle_languages",
+      "subtitle_encoding",
+      "external_subtitles",
+      "is_external_subtitle_autodiscover"
+    ],
+    "Playlist_fields": [
+      "grid_state",
+      "window_state",
+      "videos",
+      "snapshots",
+      "bookmarks",
+      "lists",
+      "seek_sync_mode",
+      "view_sync",
+      "pause_sync",
+      "rate_sync",
+      "bookmarks_shared",
+      "seek_step_short",
+      "seek_step_medium",
+      "seek_step_long",
+      "zoom_step",
+      "zoom_proportional",
+      "folder_skip_hidden",
+      "folder_max_entries",
+      "shuffle_avoid_open",
+      "shuffle_on_load",
+      "disable_mouse_click_events",
+      "disable_mouse_wheel_events",
+      "pause_background_videos",
+      "single_mode_strip",
+      "single_mode_strip_side",
+      "single_mode_crop",
+      "pause_minimized",
+      "show_overlay_border",
+      "show_grid_lines",
+      "grid_line_snap",
+      "tile_snaps",
+      "tile_overlap",
+      "tile_pull",
+      "tile_animate",
+      "tile_auto_lock",
+      "tile_ask_arrange",
+      "background",
+      "background_color",
+      "background_title_bar_theme",
+      "overlay_show",
+      "overlay_delayed",
+      "overlay_delay",
+      "overlay_timeout",
+      "overlay_keep_pointed",
+      "overlay_fade",
+      "overlay_on_load",
+      "overlay_on_keys",
+      "overlay_line",
+      "overlay_marks",
+      "overlay_marks_shown",
+      "overlay_opacity",
+      "overlay_parts",
+      "unsaved_changes",
+      "save_window",
+      "save_position",
+      "save_state",
+      "save_paths_relative",
+      "save_all_settings",
+      "drop_action_internal",
+      "drop_action_external",
+      "add_mode",
+      "warn_many_cells",
+      "list_view",
+      "list_thumbnails",
+      "list_get_info",
+      "list_update",
+      "video_defaults"
+    ],
+    "PlaylistVideoDefaults_fields": [
+      "cell_view_mode",
+      "aspect_ratio",
+      "transform",
+      "deinterlace",
+      "deinterlace_mode",
+      "end_action",
+      "picture_time",
+      "dir_recursive",
+      "folder_kinds",
+      "list_end_action",
+      "list_fail_action",
+      "list_fail_wait",
+      "audio_mode",
+      "audio_track_mode",
+      "audio_languages",
+      "external_audio_autodiscover",
+      "subtitle_track_mode",
+      "subtitle_languages",
+      "subtitle_encoding",
+      "external_subtitle_autodiscover",
+      "subtitle_size",
+      "subtitle_margin",
+      "subtitle_color",
+      "subtitle_font",
+      "subtitle_bold",
+      "subtitle_outline",
+      "subtitle_outline_color",
+      "subtitle_shadow",
+      "subtitle_shadow_color",
+      "subtitle_background",
+      "subtitle_background_color",
+      "random_loop",
+      "muted",
+      "initial_state",
+      "rate",
+      "scale",
+      "zoom_to_cursor",
+      "picture_scaling",
+      "volume",
+      "volume_max",
+      "audio_levelling",
+      "night_mode",
+      "equalizer",
+      "color",
+      "crop",
+      "crop_ratio",
+      "anchor",
+      "shift_past_edges",
+      "stream_quality",
+      "quality_adapt_delay",
+      "network_retry_mode",
+      "network_retry_times",
+      "auto_reload_timer"
+    ],
+    "VideoPicture_fields": [
+      "brightness",
+      "contrast",
+      "saturation",
+      "hue",
+      "gamma",
+      "invert",
+      "grayscale",
+      "sepia",
+      "posterize",
+      "sharpen",
+      "grain",
+      "sepia_amount",
+      "posterize_levels",
+      "sharpen_amount",
+      "grain_amount"
+    ],
+    "MediaList_fields": [
+      "id",
+      "name",
+      "items",
+      "source",
+      "removed",
+      "is_linked",
+      "sort",
+      "is_reversed",
+      "read_at",
+      "update",
+      "update_every_s",
+      "removed_names"
+    ],
+    "ListItem_fields": [
+      "uri",
+      "title",
+      "duration_ms",
+      "group",
+      "http_headers",
+      "shape",
+      "is_added",
+      "is_renamed",
+      "details",
+      "key"
+    ],
+    "ListFailAction": [
+      "show_error",
+      "play_next"
+    ],
+    "LEGACY_VIEW_MODES": {
+      "fit": "VideoCellViewMode.FILL",
+      "none": "VideoCellViewMode.FIT",
+      "stretch": "VideoCellViewMode.STRETCH"
+    },
+    "save_as_other_dir_video_uris": [
+      "${BASE_DIR}/videos/Clip A.mp4",
+      "${BASE_DIR}/videos/Clip B.mkv",
+      "${BASE_DIR}/videos/colors/Color Test.mp4"
+    ],
+    "MediaList_defaults": {
+      "id": "factory",
+      "name": "",
+      "items": [],
+      "source": null,
+      "is_linked": false
+    },
+    "ListItem_model_fields": {
+      "uri": "str | pathlib.Path",
+      "title": "str | None",
+      "duration_ms": "int | None",
+      "group": "str | None",
+      "http_headers": "gridplayer.models.media_list.HttpHeaders | None",
+      "shape": "gridplayer.models.media_list.ItemShape | None",
+      "is_added": "<class 'bool'>",
+      "is_renamed": "<class 'bool'>",
+      "details": "gridplayer.models.media_list.ItemDetails | None",
+      "key": "<class 'int'>"
+    },
+    "resolved_ListItem_fields": [
+      "uri",
+      "title",
+      "duration_ms",
+      "group",
+      "http_headers",
+      "shape",
+      "is_added",
+      "is_renamed",
+      "details",
+      "key"
+    ],
+    "sample_media_list_dump": {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "name": "Local List",
+      "items": [
+        {
+          "uri": "/tmp/np-missing-on-list.mp4",
+          "title": null,
+          "duration_ms": null,
+          "group": null,
+          "http_headers": null,
+          "shape": null,
+          "is_added": false,
+          "is_renamed": false,
+          "details": null
+        }
+      ],
+      "source": null,
+      "removed": [],
+      "is_linked": false,
+      "sort": null,
+      "is_reversed": false,
+      "read_at": null,
+      "update": null,
+      "update_every_s": null,
+      "removed_names": []
+    }
+  },
+  "cases": [
+    {
+      "name": "minimal_format_only",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Only format key: version omitted defaults to 1, settings omitted"
+    },
+    {
+      "name": "explicit_version_1_empty_settings",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": ""
+    },
+    {
+      "name": "utf8_bom_and_unicode_existing_files",
+      "ok": true,
+      "videos_loaded": 1,
+      "note": "Leading BOM + plain unicode path string with # and % (existing file)"
+    },
+    {
+      "name": "rich_full_relative_paths_save_and_read",
+      "ok": true,
+      "videos_loaded": 3,
+      "note": "Rich playlist saved to nested subdir (relative path recomputation against new file base_dir) and reloaded from disk"
+    },
+    {
+      "name": "save_as_different_base_dir",
+      "ok": true,
+      "videos_loaded": 3,
+      "note": "Same model re-serialized relative to a different base_dir via Save As"
+    },
+    {
+      "name": "all_selection_variants",
+      "ok": true,
+      "videos_loaded": 4,
+      "note": "All 4 AudioSelection and SubtitleSelection tagged kinds"
+    },
+    {
+      "name": "video_defaults_inheritance",
+      "ok": true,
+      "videos_loaded": 2,
+      "note": "Missing per-video fields resolved against playlist video_defaults"
+    },
+    {
+      "name": "missing_local_file_without_list_skipped",
+      "ok": true,
+      "videos_loaded": 1,
+      "note": "Non-existent local file NOT on a list is skipped at open by upstream"
+    },
+    {
+      "name": "missing_file_on_list_retained",
+      "ok": true,
+      "videos_loaded": 1,
+      "note": "Missing local file linked to a valid list_id survives load via _video_on_its_list fallback"
+    },
+    {
+      "name": "legacy_paused_repeat_aspect_defaults",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Legacy/validation oracle: legacy_paused_repeat_aspect_defaults"
+    },
+    {
+      "name": "legacy_paused_repeat_aspect_video",
+      "ok": true,
+      "videos_loaded": 2,
+      "note": "Legacy/validation oracle: legacy_paused_repeat_aspect_video"
+    },
+    {
+      "name": "legacy_end_action_aliases",
+      "ok": true,
+      "videos_loaded": 4,
+      "note": "Legacy/validation oracle: legacy_end_action_aliases"
+    },
+    {
+      "name": "legacy_mouse_and_track_flags",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Legacy/validation oracle: legacy_mouse_and_track_flags"
+    },
+    {
+      "name": "legacy_track_changes_false",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Legacy/validation oracle: legacy_track_changes_false"
+    },
+    {
+      "name": "legacy_overlay_flags_t_t",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Legacy/validation oracle: legacy_overlay_flags_t_t"
+    },
+    {
+      "name": "legacy_overlay_flags_f_t",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Legacy/validation oracle: legacy_overlay_flags_f_t"
+    },
+    {
+      "name": "legacy_overlay_flags_t_f",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Legacy/validation oracle: legacy_overlay_flags_t_f"
+    },
+    {
+      "name": "legacy_overlay_flags_f_f",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "Legacy/validation oracle: legacy_overlay_flags_f_f"
+    },
+    {
+      "name": "legacy_audio_sub_spread",
+      "ok": true,
+      "videos_loaded": 1,
+      "note": "Legacy/validation oracle: legacy_audio_sub_spread"
+    },
+    {
+      "name": "invalid_entries_partial_skip",
+      "ok": true,
+      "videos_loaded": 2,
+      "note": "Legacy/validation oracle: invalid_entries_partial_skip"
+    },
+    {
+      "name": "legacy_gridplayer_text_format",
+      "ok": true,
+      "videos_loaded": 2,
+      "note": "Legacy #GRIDPLAYER text format with #P, #V0, #V2 and 3 path lines (middle missing file skipped)"
+    },
+    {
+      "name": "save_flags_exclude_position_state_window",
+      "ok": true,
+      "videos_loaded": 1,
+      "note": "save_position/save_state/save_window false strip fields on save"
+    },
+    {
+      "name": "non_local_uris_upstream_loads",
+      "ok": true,
+      "videos_loaded": 4,
+      "note": "Upstream loads strings containing :// as str URI branch without FilePath existence check"
+    },
+    {
+      "name": "list_with_broken_items",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "One broken item dropped, the list and its good items kept (MediaList._drop_broken_items), and ListItem.key never written"
+    },
+    {
+      "name": "list_empty_and_linked_source",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "An empty list still writes name and items; a linked list's source, sort and update fields"
+    },
+    {
+      "name": "bookmarks_invalid_and_duplicates",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "A bookmark that makes no sense is dropped on its own, a bad colour only costs the colour, 500 and 1000 are deduplicated and sorted"
+    },
+    {
+      "name": "bookmarks_cell_and_missing_file",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "A missing file's bookmarks stay (a plain Path, not a FilePath)"
+    },
+    {
+      "name": "bookmarks_bad_cell_dropped",
+      "ok": true,
+      "videos_loaded": 0,
+      "note": "A cell that is no UUID costs the whole bookmarks entry"
+    },
+    {
+      "name": "audio_effects_out_of_range_skipped",
+      "ok": true,
+      "videos_loaded": 1,
+      "note": "A preamp above 8, a band above 20 and eleven bands each skip that video; the maximums themselves load"
+    },
+    {
+      "name": "color_forms",
+      "ok": true,
+      "videos_loaded": 12,
+      "note": "Every colour form upstream accepts, written back as it writes them"
+    }
+  ],
+  "errors": [
+    {
+      "name": "version_2_unsupported",
+      "input_text": "{\"format\": \"gridplayer-playlist\", \"version\": 2}",
+      "expected_ok": false,
+      "error_type": "UnsupportedPlaylistVersion",
+      "error_message": "Playlist format version 2 is not supported",
+      "note": ""
+    },
+    {
+      "name": "version_0_invalid",
+      "input_text": "{\"format\": \"gridplayer-playlist\", \"version\": 0}",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "version_true_invalid",
+      "input_text": "{\"format\": \"gridplayer-playlist\", \"version\": true}",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "version_string_invalid",
+      "input_text": "{\"format\": \"gridplayer-playlist\", \"version\": \"1\"}",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "wrong_format",
+      "input_text": "{\"format\": \"other-format\", \"version\": 1}",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "settings_array_invalid",
+      "input_text": "{\"format\": \"gridplayer-playlist\", \"version\": 1, \"settings\": []}",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "not_json_invalid",
+      "input_text": "this is not a playlist at all",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "json_array_invalid",
+      "input_text": "[1, 2, 3]",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "empty_text_invalid",
+      "input_text": "",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "version_minus1_invalid",
+      "input_text": "{\"format\": \"gridplayer-playlist\", \"version\": -1}",
+      "expected_ok": false,
+      "error_type": "ValueError",
+      "error_message": "Playlist format is not valid",
+      "note": ""
+    },
+    {
+      "name": "legacy_aspect_ratio_string_rejected",
+      "input_text": "{\"format\": \"gridplayer-playlist\", \"settings\": {\"video_defaults\": {\"aspect\": \"16:9\"}}}",
+      "expected_ok": false,
+      "error_type": "ValidationError",
+      "error_message": "1 validation error for Playlist\nvideo_defaults.cell_view_mode\n  Input should be 'fill', 'fit' or 'stretch' [type=enum, input_value='16:9', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/enum",
+      "note": "Legacy aspect key expects legacy view tokens (fit/none/stretch), not ratio strings"
+    }
+  ],
+  "summary": {
+    "total_cases": 30,
+    "case_failures_unexpected": 0,
+    "error_probes": 11
+  }
+}

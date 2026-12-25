@@ -17,12 +17,22 @@ libloading = "0.8"
 # `RTLD_NOW`/`RTLD_LOCAL` flags for the explicit `dlopen` in the loader.
 libc = "0.2"
 
+# The `.gpls` playlist codec (P1.2, issue #8): pure Rust data modelling, no
+# Qt, no mpv, so `cargo test` covers it without any player running.
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.24"
+uuid = { version = "1.30.0", features = ["serde", "v4"] }
+
 # Target-only, pinned to the same exact NSH version: the native components,
 # panels and dialogs of the later phases register through it.
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "=0.10.1", default-features = false }
 
 [dev-dependencies]
+# Temporary directories for the playlist codec's path, save and round-trip
+# tests, and for the oracle fixtures' `${BASE_DIR}`.
+tempfile = "3.27.0"
 # Verifies the Rust `#[repr(C)]` bindings against the committed C ABI
 # fixture (`tests/fixtures/mpv_abi_layout.json`) so CI needs no mpv headers.
 serde_json = "1"
