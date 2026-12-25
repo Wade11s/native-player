@@ -13,7 +13,7 @@
 
 import { type App, expect, open, test } from "nsh/test";
 
-import { PREVIEW_SHOT_PATH } from "./SnapshotPreview";
+import { PREVIEW_FOLDER_PATH, PREVIEW_SHOT_PATH } from "./previewFixtures";
 
 const ENTRY = "./SnapshotPreview.tsx";
 
@@ -71,7 +71,7 @@ test("Open Screenshots Folder opens the resolved folder", async () => {
 
   await app.press("id:snapshot-open-folder");
 
-  expect(line(app, "opened=")).toBe("opened=/tmp/我的 shots");
+  expect(line(app, "opened=")).toBe(`opened=${PREVIEW_FOLDER_PATH}`);
   expect(app.shows("text:Opened the screenshots folder")).toBe(true);
 });
 
@@ -129,5 +129,9 @@ test("alt+s takes a screenshot, and the disposer stops the shortcut", async () =
   expect(line(app, "files=")).toContain("keymap=unbound");
 
   await app.keyboard.press("alt+s");
+  expect(line(app, "captures=")).toBe("captures=cell-a");
+
+  // The disposer removed every binding, not just the one that was pressed.
+  await app.keyboard.press("shift+alt+s");
   expect(line(app, "captures=")).toBe("captures=cell-a");
 });

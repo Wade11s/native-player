@@ -23,6 +23,7 @@ import {
 } from "./snapshotActions";
 import { createSnapshotController } from "./snapshotController";
 import { SnapshotToasts } from "./SnapshotToasts";
+import { PREVIEW_FOLDER_PATH, PREVIEW_SHOT_PATH } from "./previewFixtures";
 import {
   SNAPSHOT_DEFAULTS,
   type SnapshotCapturePort,
@@ -30,10 +31,6 @@ import {
   type SnapshotFinderPort,
   type SnapshotResult,
 } from "./types";
-
-/** The path the fake capture answers: spaces and non-ASCII, as the issue
- * requires the Finder and clipboard paths to survive. */
-export const PREVIEW_SHOT_PATH = "/tmp/我的 shots/clip_01-02-03.456.png";
 
 interface Recorded {
   captures: string[];
@@ -62,7 +59,7 @@ function recordingPorts(
         recorded.failNext = false;
         const failure: SnapshotResult = {
           ok: false,
-          error: "permission denied writing /tmp/我的 shots",
+          error: `permission denied writing ${PREVIEW_FOLDER_PATH}`,
         };
         return failure;
       }
@@ -119,7 +116,7 @@ function Probe() {
   const controller = createSnapshotController({
     ...ports,
     settings: () => ({ ...SNAPSHOT_DEFAULTS }),
-    screenshotsFolder: () => "/tmp/我的 shots",
+    screenshotsFolder: () => PREVIEW_FOLDER_PATH,
   });
 
   const files = signal(0);
