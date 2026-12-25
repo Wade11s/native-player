@@ -1,0 +1,59 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install NSH 0.10.1 (pinned release archive)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.10.1 --repo longbridge/nsh \
+            --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          # The archive holds nsh/bin/nsh plus nsh/runtime/macos/*; the CLI
+          # finds its runtime relative to itself, so keep the layout intact.
+          tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
+          echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
+          case "$("$RUNNER_TEMP/nsh-dist/nsh/bin/nsh" --version)" in
+            *0.10.1*) echo "nsh $(nsh --version) installed" ;;
+            *) echo "::error::nsh --version did not report 0.10.1"; exit 1 ;;
+          esac
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ext/player-core
+          cache-on-failure: true
+
+      - name: nsh check
+        run: nsh check
+
+      - name: nsh build
+        run: nsh build
+
+      - name: nsh test (headless)
+        run: nsh test --junit test-results.xml
+
+      - name: cargo test (player-core)
+        run: cargo test --manifest-path ext/player-core/Cargo.toml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results.xml
+          if-no-files-found: ignore
