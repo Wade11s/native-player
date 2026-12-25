@@ -49,6 +49,11 @@ pub mod platform;
 /// `OverlayEngine` nshm.
 pub mod overlay;
 
+/// The action registry (P1.7, issue #13): upstream's predicate trees, the
+/// active-cell reducer, the mouse/keyboard sequence classification and the
+/// seek/rate/volume steps — pure Rust, behind the `ActionCommands` nshm.
+pub mod actions;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -74,6 +79,9 @@ fn native(registry: &mut Registry) {
     // The cell overlay (P1.6, issue #12): `OverlayEngine.rulesFromSettings`,
     // `.layoutFor`, `.reduce`, `.overlayTrace`, `.wheelNotches`, `.mouseAction`.
     registry.module::<overlay::OverlayEngine>();
+    // The action registry (P1.7, issue #13): `ActionCommands` — the pure
+    // predicates, active cell, keystroke classification and step helpers.
+    registry.module::<actions::ActionCommands>();
 }
 
 /// The crate's version, as the shell shows it.
