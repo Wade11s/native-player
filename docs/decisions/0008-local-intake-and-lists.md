@@ -57,14 +57,14 @@
    the walk only ever descends. The DFS keeps upstream's order, which a test
    proves equal to sorting by `order_key`.
 5. **`AddMode` is upstream's mapping** (`media_import.py:333` `plan_cells`,
-   `add_videos.py:1040` `_add_mode`): `cell_each` one cell per thing (a folder
+   `add_videos.py:943` `_add_mode`): `cell_each` one cell per thing (a folder
    is one cell playing a list), `cell_per_file` one cell per file, `one_cell`
    everything as one list, `ask` a question — and the plan reports
    `intent: "ask"` with the upstream options (`choices_for`) **plus** the
    deterministic `cell_each` placements, so an automated flow (drop, CLI,
    `openFiles`) never blocks on a dialog. The default is `cell_each`
    (`settings.py:233`). A dropped folder is read **recursively** and keeps
-   every media kind (`media_import.py:151` `folder_list(..., is_recursive=True)`,
+   every media kind (`media_import.py:163` `folder_list(..., is_recursive=True)`,
    `list_kinds`: a folder's list has no kind of its own), plays in the cell it
    was dropped on as a list, and `open_as_separate_cells` is the "each video in
    its own cell" override.
@@ -80,12 +80,12 @@
    `loop_file` → seek to the start and play, `next_file`/`previous_file`/
    `shuffle_file` → step, `pause` → pause on the last frame, `stop` → stop with
    the file loaded, `close` → close the cell. `list_end_action`
-   (`list_navigator.py:196` `_is_list_over`) applies **only** when a step wraps
-   an end of the list **and** the end of a file asked for it: `start_over`
-   wraps, `pause`/`stop`/`close` end the list. A viewer pressing Next always
-   wraps.
+   (`list_navigator.py:197`, `_is_list_over` at `:224`) applies **only** when a
+   step wraps an end of the list **and** the end of a file asked for it:
+   `start_over` wraps, `pause`/`stop`/`close` end the list. A viewer pressing
+   Next always wraps.
 8. **Previous never restarts the file.** Upstream has no
-   restart-if-played threshold: `params/actions.py:202` binds Previous to
+   restart-if-played threshold: `params/actions.py:198` binds Previous to
    `navigation.previous` and `video_block_navigation.py:151` always steps to
    the item before (`git grep -n restart` over upstream's player finds only
    mpv's own playback restart handling). `PreviousPolicy { restart_after_sec:
@@ -96,21 +96,21 @@
    `SeekZero`, `CloseCell`, `Notify`, `ScheduleFailAdvance`,
    `IgnoreStaleEnd`); it never sleeps, so `play_next` answers
    `ScheduleFailAdvance { after_ms: list_fail_wait_sec * 1000 }` and the caller
-   schedules it (`video_block_recovery.py:589-611`; a wait of 0 advances at
+   schedules it (`video_block_recovery.py:608-609`; a wait of 0 advances at
    once). `show_error` leaves the error up. Missing items are skipped at most
-   `MAX_MISSING_FILES` (10, `next_file.py:74`) in a row, so one corrupt file
+   `MAX_MISSING_FILES` (10, `next_file.py:66`) in a row, so one corrupt file
    cannot hang the rotation.
 10. **A stale end is ignored, not applied to the new file.** The session's
     `load_generation` must match the generation the event was reported for
     (ADR 0005); a mismatch answers `IgnoreStaleEnd` and the cell does not move.
 11. **A file shorter than 200 ms is marked, not mistrusted.** mpv positions
-    are sent at most once per 200 ms (`player.py:2207` `_follow_time`), so a
+    are sent at most once per 200 ms (`player.py:2224` `_follow_time`), so a
     shorter file can end before any position is reported and a loop's wrap
     cannot be inferred from a position going backwards: `is_short_file` is
     reported, the end action still runs, and a loop seeks to the start instead
     of trusting a time delta.
 12. **What a cell keeps when it plays another file** is upstream
-    `video_block_navigation.py:754` (`switch_to`): the cell and its settings
+    `video_block_navigation.py:724` (`switch_to`): the cell and its settings
     stay; the position resets to 0, the A-B loop is dropped, the seek-sync
     offset is forgotten, the audio and subtitle delays are reset to 0, the
     external audio and subtitle files picked for that file are dropped, the

@@ -6,7 +6,7 @@
 //! # AddMode, exactly as upstream
 //!
 //! `gridplayer/utils/media_import.py:333` (`plan_cells`) and
-//! `add_videos.py:1040` (`_add_mode`) decide how many cells things get:
+//! `add_videos.py:943` (`_add_mode`) decide how many cells things get:
 //!
 //! | mode | cells |
 //! | --- | --- |
@@ -21,7 +21,7 @@
 //! `cell_each` placements to apply when nobody is there to answer — the
 //! documented deterministic default.
 //!
-//! A folder dropped is read **recursively** (`media_import.py:151`,
+//! A folder dropped is read **recursively** (`media_import.py:163`,
 //! `folder_list(..., is_recursive=True)`) and keeps every media kind
 //! (`list_kinds`: `same` is every kind for a list read from a folder), and it
 //! plays in the cell it was dropped on as a list. `open_as_separate_cells`

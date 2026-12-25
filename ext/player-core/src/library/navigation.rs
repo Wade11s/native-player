@@ -14,11 +14,11 @@
 //!   `shuffle_file` step through the list (or folder), `loop_file` seeks back
 //!   to the start and plays, `pause` pauses on the last frame, `stop` stops
 //!   with the file loaded, `close` closes the cell.
-//! - **`list_end_action` only at the boundary** — `list_navigator.py:196`
+//! - **`list_end_action` only at the boundary** — `list_navigator.py:197`
 //!   (`_is_list_over`): when a step wraps an end of the list **and** this is
 //!   the end of a file (`is_end`), `start_over` wraps anyway; `pause`, `stop`
 //!   and `close` end it instead. A viewer pressing Next always wraps.
-//! - **`list_fail_action`** — `video_block_recovery.py:589-611`: `show_error`
+//! - **`list_fail_action`** — `video_block_recovery.py:608-609`: `show_error`
 //!   leaves the error up; `play_next` starts a `list_fail_wait_sec * 1000`
 //!   timer and then steps on (immediately when the wait is 0). Missing items
 //!   are skipped at most `MAX_MISSING_FILES` in a row, so one corrupt file can
@@ -27,7 +27,7 @@
 //!   match the generation the event was reported for (SPEC §7.7); the engine
 //!   already counts these, and this layer reports them as
 //!   [`ListEffect::IgnoreStaleEnd`].
-//! - **Short files** — mpv reports time in 200 ms steps (`player.py:2207`,
+//! - **Short files** — mpv reports time in 200 ms steps (`player.py:2224`,
 //!   `_follow_time`: "only one in 200 ms is sent on"), so a file shorter than
 //!   that can end before any position is reported, and a loop's wrap cannot be
 //!   inferred from a position going backwards. `is_short_file` marks the
@@ -36,7 +36,7 @@
 //!
 //! ## What a cell keeps when it plays another file
 //!
-//! Upstream `video_block_navigation.py:754` (`switch_to`) keeps the cell and
+//! Upstream `video_block_navigation.py:724` (`switch_to`) keeps the cell and
 //! its settings, and drops what was set to fit **that** file: the A-B loop,
 //! the sync offset, the position, the audio and subtitle delays, the external
 //! audio and subtitle files picked for it, and the title. The
@@ -59,7 +59,7 @@ use super::scan::FolderScan;
 pub const END_FILE_REASON_EOF: i32 = 0;
 
 /// How short a file may be before its position reports are useless for
-/// telling a loop's wrap (`player.py:2207`: positions are sent at most once
+/// telling a loop's wrap (`player.py:2224`: positions are sent at most once
 /// per 200 ms).
 pub const SHORT_FILE_GUARD_MS: i64 = 200;
 
@@ -581,7 +581,7 @@ fn fail_effects(state: &mut CellListState, is_short_file: bool) -> EndFileOutcom
 }
 
 /// The step taken when [`ListEffect::ScheduleFailAdvance`] fires: along the
-/// list the way it goes by itself (`video_block_recovery.py::_skip`).
+/// list the way it goes by itself (`video_block_recovery.py:628 (`_skip`)`).
 pub fn fail_advance(
     state: &mut CellListState,
     exists: &dyn Fn(&PlayItem) -> bool,
@@ -702,7 +702,7 @@ pub const PREVIOUS_POLICY: PreviousPolicy = PreviousPolicy {
 };
 
 /// What is dropped with the file that was playing, and what the new one
-/// starts with — upstream `video_block_navigation.py:754` (`switch_to`).
+/// starts with — upstream `video_block_navigation.py:724` (`switch_to`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CarriedItemSettings {
     /// The position the new file starts at.

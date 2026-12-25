@@ -82,7 +82,7 @@ pub struct FolderScan {
 
 impl FolderScan {
     /// The warning shown when the budget was spent, in upstream's words
-    /// (`folder_navigator.py:236`): the count is the limit itself.
+    /// (`folder_navigator.py:201`): the count is the limit itself.
     pub fn truncation_notice(&self, rules: ScanRules) -> Option<String> {
         self.is_truncated.then(|| {
             format!(
