@@ -53,11 +53,11 @@
 use serde::{Deserialize, Serialize};
 
 /// One notch of a plain mouse wheel, in the eighths of a degree Qt counts a
-/// turn in (`utils/keymap.py:25`).
+/// turn in (`utils/keymap.py:26`).
 pub const WHEEL_NOTCH: i64 = 120;
 
 /// Left that long, what a wheel turned short of a notch is let go
-/// (`utils/keymap.py:29`).
+/// (`utils/keymap.py:30`).
 pub const WHEEL_PAUSE_MS: i64 = 500;
 
 /// How far a precise device travels for one notch, in points. Chosen so a
