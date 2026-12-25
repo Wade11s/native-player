@@ -16,12 +16,18 @@
 
 import { signal } from "nsh";
 
+import { recentTexts } from "./i18n";
 import type { SettingsController } from "./settingsController";
 import type { PlaylistSession } from "./playlistSession";
 import type { RecentEntry, RecentEntryView, SettingsNotice } from "./types";
 
 /** Which list a recent entry belongs to. */
 export type RecentKind = "videos" | "playlists";
+
+/** The sentences the recent lists show, so their logic carries no English. */
+export interface RecentTexts {
+  missingFile(path: string): string;
+}
 
 /** What the recent lists need. */
 export interface RecentListsDeps {
@@ -35,6 +41,8 @@ export interface RecentListsDeps {
   openVideoPath?: (path: string) => void | Promise<void>;
   /** The document session, for the dirty-guarded playlist open. */
   session?: PlaylistSession;
+  /** The sentences to show (the default is the translated `notices.*` set). */
+  texts?: RecentTexts;
 }
 
 /** The recent lists' readable state. */
@@ -67,6 +75,7 @@ export interface RecentLists {
 /** Build the recent lists over the settings controller. */
 export function createRecentLists(deps: RecentListsDeps): RecentLists {
   const notify = deps.notify ?? (() => {});
+  const texts = deps.texts ?? recentTexts();
 
   const state = signal<RecentListsState>({ videos: [], playlists: [] });
 
@@ -117,7 +126,7 @@ export function createRecentLists(deps: RecentListsDeps): RecentLists {
       if (!deps.fileExists(path)) {
         deps.settings.removeRecent(kind, path);
         refresh();
-        notify({ kind: "warning", message: `File missing: ${path}` });
+        notify({ kind: "warning", message: texts.missingFile(path) });
         return;
       }
 

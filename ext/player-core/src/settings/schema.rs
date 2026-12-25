@@ -566,13 +566,16 @@ impl AppSettings {
 }
 
 /// The `player/language` value as the BCP 47 tag `nsh/i18n` takes
-/// (`en_US` → `en-US`); `None` for an empty setting.
+/// (`en_US` → `en-US`); `None` for an empty setting **and** for the dialog's
+/// `system` sentinel, since both mean "follow the user's own languages" (ADR
+/// `0012` §10 — the TSX controller applies the same rule in `localeTagOf`).
 pub fn language_tag(setting: &str) -> Option<String> {
-    if setting.trim().is_empty() {
+    let trimmed = setting.trim();
+    if trimmed.is_empty() || trimmed == "system" {
         return None;
     }
 
-    Some(setting.trim().replace('_', "-"))
+    Some(trimmed.replace('_', "-"))
 }
 
 /// The setting value for a BCP 47 tag (`zh-CN` → `zh_CN`), which is what
@@ -710,6 +713,10 @@ mod tests {
         assert_eq!(language_tag("en_US").as_deref(), Some("en-US"));
         assert_eq!(language_tag("zh_CN").as_deref(), Some("zh-CN"));
         assert_eq!(language_tag("  ").as_deref(), None);
+        // The dialog's `system` sentinel and an empty value are both "follow
+        // the user's own languages" (ADR `0012` §10).
+        assert_eq!(language_tag("system").as_deref(), None);
+        assert_eq!(language_tag(" system ").as_deref(), None);
         assert_eq!(language_setting("zh-CN"), "zh_CN");
         assert_eq!(language_setting("en-US"), "en_US");
     }

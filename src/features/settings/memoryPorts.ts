@@ -8,6 +8,7 @@
 //
 // Test support only: the app never imports this module.
 
+import { SYSTEM_LANGUAGE } from "./i18n";
 import type { PlaylistPort, SettingsPort } from "./settingsBridge";
 import type {
   PlaylistOpenResult,
@@ -184,7 +185,11 @@ export function createMemorySettingsPort(
 
     languageTag(_handle) {
       const language = snapshot().settings["player/language"];
-      return typeof language === "string" && language !== "" ? language.replace(/_/g, "-") : null;
+      // The `system` sentinel and an empty value both mean "follow the user's
+      // own languages" (`schema.rs::language_tag`).
+      return typeof language === "string" && language !== "" && language !== SYSTEM_LANGUAGE
+        ? language.replace(/_/g, "-")
+        : null;
     },
 
     destroy(handle) {

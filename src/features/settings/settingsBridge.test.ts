@@ -82,7 +82,8 @@ function fakeStore(defaults: Record<string, unknown> = { "video_defaults/rate": 
     },
     languageTag(handle) {
       const language = stores.get(handle)?.settings["player/language"];
-      return JSON.stringify({ ok: true, tag: typeof language === "string" && language !== "" ? language.replace(/_/g, "-") : null });
+      const followSystem = typeof language !== "string" || language === "" || language === "system";
+      return JSON.stringify({ ok: true, tag: followSystem ? null : language.replace(/_/g, "-") });
     },
     resolveDataDir(explicit, env, host) {
       return explicit ?? env ?? host ?? "";
@@ -182,6 +183,10 @@ test("the keymap overrides and the language tag default safely", () => {
 
   expect(port.keymapOverrides(handle)).toEqual({ "seek.forward": ["mod+right"] });
   expect(port.languageTag(handle)).toBe("zh-CN");
+
+  // The `system` sentinel means "follow the user's own languages", like "".
+  port.set(handle, "player/language", "system");
+  expect(port.languageTag(handle)).toBeNull();
 });
 
 test("the data directory precedence is explicit, then env, then host", () => {

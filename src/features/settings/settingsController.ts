@@ -22,6 +22,9 @@
 
 import { signal } from "nsh";
 
+import { t } from "nsh/i18n";
+
+import { SYSTEM_LANGUAGE } from "./i18n";
 import type { SettingsPort } from "./settingsBridge";
 import type { RecentEntry, SettingsNotice, SettingsPatch, SettingsSnapshot } from "./types";
 
@@ -110,11 +113,17 @@ export interface SettingsController {
   dispose(): void;
 }
 
-/** The `player/language` value as an `nsh/i18n` tag (`en_US` → `en-US`). */
+/**
+ * The `player/language` value as an `nsh/i18n` tag (`en_US` → `en-US`).
+ *
+ * `null` means "follow the user's own languages": an empty setting and the
+ * selector's `system` sentinel are the same answer (ADR `0012` §10), so writing
+ * `system` must never reach `setLocale` as a literal tag.
+ */
 export function localeTagOf(setting: unknown): string | null {
   if (typeof setting !== "string") return null;
   const trimmed = setting.trim();
-  if (trimmed === "") return null;
+  if (trimmed === "" || trimmed === SYSTEM_LANGUAGE) return null;
   return trimmed.replace(/_/g, "-");
 }
 
@@ -217,7 +226,7 @@ export function createSettingsController(deps: SettingsControllerDeps): Settings
       publish({ pending: {}, scheduled: false });
       notify({
         kind: "error",
-        message: answer.error ?? "The settings could not be saved.",
+        message: answer.error ?? t("notices.saveFailed"),
       });
       return false;
     }

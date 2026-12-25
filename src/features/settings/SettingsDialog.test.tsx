@@ -201,6 +201,42 @@ test("the language selector switches the running app to Chinese and back", async
   }
 });
 
+test("the system language choice follows the user's own languages and back", async () => {
+  const app = await openPreview();
+  if (app === null) return;
+
+  try {
+    await openGlobal(app);
+    await app.waitFor("text:General & Interface");
+
+    await app.press("label:Language");
+    await app.waitFor("text:System language");
+    await app.press("text:System language");
+
+    // The store keeps the sentinel, and the controller applies `setLocale(null)`
+    // ("follow the system") instead of the literal tag `system`, which `nsh`
+    // would fall back to English for. On this host the system language is
+    // English, so the dialog still reads in English — and, crucially, it is
+    // still fully usable rather than stuck on a bogus locale.
+    await app.waitFor("text:language=system");
+    expect(settingsOf(app).language).toBe("system");
+    await app.waitFor("text:Settings");
+    await app.waitFor("text:General & Interface");
+
+    // The selector writes `en_US` again, so a user can pin English explicitly.
+    await app.press("label:Language");
+    await app.waitFor("text:English");
+    await app.press("text:English");
+    await app.waitFor("text:language=en_US");
+    expect(settingsOf(app).language).toBe("en_US");
+
+    await app.press("text:Done");
+    await app.waitFor("text:Settings", { state: "gone" });
+  } finally {
+    setLocale("en-US");
+  }
+});
+
 test("the playlist scope marks an overridden value and resets it", async () => {
   const app = await openPreview();
   if (app === null) return;

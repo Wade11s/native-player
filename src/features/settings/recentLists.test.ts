@@ -4,6 +4,7 @@
 // Existence is injected, so no test stats the real filesystem: a path is "there"
 // only if the test says so.
 import { expect, test } from "nsh/test";
+import { setLocale } from "nsh/i18n";
 
 import { createMemoryPlaylistPort, createMemorySettingsPort, documentWith } from "./memoryPorts";
 import { createRecentLists } from "./recentLists";
@@ -86,6 +87,44 @@ test("picking a missing entry prunes it and says so instead of opening it", asyn
   expect(opened).toEqual([]);
   expect(notices.join("|")).toContain("File missing: /media/gone.mp4");
   expect(lists.state().videos.map((entry) => entry.path)).toEqual(["/media/a.mp4"]);
+});
+
+test("the missing-entry notice is translated, not a compiled-in English string", async () => {
+  const { lists, notices, opened } = setup(["/media/a.mp4"]);
+  lists.addBatch("videos", ["/media/a.mp4", "/media/gone.mp4"]);
+
+  try {
+    setLocale("zh-CN");
+    await lists.activate("videos", "/media/gone.mp4");
+
+    // `notices.missingFile` in `locales/zh-CN.yml`.
+    expect(notices.join("|")).toContain("文件不存在: /media/gone.mp4");
+    expect(opened).toEqual([]);
+    expect(lists.state().videos.map((entry) => entry.path)).toEqual(["/media/a.mp4"]);
+  } finally {
+    setLocale("en-US");
+  }
+});
+
+test("the missing-entry notice can be supplied as a port", async () => {
+  const memory = createMemorySettingsPort();
+  const settings = createSettingsController({
+    port: memory.port,
+    dataDir: "/memory/settings",
+    debounceMs: 0,
+  });
+  const notices: string[] = [];
+  const lists = createRecentLists({
+    settings,
+    fileExists: () => false,
+    notify: (notice) => notices.push(notice.message),
+    texts: { missingFile: (path) => `Gone: ${path}` },
+  });
+
+  lists.add("videos", "/media/gone.mp4");
+  await lists.activate("videos", "/media/gone.mp4");
+
+  expect(notices).toEqual(["Gone: /media/gone.mp4"]);
 });
 
 test("picking an existing video opens it through the shell's intake", async () => {

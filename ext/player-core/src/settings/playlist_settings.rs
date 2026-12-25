@@ -26,8 +26,10 @@
 //! `end_suppress` decrements, and `set` is a no-op while the depth is positive.
 //! Balanced begin/end pairs therefore leave `is_suppressed() == false` exactly
 //! when upstream's boolean is `False`, including the nested sequences the oracle
-//! fixture records. The TSX wrapper (`withSuppressed`) adds exactly one begin and
-//! one end in a `try/finally`, so an exception cannot leave capture suppressed.
+//! fixture records. No TSX caller suppresses capture yet: the eventual P2
+//! parameter-panel wrapper will pair exactly one begin and one end in a
+//! `try/finally`, so an exception cannot leave capture suppressed. Today the
+//! depth counter is exercised by this module's tests and the oracle fixture.
 //!
 //! # `set_from_now_on`
 //!
@@ -442,9 +444,11 @@ pub fn document_settings_for_save(
     (kwargs, grid)
 }
 
-/// A JSON patch for `AppSettings::set_many` from the session's own overrides —
-/// the TSX `withSuppressed` loader hands the file's values to the globals when
-/// "keep all" is on.
+/// A JSON patch for `AppSettings::set_many` from the session's own overrides.
+///
+/// The open flow installs a file's overrides through the session's `replace`,
+/// and the oracle exercises this patch; a future P2 parameter-panel loader is
+/// what will hand the file's values to the globals when "keep all" is on.
 pub fn overrides_patch(overrides: &BTreeMap<String, Value>) -> Value {
     json!(overrides)
 }

@@ -162,6 +162,64 @@ test("the appearance and locale side effects follow their settings", () => {
   expect(locales).toEqual(["zh-CN", null]);
 });
 
+test("the system language sentinel follows the user's own languages", () => {
+  const { controller, memory, locales } = setup();
+
+  controller.set("player/language", "system");
+
+  expect(memory.state.settings["player/language"]).toBe("system");
+  expect(locales).toEqual([null]);
+
+  controller.set("player/language", "zh_CN");
+  expect(locales).toEqual([null, "zh-CN"]);
+
+  controller.set("player/language", "system");
+  expect(locales).toEqual([null, "zh-CN", null]);
+});
+
+test("a restart over a persisted system language re-applies the system locale", () => {
+  const first = setup();
+  first.controller.set("player/language", "system");
+  first.controller.dispose();
+
+  const locales: (string | null)[] = [];
+  const reopened = createSettingsController({
+    port: first.memory.port,
+    dataDir: "/memory/settings",
+    applyLocale: (tag) => locales.push(tag),
+  });
+
+  expect(reopened.languageTag()).toBeNull();
+  reopened.applyStartupSettings();
+
+  expect(locales).toEqual([null]);
+
+  reopened.dispose();
+});
+
+test("a failed write with no reason still says so in the current language", () => {
+  const memory = createMemorySettingsPort();
+  // Rust always sets `error` on failure; the controller's fallback is what this
+  // test pins, so the port answers a failure with no reason at all.
+  const port = { ...memory.port, setMany: () => ({ ok: false }) };
+  const notices: string[] = [];
+  const controller = createSettingsController({
+    port,
+    dataDir: "/memory/settings",
+    debounceMs: 0,
+    notify: (notice) => notices.push(`${notice.kind}: ${notice.message}`),
+  });
+
+  controller.setSoon("screenshots/dir", "/tmp/shots");
+  expect(controller.flush()).toBe(false);
+
+  // `notices.saveFailed` under the default `en-US` locale (the catalog's own
+  // sentence, never a literal in the controller).
+  expect(notices).toEqual(["error: The settings could not be saved."]);
+
+  controller.dispose();
+});
+
 test("a restart restores the persisted values and applies the bootstrap side effects", () => {
   const first = setup();
   first.controller.set("player/language", "zh_CN");
@@ -256,6 +314,10 @@ test("a language setting is read as a BCP 47 tag", () => {
   expect(localeTagOf("en_US")).toBe("en-US");
   expect(localeTagOf("zh-CN")).toBe("zh-CN");
   expect(localeTagOf("")).toBeNull();
+  // The dialog's `system` sentinel and an empty value are both "follow the
+  // user's own languages" (ADR `0012` §10).
+  expect(localeTagOf("system")).toBeNull();
+  expect(localeTagOf(" system ")).toBeNull();
   expect(localeTagOf(null)).toBeNull();
   expect(localeTagOf(42)).toBeNull();
 });

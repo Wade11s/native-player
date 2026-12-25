@@ -16,6 +16,7 @@
 import { availableLocales, setLocale, t } from "nsh/i18n";
 
 import type { SessionTexts } from "./playlistSession";
+import type { RecentTexts } from "./recentLists";
 import type { PlaylistSessionState, UnsavedChangesMode } from "./types";
 
 /** The names the selector shows for the locales this build ships. */
@@ -23,6 +24,7 @@ const LOCALE_NAMES: Record<string, string> = {
   "zh-CN": "简体中文",
   "zh-TW": "繁體中文",
   en: "English",
+  "en-US": "English",
 };
 
 /** The language setting's value for "follow the system". */
@@ -45,9 +47,35 @@ export function applyLocale(tag: string | null): void {
   setLocale(tag);
 }
 
-/** The names of the locales this build ships, for the selector. */
+/** Whether a locale tag is an English variant (`en`, `en-US`, `en_GB`). */
+function isEnglishTag(tag: string): boolean {
+  return tag.toLowerCase().split(/[-_]/)[0] === "en";
+}
+
+/**
+ * The non-English locales this build ships, for the selector.
+ *
+ * `nsh`'s `availableLocales()` answers the bundled tags (`en-US`, `zh-CN`), so
+ * every English variant is dropped here: the selector's one English choice is
+ * the fixed `English` / `en_US` entry below, and two entries that write the same
+ * setting would only confuse. The rest is deduplicated by the setting value, so
+ * two tags for one language can never add a second option.
+ */
 export function shippedLocales(): string[] {
-  return availableLocales().filter((tag) => tag !== "en");
+  const seen = new Set<string>();
+  const tags: string[] = [];
+
+  for (const tag of availableLocales()) {
+    if (isEnglishTag(tag)) continue;
+
+    const setting = languageSettingFor(tag);
+    if (seen.has(setting)) continue;
+
+    seen.add(setting);
+    tags.push(tag);
+  }
+
+  return tags;
 }
 
 /** The Settings dialog's language choices (`system`, then the shipped locales). */
@@ -96,6 +124,11 @@ export function sessionTexts(): SessionTexts {
     playlistOpenFailed: (error) => `${t("notices.playlistSaveFailed")} ${error}`,
     missingFile: (path) => `${t("notices.missingFile")}: ${path}`,
   };
+}
+
+/** The recent lists' sentences, translated (their port's production default). */
+export function recentTexts(): RecentTexts {
+  return { missingFile: (path) => sessionTexts().missingFile(path) };
 }
 
 /** The prompt's three action labels, translated. */
