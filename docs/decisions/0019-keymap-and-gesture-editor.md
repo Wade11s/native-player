@@ -414,12 +414,11 @@ buttons are disabled — a visible, honest gap rather than a broken panel.
 ---
 
 
-- Also verified on that cloud VM: with the recorder's capture `View` focused (as on
-  open), the first bare `Escape` reaches the capture handler (`captureKeys="all"`)
-  rather than the native dialog's Escape dismissal — so the on-screen hint
-  (`Escape clears and arms...; Cancel closes.`) matches the host's actual consumer.
-
-
+- To be verified on the cloud VM (deferred, not yet run): assert that with the
+  recorder's capture `View` focused (as on open), the first bare `Escape` reaches
+  the capture handler (`captureKeys="all"`) rather than the native dialog's Escape
+  dismissal — confirming that the on-screen hint (`Escape clears and arms...; Cancel closes.`)
+  matches the host's actual consumer.
 ## 13. Shell wiring (the snippet the shell PR follows)
 
 ```tsx
@@ -470,7 +469,7 @@ and every seam it needs exists and is tested.
 
 ## 14. Testing summary
 
-- `keymapRules.test.ts` — the 21 oracle buckets, 1,721 cases and 41 wheel steps,
+- `keymapRules.test.ts` — the 21 oracle buckets, 1,726 entries (1,716 non-wheel case rows + 10 wheel sequences) and 41 wheel steps,
   master count assertions, the digest of the committed bytes.
 - `canonicalMap.test.ts` — the NSH↔Qt inverse over all 28 defaults, the catalog
   shape, the input canonicalizer, the keyboard-only projection, the upstream
