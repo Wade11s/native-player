@@ -581,7 +581,16 @@ fn stop_threads(
     handle.wakeup();
     // The render worker frees the context, which can block in a driver call:
     // wait for its word rather than join it blindly.
-    let finished = worker_done.is_some_and(|done| done.recv_timeout(STOP_WAIT).is_ok());
+    // `Disconnected` means the worker already exited (e.g. render-context
+    // creation failed and it returned early, or it panicked) and dropped
+    // `done_tx`: its context is gone and the thread can be joined at once,
+    // so normal background termination must still proceed.
+    let finished = worker_done.is_some_and(|done| {
+        matches!(
+            done.recv_timeout(STOP_WAIT),
+            Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+        )
+    });
     if finished {
         if let Some(worker) = worker {
             let _ = worker.join();
