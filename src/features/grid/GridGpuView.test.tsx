@@ -86,6 +86,7 @@ function reportSeq(app: App): number {
 /** Press Report and wait for the new report to be on screen. */
 async function takeReport(app: App): Promise<Report | null> {
   const before = reportSeq(app);
+  await app.waitFor("id:report");
   await app.press("id:report");
   await app.waitFor(`text:/report-seq:${before + 1}$/`, { timeout: 10_000 });
   return reportOf(app);
@@ -124,6 +125,7 @@ test("a layout swap moves the gpuViews without restarting playback", async () =>
   }
 
   try {
+    await app.waitFor("id:start");
     await app.press("id:start");
     await app.waitFor("text:/running sources=3/", { timeout: 30_000 });
     expect(textStarting(app, "running sources=")).toBe("running sources=3");

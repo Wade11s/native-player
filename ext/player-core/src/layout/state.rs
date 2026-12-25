@@ -1592,12 +1592,12 @@ impl LayoutState {
 
     /// Set a row's own weights (its videos' shares).
     ///
-    /// `line` must be a row the layout can draw: it is bounded by
-    /// [`MAX_GRID_DIMENSION`], because a bigger index would make
-    /// [`Weights::with_line`] pad that many empty lists (`usize::MAX` would
-    /// even overflow `line + 1`).
+    /// `line` must be a row the layout can draw: it is bounded by the current
+    /// row count (itself clamped to [`MAX_GRID_DIMENSION`]), because a bigger
+    /// index would make [`Weights::with_line`] pad empty lists for rows that
+    /// do not exist.
     pub fn set_line_weights(&mut self, line: usize, weights: &[f64]) -> Result<(), String> {
-        if line >= MAX_GRID_DIMENSION {
+        if line >= self.rows.max(1) || line >= MAX_GRID_DIMENSION {
             return Err(format!("no such row: {line}"));
         }
         let mut our_weights = self.weights();
