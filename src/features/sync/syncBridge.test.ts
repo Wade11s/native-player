@@ -150,6 +150,37 @@ function fakeModule() {
         outcome: { commands: [], notes: [], playlistWrites: [], token: null, suppressed: true },
       });
     },
+    followClock(handle, cell, timeMs, nowMs) {
+      record("followClock", handle, cell, timeMs, nowMs);
+      return ok({
+        outcome: {
+          commands: [{ kind: "seek", cell: "b", positionMs: 2000 }],
+          notes: [{ kind: "info", cell: "b", text: "Starts in 0:02" }],
+          playlistWrites: [],
+          token: null,
+          source: "a",
+          suppressed: false,
+        },
+      });
+    },
+    tick(handle, nowMs) {
+      record("tick", handle, nowMs);
+      return ok({
+        outcome: { commands: [], notes: [], playlistWrites: [], token: null, suppressed: false },
+      });
+    },
+    noteEndReached(handle, cell, nowMs) {
+      record("noteEndReached", handle, cell, nowMs);
+      return ok({
+        outcome: {
+          commands: [{ kind: "pause", cell }],
+          notes: [{ kind: "info", cell, text: "Ended" }],
+          playlistWrites: [],
+          token: null,
+          suppressed: false,
+        },
+      });
+    },
     configFromPlaylist(text) {
       record("configFromPlaylist", text);
       return ok({
@@ -180,7 +211,10 @@ function fakeModule() {
     },
     goTo(handle, cell, sharedMs) {
       record("goTo", handle, cell, sharedMs);
-      return ok({ commands: [{ kind: "seek", cell, positionMs: sharedMs - 3000 }] });
+      return ok({
+        commands: [{ kind: "seek", cell, positionMs: sharedMs - 3000 }],
+        notes: [{ kind: "info", cell, text: "Ended" }],
+      });
     },
     cellState(handle, cell) {
       record("cellState", handle, cell);
@@ -279,9 +313,10 @@ test("the pure helpers parse their values", () => {
   expect(port.offsetText(0)).toBe("0:00");
   expect(port.seekStepMs(1.5)).toBe(1500);
   expect(port.sharedTime(handle, "a", 10_000)).toBe(13_000);
-  expect(port.goTo(handle, "a", 10_000)).toEqual([
-    { kind: "seek", cell: "a", positionMs: 7000 },
-  ]);
+  expect(port.goTo(handle, "a", 10_000)).toEqual({
+    commands: [{ kind: "seek", cell: "a", positionMs: 7000 }],
+    notes: [{ kind: "info", cell: "a", text: "Ended" }],
+  });
   expect(
     port.configFromPlaylist('{"settings":{"seekSyncMode":"percent"}}').seekSteps.shortS,
   ).toBe(1.5);
@@ -350,6 +385,28 @@ test("the real Rust module answers through the port, end to end", () => {
   expect(port.sharedTime(handle, "b", 7000)).toBe(10_000);
   expect(port.cellState(handle, "b").offsetTxt).toBe("-0:03");
   expect(port.stepForSlot(state.config, "long")).toBe(30_000);
+
+  // The end seam holds `b` on its last frame (60 s less `END_HOLD_MS`).
+  const ended = port.noteEndReached(handle, "b", 2000);
+  expect(ended.commands).toContainEqual({ kind: "seek", cell: "b", positionMs: 59_750 });
+  expect(ended.notes).toContainEqual({ kind: "info", cell: "b", text: "Ended" });
+
+  // The continuous-clock driver takes it back in: the shared time at `a`'s 5000
+  // is 2000 in `b`'s file (5000 - 3000), so it plays again there.
+  const followed = port.followClock(handle, "a", 5000, 1000);
+  expect(followed.commands).toEqual([
+    { kind: "play", cell: "b" },
+    { kind: "seek", cell: "b", positionMs: 2000 },
+  ]);
+
+  // Nothing is due at this clock, so the tick is empty.
+  expect(port.tick(handle, 1000).commands).toEqual([]);
+
+  // `goTo` carries its notes as well as its seek (L2): an offset of -3000 at a
+  // shared 1000 puts it 2000 before its start, so it waits and says so.
+  const goTo = port.goTo(handle, "b", 1000);
+  expect(goTo.commands).toEqual([{ kind: "seek", cell: "b", positionMs: 0 }]);
+  expect(goTo.notes).toContainEqual({ kind: "info", cell: "b", text: "Starts in 0:02" });
 
   // A sink's echo with the broadcast's token: nothing more, and suppressed
   // only for a token that is not the last one.

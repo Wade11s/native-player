@@ -4,10 +4,13 @@
 // It behaves like the Rust coordinator where the *surfaces* matter — an offset
 // is clamped, a timecode seek moves the others by their offsets, a percent seek
 // moves them by the fraction, a pause or a speed follows only when its switch is
-// on, opening a playlist makes no command — and records every call so a test
-// can assert the exact sequence. It never touches the native module, a session,
-// a file or libmpv. The rules themselves are Rust's and are proved by
-// `cargo test`; this is the UI's double.
+// on, opening a playlist makes no command, and a **viewer's own seek is
+// unclamped** exactly as `user_seek_absolute` is — and records every call so a
+// test can assert the exact sequence. Only a *shared-time* seek (`goTo`) lands
+// on `length - END_HOLD_MS`, because only there does Rust's `go_to` hold.
+//
+// It never touches the native module, a session, a file or libmpv. The rules
+// themselves are Rust's and are proved by `cargo test`; this is the UI's double.
 
 import {
   clampOffset,
@@ -16,6 +19,7 @@ import {
   offsetText,
   seekStepMs,
   stepMsFor,
+  timeText,
   type CellDescriptor,
   type CellObservation,
   type SeekSlotName,
@@ -27,7 +31,7 @@ import {
   type SyncOutcome,
   type SyncState,
 } from "./types";
-import type { SyncBridgePort } from "./syncBridge";
+import type { SyncBridgePort, SyncGoToOutcome } from "./syncBridge";
 
 /** A cell as the fake holds it. */
 interface FakeCell {
@@ -48,6 +52,12 @@ interface FakeHandle {
   lastToken: number;
   executed: SyncAction[];
   playlistWrites: [string, unknown][];
+  /** Every position report the shell drove through `followClock`. */
+  follows: { cell: string; timeMs: number; nowMs: number }[];
+  /** Every tick's clock. */
+  ticks: number[];
+  /** Every end-of-media seam the shell reported. */
+  ends: { cell: string; nowMs: number }[];
 }
 
 /** The memory port, with the calls it recorded. */
@@ -62,6 +72,12 @@ export interface MemorySyncPort extends SyncBridgePort {
   configFor(handle: string): SyncConfig;
   /** The state the fake holds for a cell. */
   cell(handle: string, cell: string): FakeCell;
+  /** Every position report driven through `followClock`, in order. */
+  followsFor(handle: string): { cell: string; timeMs: number; nowMs: number }[];
+  /** Every tick's clock, in order. */
+  ticksFor(handle: string): number[];
+  /** Every end-of-media seam reported, in order. */
+  endsFor(handle: string): { cell: string; nowMs: number }[];
   /** How many handles were created. */
   created: number;
   /** How many were destroyed. */
@@ -69,6 +85,9 @@ export interface MemorySyncPort extends SyncBridgePort {
 }
 
 const START = "memory-sync-";
+
+/** The hold boundary Rust's `go_to` uses (`END_HOLD_MS`). */
+const END_HOLD_MS = 250;
 
 /** Create the fake. */
 export function createMemorySyncPort(): MemorySyncPort {
@@ -88,8 +107,9 @@ export function createMemorySyncPort(): MemorySyncPort {
     commands: SyncCommand[] = [],
     notes: SyncNote[] = [],
     token: number | null = null,
+    source: string | null = null,
   ): SyncOutcome {
-    return { commands, notes, playlistWrites: [], token, suppressed: false };
+    return { commands, notes, playlistWrites: [], token, source, suppressed: false };
   }
 
   function noteOffset(of: FakeHandle, cell: FakeCell): SyncNote {
@@ -117,12 +137,26 @@ export function createMemorySyncPort(): MemorySyncPort {
     return [...of.cells.values()].filter((entry) => entry.descriptor.cell !== cell);
   }
 
+  /**
+   * A viewer's own seek: **unclamped**, as Rust's `user_seek_absolute` is
+   * (`coordinator.rs`: the cell's own seek is the shell's, not the shared
+   * time's). Only `goTo` below holds at `length - END_HOLD_MS`.
+   */
   function seekCommand(cell: FakeCell, positionMs: number): SyncCommand {
+    cell.positionMs = positionMs;
+    return { kind: "seek", cell: cell.descriptor.cell, positionMs };
+  }
+
+  /** A **shared-time** seek: Rust's `go_to` holds at `length - END_HOLD_MS`. */
+  function goToCommand(cell: FakeCell, sharedMs: number): SyncCommand {
     const length = cell.descriptor.durationMs;
-    const end = Math.max(0, length - 250);
-    const target = length > 0 ? Math.min(end, Math.max(0, positionMs)) : Math.max(0, positionMs);
-    cell.positionMs = target;
-    return { kind: "seek", cell: cell.descriptor.cell, positionMs: target };
+    const target = sharedMs + cell.syncOffsetMs;
+    const landed =
+      length > 0
+        ? Math.min(Math.max(0, length - END_HOLD_MS), Math.max(0, target))
+        : Math.max(0, target);
+    cell.positionMs = landed;
+    return { kind: "seek", cell: cell.descriptor.cell, positionMs: landed };
   }
 
   const port: MemorySyncPort = {
@@ -144,6 +178,15 @@ export function createMemorySyncPort(): MemorySyncPort {
       if (found === undefined) throw new Error(`no sync cell ${cell}`);
       return found;
     },
+    followsFor(handle) {
+      return handleOf(handle).follows;
+    },
+    ticksFor(handle) {
+      return handleOf(handle).ticks;
+    },
+    endsFor(handle) {
+      return handleOf(handle).ends;
+    },
 
     create() {
       const handle = `${START}${next}`;
@@ -162,6 +205,9 @@ export function createMemorySyncPort(): MemorySyncPort {
         lastToken: 0,
         executed: [],
         playlistWrites: [],
+        follows: [],
+        ticks: [],
+        ends: [],
       });
       return handle;
     },
@@ -178,7 +224,7 @@ export function createMemorySyncPort(): MemorySyncPort {
       const of = handleOf(handle);
       const cells: SyncCellState[] = [...of.cells.values()].map((cell) => ({
         cell: cell.descriptor.cell,
-        sessionId: cell.descriptor.cell,
+        sessionId: cell.descriptor.sessionId ?? cell.descriptor.cell,
         syncOffsetMs: cell.syncOffsetMs,
         offsetTxt: offsetText(cell.syncOffsetMs),
         hold: cell.hold,
@@ -312,10 +358,50 @@ export function createMemorySyncPort(): MemorySyncPort {
           } else if (of.config.seekSyncMode === "timecode") {
             const shared = cell.positionMs - cell.syncOffsetMs;
             for (const other of others(of, action.cell)) {
-              commands.push(seekCommand(other, shared + other.syncOffsetMs));
+              commands.push(goToCommand(other, shared));
             }
           }
           return outcome(commands);
+        }
+        case "userSeekOthersPercent": {
+          const cell = of.cells.get(action.cell);
+          if (cell === undefined) throw new Error(`no sync cell ${action.cell}`);
+          // Every cell, the leader included (`all_seek_percent`).
+          const fraction =
+            typeof action.fraction === "number"
+              ? Math.min(1, Math.max(0, action.fraction))
+              : cell.descriptor.durationMs > 0
+                ? cell.positionMs / cell.descriptor.durationMs
+                : null;
+          if (fraction === null) return outcome();
+          const commands: SyncCommand[] = [];
+          for (const target of of.cells.values()) {
+            target.positionMs = Math.trunc(fraction * target.descriptor.durationMs);
+            commands.push({
+              kind: "seekPercent",
+              cell: target.descriptor.cell,
+              fraction,
+            });
+          }
+          return outcome(commands, [], null, action.cell);
+        }
+        case "userSeekOthersTimecode": {
+          const cell = of.cells.get(action.cell);
+          if (cell === undefined) throw new Error(`no sync cell ${action.cell}`);
+          const timeMs =
+            typeof action.positionMs === "number" ? action.positionMs : cell.positionMs;
+          const commands: SyncCommand[] = [];
+          if (of.config.seekSyncMode === "timecode") {
+            const shared = timeMs - cell.syncOffsetMs;
+            for (const other of others(of, action.cell)) {
+              commands.push(goToCommand(other, shared));
+            }
+          } else {
+            for (const other of others(of, action.cell)) {
+              commands.push(seekCommand(other, timeMs));
+            }
+          }
+          return outcome(commands, [], null, action.cell);
         }
         case "userSeekPercent": {
           const cell = of.cells.get(action.cell);
@@ -334,8 +420,13 @@ export function createMemorySyncPort(): MemorySyncPort {
           const cell = of.cells.get(action.cell);
           if (cell === undefined) throw new Error(`no sync cell ${action.cell}`);
           const delta = stepMsFor(of.config, action.slot) * Math.sign(action.direction);
+          // Rust's `user_seek_step` clamps the step to `[0, length]`; the seek it
+          // then makes is a plain viewer seek.
+          const length = cell.descriptor.durationMs;
           const at = cell.positionMs + delta;
-          return port.execute(handle, { kind: "userSeek", cell: action.cell, positionMs: at });
+          const positionMs =
+            length > 0 ? Math.min(length, Math.max(0, at)) : Math.max(0, at);
+          return port.execute(handle, { kind: "userSeek", cell: action.cell, positionMs });
         }
         case "userPause": {
           const cell = of.cells.get(action.cell);
@@ -387,7 +478,9 @@ export function createMemorySyncPort(): MemorySyncPort {
           const cell = of.cells.get(action.cell);
           if (cell === undefined) throw new Error(`no sync cell ${action.cell}`);
           const commands: SyncCommand[] = [];
-          if (of.config.pauseSync || of.config.seekSyncMode !== "disabled") {
+          // `manual_seek` emits the step's pause only `if self.video_tracks`.
+          const hasVideo = cell.descriptor.hasVideo !== false;
+          if (hasVideo && (of.config.pauseSync || of.config.seekSyncMode !== "disabled")) {
             for (const other of others(of, action.cell)) {
               other.isPaused = true;
               commands.push({ kind: "pause", cell: other.descriptor.cell });
@@ -396,7 +489,7 @@ export function createMemorySyncPort(): MemorySyncPort {
           if (of.config.seekSyncMode === "timecode") {
             const shared = cell.positionMs - cell.syncOffsetMs;
             for (const other of others(of, action.cell)) {
-              commands.push(seekCommand(other, shared + other.syncOffsetMs));
+              commands.push(goToCommand(other, shared));
             }
           } else if (of.config.seekSyncMode === "percent" && cell.descriptor.durationMs > 0) {
             const fraction = cell.positionMs / cell.descriptor.durationMs;
@@ -440,12 +533,53 @@ export function createMemorySyncPort(): MemorySyncPort {
           throw new Error(`unknown sync action \`${(action as { kind: string }).kind}\``);
       }
     },
-    onSessionState(_handle, cell, paused) {
-      for (const of of handles.values()) {
-        const found = of.cells.get(cell);
-        if (found !== undefined) found.isPaused = paused;
-      }
+    onSessionState(handle, cell, paused) {
+      // Scoped to the handle that reported, as Rust's is: two controllers on one
+      // port never see each other's pause state.
+      const found = handleOf(handle).cells.get(cell);
+      if (found !== undefined) found.isPaused = paused;
       return outcome();
+    },
+    followClock(handle, cell, timeMs, nowMs) {
+      const of = handleOf(handle);
+      if (!of.cells.has(cell)) throw new Error(`no sync cell ${cell}`);
+      of.follows.push({ cell, timeMs, nowMs });
+      return outcome();
+    },
+    tick(handle, nowMs) {
+      handleOf(handle).ticks.push(nowMs);
+      return outcome();
+    },
+    noteEndReached(handle, cell, nowMs) {
+      const of = handleOf(handle);
+      const target = of.cells.get(cell);
+      if (target === undefined) throw new Error(`no sync cell ${cell}`);
+      of.ends.push({ cell, nowMs });
+
+      // Rust's `hold_at_end`: held on its last frame while another cell plays on.
+      const isByTime = of.config.seekSyncMode === "timecode";
+      const hasClock = others(of, cell).some(
+        (other) => other.descriptor.isInitialized && other.descriptor.isSeekable && !other.isHeld && !other.isPaused,
+      );
+      const length = target.descriptor.durationMs;
+      if (!isByTime || target.isHeld || target.descriptor.isLive || length <= 0 || !hasClock) {
+        return outcome();
+      }
+
+      target.isHeld = true;
+      target.hold = "ENDED";
+      target.isPausedAfter = target.isPaused;
+      target.isPaused = true;
+      target.positionMs = Math.max(0, length - END_HOLD_MS);
+      return outcome(
+        [
+          { kind: "pause", cell },
+          { kind: "seek", cell, positionMs: target.positionMs },
+        ],
+        [{ kind: "info", cell, text: "Ended" }],
+        null,
+        cell,
+      );
     },
     configFromPlaylist(playlistText) {
       const parsed = JSON.parse(playlistText) as { settings?: Partial<SyncConfig> & Record<string, unknown> };
@@ -466,17 +600,38 @@ export function createMemorySyncPort(): MemorySyncPort {
     sharedTime(handle, cell, timeMs) {
       return timeMs - port.cell(handle, cell).syncOffsetMs;
     },
-    goTo(handle, cell, sharedMs) {
+    goTo(handle, cell, sharedMs): SyncGoToOutcome {
       const found = port.cell(handle, cell);
-      const target = Math.max(0, sharedMs + found.syncOffsetMs);
-      found.positionMs = target;
-      return [{ kind: "seek", cell, positionMs: target }];
+      const target = sharedMs + found.syncOffsetMs;
+      const length = found.descriptor.durationMs;
+      const held = length > 0 && (target < 0 || target > length - END_HOLD_MS);
+      const noted: SyncNote[] = [];
+      if (held) {
+        found.isHeld = true;
+        found.hold = target < 0 ? "WAITING" : "ENDED";
+        found.isPausedAfter = found.isPaused;
+        found.isPaused = true;
+        found.positionMs = target < 0 ? 0 : Math.max(0, length - END_HOLD_MS);
+        noted.push(
+          target < 0
+            ? { kind: "info", cell, text: `Starts in ${timeText(Math.ceil(-target / 1000) * 1000)}` }
+            : { kind: "info", cell, text: "Ended" },
+        );
+      } else {
+        found.isHeld = false;
+        found.hold = null;
+        found.positionMs = target;
+      }
+      return {
+        commands: [{ kind: "seek", cell, positionMs: found.positionMs }],
+        notes: noted,
+      };
     },
     cellState(handle, cell) {
       const found = port.cell(handle, cell);
       return {
         cell: found.descriptor.cell,
-        sessionId: found.descriptor.cell,
+        sessionId: found.descriptor.sessionId ?? found.descriptor.cell,
         syncOffsetMs: found.syncOffsetMs,
         offsetTxt: offsetText(found.syncOffsetMs),
         hold: found.hold,

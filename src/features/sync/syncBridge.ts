@@ -43,6 +43,9 @@ export interface SyncModule {
   setActive(handle: string, cell: string): string;
   execute(handle: string, actionJson: string): string;
   onSessionState(handle: string, cell: string, paused: boolean, token: number | null): string;
+  followClock(handle: string, cell: string, timeMs: number, nowMs: number): string;
+  tick(handle: string, nowMs: number): string;
+  noteEndReached(handle: string, cell: string, nowMs: number): string;
   configFromPlaylist(playlistText: string): string;
   offsetsFromPlaylist(playlistText: string): string;
   offsetText(offsetMs: number): string;
@@ -70,14 +73,27 @@ export interface SyncBridgePort {
     paused: boolean,
     token: number | null,
   ): SyncOutcome;
+  /** A position report, with the caller's monotonic clock in milliseconds. */
+  followClock(handle: string, cell: string, timeMs: number, nowMs: number): SyncOutcome;
+  /** The periodic tick: every start timer, hold check and catch-up that is due. */
+  tick(handle: string, nowMs: number): SyncOutcome;
+  /** A cell played to its end (the loop wrap / end-of-file seam). */
+  noteEndReached(handle: string, cell: string, nowMs: number): SyncOutcome;
   configFromPlaylist(playlistText: string): SyncConfig;
   offsetsFromPlaylist(playlistText: string): { uri: string; syncOffsetMs: number }[];
   offsetText(offsetMs: number): string;
   seekStepMs(seconds: number): number;
   sharedTime(handle: string, cell: string, timeMs: number): number;
-  goTo(handle: string, cell: string, sharedMs: number): SyncCommand[];
+  /** The `go_to` rule applied: its seek **and** its notes. */
+  goTo(handle: string, cell: string, sharedMs: number): SyncGoToOutcome;
   cellState(handle: string, cell: string): SyncCellState;
   stepForSlot(config: SyncConfig, slot: SeekSlotName): number;
+}
+
+/** What `Sync.goTo` answers: the seek it planned and the notes it made. */
+export interface SyncGoToOutcome {
+  commands: SyncCommand[];
+  notes: SyncNote[];
 }
 
 /** One parsed envelope: `ok` and the object's own fields. */
@@ -211,6 +227,20 @@ function asCommand(value: unknown): SyncCommand {
   }
 }
 
+/** A note from the wire: the status line's text or the offset's tag. */
+function asNote(value: unknown): SyncNote {
+  const entry = asObject(value, "a note");
+  const kind = asString(entry.kind, "a note's kind");
+  if (kind !== "info" && kind !== "offsetNote") {
+    throw new Error(`unknown sync note \`${kind}\``);
+  }
+  return {
+    kind,
+    cell: asString(entry.cell, "a note's cell"),
+    text: asString(entry.text, "a note's text"),
+  };
+}
+
 /** An outcome from the wire. */
 function asOutcome(value: unknown): SyncOutcome {
   const outcome = asObject(value, "the outcome");
@@ -222,18 +252,7 @@ function asOutcome(value: unknown): SyncOutcome {
   if (!Array.isArray(writes)) throw new Error("the outcome's writes are not a list");
   return {
     commands: commands.map(asCommand),
-    notes: notes.map((note) => {
-      const entry = asObject(note, "a note");
-      const kind = asString(entry.kind, "a note's kind");
-      if (kind !== "info" && kind !== "offsetNote") {
-        throw new Error(`unknown sync note \`${kind}\``);
-      }
-      return {
-        kind,
-        cell: asString(entry.cell, "a note's cell"),
-        text: asString(entry.text, "a note's text"),
-      } satisfies SyncNote;
-    }),
+    notes: notes.map(asNote),
     playlistWrites: writes.map((write) => {
       if (!Array.isArray(write) || write.length !== 2) {
         throw new Error("a playlist write is not a [key, value] pair");
@@ -241,6 +260,12 @@ function asOutcome(value: unknown): SyncOutcome {
       return [asString(write[0], "a write's key"), write[1]] as [string, unknown];
     }),
     token: outcome.token === null || outcome.token === undefined ? null : asNumber(outcome.token, "token"),
+    source:
+      typeof outcome.source === "string"
+        ? outcome.source
+        : outcome.source === null || outcome.source === undefined
+          ? null
+          : asString(outcome.source, "source"),
     suppressed: asBoolean(outcome.suppressed, "suppressed"),
   };
 }
@@ -275,6 +300,18 @@ export function rustSyncPort(module: SyncModule = Sync as unknown as SyncModule)
       const answer = parse(module.onSessionState(handle, cell, paused, token));
       return asOutcome(answer.outcome);
     },
+    followClock(handle, cell, timeMs, nowMs) {
+      const answer = parse(module.followClock(handle, cell, timeMs, nowMs));
+      return asOutcome(answer.outcome);
+    },
+    tick(handle, nowMs) {
+      const answer = parse(module.tick(handle, nowMs));
+      return asOutcome(answer.outcome);
+    },
+    noteEndReached(handle, cell, nowMs) {
+      const answer = parse(module.noteEndReached(handle, cell, nowMs));
+      return asOutcome(answer.outcome);
+    },
     configFromPlaylist(playlistText) {
       const answer = parse(module.configFromPlaylist(playlistText));
       return asConfig(answer.config);
@@ -304,7 +341,12 @@ export function rustSyncPort(module: SyncModule = Sync as unknown as SyncModule)
       const answer = parse(module.goTo(handle, cell, sharedMs));
       const commands = answer.commands;
       if (!Array.isArray(commands)) throw new Error("the go-to commands are not a list");
-      return commands.map(asCommand);
+      const notes = answer.notes;
+      if (!Array.isArray(notes)) throw new Error("the go-to notes are not a list");
+      return {
+        commands: commands.map(asCommand),
+        notes: notes.map(asNote),
+      };
     },
     cellState(handle, cell) {
       return asCellState(parse(module.cellState(handle, cell)));

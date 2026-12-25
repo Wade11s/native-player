@@ -64,6 +64,15 @@ test("a moment reads 0:02, 1:02 or 1:02:03", () => {
   expect(timeText(2000)).toBe("0:02");
   expect(timeText(62_000)).toBe("01:02");
   expect(timeText(3_723_000)).toBe("01:02:03");
+  // The `d` branch Rust's `get_time_txt` writes (`control.rs`, upstream
+  // `utils/time_txt.py:8-30`): `Nd ` before the clock, and the clock still
+  // switches on what is left of the day.
+  expect(timeText(86_400_000)).toBe("1d 0:00");
+  expect(timeText(86_400_000 + 5000)).toBe("1d 0:05");
+  expect(timeText(86_400_000 + 90_000)).toBe("1d 01:30");
+  expect(timeText(2 * 86_400_000 + 3_723_000)).toBe("2d 01:02:03");
+  // The last millisecond before a day is still the day's own clock.
+  expect(timeText(86_399_000)).toBe("23:59:59");
 });
 
 test("a seek step reads 250ms, 1.5s, 1m 30s or 1h", () => {

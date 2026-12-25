@@ -10,8 +10,9 @@
 // controller never decides what a broadcast reaches.
 //
 // Every port call is guarded: a refusal becomes `notice` (a Toast in the shell)
-// and the displayed state stays what it was. No signal is created per render
-// and no timer is used.
+// and the displayed state stays what it was. No signal is created per render and
+// no timer is created here: the shell owns the timer and calls `tick(nowMs)`
+// with its own monotonic clock, so the sync rules stay deterministic.
 
 import { type Accessor, signal } from "nsh";
 
@@ -95,6 +96,18 @@ export interface SyncController {
   scrubTo(cell: string, positionMs: number): void;
   seekPercent(cell: string, fraction: number): void;
   seekStep(cell: string, slot: SeekSlotName, direction: number): void;
+  /**
+   * "Seek Others (Percent)" (`params/actions.py:1479`): every cell, the leader
+   * included, at the same share of its own duration (`all_seek_percent`).
+   * `fraction` omitted means the cell's own share of its duration.
+   */
+  seekOthersPercent(cell: string, fraction?: number | null): void;
+  /**
+   * "Seek Others (Timecode)" (`params/actions.py:1486`): the others to this
+   * cell's moment, each by its offset where seeks go by the time. The leader is
+   * not moved. `positionMs` omitted means the cell's own moment.
+   */
+  seekOthersTimecode(cell: string, positionMs?: number | null): void;
   setRate(cell: string, rate: number): void;
   setView(cell: string, patch: ViewPatch): void;
   viewOnce(cell: string, patch: ViewPatch): void;
@@ -131,6 +144,27 @@ export interface SyncController {
 
   /** A sink applied the commands: the state goes back with the token. */
   reportApplied(cell: string, paused: boolean, token: number | null): void;
+
+  // The continuous-clock drivers (upstream `VideoBlocksManager.follow_clock`,
+  // `SyncControl`'s three timers and `hold_at_end`).
+  /**
+   * A position report from `cell`, now. Call it on **every** report: it is
+   * upstream's `follow_clock` pass — held cells go back into the shared time,
+   * the countdown refreshes and the start timer is set, and cells just put into
+   * the shared time are measured for a catch-up.
+   */
+  followClock(cell: string, timeMs: number, nowMs: number): void;
+  /**
+   * The periodic tick, `nowMs` from the shell's monotonic clock. Every start
+   * timer, hold check and catch-up seek that is due fires; 400 ms
+   * (`HOLD_CHECK_MS`, upstream's shortest period) is the natural cadence.
+   */
+  tick(nowMs: number): void;
+  /**
+   * `cell` played to its end: the loop-wrap / end-of-file seam. Held on its last
+   * frame in place of starting over out of step, while another cell plays on.
+   */
+  noteEndReached(cell: string, nowMs: number): void;
 
   /** The offset's bar text, from Rust (the formatting authority). */
   offsetText(offsetMs: number): string;
@@ -172,6 +206,15 @@ export function createSyncController(deps: SyncControllerDeps): SyncController {
   function run(action: SyncAction): SyncOutcome | null {
     notice.set(null);
     const outcome = guarded(() => deps.port.execute(handle, action), null);
+    lastOutcome.set(outcome);
+    adopt();
+    return outcome;
+  }
+
+  /** Run one of the drivers, whose answer is an outcome like an action's. */
+  function drive(call: (handle: string) => SyncOutcome): SyncOutcome | null {
+    notice.set(null);
+    const outcome = guarded(() => call(handle), null);
     lastOutcome.set(outcome);
     adopt();
     return outcome;
@@ -286,6 +329,14 @@ export function createSyncController(deps: SyncControllerDeps): SyncController {
       if (handle === "") return;
       run({ kind: "userSeekStep", cell, slot, direction });
     },
+    seekOthersPercent(cell, fraction) {
+      if (handle === "") return;
+      run({ kind: "userSeekOthersPercent", cell, fraction: fraction ?? null });
+    },
+    seekOthersTimecode(cell, positionMs) {
+      if (handle === "") return;
+      run({ kind: "userSeekOthersTimecode", cell, positionMs: positionMs ?? null });
+    },
     setRate(cell, rate) {
       if (handle === "") return;
       run({ kind: "userRate", cell, rate });
@@ -366,6 +417,19 @@ export function createSyncController(deps: SyncControllerDeps): SyncController {
       );
       if (outcome !== null) lastOutcome.set(outcome);
       adopt();
+    },
+
+    followClock(cell, timeMs, nowMs) {
+      if (handle === "") return;
+      drive((current) => deps.port.followClock(current, cell, timeMs, nowMs));
+    },
+    tick(nowMs) {
+      if (handle === "") return;
+      drive((current) => deps.port.tick(current, nowMs));
+    },
+    noteEndReached(cell, nowMs) {
+      if (handle === "") return;
+      drive((current) => deps.port.noteEndReached(current, cell, nowMs));
     },
 
     offsetText(offsetMs) {

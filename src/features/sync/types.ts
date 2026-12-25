@@ -86,6 +86,18 @@ export interface CellDescriptor {
   isSeekable: boolean;
   isLive: boolean;
   isHidden: boolean;
+  /** Whether it is a still picture (`is_still`, `video_block.py:467-471`). */
+  isStill?: boolean;
+  /**
+   * Whether Play/Pause may change it (upstream `is_pausable`,
+   * `video_block.py:1563-1570`): a still that stays, not yet paused, is not.
+   */
+  isPausable?: boolean;
+  /**
+   * Whether it has video tracks (`bool(video_tracks)`, `video_block.py:1095`):
+   * an audio-only cell's frame step pauses nobody. Defaults to `true`.
+   */
+  hasVideo?: boolean;
   msPerFrame: number;
   uri: string;
   loopStartMs?: number | null;
@@ -125,6 +137,11 @@ export interface SyncOutcome {
   playlistWrites: [string, unknown][];
   notes: SyncNote[];
   token: number | null;
+  /**
+   * The cell the viewer acted on, when the action named one: its own command is
+   * the viewer's (`CommandOrigin::Direct`), never the broadcast's.
+   */
+  source?: string | null;
   suppressed: boolean;
 }
 
@@ -138,6 +155,15 @@ export type SyncAction =
   | { kind: "userRate"; cell: string; rate: number }
   | { kind: "userView"; cell: string; patch: ViewPatch }
   | { kind: "userViewOnce"; cell: string; patch: ViewPatch }
+  // "Seek Others (Percent)" (`params/actions.py:1479`): every cell, the leader
+  // included, at the same share of its own duration. `fraction` absent/null
+  // means the cell's own share (`self.position`).
+  | { kind: "userSeekOthersPercent"; cell: string; fraction?: number | null }
+  // "Seek Others (Timecode)" (`params/actions.py:1486`): the others to this
+  // cell's moment, each by its offset where seeks go by the time, raw where they
+  // do not. The leader is not moved. `positionMs` absent/null means the cell's
+  // own moment.
+  | { kind: "userSeekOthersTimecode"; cell: string; positionMs?: number | null }
   | { kind: "setSeekSyncMode"; mode: SeekSyncModeName }
   | { kind: "setPauseSync"; enabled: boolean }
   | { kind: "setRateSync"; enabled: boolean }
@@ -211,19 +237,25 @@ function timestampText(timeMs: number, isPrecise: boolean): string {
   return isPrecise ? `${clock}.${String(timeMs % 1000).padStart(3, "0")}` : clock;
 }
 
-/** A moment as a status line writes it (`0:02`, `1:02`, `1:02:03`). */
+/**
+ * A moment as a status line writes it: `0:02`, `1:02`, `1:02:03`, `1d 02:03:04`
+ * — Rust `get_time_txt` (`control.rs`, upstream `utils/time_txt.py:8-30`), the
+ * formatting authority, byte for byte.
+ */
 export function timeText(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(Math.round(ms) / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  if (hours > 0) {
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  }
-  if (minutes > 0) {
-    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  }
-  return `0:${String(seconds).padStart(2, "0")}`;
+  const days = Math.floor(totalSeconds / 86_400);
+  const rest = totalSeconds % 86_400;
+  const hours = Math.floor(rest / 3600);
+  const minutes = Math.floor((rest % 3600) / 60);
+  const seconds = rest % 60;
+  const clock =
+    hours > 0
+      ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+      : minutes > 0
+        ? `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+        : `0:${String(seconds).padStart(2, "0")}`;
+  return days > 0 ? `${days}d ${clock}` : clock;
 }
 
 /**

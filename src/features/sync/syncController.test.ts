@@ -258,3 +258,120 @@ test("the dialog is opened for a registered cell only", () => {
   controller.openOffsetDialog("missing");
   expect(controller.dialogCell()).toBeNull();
 });
+
+test("the seek-others one-shots reach the coordinator", () => {
+  const { port, controller } = setup();
+
+  // "Seek Others (Percent)": every cell, the leader included, at the same share
+  // of its own duration (`all_seek_percent`).
+  controller.seekOthersPercent("a", 0.5);
+  expect(controller.lastOutcome()?.commands).toEqual([
+    { kind: "seekPercent", cell: "a", fraction: 0.5 },
+    { kind: "seekPercent", cell: "b", fraction: 0.5 },
+  ]);
+  expect(port.cell(controller.handle(), "b").positionMs).toBe(30_000);
+
+  // "Seek Others (Timecode)": the others to this cell's moment, each by its
+  // offset in timecode mode. The leader is not moved.
+  controller.setMode("timecode");
+  controller.seekOthersTimecode("a", 10_000);
+  expect(controller.lastOutcome()?.commands).toEqual([
+    { kind: "seek", cell: "b", positionMs: 7000 },
+  ]);
+  // The leader is not moved by the seek-others action.
+  expect(controller.cell("a")?.positionMs).toBe(30_000);
+});
+
+test("the seek-others one-shots default to the cell's own moment", () => {
+  const { port, controller } = setup();
+  controller.setMode("timecode");
+
+  controller.seekOthersPercent("a");
+  expect(port.executed).toContainEqual({
+    kind: "userSeekOthersPercent",
+    cell: "a",
+    fraction: null,
+  });
+
+  controller.seekOthersTimecode("a");
+  expect(port.executed).toContainEqual({
+    kind: "userSeekOthersTimecode",
+    cell: "a",
+    positionMs: null,
+  });
+});
+
+test("the clock, tick and end-of-media drivers reach the coordinator", () => {
+  const { port, controller } = setup();
+  const handle = controller.handle();
+  // `hold_at_end` only applies where seeks go by the time.
+  controller.setMode("timecode");
+
+  controller.followClock("a", 5000, 1000);
+  expect(port.followsFor(handle)).toEqual([{ cell: "a", timeMs: 5000, nowMs: 1000 }]);
+
+  controller.tick(1400);
+  expect(port.ticksFor(handle)).toEqual([1400]);
+
+  controller.noteEndReached("b", 2000);
+  expect(port.endsFor(handle)).toEqual([{ cell: "b", nowMs: 2000 }]);
+
+  // The end seam holds the cell on its last frame and says it ended.
+  const outcome = controller.lastOutcome();
+  expect(outcome?.notes).toEqual([{ kind: "info", cell: "b", text: "Ended" }]);
+  expect(controller.cell("b")?.isHeld).toBe(true);
+  expect(controller.cell("b")?.hold).toBe("ENDED");
+});
+
+test("a viewer seek to the very end lands where it was asked", () => {
+  // M2: the fake used to clamp every user seek to `duration - 250`, a rule the
+  // Rust coordinator only has on its shared-time (`goTo`) path. A viewer's own
+  // seek is exact (`user_seek_absolute`).
+  const { controller } = setup();
+
+  controller.seekTo("a", 60_000);
+
+  expect(controller.lastOutcome()?.commands).toEqual([
+    { kind: "seek", cell: "a", positionMs: 60_000 },
+  ]);
+  expect(controller.cell("a")?.positionMs).toBe(60_000);
+});
+
+test("two controllers on one port keep their pause state apart", () => {
+  // L4: `onSessionState` is scoped to the handle that reported, as Rust's is.
+  const port = createMemorySyncPort();
+  const first = createSyncController({ port, cells: [film("a", 0, 0), film("b", 0, 0)] });
+  const second = createSyncController({ port, cells: [film("a", 0, 0), film("b", 0, 0)] });
+  first.attach();
+  second.attach();
+
+  first.reportApplied("a", true, null);
+
+  expect(port.cell(first.handle(), "a").isPaused).toBe(true);
+  expect(port.cell(second.handle(), "a").isPaused).toBe(false);
+
+  first.dispose();
+  second.dispose();
+});
+
+test("a frame step on an audio-only cell pauses nobody", () => {
+  // L5: upstream emits the step's pause only `if self.video_tracks`.
+  const port = createMemorySyncPort();
+  const controller = createSyncController({
+    port,
+    cells: [
+      film("a", 5000, 0),
+      { ...film("b", 5000, 0), hasVideo: false },
+    ],
+  });
+  controller.attach();
+  controller.setPauseSync(true);
+
+  controller.frameStep("b");
+  expect(controller.lastOutcome()?.commands).toEqual([]);
+
+  controller.frameStep("a");
+  expect(controller.lastOutcome()?.commands).toEqual([{ kind: "pause", cell: "b" }]);
+
+  controller.dispose();
+});

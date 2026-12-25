@@ -19,11 +19,18 @@
 // | `Sync Play / Pause`        | `toggle_pause_sync()`                   |
 // | `Sync Speed`               | `toggle_rate_sync()`                    |
 // | `Sync Zoom and Position`   | `toggle_view_sync()`                    |
+// | `Seek Others (Percent)`    | `sync_others_percent()`                 |
+// | `Seek Others (Timecode)`   | `sync_others_time()`                    |
+// | `Sync Others (Zoom and Position)` | `view.sync_others()`            |
 //
-// `Seek Others (Percent)` and `Seek Others (Timecode)` are the "once" actions:
-// they broadcast the active cell's current moment to the others whatever the
-// mode says (`sync_others_percent` / `sync_others_time`, `video_block.py:1112-
-// 1120`), which this controller exposes as `viewOnce`-like one-shot calls:
+// The two "Seek Others" one-shots are **not** the mode-gated seek sync:
+// `sync_others_percent` (`video_block.py:1110-1113`) emits the active cell's
+// `self.position` to `all_seek_percent`, which every block's `seek_percent` is
+// connected to — the leader included (`video_blocks.py:1105,1119`);
+// `sync_others_time` (`:1115-1118`) sends `int(length * position)` to
+// `seek_others_timecode`, which seeks the **others** only, each by its offset
+// when seeks go by the time and at the raw moment when they do not
+// (`video_blocks.py:584-609`). Both are exposed as one-shot controller calls:
 // `seekOthersPercent` / `seekOthersTimecode`.
 
 import type { SyncController } from "./syncController";
@@ -87,6 +94,25 @@ export function createSyncActionIntents(): SyncActionIntent[] {
       id: "Line Up Here",
       action: { kind: "lineUpHere" },
       run: (controller) => controller.lineUpHere(),
+    },
+    {
+      // `sync_others_percent` → `all_seek_percent`: every cell, the leader
+      // included, at the active cell's own share of its duration.
+      id: "Seek Others (Percent)",
+      action: null,
+      run: (controller, cell) => controller.seekOthersPercent(cell),
+    },
+    {
+      // `sync_others_time` → `seek_others_timecode`: the others to this cell's
+      // moment, each by its offset when seeks go by the time.
+      id: "Seek Others (Timecode)",
+      action: null,
+      run: (controller, cell) => controller.seekOthersTimecode(cell),
+    },
+    {
+      id: "Sync Others (Zoom and Position)",
+      action: null,
+      run: (controller, cell) => controller.viewOnce(cell, {}),
     },
     mode("Seek Sync (Disabled)", "disabled"),
     mode("Seek Sync (Percent)", "percent"),

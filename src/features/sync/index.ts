@@ -26,7 +26,12 @@ export {
   type SyncActionIntent,
   type SyncActionIntents,
 } from "./syncActionIntents";
-export { rustSyncPort, type SyncBridgePort, type SyncModule } from "./syncBridge";
+export {
+  rustSyncPort,
+  type SyncBridgePort,
+  type SyncGoToOutcome,
+  type SyncModule,
+} from "./syncBridge";
 export {
   createSyncController,
   INITIAL_SYNC_STATE,
