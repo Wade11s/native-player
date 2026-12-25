@@ -548,6 +548,66 @@ impl PlayerSession {
         })
     }
 
+    // -- audio & subtitle parameters (P2.2) ------------------------------
+
+    /// Set one mpv property by name (`audio-delay`, `sub-delay`, `af`, the
+    /// `sub-*` style options) through the session's own lock.
+    ///
+    /// The command returns `Ok(false)`: none of these properties is part of
+    /// [`SessionSnapshot`], so nothing TSX reads changed and there is no point
+    /// waking the pump. The lock and the `is_closing` check are the same ones
+    /// every other command takes (SPEC §7.3.1), which is why the panel may not
+    /// touch a raw `MpvHandle`.
+    pub fn set_av_property(&self, name: &str, value: &str) -> Result<(), SessionError> {
+        self.command(|_core, backend| {
+            backend.set_custom_property(name, value)?;
+            Ok(false)
+        })
+    }
+
+    /// Run one mpv command (`audio-add`, `sub-add`, `sub-remove`,
+    /// `af-command`, `sub-reload`) through the session's lock.
+    ///
+    /// A track that appears or disappears is reported by mpv's own property
+    /// events, so the snapshot is not published optimistically here.
+    pub fn run_av_command(&self, args: &[String]) -> Result<(), SessionError> {
+        self.command(|_core, backend| {
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            backend.run_custom_command(&refs)?;
+            Ok(false)
+        })
+    }
+
+    /// The current `track-list` as JSON, read under the same lock (so the
+    /// handle cannot be torn down between the check and the read).
+    ///
+    /// The answer is captured inside the command closure because the backend
+    /// must not be reached outside it (ADR `0005`).
+    pub fn av_track_list_json(&self) -> Result<String, SessionError> {
+        let mut slot: Option<Result<String, SessionError>> = None;
+        self.command(|_core, backend| {
+            slot = Some(backend.track_list_json().map_err(SessionError::Backend));
+            Ok(false)
+        })?;
+        slot.unwrap_or(Ok("[]".to_owned()))
+    }
+
+    /// Read one mpv property as a string, under the lock (`track-list` is
+    /// available as JSON above; this is for capability probes such as an
+    /// option's metadata).
+    pub fn av_property_string(&self, name: &str) -> Result<Option<String>, SessionError> {
+        let mut slot: Option<Result<Option<String>, SessionError>> = None;
+        self.command(|_core, backend| {
+            slot = Some(
+                backend
+                    .custom_property_string(name)
+                    .map_err(SessionError::Backend),
+            );
+            Ok(false)
+        })?;
+        slot.unwrap_or(Ok(None))
+    }
+
     // -- lifecycle -------------------------------------------------------
 
     /// Close the session: mark it closing under the lock, then shut the

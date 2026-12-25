@@ -1,0 +1,655 @@
+{
+  "source": "gridplayer/models/audio_effects.py::EQ_PRESETS (upstream: (preamp, (band1..band10)))",
+  "preamp_rule": "serialised preamp = raw VLC preamp - VLC_PREAMP_NONE (12.0 dB); bands in dB as upstream",
+  "presets": {
+    "flat": {
+      "preamp": 0.0,
+      "bands": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "classical": {
+      "preamp": 0.0,
+      "bands": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -7.2,
+        -7.2,
+        -7.2,
+        -9.6
+      ]
+    },
+    "club": {
+      "preamp": -6.0,
+      "bands": [
+        0.0,
+        0.0,
+        8.0,
+        5.6,
+        5.6,
+        5.6,
+        3.2,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "dance": {
+      "preamp": -7.0,
+      "bands": [
+        9.6,
+        7.2,
+        2.4,
+        0.0,
+        0.0,
+        -5.6,
+        -7.2,
+        -7.2,
+        0.0,
+        0.0
+      ]
+    },
+    "full_bass": {
+      "preamp": -7.0,
+      "bands": [
+        -8.0,
+        9.6,
+        9.6,
+        5.6,
+        1.6,
+        -4.0,
+        -8.0,
+        -10.4,
+        -11.2,
+        -11.2
+      ]
+    },
+    "full_bass_treble": {
+      "preamp": -8.0,
+      "bands": [
+        7.2,
+        5.6,
+        0.0,
+        -7.2,
+        -4.8,
+        1.6,
+        8.0,
+        11.2,
+        12.0,
+        12.0
+      ]
+    },
+    "full_treble": {
+      "preamp": -9.0,
+      "bands": [
+        -9.6,
+        -9.6,
+        -9.6,
+        -4.0,
+        2.4,
+        11.2,
+        16.0,
+        16.0,
+        16.0,
+        16.8
+      ]
+    },
+    "headphones": {
+      "preamp": -8.0,
+      "bands": [
+        4.8,
+        11.2,
+        5.6,
+        -3.2,
+        -2.4,
+        1.6,
+        4.8,
+        9.6,
+        12.8,
+        14.4
+      ]
+    },
+    "large_hall": {
+      "preamp": -7.0,
+      "bands": [
+        10.4,
+        10.4,
+        5.6,
+        5.6,
+        0.0,
+        -4.8,
+        -4.8,
+        -4.8,
+        0.0,
+        0.0
+      ]
+    },
+    "live": {
+      "preamp": -5.0,
+      "bands": [
+        -4.8,
+        0.0,
+        4.0,
+        5.6,
+        5.6,
+        5.6,
+        4.0,
+        2.4,
+        2.4,
+        2.4
+      ]
+    },
+    "party": {
+      "preamp": -6.0,
+      "bands": [
+        7.2,
+        7.2,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        7.2,
+        7.2
+      ]
+    },
+    "pop": {
+      "preamp": -6.0,
+      "bands": [
+        -1.6,
+        4.8,
+        7.2,
+        8.0,
+        5.6,
+        0.0,
+        -2.4,
+        -2.4,
+        -1.6,
+        -1.6
+      ]
+    },
+    "reggae": {
+      "preamp": -4.0,
+      "bands": [
+        0.0,
+        0.0,
+        0.0,
+        -5.6,
+        0.0,
+        6.4,
+        6.4,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "rock": {
+      "preamp": -7.0,
+      "bands": [
+        8.0,
+        4.8,
+        -5.6,
+        -8.0,
+        -3.2,
+        4.0,
+        8.8,
+        11.2,
+        11.2,
+        11.2
+      ]
+    },
+    "ska": {
+      "preamp": -6.0,
+      "bands": [
+        -2.4,
+        -4.8,
+        -4.0,
+        0.0,
+        4.0,
+        5.6,
+        8.8,
+        9.6,
+        11.2,
+        9.6
+      ]
+    },
+    "soft": {
+      "preamp": -7.0,
+      "bands": [
+        4.8,
+        1.6,
+        0.0,
+        -2.4,
+        0.0,
+        4.0,
+        8.0,
+        9.6,
+        11.2,
+        12.0
+      ]
+    },
+    "soft_rock": {
+      "preamp": -5.0,
+      "bands": [
+        4.0,
+        4.0,
+        2.4,
+        0.0,
+        -4.0,
+        -5.6,
+        -3.2,
+        0.0,
+        2.4,
+        8.8
+      ]
+    },
+    "techno": {
+      "preamp": -7.0,
+      "bands": [
+        8.0,
+        5.6,
+        0.0,
+        -5.6,
+        -4.8,
+        0.0,
+        8.0,
+        9.6,
+        9.6,
+        8.8
+      ]
+    }
+  },
+  "raw_vlc_presets": {
+    "flat": {
+      "vlc_preamp": 12,
+      "bands": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "classical": {
+      "vlc_preamp": 12,
+      "bands": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -7.2,
+        -7.2,
+        -7.2,
+        -9.6
+      ]
+    },
+    "club": {
+      "vlc_preamp": 6,
+      "bands": [
+        0,
+        0,
+        8,
+        5.6,
+        5.6,
+        5.6,
+        3.2,
+        0,
+        0,
+        0
+      ]
+    },
+    "dance": {
+      "vlc_preamp": 5,
+      "bands": [
+        9.6,
+        7.2,
+        2.4,
+        0,
+        0,
+        -5.6,
+        -7.2,
+        -7.2,
+        0,
+        0
+      ]
+    },
+    "full_bass": {
+      "vlc_preamp": 5,
+      "bands": [
+        -8,
+        9.6,
+        9.6,
+        5.6,
+        1.6,
+        -4,
+        -8,
+        -10.4,
+        -11.2,
+        -11.2
+      ]
+    },
+    "full_bass_treble": {
+      "vlc_preamp": 4,
+      "bands": [
+        7.2,
+        5.6,
+        0,
+        -7.2,
+        -4.8,
+        1.6,
+        8,
+        11.2,
+        12,
+        12
+      ]
+    },
+    "full_treble": {
+      "vlc_preamp": 3,
+      "bands": [
+        -9.6,
+        -9.6,
+        -9.6,
+        -4,
+        2.4,
+        11.2,
+        16,
+        16,
+        16,
+        16.8
+      ]
+    },
+    "headphones": {
+      "vlc_preamp": 4,
+      "bands": [
+        4.8,
+        11.2,
+        5.6,
+        -3.2,
+        -2.4,
+        1.6,
+        4.8,
+        9.6,
+        12.8,
+        14.4
+      ]
+    },
+    "large_hall": {
+      "vlc_preamp": 5,
+      "bands": [
+        10.4,
+        10.4,
+        5.6,
+        5.6,
+        0,
+        -4.8,
+        -4.8,
+        -4.8,
+        0,
+        0
+      ]
+    },
+    "live": {
+      "vlc_preamp": 7,
+      "bands": [
+        -4.8,
+        0,
+        4,
+        5.6,
+        5.6,
+        5.6,
+        4,
+        2.4,
+        2.4,
+        2.4
+      ]
+    },
+    "party": {
+      "vlc_preamp": 6,
+      "bands": [
+        7.2,
+        7.2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7.2,
+        7.2
+      ]
+    },
+    "pop": {
+      "vlc_preamp": 6,
+      "bands": [
+        -1.6,
+        4.8,
+        7.2,
+        8,
+        5.6,
+        0,
+        -2.4,
+        -2.4,
+        -1.6,
+        -1.6
+      ]
+    },
+    "reggae": {
+      "vlc_preamp": 8,
+      "bands": [
+        0,
+        0,
+        0,
+        -5.6,
+        0,
+        6.4,
+        6.4,
+        0,
+        0,
+        0
+      ]
+    },
+    "rock": {
+      "vlc_preamp": 5,
+      "bands": [
+        8,
+        4.8,
+        -5.6,
+        -8,
+        -3.2,
+        4,
+        8.8,
+        11.2,
+        11.2,
+        11.2
+      ]
+    },
+    "ska": {
+      "vlc_preamp": 6,
+      "bands": [
+        -2.4,
+        -4.8,
+        -4,
+        0,
+        4,
+        5.6,
+        8.8,
+        9.6,
+        11.2,
+        9.6
+      ]
+    },
+    "soft": {
+      "vlc_preamp": 5,
+      "bands": [
+        4.8,
+        1.6,
+        0,
+        -2.4,
+        0,
+        4,
+        8,
+        9.6,
+        11.2,
+        12
+      ]
+    },
+    "soft_rock": {
+      "vlc_preamp": 7,
+      "bands": [
+        4,
+        4,
+        2.4,
+        0,
+        -4,
+        -5.6,
+        -3.2,
+        0,
+        2.4,
+        8.8
+      ]
+    },
+    "techno": {
+      "vlc_preamp": 5,
+      "bands": [
+        8,
+        5.6,
+        0,
+        -5.6,
+        -4.8,
+        0,
+        8,
+        9.6,
+        9.6,
+        8.8
+      ]
+    }
+  },
+  "bands_hz": [
+    60,
+    170,
+    310,
+    600,
+    1000,
+    3000,
+    6000,
+    12000,
+    14000,
+    16000
+  ],
+  "band_labels": [
+    "60",
+    "170",
+    "310",
+    "600",
+    "1K",
+    "3K",
+    "6K",
+    "12K",
+    "14K",
+    "16K"
+  ],
+  "flat_bands": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "eq_off": "off",
+  "eq_custom": "custom",
+  "eq_band_min": -20.0,
+  "eq_band_max": 20.0,
+  "eq_preamp_min": -20.0,
+  "eq_preamp_max": 8.0,
+  "vlc_preamp_none": 12.0,
+  "levelling": {
+    "values": [
+      "off",
+      "light",
+      "strong"
+    ],
+    "names": [
+      "OFF",
+      "LIGHT",
+      "STRONG"
+    ]
+  },
+  "preset_labels": {
+    "off": "Off",
+    "flat": "Flat",
+    "classical": "Classical",
+    "club": "Club",
+    "dance": "Dance",
+    "full_bass": "Full bass",
+    "full_bass_treble": "Full bass and treble",
+    "full_treble": "Full treble",
+    "headphones": "Headphones",
+    "large_hall": "Large hall",
+    "live": "Live",
+    "party": "Party",
+    "pop": "Pop",
+    "reggae": "Reggae",
+    "rock": "Rock",
+    "ska": "Ska",
+    "soft": "Soft",
+    "soft_rock": "Soft rock",
+    "techno": "Techno",
+    "custom": "Custom"
+  },
+  "mpv_filter_templates": {
+    "preamp": "@gp-preamp:lavfi=[volume=volume={preamp:.1f}dB]",
+    "eq": "@gp-eq:lavfi=[firequalizer=gain_entry='{entries}':scale=loglog]",
+    "gain_entry": "entry({hz},{band:.1f}) joined with ';' over EQ_BANDS_HZ",
+    "levelling": {
+      "light": "dynaudnorm=f=500:g=31:r=0.1:m=4",
+      "strong": "dynaudnorm=f=150:g=15:r=0.1:m=10"
+    },
+    "night": "acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4",
+    "labels": {
+      "preamp": "gp-preamp",
+      "eq": "gp-eq"
+    },
+    "targets": {
+      "preamp": "Parsed_volume_0",
+      "eq": "Parsed_firequalizer_0"
+    },
+    "needed_filters": {
+      "levelling": [
+        "dynaudnorm"
+      ],
+      "is_night_mode": [
+        "acompressor"
+      ],
+      "eq_preset": [
+        "firequalizer",
+        "volume"
+      ]
+    }
+  }
+}

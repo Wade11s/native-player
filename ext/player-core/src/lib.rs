@@ -42,6 +42,11 @@ pub mod geometry;
 /// #6): `Panel.pickVideos(...)` and friends answer absolute paths, never
 /// file bytes (SPEC §10.4).
 pub mod platform;
+/// Window behaviors (P1.8, issue #14): upstream's window titles, the
+/// display-sleep assertion, the cursor auto-hide policy and pausing while the
+/// window is away, plus the visibility policy behind hidden cells.
+pub mod windowing;
+
 /// The cell overlay (P1.6, issue #12): upstream's overlay rules, the four
 /// size-adaptive layouts, the marks and the line that stay with the controls
 /// gone, the overlay's timing, the buffering detector, and the mouse and
@@ -59,6 +64,12 @@ pub mod actions;
 /// (`_PlaylistSettings` semantics), the recent lists and the `.gpls` document
 /// session — behind the `SettingsStore` and `PlaylistSettings` nshm modules.
 pub mod settings;
+
+/// The Parameters inspector's Audio & Subtitles half (P2.2, issue #17):
+/// upstream's audio filter graphs and equalizer presets, the subtitle style
+/// formulas, track selection with its fallbacks, external file discovery and
+/// language matching — pure Rust behind the `AudioSubParams` nshm.
+pub mod avparams;
 
 /// Exact seeking, frame stepping and A-B loops (P2.1, issue #16): the
 /// upstream `TimeAhead` mark scheduler, the seek-precision planner with its
@@ -97,6 +108,9 @@ fn native(registry: &mut Registry) {
     // The cell overlay (P1.6, issue #12): `OverlayEngine.rulesFromSettings`,
     // `.layoutFor`, `.reduce`, `.overlayTrace`, `.wheelNotches`, `.mouseAction`.
     registry.module::<overlay::OverlayEngine>();
+    // Native window behaviors (P1.8, issue #14): `Windowing.updateTitle(...)`,
+    // `powerRefresh(...)`, the cursor policy and `sessionAway(...)`.
+    registry.module::<windowing::Windowing>();
     // The action registry (P1.7, issue #13): `ActionCommands` — the pure
     // predicates, active cell, keystroke classification and step helpers.
     registry.module::<actions::ActionCommands>();
@@ -106,6 +120,11 @@ fn native(registry: &mut Registry) {
     // playlist overrides and the three-tier resolution.
     registry.module::<settings::SettingsStore>();
     registry.module::<settings::PlaylistSettings>();
+    // The Parameters inspector's Audio & Subtitles tabs (P2.2, issue #17):
+    // `AudioSubParams` — the parameters value, the coalesced command planner,
+    // tracks/labels, sidecar discovery and the `execute` that routes through
+    // `PlayerSession`'s lock.
+    registry.module::<avparams::AudioSubParams>();
     // Loop, seek precision and frame stepping (P2.1, issue #16): `LoopSeek` —
     // one runtime per attached session, the loop bounds, precision-aware seeks
     // and the frame-step queue.

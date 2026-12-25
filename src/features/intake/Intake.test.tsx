@@ -183,6 +183,10 @@ test("a folder scan shows how many files it found", async () => {
   expect(app.shows("id:intake-status")).toBe(true);
 });
 
+// These deferred-race tests drive two overlapping native-bridge presses on a
+// real clock; under parallel CI CPU contention NSH step settling can exceed
+// the 30 s default test cap (seen on macos-15 CI run 51822864335). Give them
+// explicit headroom while keeping every assertion unchanged.
 test("a slower scan cannot overwrite a newer one", async () => {
   const app = await openPreview(true);
   if (app === null) return;
@@ -208,7 +212,7 @@ test("a slower scan cannot overwrite a newer one", async () => {
 
   expect(app.texts()).toContain("3 files");
   expect(app.shows("text:1 file")).toBe(false);
-});
+}, 60_000);
 
 test("a slower failure cannot overwrite a newer plan or undo a dismissal", async () => {
   const app = await openPreview(true);
@@ -238,4 +242,4 @@ test("a slower failure cannot overwrite a newer plan or undo a dismissal", async
   expect(app.texts()).toContain("1 cell ready");
   expect(app.shows("text:The intake could not finish")).toBe(false);
   expect(app.shows("id:intake-notice")).toBe(false);
-});
+}, 60_000);

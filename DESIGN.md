@@ -147,6 +147,81 @@ in icon sources) ✓, hover/pressed/focus-visible on every control ✓, states
 (`reducedMotion: true` test: entrance lands at once, every control still
 works) ✓.
 
+## Motion inventory — Window & cursor (P1.8)
+
+Appended for issue #14 (`P1.8`), after `src/features/window/` was added. Rows
+are exercised by the cross-mode tests: `windowCursorTiming.test.tsx` (manual
+clock, pure headless) for the cursor's timing, `Window.native.test.tsx` (the
+off-screen host) for the window's own transitions, and
+`windowController.test.tsx` for the mode bookkeeping. `⌾` marks a row also
+confirmed in the curated screenshots (`docs/screenshots/p1.8/`, captured
+off-screen through the app's own `setColorScheme` — never the macOS system
+appearance).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Enter / leave full screen (`toggleFullscreen`, the green light, the Dock) | **None the app drives**: AppKit animates the Space transition itself; the app only asks for the mode. Leaving returns to the mode it came from (`maximized` or `normal`), including a playlist's saved `is_maximized` + `is_fullscreen` | The system honors its own Reduce Motion setting; the app adds nothing to suppress | `windowController.test.tsx`: both round trips, the system's own change, the playlist's note **surviving the fullscreen event**, a rapid double toggle, and a stale note cleared by an unrelated mode change; native run applies only a windowed state, never a Space |
+| Minimize / restore | **None the app drives**: the platform's own genie/scale. The app's return trip runs on the controller's tracked timer (`scheduleRestore`), never an uncancelled `setTimeout` | Platform's own | Native run: `minimized: yes → no` read off the real window, in the session test and in "every control on the screen acts when it is pressed" |
+| Cursor hide / show | **None**: `NSCursor.hide()`/`unhide()` are instant, as upstream (`mouse_hide.py`) — no fade, no delay. The idle deadline is armed on an ineligible→eligible edge or by activity, never restarted by an unchanged roster tick | Same (no motion to reduce) | `windowCursorTiming.test.tsx` (7 tests: < timeout visible, ≥ timeout hidden, every re-arm edge, and the two review-N2 cases — unchanged 200 ms ticks do not move the deadline, an ineligible→eligible edge starts a fresh one); native run asserts the AppKit call on the main thread and a balanced count |
+| Window title change | **None**: the title string changes in place (and only when it changed) | Same | Native run: title traces through cells, playlist and the `*` marker |
+| Always on Top level change (`floating` / `normal`) | **None**: the window's level is set | Same | `windowController.test.tsx` + native run (levels requested and read back) |
+| Cell hidden by the layout or the window (visibility change) | **None**: the cell stops drawing (`skip_rendering`); it owes a frame at once on the way back (every measured sample 1–5.1 ms across runs, policy 50 ms — not an animation) | Same | `windowing_hidden_cells.rs` (real libmpv counters: 3 window-path + 3 layout-path hide/show cycles, **every** sample asserted `< 50 ms`) + native run: a real `gpuView` mounts the opened source with `visible={controller.cellVisible(id)}` and the counters stop/resume when the controller changes it |
+| Display-sleep assertion changes | **No visual motion**: an IOKit assertion is taken or released; nothing on screen | Same | `windowing_behavior.rs` matrix, the live `pmset` test, and the real-session bridge test (`windowing_sessions.rs`, two windows owning one session each) |
+| Cleanup after a test or on quit (window restored, cursor shown, per-window state forgotten) | **None**: instant state restoration, timers cancelled, `dispose()` synchronous | Same | Native run's `finally` reads `cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked N · in roster 0 · window in bridge no · power none`: `tracked` counts **every** session id the preview opened (never cleared) and `in roster 0` filters the engine's roster by them, so the absence check is not an emptied array and survives a second cleanup; `window in bridge no` is `Windowing.windowIds()` after `dispose()`, and the close path disposes through the component's `cleanup(...)` hook. `windowController.test.tsx` asserts `dispose`/`shutdown` remove the window from `Windowing.windowIds()` |
+
+Finishing checklist for this screen (`WindowPreview.tsx`), verified rather than
+claimed:
+
+- **Controls are semantic and labelled**: every control is a `ui` `Button` /
+  `Switch` (the `ui` layer's focus-visible styling and platform activation) and
+  every one carries an `accessibilityLabel`; the two headings use
+  `role="header"`. `Window.native.test.tsx` ("every control on the screen acts
+  when it is pressed") presses **each visible control by that label** — the
+  accessible name — and asserts the state change it causes, from the title
+  controls through Always on Top, the playlist window state, the
+  minimize/restore round trip, the display-sleep refresh and away/back, both
+  session loads, both `pause_minimized` states, the manual pause, the preview's
+  own session close, the render source with every visibility control, both
+  cursor switches and all six cursor buttons, and the appearance toggle. The
+  cursor controls are asserted **from a precondition that makes the press
+  observable**, not from an already-visible pointer: the screen shows
+  `timer: armed|off` and `modal: yes|no` beside the hide/unhide counts, so
+  "Show cursor" and "Activity" each prove one balanced unhide from a hidden
+  pointer, "Blur" proves visible plus a disarmed timer, "Focus" a fresh armed
+  deadline, "Modal" `modal: yes` with the timer off, "No modal" `modal: no`
+  with it armed again, and each pointer/playback switch proves the timer's
+  armed↔off flip in both directions. A no-op handler leaves the previous line
+  intact and fails the wait.
+- **Keyboard activation is not claimed as measured**: NSH's test API sends keys
+  to `onKeyCommand`, the menu or a focused *input* (`test.d.ts`
+  `Keyboard.press`) and exposes no focused-element query, so this screen's
+  evidence is the press-by-accessible-name coverage above; it is not a
+  keyboard/focus-traversal assertion. (The two controls a minimized window's
+  own event queue cannot reach — "Minimize the window" and "Restore the
+  window" — are exercised through "Minimize and restore the window", and the
+  test says so.)
+- **Larger text and minimum window size**: the preview lays out with the
+  theme's semantic text sizes and wraps (`flex-wrap`) rows inside one scroll
+  view, so a larger text size reflows rather than clips and the
+  `nsh.json` `minSize` scrolls instead of losing content. Verified natively
+  (`Window.native.test.tsx`, "the preview stays usable at larger text and the
+  minimum window size": 640 × 420 with `fontScale: 1.6`, title sync, scroll to
+  the bottom, appearance toggle asserted **exactly** — `Appearance: Light`
+  before, `Appearance: Dark` after, `Appearance: Light` after the second press,
+  through the app's own `setColorScheme` — and back to the top's cleanup
+  control).
+- **Reduced motion**: the app's own `reducedMotion` launch option is the proven
+  API (`App.test.tsx`) and is exercised for this screen too
+  (`Window.native.test.tsx`, "the preview keeps working with reduced motion":
+  title sync, Always on Top both ways, and the cursor's hide → show
+  transition all reach their exact end states with Reduce Motion on). The
+  screen drives no animated transition of its own to suppress (table above);
+  no duration is measured or claimed here.
+- **Color**: semantic tokens only (`bg-background`, `bg-card`, `border-border`,
+  `text-foreground`, `text-muted-foreground`); no raw hex. ⌾ both appearances,
+  themselves asserted exactly in the larger-text test and in the screenshot
+  test.
+
 ## Motion inventory — Actions & menus (P1.7)
 
 Written before the screen code (`src/features/actions/`). Every row is
@@ -211,6 +286,54 @@ only: `text-foreground`, `text-muted-foreground`, `border-input`,
 platform's) ✓. Light/dark screenshots are deferred to the cloud CI native VM
 under the temporary local headless-only rule (see
 `docs/spike/p1.9-settings-verification.md`); no image is fabricated.
+
+## Motion inventory — Parameters Audio & Subtitles (P2.2)
+
+Written before the tab code (`src/features/parameters/`, issue #17). The
+panel's styled layer is the **existing project `src/ui`** (`Button`, `Select`,
+`Switch`, `Slider`, `Field`): it is the coherent non-`nsh-longbridge` choice the
+issue describes ("build `src/ui/` form wrappers on `nsh/base` controls before
+writing the tabs"), and those wrappers already exist from P0.1. No new styled
+layer, no `nsh add`, no `nsh-longbridge`. The tab strip is a labeled row of
+`src/ui` `Button`s because `src/ui` has no `Tabs` wrapper and `src/ui` is owned
+elsewhere; each tab button carries its own `accessibilityLabel` and `testID`.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Parameters window opens / closes | The window is a non-modal `Window` of kind `panel`: the platform's own panel show/hide. No in-app entrance animation and no layout change in the grid | Platform's | Mounted checks open on Audio and switch tabs; the window itself is deferred to the cloud native VM (`docs/spike/p2.2-audio-sub-verification.md`) |
+| Tab switch (Playback / Audio / Subtitles / View) | No slide: the content is replaced, the selected tab's button takes `primary` and the others `ghost`, `transition-colors` `fast` (180 ms) | Instant token swap (`motion-reduce:transition-none` through the `src/ui` Button) | `Parameters.test.tsx`: every tab pressed by its label, Playback/View placeholders asserted |
+| Scope switch (This cell / All open cells) | Same `Button` variant cross-fade; the scope text updates in place | Instant | `Parameters.test.tsx`: scope text `cell` → `all` → paste routes to both sessions |
+| Copy / Paste press | `src/ui` Button press scale (`motion.pressScale`, `fast`), no other motion; Paste stays disabled until a subset is copied | Press feedback instant | `Parameters.test.tsx`: Paste `enabled()` is false, then true after Copy; notice line appears |
+| Audio/subtitle delay step buttons | No motion: the value text changes and the command goes out at once (a delay is judged by ear/eye, not by a transition) | Same | `Parameters.test.tsx`: −500/−50/+50/+500 press → exact seconds command and clamp at ±60000 / ±300000 ms |
+| Slider drag (volume, preamp, ten EQ bands, size, raise) | Thumb follows the pointer 1:1 (no easing); the `af`/`sub-*` update is coalesced to ≤30 Hz by the Rust planner and flushed on release (`onChangeEnd`) | Same (already 1:1) | Slider presence asserted; the commands are proved by probe buttons and by `cargo test`'s coalescing test (10 identical ticks → 0 commands, one change → 1 `af`) |
+| Switch toggle (Mute, Night mode, Bold, Shadow, Background box) | `src/ui` Switch thumb travel `fast` (180 ms) ease-in-out; the effect rebuild is immediate | Thumb jumps | `Parameters.test.tsx`: mute/night/bold/shadow/background pressed, command and style summary asserted |
+| Select popup (track, EQ preset, levelling, channel mode, encoding, outline, volume cap) | Grows from its trigger and fades (`motion.base`, 240 ms), leaves the same way — `src/ui` Select's own motion | Appears at once | `Parameters.test.tsx`: track, preset, levelling, channel, encoding and volume-cap selects opened and an option pressed by label |
+| Degraded Headphones hint | Appears with the rest of the card, no animation: a static `text-xs text-muted-foreground` line (semantic tokens only) | Same | `Parameters.test.tsx`: with `sofalizer: false`, the note appears and no `sofalizer` filter is sent |
+| External audio/subtitle row removal | The row leaves at once; no collapse animation (a long list would jump) | Same | `Parameters.test.tsx`: add → row, `audio-add`/`sub-add` once; Remove → `audio-remove`/`sub-remove` by track id |
+| Window close | Platform panel dismissal; the controller keeps each cell's parameters value, so reopening restores it | Platform's | Not run locally (no native window); deferred to the cloud native VM |
+| Invalid color / font field | Field keeps the typed draft; Apply commits and the Rust validator normalises (`#RRGGBB` lower case, invalid → field default) with no visual flash | Same | Style probes assert `#00FF88` → `#00ff88` and the reset summary |
+
+Finishing checklist (P2.2 surfaces): radius (`--radius` on every control and
+the panel card) ✓, typography (`text-sm` labels, `text-xs` meta, one
+`font-semibold` section heading) ✓, spacing (Tailwind scale, `gap-2`/`gap-5`,
+`p-4`) ✓, alignment (label-left/control-right rows, stable widths so a value
+change never reflows the tab) ✓, colour (semantic tokens only:
+`text-foreground`, `text-muted-foreground`, `border-border`, `border-input`,
+`bg-card`, `bg-background`; no raw hex in presentation code — colour *values*
+the user edits are data, not styling) ✓, hover/pressed/focus (all inherited
+from `src/ui`, `focus-visible:` included) ✓, states (selected tab, disabled
+Paste, switch on/off, slider value, degraded note, error notice) ✓, motion
+(this inventory) ✓, reduced motion (`motion-reduce:transition-none` through the
+`src/ui` wrappers; no decorative motion added) ✓.
+
+**Native visual evidence is deferred, not fabricated.** Light/dark screenshots
+of the Audio and Subtitles tabs, and the Retina 1×/2× `fit` vs `fill`/zoom
+subtitle-consistency captures the issue's acceptance criteria ask for, need a
+real macOS host window. Local verification is pure headless only (the owner's
+Mac must not be taken over), so those images are captured by the orchestrator's
+cloud `native-cloud` `workflow_dispatch` run on a GitHub macOS VM. No PNG is
+checked in for this issue and none is invented; `docs/spike/p2.2-audio-sub-verification.md`
+records exactly what remains.
 
 ## Motion inventory — Loop & seek bar (P2.1)
 

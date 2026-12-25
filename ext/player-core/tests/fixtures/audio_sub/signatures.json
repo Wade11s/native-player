@@ -1,0 +1,1166 @@
+{
+  "upstream_path": "/Users/hwj/Desktop/SI/NativePlayer/.cache/gridplayer-upstream",
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "python": "3.13.18",
+  "qt_platform": "offscreen",
+  "versions": {
+    "pydantic": "2.14.4",
+    "PyQt6": "6.12.2",
+    "python-mpv": "1.0.8",
+    "pycountry": "26.2.16",
+    "pydantic-extra-types": "2.11.1"
+  },
+  "delay_assertions": [
+    "sub_delay",
+    "audio_delay",
+    "sub_codepage",
+    "set_option"
+  ],
+  "modules": [
+    {
+      "module": "gridplayer.models.audio_effects",
+      "file": "gridplayer/models/audio_effects.py",
+      "sha256": "4f6884e1950bdeb1e9dc667192cd372f565c476df78d2ee897a8504aa10db000",
+      "functions": [
+        {
+          "name": "_clamp",
+          "qualname": "_clamp",
+          "signature": "_clamp(value: float, low: float, high: float) -> float",
+          "line": 145,
+          "lines": 2,
+          "doc_first_line": ""
+        },
+        {
+          "name": "band_names",
+          "qualname": "band_names",
+          "signature": "band_names() -> tuple[str, ...]",
+          "line": 178,
+          "lines": 4,
+          "doc_first_line": "Each band's middle, as shown under its slider."
+        },
+        {
+          "name": "eq_presets",
+          "qualname": "eq_presets",
+          "signature": "eq_presets() -> dict[str, str]",
+          "line": 149,
+          "lines": 27,
+          "doc_first_line": "The equalizer's choices, by key, as VLC names its presets."
+        }
+      ],
+      "constants": {
+        "EQ_BANDS_HZ": [
+          60,
+          170,
+          310,
+          600,
+          1000,
+          3000,
+          6000,
+          12000,
+          14000,
+          16000
+        ],
+        "EQ_BAND_MAX": 20.0,
+        "EQ_BAND_MIN": -20.0,
+        "EQ_CUSTOM": "custom",
+        "EQ_OFF": "off",
+        "EQ_PREAMP_MAX": 8.0,
+        "EQ_PREAMP_MIN": -20.0,
+        "EQ_PRESETS": {
+          "flat": [
+            0.0,
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "classical": [
+            0.0,
+            [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              -7.2,
+              -7.2,
+              -7.2,
+              -9.6
+            ]
+          ],
+          "club": [
+            -6.0,
+            [
+              0.0,
+              0.0,
+              8.0,
+              5.6,
+              5.6,
+              5.6,
+              3.2,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "dance": [
+            -7.0,
+            [
+              9.6,
+              7.2,
+              2.4,
+              0.0,
+              0.0,
+              -5.6,
+              -7.2,
+              -7.2,
+              0.0,
+              0.0
+            ]
+          ],
+          "full_bass": [
+            -7.0,
+            [
+              -8.0,
+              9.6,
+              9.6,
+              5.6,
+              1.6,
+              -4.0,
+              -8.0,
+              -10.4,
+              -11.2,
+              -11.2
+            ]
+          ],
+          "full_bass_treble": [
+            -8.0,
+            [
+              7.2,
+              5.6,
+              0.0,
+              -7.2,
+              -4.8,
+              1.6,
+              8.0,
+              11.2,
+              12.0,
+              12.0
+            ]
+          ],
+          "full_treble": [
+            -9.0,
+            [
+              -9.6,
+              -9.6,
+              -9.6,
+              -4.0,
+              2.4,
+              11.2,
+              16.0,
+              16.0,
+              16.0,
+              16.8
+            ]
+          ],
+          "headphones": [
+            -8.0,
+            [
+              4.8,
+              11.2,
+              5.6,
+              -3.2,
+              -2.4,
+              1.6,
+              4.8,
+              9.6,
+              12.8,
+              14.4
+            ]
+          ],
+          "large_hall": [
+            -7.0,
+            [
+              10.4,
+              10.4,
+              5.6,
+              5.6,
+              0.0,
+              -4.8,
+              -4.8,
+              -4.8,
+              0.0,
+              0.0
+            ]
+          ],
+          "live": [
+            -5.0,
+            [
+              -4.8,
+              0.0,
+              4.0,
+              5.6,
+              5.6,
+              5.6,
+              4.0,
+              2.4,
+              2.4,
+              2.4
+            ]
+          ],
+          "party": [
+            -6.0,
+            [
+              7.2,
+              7.2,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              7.2,
+              7.2
+            ]
+          ],
+          "pop": [
+            -6.0,
+            [
+              -1.6,
+              4.8,
+              7.2,
+              8.0,
+              5.6,
+              0.0,
+              -2.4,
+              -2.4,
+              -1.6,
+              -1.6
+            ]
+          ],
+          "reggae": [
+            -4.0,
+            [
+              0.0,
+              0.0,
+              0.0,
+              -5.6,
+              0.0,
+              6.4,
+              6.4,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "rock": [
+            -7.0,
+            [
+              8.0,
+              4.8,
+              -5.6,
+              -8.0,
+              -3.2,
+              4.0,
+              8.8,
+              11.2,
+              11.2,
+              11.2
+            ]
+          ],
+          "ska": [
+            -6.0,
+            [
+              -2.4,
+              -4.8,
+              -4.0,
+              0.0,
+              4.0,
+              5.6,
+              8.8,
+              9.6,
+              11.2,
+              9.6
+            ]
+          ],
+          "soft": [
+            -7.0,
+            [
+              4.8,
+              1.6,
+              0.0,
+              -2.4,
+              0.0,
+              4.0,
+              8.0,
+              9.6,
+              11.2,
+              12.0
+            ]
+          ],
+          "soft_rock": [
+            -5.0,
+            [
+              4.0,
+              4.0,
+              2.4,
+              0.0,
+              -4.0,
+              -5.6,
+              -3.2,
+              0.0,
+              2.4,
+              8.8
+            ]
+          ],
+          "techno": [
+            -7.0,
+            [
+              8.0,
+              5.6,
+              0.0,
+              -5.6,
+              -4.8,
+              0.0,
+              8.0,
+              9.6,
+              9.6,
+              8.8
+            ]
+          ]
+        },
+        "FLAT_BANDS": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "VLC_PREAMP_NONE": 12.0,
+        "_VLC_PRESETS": {
+          "flat": [
+            12,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "classical": [
+            12,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            -7.2,
+            -7.2,
+            -7.2,
+            -9.6
+          ],
+          "club": [
+            6,
+            0,
+            0,
+            8,
+            5.6,
+            5.6,
+            5.6,
+            3.2,
+            0,
+            0,
+            0
+          ],
+          "dance": [
+            5,
+            9.6,
+            7.2,
+            2.4,
+            0,
+            0,
+            -5.6,
+            -7.2,
+            -7.2,
+            0,
+            0
+          ],
+          "full_bass": [
+            5,
+            -8,
+            9.6,
+            9.6,
+            5.6,
+            1.6,
+            -4,
+            -8,
+            -10.4,
+            -11.2,
+            -11.2
+          ],
+          "full_bass_treble": [
+            4,
+            7.2,
+            5.6,
+            0,
+            -7.2,
+            -4.8,
+            1.6,
+            8,
+            11.2,
+            12,
+            12
+          ],
+          "full_treble": [
+            3,
+            -9.6,
+            -9.6,
+            -9.6,
+            -4,
+            2.4,
+            11.2,
+            16,
+            16,
+            16,
+            16.8
+          ],
+          "headphones": [
+            4,
+            4.8,
+            11.2,
+            5.6,
+            -3.2,
+            -2.4,
+            1.6,
+            4.8,
+            9.6,
+            12.8,
+            14.4
+          ],
+          "large_hall": [
+            5,
+            10.4,
+            10.4,
+            5.6,
+            5.6,
+            0,
+            -4.8,
+            -4.8,
+            -4.8,
+            0,
+            0
+          ],
+          "live": [
+            7,
+            -4.8,
+            0,
+            4,
+            5.6,
+            5.6,
+            5.6,
+            4,
+            2.4,
+            2.4,
+            2.4
+          ],
+          "party": [
+            6,
+            7.2,
+            7.2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            7.2,
+            7.2
+          ],
+          "pop": [
+            6,
+            -1.6,
+            4.8,
+            7.2,
+            8,
+            5.6,
+            0,
+            -2.4,
+            -2.4,
+            -1.6,
+            -1.6
+          ],
+          "reggae": [
+            8,
+            0,
+            0,
+            0,
+            -5.6,
+            0,
+            6.4,
+            6.4,
+            0,
+            0,
+            0
+          ],
+          "rock": [
+            5,
+            8,
+            4.8,
+            -5.6,
+            -8,
+            -3.2,
+            4,
+            8.8,
+            11.2,
+            11.2,
+            11.2
+          ],
+          "ska": [
+            6,
+            -2.4,
+            -4.8,
+            -4,
+            0,
+            4,
+            5.6,
+            8.8,
+            9.6,
+            11.2,
+            9.6
+          ],
+          "soft": [
+            5,
+            4.8,
+            1.6,
+            0,
+            -2.4,
+            0,
+            4,
+            8,
+            9.6,
+            11.2,
+            12
+          ],
+          "soft_rock": [
+            7,
+            4,
+            4,
+            2.4,
+            0,
+            -4,
+            -5.6,
+            -3.2,
+            0,
+            2.4,
+            8.8
+          ],
+          "techno": [
+            5,
+            8,
+            5.6,
+            0,
+            -5.6,
+            -4.8,
+            0,
+            8,
+            9.6,
+            9.6,
+            8.8
+          ]
+        }
+      }
+    },
+    {
+      "module": "gridplayer.models.subtitle_style",
+      "file": "gridplayer/models/subtitle_style.py",
+      "sha256": "ff6643a8cb79ee12a1456bc4fbb843650520b172772aa7d3e6bb619aaa693c34",
+      "functions": [
+        {
+          "name": "put_style",
+          "qualname": "put_style",
+          "signature": "put_style(video, style: gridplayer.models.subtitle_style.SubtitleStyle)",
+          "line": 104,
+          "lines": 5,
+          "doc_first_line": "A style into a video's fields."
+        },
+        {
+          "name": "style_fields",
+          "qualname": "style_fields",
+          "signature": "style_fields(style: gridplayer.models.subtitle_style.SubtitleStyle) -> dict",
+          "line": 98,
+          "lines": 4,
+          "doc_first_line": "A style as a video's fields."
+        },
+        {
+          "name": "style_of",
+          "qualname": "style_of",
+          "signature": "style_of(video) -> gridplayer.models.subtitle_style.SubtitleStyle",
+          "line": 90,
+          "lines": 6,
+          "doc_first_line": "A video's style, from its fields."
+        }
+      ],
+      "constants": {
+        "EFFECT_NAMES": [
+          "outline",
+          "outline_color",
+          "shadow",
+          "shadow_color",
+          "background",
+          "background_color"
+        ],
+        "LOOK_NAMES": [
+          "size",
+          "margin",
+          "color",
+          "font",
+          "bold"
+        ],
+        "MARGIN_MAX": 500,
+        "MARGIN_MIN": 0,
+        "SIZE_MAX": 500,
+        "SIZE_MIN": 10,
+        "STYLE_FIELDS": {
+          "size": "subtitle_size",
+          "margin": "subtitle_margin",
+          "color": "subtitle_color",
+          "font": "subtitle_font",
+          "bold": "subtitle_bold",
+          "outline": "subtitle_outline",
+          "outline_color": "subtitle_outline_color",
+          "shadow": "subtitle_shadow",
+          "shadow_color": "subtitle_shadow_color",
+          "background": "subtitle_background",
+          "background_color": "subtitle_background_color"
+        }
+      }
+    },
+    {
+      "module": "gridplayer.mpv_player.audio_effects",
+      "file": "gridplayer/mpv_player/audio_effects.py",
+      "sha256": "8995a043ba6e62b8de815e9a9230fa30c93f779c991d29aba27852a02457e7de",
+      "functions": [
+        {
+          "name": "_gain_entry",
+          "qualname": "_gain_entry",
+          "signature": "_gain_entry(effects: gridplayer.models.audio_effects.AudioEffects) -> str",
+          "line": 63,
+          "lines": 5,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_preamp",
+          "qualname": "_preamp",
+          "signature": "_preamp(effects: gridplayer.models.audio_effects.AudioEffects) -> str",
+          "line": 70,
+          "lines": 2,
+          "doc_first_line": ""
+        },
+        {
+          "name": "effect_filters",
+          "qualname": "effect_filters",
+          "signature": "effect_filters(effects: gridplayer.models.audio_effects.AudioEffects, abilities) -> list[str]",
+          "line": 74,
+          "lines": 21,
+          "doc_first_line": "The chain's entries, in VLC's order: equalizer, levelling, night;"
+        },
+        {
+          "name": "eq_commands",
+          "qualname": "eq_commands",
+          "signature": "eq_commands(was: gridplayer.models.audio_effects.AudioEffects, now: gridplayer.models.audio_effects.AudioEffects) -> list[tuple] | None",
+          "line": 97,
+          "lines": 23,
+          "doc_first_line": "The af-commands that take the equalizer from one to the other where"
+        },
+        {
+          "name": "unavailable_effects",
+          "qualname": "unavailable_effects",
+          "signature": "unavailable_effects(abilities) -> frozenset[str]",
+          "line": 49,
+          "lines": 12,
+          "doc_first_line": "The effects, by their names in AudioEffects, this libmpv can't do"
+        }
+      ],
+      "constants": {
+        "EQ_BANDS_HZ": [
+          60,
+          170,
+          310,
+          600,
+          1000,
+          3000,
+          6000,
+          12000,
+          14000,
+          16000
+        ],
+        "EQ_LABEL": "gp-eq",
+        "NEEDED_FILTERS": {
+          "levelling": [
+            "dynaudnorm"
+          ],
+          "is_night_mode": [
+            "acompressor"
+          ],
+          "eq_preset": [
+            "firequalizer",
+            "volume"
+          ]
+        },
+        "PREAMP_LABEL": "gp-preamp",
+        "_EQ_TARGET": "Parsed_firequalizer_0",
+        "_LEVELLING": {
+          "light": "dynaudnorm=f=500:g=31:r=0.1:m=4",
+          "strong": "dynaudnorm=f=150:g=15:r=0.1:m=10"
+        },
+        "_NIGHT": "acompressor=threshold=-30dB:ratio=6:knee=6:attack=20:release=250:makeup=4",
+        "_PREAMP_TARGET": "Parsed_volume_0"
+      }
+    },
+    {
+      "module": "gridplayer.mpv_player.subtitles",
+      "file": "gridplayer/mpv_player/subtitles.py",
+      "sha256": "b7c305aeb0762e84873d9864369339a385fc1ea39b857b1ae68c547e5272635c",
+      "functions": [
+        {
+          "name": "_with_opacity",
+          "qualname": "_with_opacity",
+          "signature": "_with_opacity(color: str, opacity: int) -> str",
+          "line": 160,
+          "lines": 4,
+          "doc_first_line": "As mpv spells a colour that isn't solid: \"#aarrggbb\"."
+        },
+        {
+          "name": "subtitle_codepage",
+          "qualname": "subtitle_codepage",
+          "signature": "subtitle_codepage(encoding: str) -> str",
+          "line": 78,
+          "lines": 2,
+          "doc_first_line": ""
+        },
+        {
+          "name": "subtitle_limits",
+          "qualname": "subtitle_limits",
+          "signature": "subtitle_limits(option_info) -> gridplayer.mpv_player.subtitles.SubtitleLimits",
+          "line": 66,
+          "lines": 10,
+          "doc_first_line": "Going by python-mpv's MPV.option_info, which says None for no such option."
+        },
+        {
+          "name": "subtitle_options",
+          "qualname": "subtitle_options",
+          "signature": "subtitle_options(style: gridplayer.models.subtitle_style.SubtitleStyle, view: gridplayer.mpv_player.subtitles.SubtitleView, limits: gridplayer.mpv_player.subtitles.SubtitleLimits = SubtitleLimits(has_outline_options=True, has_border_style=True, largest_side_margin=inf)) -> dict[str, str]",
+          "line": 111,
+          "lines": 47,
+          "doc_first_line": "Everything mpv is to be told, so that going back to a default gets there too."
+        },
+        {
+          "name": "subtitle_view",
+          "qualname": "subtitle_view",
+          "signature": "subtitle_view(source, source_size: tuple[int, int], frame_size: tuple[int, int], full_height: int) -> gridplayer.mpv_player.subtitles.SubtitleView",
+          "line": 82,
+          "lines": 27,
+          "doc_first_line": "For a placement's source, of a picture this size in those pixels, drawn in a"
+        }
+      ],
+      "constants": {
+        "BACKGROUND_OPACITY": 255,
+        "SHADOW_OPACITY": 128,
+        "_FONT_DEFAULT": "sans-serif",
+        "_FONT_SIZE": 50,
+        "_LEAST_SIZE": 0.1,
+        "_MARGIN_BOTTOM": 34,
+        "_MARGIN_SIDES": 25,
+        "_NO_COLOR": "#00000000",
+        "_OUTLINE_SIZES": {
+          "none": 0,
+          "thin": 1,
+          "normal": 2,
+          "thick": 3
+        },
+        "_SEVEN_BIT_ENCODINGS": [
+          "ISO-2022-CN-EXT",
+          "ISO-2022-JP-2",
+          "ISO-2022-KR"
+        ],
+        "_SHADOW_OFFSET": 2.5,
+        "_VIRTUAL_HEIGHT": 720
+      }
+    },
+    {
+      "module": "gridplayer.mpv_player.player",
+      "file": "gridplayer/mpv_player/player.py",
+      "sha256": "e582c436f01d80d8e651a71e9a5524fa74b0f2d0570d6e5a75b263cac1ca434a",
+      "functions": [
+        {
+          "name": "_audio_track",
+          "qualname": "_audio_track",
+          "signature": "_audio_track(track: dict) -> gridplayer.vlc_player.static.AudioTrack",
+          "line": 2745,
+          "lines": 9,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_chapters",
+          "qualname": "_chapters",
+          "signature": "_chapters(listed: list | None) -> tuple[gridplayer.models.chapter.Chapter, ...]",
+          "line": 2676,
+          "lines": 5,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_cur_track_id",
+          "qualname": "_cur_track_id",
+          "signature": "_cur_track_id(selected: int | None, tracks: dict) -> int | None",
+          "line": 2667,
+          "lines": 7,
+          "doc_first_line": "None where there's nothing of the kind, as opposed to it being switched off."
+        },
+        {
+          "name": "_effects_shader_file",
+          "qualname": "_effects_shader_file",
+          "signature": "_effects_shader_file(picture: gridplayer.models.video_picture.VideoPicture) -> str | None",
+          "line": 316,
+          "lines": 30,
+          "doc_first_line": "Where the shader of the picture's effects is, None for none. mpv reads"
+        },
+        {
+          "name": "_flip_shader_file",
+          "qualname": "_flip_shader_file",
+          "signature": "_flip_shader_file(flip: tuple[bool, bool]) -> str | None",
+          "line": 293,
+          "lines": 15,
+          "doc_first_line": "Where the shader is: mpv only reads them from a file. Written each time, it"
+        },
+        {
+          "name": "_has_pipewire_server",
+          "qualname": "_has_pipewire_server",
+          "signature": "_has_pipewire_server() -> bool",
+          "line": 198,
+          "lines": 13,
+          "doc_first_line": "Whether PipeWire's socket is there, looked for where its library does."
+        },
+        {
+          "name": "_is_still",
+          "qualname": "_is_still",
+          "signature": "_is_still(track_list, media: gridplayer.vlc_player.static.Media, uri: str, duration) -> bool",
+          "line": 2708,
+          "lines": 22,
+          "doc_first_line": "A still picture, not a video: its one picture mpv marks an image (not a"
+        },
+        {
+          "name": "_linux_audio_outputs",
+          "qualname": "_linux_audio_outputs",
+          "signature": "_linux_audio_outputs() -> tuple[str, ...]",
+          "line": 187,
+          "lines": 9,
+          "doc_first_line": "Those, PipeWire's left out with no PipeWire server to be had. Giving up on"
+        },
+        {
+          "name": "_mpv_log_level",
+          "qualname": "_mpv_log_level",
+          "signature": "_mpv_log_level(log_level: int) -> str",
+          "line": 2643,
+          "lines": 5,
+          "doc_first_line": "What mpv's asked to say for an app's log level: its errors at least, kept for"
+        },
+        {
+          "name": "_params_sar",
+          "qualname": "_params_sar",
+          "signature": "_params_sar(params: dict) -> tuple[int, int] | None",
+          "line": 2683,
+          "lines": 12,
+          "doc_first_line": "How wide the pixels are for their height, as a fraction of the sizes."
+        },
+        {
+          "name": "_path_of",
+          "qualname": "_path_of",
+          "signature": "_path_of(uri: str) -> str",
+          "line": 2650,
+          "lines": 5,
+          "doc_first_line": "What mpv is to be given for a subtitle file: asked for a VobSub index by its"
+        },
+        {
+          "name": "_pixels",
+          "qualname": "_pixels",
+          "signature": "_pixels(size: tuple[int, int] | None) -> int | None",
+          "line": 604,
+          "lines": 2,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_placing_options",
+          "qualname": "_placing_options",
+          "signature": "_placing_options(placed: gridplayer.mpv_player.player.WindowPicture, dims: tuple[int, int]) -> dict[str, str]",
+          "line": 391,
+          "lines": 27,
+          "doc_first_line": "mpv's options for it, its picture at its own size from the top left corner"
+        },
+        {
+          "name": "_screenshot_image",
+          "qualname": "_screenshot_image",
+          "signature": "_screenshot_image(result) -> PyQt6.QtGui.QImage | None",
+          "line": 360,
+          "lines": 14,
+          "doc_first_line": "screenshot-raw's picture, its own copy, as mpv gives it: blue, green, red and"
+        },
+        {
+          "name": "_subtitle_track",
+          "qualname": "_subtitle_track",
+          "signature": "_subtitle_track(track: dict) -> gridplayer.vlc_player.static.SubtitleTrack",
+          "line": 2756,
+          "lines": 11,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_track_channels",
+          "qualname": "_track_channels",
+          "signature": "_track_channels(tracks: dict, track_id: int | None) -> int",
+          "line": 2661,
+          "lines": 4,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_track_option",
+          "qualname": "_track_option",
+          "signature": "_track_option(track_id: int) -> str",
+          "line": 2657,
+          "lines": 2,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_track_sar",
+          "qualname": "_track_sar",
+          "signature": "_track_sar(track: dict) -> tuple[int, int] | None",
+          "line": 2697,
+          "lines": 9,
+          "doc_first_line": ""
+        },
+        {
+          "name": "_video_track",
+          "qualname": "_video_track",
+          "signature": "_video_track(track: dict) -> gridplayer.vlc_player.static.VideoTrack",
+          "line": 2732,
+          "lines": 11,
+          "doc_first_line": ""
+        },
+        {
+          "name": "audio_chain",
+          "qualname": "audio_chain",
+          "signature": "audio_chain(mode: gridplayer.params.static.AudioChannelMode, track_channels: int, effects: gridplayer.models.audio_effects.AudioEffects | None = None) -> dict",
+          "line": 420,
+          "lines": 31,
+          "doc_first_line": "The options that make a channel mode out of a track with this many channels,"
+        },
+        {
+          "name": "calc_fit_size",
+          "qualname": "calc_fit_size",
+          "signature": "calc_fit_size(size: tuple[int, int], box: tuple[int, int] | None) -> tuple[int, int]",
+          "line": 608,
+          "lines": 13,
+          "doc_first_line": "A picture this size fitted into a box, no bigger than it is."
+        },
+        {
+          "name": "devices_of_first_output",
+          "qualname": "devices_of_first_output",
+          "signature": "devices_of_first_output(listed, outputs=None) -> tuple[gridplayer.models.audio_device.AudioDevice, ...]",
+          "line": 2578,
+          "lines": 25,
+          "doc_first_line": "The ways out of the machine of the first output that has any, in the order"
+        }
+      ],
+      "constants": {
+        "DISABLED": 51,
+        "DISABLED_TRACK": -1,
+        "FAST": {
+          "scale": "bilinear",
+          "dscale": "bilinear",
+          "dither": "no",
+          "correct-downscaling": "no",
+          "linear-downscaling": "no",
+          "sigmoid-upscaling": "no",
+          "hdr-compute-peak": "no",
+          "allow-delayed-peak-detect": "yes"
+        },
+        "MILLISECONDS": "qint64",
+        "TIME_REPORT_MS": 200,
+        "VOLUME_MAXIMUMS": [
+          100,
+          150,
+          200
+        ],
+        "_ANY_SEGMENT_LINK": "extension_picky=0,allowed_segment_extensions=ALL",
+        "_AUDIO_DEVICES_KEPT_S": 5,
+        "_AUDIO_DEVICES_WAIT_S": 5,
+        "_BUILT_IN_SCRIPTS": [
+          "ytdl",
+          "load-stats-overlay",
+          "load-console",
+          "load-auto-profiles",
+          "load-commands",
+          "load-select",
+          "load-positioning",
+          "load-context-menu"
+        ],
+        "_CHANNEL_PANS": {
+          "rstereo": "c0=c1|c1=c0",
+          "left": "c0=c0|c1=c0",
+          "right": "c0=c1|c1=c1",
+          "mono": "c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"
+        },
+        "_DEGREES": {
+          "rotate_90": 90,
+          "rotate_180": 180,
+          "rotate_270": 270
+        },
+        "_EFFECTS_SHADER_KEPT_S": 86400,
+        "_EFFECTS_SHADER_PREFIX": "mpv_effects_",
+        "_FAILURE_REASON_WAIT_S": 0.1,
+        "_FLIP_COORDS": {
+          "(True, False)": [
+            "1.0 - HOOKED_pos.x",
+            "HOOKED_pos.y"
+          ],
+          "(False, True)": [
+            "HOOKED_pos.x",
+            "1.0 - HOOKED_pos.y"
+          ]
+        },
+        "_FLIP_FILTERS": {
+          "(True, False)": "lavfi=[hflip]",
+          "(False, True)": "lavfi=[vflip]"
+        },
+        "_FLIP_SHADER": "//!HOOK OUTPUT\n//!BIND HOOKED\nvec4 hook() {{ return HOOKED_tex(vec2({}, {})); }}\n",
+        "_FROM_STEREO": "format=channels=stereo,lavfi=[pan=stereo|{}]",
+        "_HEADER_OPTIONS": {
+          "user-agent": "user-agent",
+          "referer": "referrer"
+        },
+        "_HWDEC_TO_CPU": "auto-copy",
+        "_LINUX_AUDIO_OUTPUTS": [
+          "pulse",
+          "pipewire",
+          "alsa"
+        ],
+        "_LOG_LEVEL_OF_MPVS": {
+          "fatal": 50,
+          "error": 40,
+          "warn": 30,
+          "info": 20
+        },
+        "_LOG_LINES_KEPT": 20,
+        "_MPV_LOG_LEVELS": {
+          "10": "v",
+          "20": "info",
+          "30": "warn"
+        },
+        "_NEXT_FRAME_S": 0.006,
+        "_OLD_CONSOLE": "load-osd-console",
+        "_ONE_CHANNEL_UP": "rematrix_volume=1.41421356",
+        "_REFUSED_MODES": [],
+        "_ROOM_FILE": "hrtfs/dodeca_and_7channel_3DSL_HRTF.sofa",
+        "_ROOM_FILTER": "lavfi=[sofalizer=sofa={}:gain=8.1:lfegain=3]",
+        "_SKIP_FRAMES": {
+          "True": "nonref",
+          "False": "default"
+        },
+        "_STEP_GIVE_UP_S": 5,
+        "_SYSTEM_DEVICE": "auto",
+        "_TURNS": {
+          "rotate_90": 90,
+          "rotate_180": 180,
+          "rotate_270": 270,
+          "transpose": 90,
+          "antitranspose": 90
+        },
+        "_TURN_FILTERS": {
+          "90": "lavfi=[transpose=clock]",
+          "180": "lavfi=[hflip,vflip]",
+          "270": "lavfi=[transpose=cclock]"
+        }
+      }
+    },
+    {
+      "module": "gridplayer.params.subtitle_style",
+      "file": "gridplayer/params/subtitle_style.py",
+      "sha256": "3b5f77cf8bb5091f147345ba8d5cc0e2a3b4746a425b3ee969ee2fff645eef39",
+      "functions": [
+        {
+          "name": "_vlc_color",
+          "qualname": "_vlc_color",
+          "signature": "_vlc_color(color: str) -> int",
+          "line": 58,
+          "lines": 2,
+          "doc_first_line": ""
+        },
+        {
+          "name": "hex_digits",
+          "qualname": "hex_digits",
+          "signature": "hex_digits(color: str) -> str | None",
+          "line": 62,
+          "lines": 8,
+          "doc_first_line": "The six digits of a colour, None if it isn't one."
+        },
+        {
+          "name": "vlc_values",
+          "qualname": "vlc_values",
+          "signature": "vlc_values(style: 'SubtitleStyle') -> dict[str, bool | int | str]",
+          "line": 38,
+          "lines": 18,
+          "doc_first_line": "What VLC is told for a style, by its variable: all of it."
+        }
+      ],
+      "constants": {
+        "BACKGROUND_OPACITY": 255,
+        "OUTLINE_THICKNESS": {
+          "none": 0,
+          "thin": 2,
+          "normal": 4,
+          "thick": 6
+        },
+        "SHADOW_OPACITY": 128,
+        "TRANSPARENT": 0,
+        "TYPE_CHECKING": false
+      }
+    }
+  ],
+  "recorded_functions": {
+    "audio": [
+      "gridplayer.mpv_player.audio_effects.effect_filters(effects, abilities) -> list[str]",
+      "gridplayer.mpv_player.audio_effects.eq_commands(was, now) -> list[tuple] | None",
+      "gridplayer.mpv_player.audio_effects.unavailable_effects(abilities) -> frozenset[str]",
+      "gridplayer.mpv_player.player.audio_chain(mode, track_channels, effects) -> dict",
+      "gridplayer.models.audio_effects.AudioEffects.{with_preset,with_setting,with_band,with_preamp}"
+    ],
+    "subtitle": [
+      "gridplayer.mpv_player.subtitles.subtitle_view(source, source_size, frame_size, full_height) -> SubtitleView",
+      "gridplayer.mpv_player.subtitles.subtitle_options(style, view, limits) -> dict[str, str]",
+      "gridplayer.mpv_player.subtitles.subtitle_limits(option_info) -> SubtitleLimits",
+      "gridplayer.mpv_player.subtitles.subtitle_codepage(encoding) -> str",
+      "gridplayer.models.subtitle_style.SubtitleStyle validators (size/margin clamp, colour normalisation)"
+    ]
+  },
+  "not_recorded": [
+    "live libmpv playback / af-command delivery (only the command tuples are recorded)",
+    "VLC HRTF file discovery on this machine (injected as a fixed fake path)"
+  ]
+}
