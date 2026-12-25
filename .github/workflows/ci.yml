@@ -53,6 +53,8 @@ jobs:
 
       # dtolnay/rust-toolchain @ master (no releases; pinned by commit)
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
 
       # actions/cache v6.1.0 — the NSH host builds (CARGO_TARGET_DIR) and
       # the downloaded crates; keyed on the exact NSH version and the lock
