@@ -9,21 +9,30 @@
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { Button } from "../ui";
-import { engineAccessors, engineCommands } from "./engineStore";
+import type { EngineAccessors } from "./engineStore";
+import {
+  engineAccessors,
+  engineCommands,
+  isEnginePumpRunning,
+  startEnginePump,
+} from "./engineStore";
 
 const accessorStable = signal(false);
-const rosterCount = signal(-1);
+// Holding the accessors in a signal lets the bindings read `roster()` after
+// the store has them; the read is tracked, so the pump's write updates them.
+const accessors = signal<EngineAccessors | null>(null);
 const sessionId = signal<string | null>(null);
 const lastCall = signal("idle");
+const pumpRunning = signal(false);
 
 // The store's contract: two calls share one accessor pair. Acquired here, at
 // module scope, exactly as an app's store module would.
 void (async () => {
   const first = engineAccessors();
   const second = engineAccessors();
-  const accessors = await first;
+  const resolved = await first;
   accessorStable.set(first === second);
-  rosterCount.set(accessors.roster().sessions.length);
+  accessors.set(resolved);
 })();
 
 function record(call: string): void {
@@ -52,10 +61,18 @@ function EngineProbe() {
           {accessorStable() ? "accessor stable: true" : "accessor stable: false"}
         </Text>
         <Text testID="probe-roster" class="text-xs text-muted-foreground">
-          {`sessions: ${rosterCount()}`}
+          {`sessions: ${accessors()?.roster().sessions.length ?? -1}`}
         </Text>
         <Text testID="probe-last" class="text-xs text-foreground">
           {lastCall()}
+        </Text>
+        <Text testID="probe-pump" class="text-xs text-muted-foreground">
+          {pumpRunning() ? "pump running" : "pump idle"}
+        </Text>
+        <Text testID="probe-shutdown" class="text-xs text-muted-foreground">
+          {accessors()?.roster().shuttingDown
+            ? "engine shutting down"
+            : "engine accepting"}
         </Text>
 
         <View class="flex-row flex-wrap items-center gap-2">
@@ -155,6 +172,17 @@ function EngineProbe() {
             }}
           >
             <Text>End: pause</Text>
+          </Button>
+          <Button
+            testID="start-pump"
+            variant="secondary"
+            onPress={() => {
+              startEnginePump();
+              pumpRunning.set(isEnginePumpRunning());
+              record("pump started");
+            }}
+          >
+            <Text>Start pump</Text>
           </Button>
           <Button
             testID="close-session"

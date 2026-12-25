@@ -12,6 +12,7 @@
 // real crate's signals — empty, because no session is opened. That also proves
 // the store acquires them from the real crate exactly once.
 import { type App, expect, type OpenOptions, open, test } from "nsh/test";
+import { PlayerEngine } from "player-core";
 
 /** One recorded bridge call: the export name and its arguments. */
 interface RecordedCall {
@@ -138,4 +139,24 @@ test("transport commands address the right session with typed arguments (headles
   ]);
   // And the probe's label followed every dispatch.
   await app.waitFor("text:closed");
+});
+
+test("the pump task delivers an engine change to the accessor binding (headless)", async () => {
+  const stubs = bridgeStubs();
+  const app = await openProbe(stubs.modules);
+  if (app === null) return;
+  await app.waitFor("text:engine accepting");
+
+  // The store's pump loop: a task on the engine thread that awaits the
+  // engine's cross-thread queue and writes the roster signal. Signals are not
+  // `Send`, so this is the only sound path from a working thread to TSX.
+  await app.press("id:start-pump");
+  await app.waitFor("text:pump running");
+
+  // A real (mpv-free) engine change: the quit hook marks the engine, notifies
+  // that queue, and the accessor's binding must follow without any polling in
+  // TSX. This test is the last one in the file: the hook is process-wide.
+  PlayerEngine.shutdownNonblocking();
+  await app.waitFor("text:engine shutting down");
+  expect(app.texts()).not.toContain("engine accepting");
 });
