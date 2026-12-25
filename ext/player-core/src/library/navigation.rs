@@ -416,8 +416,15 @@ pub fn step(
 
                 state.shuffle.next(&Default::default(), &is_there)
             } else {
-                // With none played before, the one playing starts over.
-                state.shuffle.previous(&is_there)
+                // Upstream `_shuffle_step` (`list_navigator.py:220`):
+                // `key = bag.previous(exists=exists) or current` — with
+                // nothing played before (or every earlier pick gone), the
+                // item playing starts over instead of a spurious "nothing on
+                // the list".
+                state
+                    .shuffle
+                    .previous(&is_there)
+                    .or_else(|| state.current_uri().map(str::to_owned))
             };
 
             match picked {
@@ -946,6 +953,48 @@ mod tests {
             let outcome = on_end_file(&mut cell, &input, &all);
             assert_eq!(outcome.effects, expected, "{action:?}");
         }
+    }
+
+    #[test]
+    fn shuffle_previous_with_no_history_restarts_the_current_file() {
+        let all = |_: &PlayItem| true;
+        let mut cell = state(&["/media/a.mp4", "/media/b.mp4", "/media/c.mp4"]);
+        cell.end_action = VideoEndAction::ShuffleFile;
+        cell.list_index = Some(1);
+
+        // Upstream `_shuffle_step`: `bag.previous(exists=exists) or current`.
+        // Nothing was played before this file, so Previous restarts it — no
+        // warning, no other item.
+        let effects = previous_file(&mut cell, &all);
+        assert_eq!(
+            effects,
+            vec![
+                ListEffect::LoadPath {
+                    cell_id: "cell-1".to_owned(),
+                    uri: "/media/b.mp4".to_owned(),
+                    start_index: 1,
+                    is_list_item: true,
+                },
+                ListEffect::Play {
+                    cell_id: "cell-1".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn shuffle_previous_on_an_empty_list_still_says_nothing_to_play() {
+        let all = |_: &PlayItem| true;
+        let mut cell = state(&[]);
+        cell.end_action = VideoEndAction::ShuffleFile;
+
+        // No current item at all: there is nothing to restart.
+        let effects = previous_file(&mut cell, &all);
+        assert!(matches!(
+            effects.as_slice(),
+            [ListEffect::Notify { code, message, .. }]
+                if code == "no-next-file" && message == "Nothing on the list to play"
+        ));
     }
 
     #[test]
