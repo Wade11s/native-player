@@ -406,6 +406,43 @@ fn volume_respects_the_cap_without_destroying_the_request() {
 }
 
 #[test]
+fn a_volume_the_default_mpv_ceiling_would_reject_reaches_the_backend() {
+    // H-1's session half: with the 200 % cap the request must be sent as-is
+    // (the handle raises mpv's own 130 default `volume-max`, see
+    // `engine::real`), and the matching property report must not be mistaken
+    // for a user change.
+    let fixture = Fixture::new(true);
+    fixture.backend.take_calls();
+
+    fixture.session.set_volume_max(150).expect("cap 150");
+    fixture
+        .session
+        .set_volume_percent(150.0)
+        .expect("volume 150");
+    assert_eq!(
+        fixture.backend.take_calls(),
+        vec![
+            BackendCall::VolumePercent(100.0),
+            BackendCall::VolumePercent(150.0),
+        ]
+    );
+
+    // mpv echoing the played 150 % is not a change: the request stays.
+    fixture.emit(BackendEventKind::VolumePercent(150.0));
+    assert!((fixture.snapshot().volume_percent - 150.0).abs() < f64::EPSILON);
+
+    // Raising the cap keeps it, and a real external change (an mpv-side 130)
+    // is adopted because it differs from what this session plays.
+    fixture.session.set_volume_max(200).expect("cap 200");
+    assert_eq!(
+        fixture.backend.take_calls(),
+        vec![BackendCall::VolumePercent(150.0)]
+    );
+    fixture.emit(BackendEventKind::VolumePercent(130.0));
+    assert!((fixture.snapshot().volume_percent - 130.0).abs() < f64::EPSILON);
+}
+
+#[test]
 fn an_unsupported_volume_cap_is_refused_without_touching_the_backend() {
     let fixture = Fixture::new(true);
     fixture.backend.take_calls();

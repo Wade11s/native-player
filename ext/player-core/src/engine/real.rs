@@ -15,6 +15,12 @@
 //!   makes sound; a session opened with `autoplay` issues exactly one `play`
 //!   right after the load. Without it, a file would start playing before the
 //!   session had applied the mute/volume the UI shows.
+//! - **`volume-max=200` before `mpv_initialize`.** mpv's own default is 130:
+//!   a `set volume 150` is then **rejected outright**, so SPEC §6.4's 150/200 %
+//!   caps would never reach the player and the session's hold logic would
+//!   never see the level it asked for. Upstream raises it the same way
+//!   (`player.py:887-889`, `"volume_max": max(VOLUME_MAXIMUMS)`, "mpv refuses
+//!   a volume past 130% otherwise").
 //! - **No `vo` option at all.** libmpv picks its render API output when a
 //!   render context attaches (SPEC §7.2); the P0.3 bridge owns that, and a
 //!   playback handle must never end up with `vo=null`.
@@ -32,13 +38,53 @@ use std::time::Duration;
 use crate::ffi::{abi, LoadedLibmpv, MpvError, MpvEventSnapshot, MpvHandle};
 
 use super::backend::{BackendError, BackendEvent, BackendEventKind, EndFileReason, EventSink, MpvBackend};
-use super::model::{MediaSource, TrackKind, DEFAULT_MUTED, DEFAULT_VOLUME_MAX_PERCENT};
+use super::model::{MediaSource, TrackKind, DEFAULT_MUTED, DEFAULT_VOLUME_PERCENT};
 
 /// How long one `mpv_wait_event` waits before the loop re-checks the closing
 /// flag: short enough that a close never waits on mpv, long enough not to spin.
 const EVENT_WAIT_SECONDS: f64 = 0.2;
 /// The bounded wait of the SPEC §7.3.5 teardown (upstream's abandon rule).
 const STOP_WAIT: Duration = Duration::from_secs(5);
+/// mpv's `volume-max` for a playback handle: upstream's
+/// `max(VOLUME_MAXIMUMS)`, i.e. the highest cap the UI offers. With mpv's own
+/// default of 130 a 150/200 % set is rejected (verified against libmpv 0.42),
+/// so the SPEC §6.4 caps would be unreachable; a level mpv forced down would
+/// also be adopted as a user change by the session's volume observer.
+const VOLUME_MAX_OPTION_PERCENT: u16 = 200;
+
+/// Everything set **before** `mpv_initialize` — the handle's option contract.
+///
+/// Pure on purpose: the option set is exactly what mpv sees, so a unit test
+/// asserts it without libmpv and `tests/real_session.rs` proves the real
+/// library accepts it (property reads and a 150 % volume set).
+///
+/// - `keep-open=always` and `osd-level=0` mirror upstream
+///   (`player.py:880,890`): a `stop` keeps the last frame instead of clearing
+///   the output, and seek/pause never burns OSD text or a progress bar into
+///   the video.
+/// - `volume` is the default **requested** volume (the multiplier `1.0`), not
+///   the cap; `volume-max` is the highest cap, so a later `setVolumeMax(200)`
+///   is not clamped by mpv.
+pub fn pre_init_options(extra: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut options: Vec<(String, String)> = vec![
+        ("pause".to_owned(), "yes".to_owned()),
+        ("load-scripts".to_owned(), "no".to_owned()),
+        ("keep-open".to_owned(), "always".to_owned()),
+        ("osd-level".to_owned(), "0".to_owned()),
+        ("volume".to_owned(), format!("{DEFAULT_VOLUME_PERCENT}")),
+        (
+            "volume-max".to_owned(),
+            VOLUME_MAX_OPTION_PERCENT.to_string(),
+        ),
+        ("mute".to_owned(), if DEFAULT_MUTED { "yes" } else { "no" }.to_owned()),
+    ];
+    options.extend(
+        extra
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+    );
+    options
+}
 
 /// State shared with the event thread. Nothing here needs the session lock,
 /// so the event thread never competes with commands.
@@ -100,21 +146,13 @@ impl RealMpvBackend {
     ) -> Result<Arc<Self>, BackendError> {
         let library = LoadedLibmpv::load().map_err(|error| BackendError::local(error.to_string()))?;
         let library_path = library.path().to_owned();
-        // Percent strings, because every option mpv takes from us is a string;
-        // the played volume is `min(request, cap)` and the default cap is 100
-        // (SPEC §6.4).
-        let volume = format!("{DEFAULT_VOLUME_MAX_PERCENT}");
-        let mute = if DEFAULT_MUTED { "yes" } else { "no" };
-        let mut options = vec![
-            ("pause", "yes"),
-            ("load-scripts", "no"),
-            ("keep-open", "yes"),
-            ("volume", volume.as_str()),
-            ("mute", mute),
-        ];
-        options.extend_from_slice(extra_options);
+        let options = pre_init_options(extra_options);
+        let pairs: Vec<(&str, &str)> = options
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
         let handle = library
-            .create_initialized_handle(options)
+            .create_initialized_handle(pairs)
             .map_err(to_backend_error)?;
         let handle = Arc::new(handle);
 
@@ -267,7 +305,7 @@ impl MpvBackend for RealMpvBackend {
             .take()
         {
             match Arc::try_unwrap(handle) {
-                Ok(handle) => terminate_in_background(handle),
+                Ok(handle) => terminate_bounded(handle),
                 Err(handle) => {
                     // A stuck event thread still owns a reference: leave the
                     // core to it rather than destroying it underneath
@@ -293,10 +331,14 @@ impl MpvBackend for RealMpvBackend {
                 if let Some(events) = events {
                     let _ = events.join();
                 }
+                // Bounded exactly like the blocking path: a hung core is
+                // abandoned after `STOP_WAIT` instead of parking this thread
+                // (and, through the quit loop, every later session's teardown)
+                // forever (SPEC §7.3.5).
                 if let Some(handle) = handle
                     && let Ok(handle) = Arc::try_unwrap(handle)
                 {
-                    handle.terminate_destroy();
+                    terminate_bounded(handle);
                 }
             });
         match spawned {
@@ -329,7 +371,11 @@ impl RealMpvBackend {
 /// `mpv_terminate_destroy` blocks until the core is down, so it never runs on
 /// the thread that asked to close; the wait is bounded and a stuck core is
 /// logged and left to finish on its own (SPEC §7.3.5).
-fn terminate_in_background(handle: MpvHandle) {
+///
+/// Both teardown paths (blocking `shutdown` and the non-blocking quit thread)
+/// use it, so one hung core can delay the rest of the quit loop by at most
+/// `STOP_WAIT` instead of parking it forever.
+fn terminate_bounded(handle: MpvHandle) {
     let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
     let spawned = std::thread::Builder::new()
         .name("mpv-session-terminate".to_owned())
@@ -494,6 +540,54 @@ fn to_backend_error(error: MpvError) -> BackendError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::model::VOLUME_MAXIMUMS;
+
+    #[test]
+    fn the_pre_init_options_mirror_upstream_and_raise_the_volume_cap() {
+        let options = pre_init_options(&[("ao", "null")]);
+        let get = |name: &str| {
+            options
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+                .unwrap_or_else(|| panic!("the `{name}` option is missing"))
+        };
+        // H-1: without this, mpv clamps 150/200 % to its own default of 130 and
+        // the observed property would overwrite the user's request.
+        assert_eq!(get("volume-max"), "200");
+        assert_eq!(
+            VOLUME_MAX_OPTION_PERCENT,
+            *VOLUME_MAXIMUMS.iter().max().expect("a highest cap"),
+            "mpv's ceiling must cover every cap the UI offers"
+        );
+        // L-2: the initial volume is the requested default, not the cap.
+        assert_eq!(get("volume"), "100");
+        assert_eq!(DEFAULT_VOLUME_PERCENT, 100.0);
+        // M-3: upstream parity (player.py:880,890).
+        assert_eq!(get("keep-open"), "always");
+        assert_eq!(get("osd-level"), "0");
+        // The session starts paused and mpv never runs its own scripts.
+        assert_eq!(get("pause"), "yes");
+        assert_eq!(get("load-scripts"), "no");
+        // The upstream `muted = true` default.
+        assert_eq!(get("mute"), "yes");
+        // Per-run extras land last, so a test can override a default.
+        assert_eq!(get("ao"), "null");
+    }
+
+    #[test]
+    fn per_run_options_are_appended_last_so_a_caller_can_override_one() {
+        let options = pre_init_options(&[("ao", "null"), ("volume-max", "130")]);
+        // Seven defaults, then the run's own options in the order given.
+        assert_eq!(options.len(), 9);
+        assert_eq!(
+            &options[7..],
+            &[
+                ("ao".to_owned(), "null".to_owned()),
+                ("volume-max".to_owned(), "130".to_owned()),
+            ]
+        );
+    }
 
     #[test]
     fn every_end_file_reason_maps_to_the_model() {

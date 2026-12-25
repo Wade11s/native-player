@@ -27,6 +27,12 @@ pub const MAX_RATE: f64 = 12.0;
 pub const VOLUME_MAXIMUMS: [u16; 3] = [100, 150, 200];
 /// The default cap (`video_defaults/volume_max = 100`).
 pub const DEFAULT_VOLUME_MAX_PERCENT: u16 = 100;
+/// The default **requested** volume: the upstream `video_defaults/volume`
+/// multiplier `1.0` as a percent (`volume_multiplier_to_percent(1.0)`), not
+/// the cap it happens to equal today. mpv's own default `volume-max` is
+/// raised to [`VOLUME_MAXIMUMS`]' maximum at handle creation, so this value
+/// is what a new session actually plays.
+pub const DEFAULT_VOLUME_PERCENT: f64 = 100.0;
 /// The highest requested volume a UI control may ask for.
 pub const MAX_VOLUME_PERCENT: f64 = 200.0;
 /// Upstream `video_defaults/end_action`: repeat the current file.
@@ -559,6 +565,9 @@ mod tests {
     fn volume_multiplier_and_percent_are_inverse() {
         assert_eq!(volume_multiplier_to_percent(1.0), 100.0);
         assert_eq!(volume_percent_to_multiplier(100.0), 1.0);
+        // The default requested volume is the multiplier 1.0, never the cap.
+        assert_eq!(volume_multiplier_to_percent(1.0), DEFAULT_VOLUME_PERCENT);
+        assert_eq!(volume_percent_to_multiplier(DEFAULT_VOLUME_PERCENT), 1.0);
         assert!((volume_percent_to_multiplier(2.0) - 0.02).abs() < f64::EPSILON);
         assert!((volume_multiplier_to_percent(0.5) - 50.0).abs() < f64::EPSILON);
     }

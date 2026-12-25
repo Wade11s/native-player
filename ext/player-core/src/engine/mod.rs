@@ -48,8 +48,8 @@ pub use model::{
     clamp_rate, volume_multiplier_to_percent, volume_percent_to_multiplier, BackendError,
     MediaSource, PlaybackState, SessionError, SessionSnapshot, SessionStatus, TrackKind,
     VideoEndAction, DEFAULT_END_ACTION, DEFAULT_MUTED, DEFAULT_RATE, DEFAULT_VOLUME_MAX_PERCENT,
-    MAX_RATE, MAX_VOLUME_PERCENT, MIN_RATE, VOLUME_MAXIMUMS,
+    DEFAULT_VOLUME_PERCENT, MAX_RATE, MAX_VOLUME_PERCENT, MIN_RATE, VOLUME_MAXIMUMS,
 };
 pub use queue::{EventQueue, EventWait};
-pub use real::RealMpvBackend;
+pub use real::{pre_init_options, RealMpvBackend};
 pub use session::{DirtyNotifier, PlayerSession, POSITION_REPORT_INTERVAL};

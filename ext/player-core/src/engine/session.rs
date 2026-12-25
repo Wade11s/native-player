@@ -31,7 +31,8 @@ use super::backend::{BackendEvent, BackendEventKind, EndFileReason, EventSink, M
 use super::model::{
     clamp_rate, is_valid_volume_max, volume_multiplier_to_percent, MediaSource, PlaybackState,
     SessionError, SessionSnapshot, SessionStatus, TrackKind, VideoEndAction, DEFAULT_END_ACTION,
-    DEFAULT_MUTED, DEFAULT_RATE, DEFAULT_VOLUME_MAX_PERCENT, MAX_VOLUME_PERCENT,
+    DEFAULT_MUTED, DEFAULT_RATE, DEFAULT_VOLUME_MAX_PERCENT, DEFAULT_VOLUME_PERCENT,
+    MAX_VOLUME_PERCENT,
 };
 
 /// The GUI-facing position report cadence while playing (upstream
@@ -186,7 +187,7 @@ impl PlayerSession {
                 published_position_ms: 0,
                 duration_ms: 0,
                 rate: DEFAULT_RATE,
-                volume_percent: volume_multiplier_to_percent(1.0),
+                volume_percent: DEFAULT_VOLUME_PERCENT,
                 volume_max_percent: DEFAULT_VOLUME_MAX_PERCENT,
                 muted: DEFAULT_MUTED,
                 end_action: DEFAULT_END_ACTION,

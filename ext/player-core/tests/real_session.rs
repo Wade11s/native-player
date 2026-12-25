@@ -153,9 +153,14 @@ fn a_real_file_loads_reports_its_duration_and_closes_without_hanging() {
     wait_until("the file to load", || {
         session.snapshot().status == SessionStatus::Ready
     });
-    let snapshot = session.snapshot();
     // The backend initializes with `pause=yes`, so libmpv itself reports the
-    // paused state: the session reflects the player, not a wish.
+    // paused state: the session reflects the player, not a wish. The report is
+    // an observed-property event, so wait for it instead of racing
+    // `file-loaded` (mpv may deliver the initial observation after it).
+    wait_until("the paused state", || {
+        session.snapshot().playback == PlaybackState::Paused
+    });
+    let snapshot = session.snapshot();
     assert_eq!(snapshot.playback, PlaybackState::Paused, "loaded paused");
     assert!(snapshot.error.is_none(), "{:?}", snapshot.error);
     wait_until("the duration", || session.snapshot().duration_ms > 0);
@@ -239,6 +244,64 @@ fn playing_publishing_and_seeking_work_on_the_real_core() {
         "a playing session must close within the 5 s abandon rule"
     );
     assert!(!backend.is_alive());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_handle_contract_raises_mpvs_volume_ceiling_and_matches_upstream() {
+    if !libmpv_available("the_handle_contract_raises_mpvs_volume_ceiling_and_matches_upstream") {
+        return;
+    }
+    let dir = scratch_dir("options");
+    let media = dir.join("clip.wav");
+    write_test_wav(&media);
+
+    // Exactly the option set the adapter initializes a playback handle with.
+    let library = LoadedLibmpv::load().expect("libmpv");
+    let options = player_core::engine::pre_init_options(&[("ao", "null"), ("vo", "null")]);
+    let pairs: Vec<(&str, &str)> = options
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let handle = library
+        .create_initialized_handle(pairs)
+        .expect("initialize the handle");
+
+    // H-1: without this mpv's own default of 130 stands and a 150 % set is
+    // rejected outright ("error running command"), so the user's volume never
+    // reaches the player. L-2/M-3: the requested default and upstream's
+    // osd/keep-open choices are what mpv actually holds.
+    assert_eq!(
+        handle.get_property_f64("volume-max").expect("volume-max"),
+        200.0
+    );
+    assert_eq!(
+        handle.get_property_f64("volume").expect("volume"),
+        100.0
+    );
+    assert_eq!(handle.get_property_i64("osd-level").expect("osd-level"), 0);
+    assert_eq!(
+        handle.get_property_string("keep-open").expect("keep-open"),
+        "always"
+    );
+
+    // A file gives mpv the audio chain a volume set needs; then 150 % (above
+    // mpv's 130 default) must be accepted and read back unchanged.
+    handle
+        .command(&["loadfile", &media.to_string_lossy(), "replace"])
+        .expect("loadfile");
+    wait_until("the file to load", || {
+        handle
+            .get_property_f64("duration")
+            .is_ok_and(|duration| duration > 0.0)
+    });
+    handle.command(&["set", "volume", "150"]).expect("a 150 % volume set");
+    assert_eq!(
+        handle.get_property_f64("volume").expect("volume"),
+        150.0,
+        "the played volume is the requested 150 %, not a clamped 130"
+    );
+    drop(handle);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
