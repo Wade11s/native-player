@@ -30,7 +30,13 @@
    cell's place is its `style.left`/`top`/`width`/`height`. A layout swap moves
    the same views; it never remounts a `gpuView`, which is what keeps a cell's
    renderer (and its IOSurface) alive through a rearrangement.
-4. **The drag gesture is NSH's own drag system** (`dragValue` on the tile and
+4. **Cells jump to their new places; they do not glide.** Upstream slides a
+   changed cell 170 ms (`utils/layout/cell_layout.py:13` `GLIDE_MS`). P1.4
+   applies the new rectangles at once, so a swap is provably a style-only
+   change (and the `gpuView` identity test can read the frames either side).
+   NSH's `View.animateLayout` can add the glide as motion polish in P2.x; the
+   motion inventory belongs in `DESIGN.md`, which issue #10 does not own.
+5. **The drag gesture is NSH's own drag system** (`dragValue` on the tile and
    on the divider hit target, `onDragOver`/`onDrop` on the surface), which SPEC
    §9.3 asks for and which owns Escape: a cancelled drag delivers
    `onDragLeave`, where a divider's weights are restored. NSH 0.10.1 does
@@ -40,25 +46,25 @@
    pure state machine in `src/features/grid/dragController.ts` documents
    upstream's rule and is used for the click/double-click path, hover zones and
    the insert/replace decision.
-5. **Dividers are focusable adjusters.** Their hit target is 8 pt thick,
+6. **Dividers are focusable adjusters.** Their hit target is 8 pt thick,
    centred on the line (`DIVIDER_HIT_THICKNESS`), the pointer takes a line
    within 4 pt of it (upstream `LINE_REACH`), and a focused divider moves with
    the arrow keys by 8 pt.
-6. **Single Mode saves and restores the layout exactly.** Entering snapshots
+7. **Single Mode saves and restores the layout exactly.** Entering snapshots
    the whole grid state (fields, cell spans, order, weights, strip share);
    leaving restores that snapshot verbatim. Upstream re-lays the untouched
    `GridState` out instead; the snapshot makes the guarantee testable (the test
    asserts deep equality of the before/after snapshots).
-7. **Unsupported modes round-trip.** `free` and `mosaic` (Phase 3.1) open as
+8. **Unsupported modes round-trip.** `free` and `mosaic` (Phase 3.1) open as
    an `auto_cols` grid with a visible notice, while the original `mode` string
    and every unknown key of the `.gpls` grid state are preserved and written
    back on save.
-8. **Fit Shapes is implemented, its tilt controls are not.** `auto_shapes`
+9. **Fit Shapes is implemented, its tilt controls are not.** `auto_shapes`
    gets upstream's line choice, justified tiles and `fit_to` (all 7 upstream
    reference cases pass), so no fallback notice is needed. The hand-set tile
    sizes (`sizes`) and Reorder to Fit (`is_reordered`) are P2.3's; they stay in
    the round-trip untouched.
-9. **A Fixed grid too small for the videos keeps them.** Videos that do not fit
+10. **A Fixed grid too small for the videos keeps them.** Videos that do not fit
    stay in `video_order` with a `fixed_grid_overflow` notice, instead of being
    closed as upstream does after a confirmation dialog there is no place for
    yet. Going back to an Auto mode shows them again.
