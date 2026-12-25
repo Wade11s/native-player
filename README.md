@@ -14,6 +14,7 @@ Inspired by — and behaviorally compatible with local playback features of — 
 | Pinned Master Tracking Issue | [#1 — Implementation Roadmap](https://github.com/Wade11s/native-player/issues/1) |
 | GitHub Milestones | [All Milestones](https://github.com/Wade11s/native-player/milestones) |
 | SPEC Sub-issue Index | [SPEC §13.2](docs/SPEC.md#132-sub-issue-index) |
+| Agent & Execution Rules (models, testing, review, auto-merge) | [`AGENTS.md`](AGENTS.md) |
 
 ## Scope at a Glance
 

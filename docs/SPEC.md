@@ -1,12 +1,12 @@
 # NativePlayer Specification
 
-- **Status**: Approved scope baseline for phased implementation
+- **Status**: Approved scope baseline for phased implementation. Binding execution/agent/testing rules live in [`AGENTS.md`](../AGENTS.md) (owner-confirmed pre-work decisions); where older text in this SPEC or sub-issues differs on verification mechanics, `AGENTS.md` and §11 govern.
 - **Platform**: macOS only (Apple Silicon `arm64` primary target; Intel/universal2 optional in Phase 3)
 - **Media scope**: Local video and audio files, local folders (per-cell rotation), and local media lists. **No streaming or online URL resolution in v1.**
 - **UI / app framework**: Native Shell (NSH) **mixed mode** — TypeScript/TSX screens running in NSH's native runtime (QuickJS) plus a Rust `nshm` crate under `ext/`
 - **Playback engine**: libmpv via dynamically loaded C client API (`client.h` + `render.h`), rendered into NSH `gpuView` (`wgpu`) surfaces
 - **License**: GPL-3.0-or-later (see [`LICENSE`](../LICENSE))
-- **Upstream reference**: [`vzhd1701/gridplayer`](https://github.com/vzhd1701/gridplayer) (GPL-3.0-or-later). This specification was researched against master commit `0d39520` (`v0.7.0` release era, version string `0.7.0` dated 2026-12-19). Implementation parity baselines must pin a specific upstream tag/commit for golden tests.
+- **Upstream reference**: [`vzhd1701/gridplayer`](https://github.com/vzhd1701/gridplayer) (GPL-3.0-or-later). This specification was researched against master commit `0d395209d6a59a98c64019ab0fbe92d147602f83` (`v0.7.0` release era, version string `0.7.0` dated 2026-12-19). Implementation parity baselines pin this exact full commit hash for golden tests (recorded in `scripts/parity/baseline.json`).
 - **Issue tracking**: [Pinned Tracking Issue #1](https://github.com/Wade11s/native-player/issues/1), [GitHub Milestones](https://github.com/Wade11s/native-player/milestones), and [§13](#13-milestones-issues-and-phase-exit-gates).
 
 ---
@@ -892,7 +892,7 @@ Inventory and phase:
 
 ### 9.9 Motion inventory, accessibility, and keyboard rules
 
-- Every screen's `DESIGN.md` motion inventory lists: state change, native NSH tool (style transition, `LayoutAnimation`, motion/keyframe, `AnimatedValue`, gesture-driven binding), motion token duration/easing/distance, and reduced-motion fallback. Verified line-by-line in running app (`nsh run --target macos`), with light and dark screenshots run through NSH Design Guides finishing checklist (radius, typography, spacing, alignment, color/token use, hover, pressed, disabled/loading states, motion).
+- Every screen's `DESIGN.md` motion inventory lists: state change, native NSH tool (style transition, `LayoutAnimation`, motion/keyframe, `AnimatedValue`, gesture-driven binding), motion token duration/easing/distance, and reduced-motion fallback. Verified line-by-line using headless `nsh test` and native off-screen runs (`nsh test --target macos --headless` with `app.screenshot(path)` — never occupying the user's screen and never using `agent-desktop`), with light and dark off-screen screenshots run through NSH Design Guides finishing checklist (radius, typography, spacing, alignment, color/token use, hover, pressed, disabled/loading states, motion).
 - Overlay motion specifics: fade uses opacity style transition with `duration-fast`/`overlay-fade` token; spinner uses native rotation animation (NSH animated rotation style) or `motions` loop paused when reduced motion; play/pause icon swap crossfades quickly or swaps cleanly without jump; volume bar hover/press uses token transition.
 - Accessibility:
   - All actions work by keyboard (Tab order into dialogs, arrow keys in radio groups/tabs/menus where native controls provide it, Enter/Space to activate, Escape to close/cancel overlays).
@@ -1000,26 +1000,52 @@ Implemented in Rust `platform/macos/media_session.rs` with `MediaPlayer.framewor
 
 ## 11. Testing, Parity, and Performance Specification
 
-### 11.1 Local verification loop and headless boundaries
+### 11.1 Local verification loop, headless modes, and `e2e` tiers
 
-Every PR touching code runs locally (and in CI from Phase 3.8 onward, optionally basic PR CI earlier — allowed to add a fast check workflow at any time):
+Owner-confirmed testing policy (see `AGENTS.md` §4): **NSH built-in `nsh test` in headless mode first; `e2e` second; `agent-desktop` (and all physical mouse/keyboard desktop automation) strictly forbidden.** All routine verification runs headless or with windows kept off-screen, so it **never occupies the user's display or steals keyboard focus** and can run at any time without asking.
 
-- **TSX/NSH loop** (run in repo root):
-  - `nsh check` — TypeScript type check against generated `.nsh/types` declarations from `player-core`. Passing `check` alone is insufficient (it doesn't catch all bundler checks).
-  - `nsh build` — bundler validation (catches invalid Tailwind static classes reported as warnings, bundle errors, `.nsh/types` mismatches; treat new warnings as findings).
-  - `nsh test` — headless UI and unit tests (`*.test.tsx`).
-  - `nsh run --target macos` — real AppKit window verification for anything visible or native.
-- **Rust loop**: `cargo test` and `cargo check --all-targets` inside `ext/player-core` (note `nsh test` also compiles/runs `cargo test` in mixed mode per `mixed.md` loop, running pure `cargo test` directly gives fastest inner loop).
-- **Headless boundaries** (verified from generated NSH runner code on this machine):
-  - `nsh test` launches `nsh_testing::runner(vec![nsh_base::registry(), ...crate registries...], None)` — it links Rust `#[module]` functions and components and registers their `Registry` UI sets, **but does not mount AppKit windows or render `gpuView` IOSurface layers to a screen**. `#[native_components]` native NSViews are also not displayed in headless `nsh test` (unregistered/empty in headless).
-  - Therefore: `nsh test` proves UI composition, bindings, command dispatch, dialog flows, menu trees, state logic, and calls into mockable Rust module functions. It does **not** prove video decodes, pixels are correct color/orientation, subtitle size looks right, overlays visually cover video without glitches, or frame rates hold. All of those require `nsh run --target macos` and/or packaged `.app` verification plus screenshots/recordings.
-- **Hardened release checks**: NSH hardens release bundles (`eval`/`Function` removed, shared prototypes frozen). `nsh test` already tests hardened bundles per NSH sandbox docs; verify packaged build smoke test too, and never rely on `eval` or string-generated code in app or dependencies.
+**Tier 1a — Pure headless `nsh test` (primary workhorse):**
+
+- Commands: `nsh test`, `nsh test <file>`, `nsh test --filter "..."`, `nsh test --junit test-results.xml`. Runs without any window, files run in parallel (`-j`), links app Rust crate registries in NSH's headless runner.
+- Supports NSH native test facilities (verified in official `docs/testing-and-trace.md` and `nsh test --help` for 0.10.1):
+  - **Native module stand-ins** via `open(entry, { modules: { "player-core": { ... } } })` — replaces exports or members of `player-core` (and other native modules) with values (keep synchronous function shape) or functions (return Promises). Only the specified keys are replaced; other exports stay real. Headless-only (NSH rejects `modules` with `ERR_NSH_TEST_UNSUPPORTED` under `--target`).
+  - **Network stubbing** (`network` routes — default fail closed unless `"live"` given; irrelevant to local-only playback except update checks later).
+  - **Manual clock** (`open(entry, { clock: { time } })` + `await app.clock.runFor(ms)` / `fastForward(ms)` / `setSystemTime`) — drives timers, animations, `waitFor` deterministically without real sleeps (ideal for overlay timeouts, fades, single/double-click disambiguation, `TimeAhead`-adjacent UI scheduling).
+  - Playwright-style selectors (`id:`, `label:`, `role:`, `text:`, regex, `>>`, `nth=`), `app.press` (second press within 500 ms counts as double click), `app.onDialog`, `app.openedUrls()` (URLs recorded, never opened in browser), isolated test clipboard, and Jest-style `expect(...)`.
+- Proves: UI composition, signal reactivity, command dispatch, dialog/menu flows, settings/store updates, and module call contracts. Does **not** mount AppKit views on a real display or render `gpuView` IOSurfaces on a screen.
+
+**Tier 1b — Native off-screen AppKit host: `nsh test --target macos --headless`:**
+
+- Verified from NSH 0.10.1 `nsh test --help` (`--headless` flag with `--target`): runs the **real macOS AppKit development host linked with our Rust crate**, with *nothing shown on this machine's screen, nothing left running after the run ends* (windows stay off the screen; host rendering and pictures are the platform's own).
+- Provides real platform input, real platform dialogs (`app.dialogs()` / `onDialog` presses native alert buttons), isolated clipboard/URL handling, and **`app.screenshot(path)` / `app.window(id).screenshot(path)`** capturing native window renders — used to produce light and dark visual evidence **off-screen** without `nsh run` windows or `agent-desktop`.
+- Important constraints: `modules` and `host.handlers` are **unsupported with `--target`** (reject with `ERR_NSH_TEST_UNSUPPORTED`); put `modules`-based tests in separate files run by default `nsh test`. With `--target` (or `--trace`), test files run sequentially. Do not pass `--foreground` and do not pass `--headed`.
+- Tests in this mode run against real `player-core`: idle UI tests never create mpv handles (lazy library loading §7.1); explicit playback integration tests open small `testdata/` clips with audio disabled (`ao="null"` pre-init option or engine test audio-null config — never audible speaker output) and use `app.screenshot` + off-screen pixel/frame assertions to verify picture presence, aspect/geometry, overlay layering, and subtitle orientation.
+
+**Rust tests:**
+
+- `cargo test` (and `cargo check --all-targets`) inside `ext/player-core`: pure logic tests with an injectable fake mpv backend plus real-libmpv dynamic-load integration tests (`ao="null"`, SW render into memory buffers, RAII handle cleanup). `nsh test` also compiles/runs app Rust crate tests per NSH's loop.
+
+**Tier 2 — `e2e` framework (`e2e` + `@e2e-dev/desktop`) for cross-feature end-to-end flows:**
+
+- Exact version pinning (desktop engine is experimental per its README): `e2e@0.26.1` and `@e2e-dev/desktop@0.1.1` with **no `^`** in `package.json` `devDependencies` (upgrades only via reviewed chore PRs). Run with `npx e2e ...` (Node `v26` on dev machine satisfies `>=24.8.0`). Keep `e2e.config.ts` and `e2e/tests/*.e2e.ts` type-clean alongside `nsh check` via clean tsconfig `include`/`exclude` configuration (never `@ts-ignore`); gitignore `node_modules/` and `.e2e/`.
+- Config uses `desktop({ physicalInput: false })` (default): `app.open()` launches the built `.app` **in the background** and drives it via the macOS Accessibility API and the app's own event queue — **pointer and keyboard focus of the user are untouched**. Never pass `--headed` or enable `physicalInput: true` in routine tests.
+- Isolation: every test launches with a fresh temporary `--user-data-dir` (passed via fixture/launcher `launchArguments`) and cleans it up; `workers: 1` for desktop targets; never read or drive a user-opened running instance.
+- Known `@e2e-dev/desktop` constraints to respect: **macOS application menu bar is not readable** (verify menu contents/enablement in `nsh test`; in `e2e` trigger commands via keyboard shortcuts); unsupported APIs (`getByPlaceholder`, `toBeInViewport`, `toBeEmpty`, `blur`, `longPress`, `dragTo`, `setInputFiles`, tap `modifiers`, `selectOption({ index })`, `app.clearState()`, `app.back()`, `video: 'on'`) fail explicitly. Use deterministic `screen`/`getByRole`/`getByLabel`/`getByTestId` locators and `expect` assertions (`testID` maps to AppKit `AXIdentifier`), all assertions at test end, one behavior per test, each test passing standalone twice.
+- Host prerequisites: run `npx e2e doctor` before local `e2e` runs (checks driver, **Accessibility** and **Screen Recording** permissions of the host process, and `appPath`). If permissions are missing, ask the user once to grant them in System Settings — never install or fall back to `agent-desktop`. Live MCP sessions via `e2e` MCP leave `headed` false/unset and always end with `close_session`.
+- Prefer deterministic locator steps over LLM `agent.act` steps in pass/fail suites (no external model API keys required for tests).
+
+**CI and branch protection:**
+
+- `P0.1` (#2) includes a lightweight `.github/workflows/ci.yml` on `macos-14` (free on public repositories) running `cargo test` (in `ext/player-core`), `nsh check`, `nsh build`, and headless `nsh test --junit test-results.xml` (NSH headless tests need no display per official docs). Add `nsh test --target macos --headless` to CI once verified reliable on GitHub's runner.
+- Branch protection on `main` is enabled after the first CI run, requiring PR + green status checks (`strict: false`) and squash merges (with `--auto` for `allow_auto_merge`). `e2e` desktop tests run locally before auto-merge for relevant PRs (or on demand per issue acceptance) because TCC Accessibility permissions on hosted runners are not assumed.
+
+**Hardened release checks:** NSH hardens release bundles (`eval`/`Function` removed, shared prototypes frozen). `nsh test` already tests hardened bundles per NSH sandbox docs; verify packaged build smoke test (off-screen/CLI checks such as `codesign`, `spctl`, and headless launch smoke) and never rely on `eval` or string-generated code in app or dependencies.
 
 ### 11.2 Python golden-master parity harness
 
 Pure upstream algorithms are translated to Rust with **mechanical differential testing**, not eyeballed similarity:
 
-- Upstream checkout pinned for parity in a non-tracked directory (e.g. `.cache/gridplayer-upstream` cloned at fixed commit recorded in `scripts/parity/baseline.json` — `.gitignore` `.cache/`, document commit hash in script).
+- Upstream checkout pinned in `.cache/gridplayer-upstream` (gitignored, persistent across reboots unlike `/tmp`), cloned from `https://github.com/vzhd1701/gridplayer` at exact commit **`0d395209d6a59a98c64019ab0fbe92d147602f83`** recorded in `scripts/parity/baseline.json`. Python runs in isolated `uv` temp environments with temporary `HOME`, `QT_QPA_PLATFORM=offscreen`, and temporary data dirs — never touching real user preferences or system Python packages.
 - Scripts under `scripts/parity/` run with `uv` in an **isolated temporary environment** (never modify user's global Python):
   - Install exact upstream runtime deps needed for model imports (`pydantic` matching pyproject range, `pydantic-extra-types`, `pycountry`, `PyQt6` only where module imports `PyQt6` — `uv run --with ...` in temp venv; run with `QT_QPA_PLATFORM=offscreen` and create a minimal `QCoreApplication` if `QSettings` in `settings.py` requires it, using a temporary `--user-data-dir` so tests never touch real user preferences!).
   - Export input → expected-output JSON fixtures into `tests/fixtures/parity/` (committed compact JSON so `cargo test` runs offline on any machine without Python).
@@ -1047,7 +1073,7 @@ Pure upstream algorithms are translated to Rust with **mechanical differential t
 
 Follow NSH testing guide (`docs/testing-and-trace.md` and local `.nsh/types` test declarations — look up exact test API method names before writing tests):
 
-- Open app via `open("./App.tsx")` from `nsh/test` (or open feature test entry mounting with mock backend — since Rust engine is real `player-core` in `nsh test` runner, **isolate state between tests** by calling an exported test-only `Engine.reset_for_tests()` function (compiled only under test feature or safe idempotent reset when no real playback active — better: inject `MpvBackend` mock in Rust for `nsh test` via env/config flag set by test bootstrap so headless UI tests never spawn real mpv decoding audio on developer machine!). **Important**: decide and document how `nsh test` avoids opening real mpv instances — e.g. `Engine` checks `cfg(test)`/env `NATIVEPLAYER_MOCK_MPV=1` set by test setup to use `FakeMpvBackend` trait implementation, while `cargo test` tests both fake state machine and real libmpv smoke tests explicitly. Keep tests hermetic and silent.)
+- **Isolate module dependencies with NSH's built-in `modules` stand-ins** in pure headless `nsh test`: pass `open("./App.tsx", { modules: { "player-core": { "<ExportName>": <value-or-async-fn> } } })` so UI tests never spawn real mpv sessions, never play audio, and never depend on developer-machine files. Each `open` creates a fresh engine and app instance (tests in one file run sequentially; separate files run in parallel on separate engines), and apps opened by a test close when it ends. Stand-in keys must name real exports/members from `.nsh/types` (typos only log a warning — verify stand-in calls in assertions so a wrong key name cannot silently pass against a real function!). For `cargo test` Rust unit tests, keep an injectable `MpvBackend` trait fake for state-machine tests. Never use `modules` in files run with `--target`.
 - For every overlay and control added by a feature: press its trigger, press option/item by label (or `label:` selector), and wait/assert expected state:
   - Example patterns per NSH skill: `await app.press("label:Theme")`, `await app.press("Dark")`, `await app.waitFor("...")`; use `accessibilityLabel` on icon-only buttons and `Select`s so `label:...` selectors find them reliably; use `testID` on parts not reachable by label.
   - `AlertDialog.show` tests via `app.onDialog((dialog) => "Save")` choosing buttons by label to exercise Cancel/Save/Discard branches.
@@ -1055,9 +1081,9 @@ Follow NSH testing guide (`docs/testing-and-trace.md` and local `.nsh/types` tes
 - Test keyboard single-dispatch and `notEditing` behavior with actual key simulation supported by test runner (look up method on `app` in `.nsh/types`); if test runner simulates key bindings, assert one command per press.
 - Tests never leave timers/effects running past component unmount (unmount cleanup verified — `open` cleanup hooks or closing app per `nsh/test` docs).
 
-### 11.5 Real-device scenario checklist
+### 11.5 Scenario acceptance checklist (automated headless/off-screen first)
 
-Upstream's `tests/real_app/scenarios/` contains ~75 scenario modules that drove real VLC/MPV playback on real desktops. Since our architecture differs (no Qt/VLC, direct libmpv Rust), port their **behavioral assertions** into a structured manual/semiautomated checklist per phase under `tests/scenarios/` (each entry: setup media, steps, expected observable result, actual result, date/machine).
+Upstream's `tests/real_app/scenarios/` contains ~75 scenario modules that drove real VLC/MPV playback on real desktops. Since our architecture differs (no Qt/VLC, direct libmpv Rust), port their **behavioral assertions** primarily into **automated tests** — `nsh test` headless (pure UI/state logic with `modules` stand-ins) and `nsh test --target macos --headless` (off-screen real AppKit host + real libmpv decode with `ao="null"`, position/loop/assertion state read from Rust signals, and `app.screenshot` verification) — plus **`e2e`** for cross-feature user flows on the built `.app`. Record each scenario's automated test location and latest result in a concise index per phase under `tests/scenarios/` (manual steps only as a supplementary reference for the human at milestone exit gates, never driven with `agent-desktop`).
 
 Map of local-relevant upstream scenarios by phase:
 
@@ -1067,7 +1093,7 @@ Map of local-relevant upstream scenarios by phase:
 | Phase 2 (Precision & params) | `short_loops.py`, `mpv_frame_steps.py`, `mpv_seeking.py`, `mpv_transport.py`, `mpv_basics.py`, `mpv_subtitles.py` (mpv-specific subtitle checks minus stream-only), `subtitle_style.py`, `subtitle_delay` / audio delay (covered by parameter scenarios), `audio_effects.py`, `tracks.py`, `dubs.py` (external audio), `external_audio_jump.py`, `volume_past_full.py`, `video_parameters_*.py` local cases (`video_parameters.py`, `video_parameters_audio.py`, `video_parameters_subtitles.py`, `video_parameters_view.py`? use exact existing names — `video_parameters_playback.py`, `video_parameters_time.py`, `video_parameters_synced.py`, `video_parameters_unloaded.py`, `video_parameters_each` unit tests), `sync_offset.py`, `seek_sync_scrub.py`, `marks.py`, `picture.py`, `picture_effects.py`? (verify exact names: `picture.py` and `picture_effects.py`? `picture.py` and `picture_effects` — check directory listing: `picture.py`, `pictures.py` — verify and cite exact names), `mpv_low_video_memory.py` (adapt to software fallback concept), `mpv_hidden_cells.py` (hidden cell pacing), `mpv_deinterlace.py` |
 | Phase 3 (Advanced layouts & polish) | `free_tiles.py`, `free_tiles_arrange.py`, `free_tiles_edit.py`, `free_tiles_fill.py`, `free_tiles_gaps.py`, `free_tiles_lock.py`, `free_tiles_over.py`, `free_tiles_push.py`, `mosaic.py`, `grid_own_templates.py`, `grid_templates.py`, `free_tiles_lock` etc., keymap/gesture unit tests (`tests/test_keymap_gestures.py`), translation timing (`tests/test_translation_timing.py`), `browser_cookies` / `streams` / `live*` / `hls*` / `ytdlp*` scenarios are **explicitly out of scope** (skip). |
 
-Also every release phase captures screenshots (light and dark) of main grid, overlay tiers, context menu, Settings, and Parameters tabs and attaches them to the milestone's closing summary issue comment.
+Also every release phase captures off-screen screenshots (light and dark) of main grid, overlay tiers, Settings, and Parameters tabs via `app.screenshot(path)` in `nsh test --target macos --headless` and includes them in the milestone's closing summary (committed under `docs/screenshots/` and linked). Context menus are native NSMenus outside window capture — verify their structure and `checked`/`disabled` state in `nsh test` and via shortcut triggering in `e2e`.
 
 ### 11.6 Performance targets and measurement
 
@@ -1197,7 +1223,7 @@ Issue dependency references (`Depends on #N`) in GitHub issues form a directed a
 
 ### 13.3 Phase exit gates
 
-A phase is **done** only when all its sub-issues are closed AND the phase exit gate below is verified on real hardware (`nsh run --target macos` or packaged build, not just headless tests).
+A phase is **done** only when all its sub-issues are closed AND the phase exit gate below is verified on real hardware using the owner-approved verification stack (`nsh test` headless, `nsh test --target macos --headless` real off-screen AppKit host with real Rust crate and libmpv, `e2e` in background mode second, and CLI `codesign`/`spctl` checks for packaging — never `agent-desktop` and never foreground windows occupying the screen). At the end of Phases 0, 1, and 2 the orchestrator pauses after merging phase issues and presents the exit-gate report to the user before starting the next phase (per `AGENTS.md` §3.4).
 
 - **Phase 0 Exit Gate (Spike)**:
   - 4–9 local video files decode and render concurrently through `gpuView` for ≥3 minutes without UI hangs, deadlocks, or audio/video desync; closing/opening cells repeatedly (20×) causes no leaks or crashes.

@@ -11,6 +11,9 @@ target/
 # Node / bundler scratch
 node_modules/
 
+# e2e runner state and reports
+.e2e/
+
 # Local caches, test media, and downloaded SDKs
 .cache/
 testdata/
