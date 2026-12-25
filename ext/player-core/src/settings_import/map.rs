@@ -25,10 +25,16 @@
 //! - tray, taskbar and other Windows/Linux-only flags;
 //! - update checks, caches, logs and `internal/*` state.
 //!
-//! Settings that are paths into the GridPlayer world (`last_playlist`, the
-//! recent lists, `screenshots/dir`, `player/grid_templates`) are reported
-//! unmapped: importing a GridPlayer path into NativePlayer would point at a
-//! file this app never opened.
+//! Settings that are paths into the GridPlayer world (`last_playlist`,
+//! `screenshots/dir`, `player/grid_templates`) are reported unmapped: importing
+//! a GridPlayer path into NativePlayer would point at a file this app never
+//! opened. The legacy **recent lists** are a category of their own rather than
+//! unmapped: upstream's `_save_list` (`gridplayer/settings.py:744-753`) writes
+//! them as a group of indexed child keys (`[recent_list_playlists]` `0=…`,
+//! `1=…`, which the readers flatten to `recent_list_playlists/0`), and that is
+//! the short list NativePlayer keeps for itself — nothing is lost by not
+//! importing another app's, so the count says so instead of "no setting for
+//! this key".
 
 use std::collections::BTreeMap;
 
@@ -261,6 +267,9 @@ fn ignore_category(key: &str) -> Option<&'static str> {
         ("internal/", "internal state"),
         ("logging/", "logging"),
         ("cache/", "caches"),
+        // Both the section itself and its indexed children
+        // (`recent_list_playlists/0`, `recent_list_videos/3`).
+        ("recent_list_", "recent lists (NativePlayer keeps its own)"),
     ] {
         if key.starts_with(prefix) {
             return Some(category);
@@ -271,13 +280,13 @@ fn ignore_category(key: &str) -> Option<&'static str> {
 }
 
 /// A setting that is a path into the GridPlayer world, or a structure this
-/// build does not import.
+/// build does not import. The recent lists are **not** here: they are reported
+/// as an ignored category (`ignore_category`), because their indexed child keys
+/// (`recent_list_playlists/0`) would otherwise each land in the unmapped list
+/// with a misleading "no setting for this key" reason (review L3).
 fn not_portable(key: &str) -> Option<&'static str> {
     Some(match key {
         "last_playlist" => "a GridPlayer playlist path",
-        "recent_list_playlists" | "recent_list_videos" => {
-            "a GridPlayer recent list; NativePlayer keeps its own"
-        }
         "screenshots/dir" => "a folder path from GridPlayer",
         "player/grid_templates" => "GridPlayer grid templates are not imported",
         _ => return None,
@@ -314,7 +323,9 @@ fn coerce(key: &str, kind: &Kind, value: &Value) -> Result<Value, String> {
         Kind::TextArray => coerce_text_array(value),
         Kind::Array => coerce_array(value),
         Kind::Object | Kind::Keymap => coerce_object(value),
-        Kind::RecentList => Err("NativePlayer keeps its own recent list".to_owned()),
+        // Only reachable if a future mapping stops ignoring the recent-list
+        // keys first; the category above is what the summary shows today.
+        Kind::RecentList => Err("NativePlayer keeps its own recent lists".to_owned()),
     }
 }
 
@@ -559,6 +570,33 @@ mod tests {
         let plan = plan_of(json!({"player/language": "en_GB"}));
         assert_eq!(plan.settings["player/language"], json!("en_US"));
         assert!(plan.warnings.is_empty());
+    }
+
+    #[test]
+    fn recent_list_child_keys_are_kept_locally_not_unmapped() {
+        // Upstream `_save_list` writes `[recent_list_playlists]` with indexed
+        // children, so the reader yields `recent_list_playlists/0` (L3).
+        let plan = plan_of(json!({
+            "recent_list_playlists/0": "/tmp/a.gpls",
+            "recent_list_playlists/1": "/tmp/b.gpls",
+            "recent_list_videos/0": "/tmp/a.mkv",
+            "recent_list_videos": "[]",
+            "playlist/grid_rows": "2",
+        }));
+
+        assert_eq!(plan.settings.len(), 1);
+        assert!(plan.unmapped.is_empty(), "{:?}", plan.unmapped);
+        assert_eq!(plan.ignored.len(), 1);
+        assert_eq!(plan.ignored[0].category, "recent lists (NativePlayer keeps its own)");
+        assert_eq!(
+            plan.ignored[0].keys,
+            vec![
+                "recent_list_playlists/0",
+                "recent_list_playlists/1",
+                "recent_list_videos",
+                "recent_list_videos/0",
+            ]
+        );
     }
 
     #[test]

@@ -13,7 +13,10 @@
 //!    own atomic writer (`settings.json.tmp` → `fsync` → rename). Every failure
 //!    before that rename leaves the old file whole and the in-memory snapshot
 //!    unchanged, so a bad import can never corrupt settings or bookmarks.
-//! 4. Only then is the offered flag recorded.
+//! 4. Only then is the offered flag recorded. If that last write fails, the
+//!    error says the settings **were** imported and that the record could not be
+//!    saved ([`ApplyError::applied`]); nothing claims the settings are unchanged
+//!    (review L1).
 //!
 //! # The offered flag
 //!
@@ -155,19 +158,60 @@ pub struct ApplyReport {
     pub snapshot: Value,
 }
 
+/// Why an import did not finish, and whether it was already written.
+///
+/// The distinction matters to the dialog: an error **before** the settings
+/// write leaves everything as it was, while an error **after** it (only the
+/// one-time flag write can fail there) means the settings were replaced and the
+/// backup exists. Saying "nothing was changed" in that second case would be a
+/// lie (review L1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ApplyError {
+    /// What went wrong, in English, for the error step of the dialog.
+    pub message: String,
+    /// `true` when the settings were written and only the offered-flag write
+    /// failed. The backup (if any) is in [`ApplyError::backup`].
+    pub applied: bool,
+    /// The backup written before the successful settings write, when there was
+    /// one.
+    pub backup: Option<PathBuf>,
+}
+
+impl ApplyError {
+    /// A failure that happened before anything was written.
+    fn nothing_changed(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            applied: false,
+            backup: None,
+        }
+    }
+}
+
+impl From<String> for ApplyError {
+    fn from(message: String) -> Self {
+        Self::nothing_changed(message)
+    }
+}
+
 /// Apply a validated patch (+ keymap overrides) to `data_dir`.
 ///
 /// The patch must contain only known keys with valid values; the keymap, when
 /// given, is validated as `player/keymap`. Any validation failure answers an
-/// error **before** the backup and the write, so nothing changes.
+/// error **before** the backup and the write, so nothing changes. A failure of
+/// the last step (recording the one-time flag) answers an error whose
+/// [`ApplyError::applied`] is `true`, because the settings write already
+/// succeeded.
 pub fn apply_import(
     data_dir: &Path,
     patch: &Value,
     keymap: Option<&Value>,
     source: Option<&SourceInfo>,
-) -> Result<ApplyReport, String> {
+) -> Result<ApplyReport, ApplyError> {
     let Value::Object(patch) = patch else {
-        return Err("a settings patch must be a JSON object".to_owned());
+        return Err(ApplyError::nothing_changed(
+            "a settings patch must be a JSON object",
+        ));
     };
 
     let mut merged: serde_json::Map<String, Value> = patch.clone();
@@ -181,7 +225,9 @@ pub fn apply_import(
 
     for (key, value) in &merged {
         if !schema::is_known(key) {
-            return Err(format!("unknown setting: {key}"));
+            return Err(ApplyError::nothing_changed(format!(
+                "unknown setting: {key}"
+            )));
         }
         schema::validate(key, value)?;
     }
@@ -201,10 +247,10 @@ pub fn apply_import(
         let written = std::fs::read_to_string(&backup_path)
             .map_err(|error| format!("could not verify {}: {error}", backup_path.display()))?;
         if written != current {
-            return Err(format!(
+            return Err(ApplyError::nothing_changed(format!(
                 "{} does not match settings.json after the backup",
                 backup_path.display()
-            ));
+            )));
         }
         Some(backup_path)
     } else {
@@ -214,11 +260,21 @@ pub fn apply_import(
     let mut store = Store::open(data_dir);
     store.set_many(&Value::Object(merged.clone()))?;
 
-    mark_offered(
+    // The settings are written from here on: an error below is reported as
+    // "imported, but …", never as "nothing was changed" (review L1).
+    if let Err(error) = mark_offered(
         data_dir,
         "imported",
         source.map(|source| source.path.as_str()),
-    )?;
+    ) {
+        return Err(ApplyError {
+            message: format!(
+                "the settings were imported, but the one-time import record could not be saved: {error}"
+            ),
+            applied: true,
+            backup: backup.clone(),
+        });
+    }
 
     Ok(ApplyReport {
         backup,
@@ -319,6 +375,43 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_offered_flag_write_reports_that_the_settings_were_applied() {
+        // Only the last step can fail after the settings write: make
+        // `legacy-import.json` a directory so its atomic replace cannot work.
+        let dir = temp_dir("flag-fails");
+        let original = "{\"playlist/grid_rows\": 6}\n";
+        std::fs::write(dir.join(SETTINGS_FILE), original).expect("seed");
+        std::fs::create_dir_all(dir.join(OFFERED_FILE).join("busy")).expect("blocking dir");
+
+        let error = apply_import(
+            &dir,
+            &json!({"playlist/grid_rows": 2}),
+            None,
+            Some(&source()),
+        )
+        .expect_err("the flag write must fail");
+
+        assert!(error.applied, "the settings write succeeded, so this is not 'nothing changed'");
+        assert!(error.message.contains("were imported"));
+        assert_eq!(
+            error.backup.as_deref(),
+            Some(dir.join(BACKUP_FILE).as_path())
+        );
+        // The changed settings and the backup of the old ones are both there.
+        let written: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(SETTINGS_FILE)).expect("settings"))
+                .expect("json");
+        assert_eq!(written["playlist/grid_rows"], json!(2));
+        assert_eq!(
+            std::fs::read_to_string(dir.join(BACKUP_FILE)).expect("backup"),
+            original
+        );
+        assert!(!offered_state(&dir).offered);
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[test]
     fn an_invalid_patch_writes_nothing_at_all() {
         let dir = temp_dir("invalid");
         let original = "{\"playlist/grid_rows\": 6}\n";
@@ -329,7 +422,9 @@ mod tests {
             json!({"playlist/not_a_key": 1}),
             json!({"player/keymap": {"a": "not a list"}}),
         ] {
-            assert!(apply_import(&dir, &patch, None, Some(&source())).is_err());
+            let error = apply_import(&dir, &patch, None, Some(&source())).expect_err("refused");
+            assert!(!error.applied, "a refused patch changes nothing");
+            assert!(error.backup.is_none());
         }
 
         assert_eq!(
@@ -365,6 +460,8 @@ mod tests {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("restore");
 
         assert!(result.is_err());
+        let error = result.expect_err("a read-only directory refuses both writes");
+        assert!(!error.applied, "nothing was written, so nothing was applied");
         assert_eq!(
             std::fs::read_to_string(dir.join(SETTINGS_FILE)).expect("settings"),
             original

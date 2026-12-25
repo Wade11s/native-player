@@ -10,13 +10,30 @@
 //!   space are percent-encoded (`%5C`, `%25`, `%20`) and non-ASCII text as
 //!   `%U` plus four hex digits of a UTF-16 code unit;
 //! - in a **value**, `"` and `\` are backslash-escaped and a value that
-//!   contains a comma (or starts/ends with a space) is wrapped in double
-//!   quotes; an unquoted value with a comma is a `QStringList` (`paused, loud`);
+//!   contains a comma, a `;`, an `=` (or starts/ends with a space) is wrapped
+//!   in double quotes; an unquoted value with a comma is a `QStringList`
+//!   (`paused, loud`);
+//! - a value's non-ASCII text is **raw UTF-8** on disk — a real PyQt6
+//!   `QSettings(IniFormat)` writes `subtitle_font=思源黑体` and
+//!   `mixed=Font Café 日本語 🎬` verbatim, with no `\x`/`%U` escapes; the only
+//!   byte escapes Qt writes in a value are `\n`, `\r`, `\t`, `\0` for NUL and
+//!   `\x` plus one or two hex digits for any other byte below `0x20` (Qt pads
+//!   nothing, and escapes a hex digit that follows so the two cannot run
+//!   together: `a` + `0x01` + `b` is written `a\x1\x62`). A string that holds
+//!   a NUL is wrapped in `@String(...)`. Sixteen-bit `\x` code units never
+//!   appear in
+//!   an INI value: UTF-16 is what `@Variant(...)` blobs use, and those are
+//!   reported and skipped;
 //! - `@ByteArray(...)` holds bytes with the same escapes; a UTF-8 payload is
 //!   decoded (Qt sometimes stores a JSON string in a `QByteArray`), anything
 //!   else is reported, never corrupted;
-//! - `@Variant(...)` (Qt's binary variant blob) and `@Invalid()` are reported
-//!   and skipped, with the key list in the import report.
+//! - `@Variant(...)` (Qt's binary variant blob), `@Invalid()` and a
+//!   `@String(...)` value (a string with a NUL in it) are reported and
+//!   skipped, with the key list in the import report.
+//!
+//! A value whose bytes are not valid UTF-8 is skipped the same way, mirroring
+//! the `@ByteArray` branch, so a legacy value can never reach `settings.json`
+//! as mojibake.
 //!
 //! Root-level keys (Qt's `General` group) are written before the first section
 //! header and are kept as bare keys; a `[General]` or `[%General]` section is
@@ -177,6 +194,12 @@ fn parse_value(raw: &str) -> ParsedValue {
         return ParsedValue::Skipped("an @Invalid value");
     }
 
+    // Qt wraps a string that contains a NUL this way (`@String(a\0\x62)`). A
+    // NUL cannot be a setting value here, so it is reported, never handed on.
+    if wrapper(text, "@String(").is_some() {
+        return ParsedValue::Skipped("a @String value with an embedded NUL byte");
+    }
+
     if was_quoted {
         return match unescape_string(text) {
             Some(decoded) => ParsedValue::Value(Value::String(decoded)),
@@ -215,15 +238,36 @@ fn is_text(text: &str) -> bool {
         .all(|ch| ch == '\n' || ch == '\r' || ch == '\t' || !ch.is_control())
 }
 
+/// Decode a value's text into the bytes Qt meant, then read them as UTF-8.
+///
+/// Qt escapes a value at the **byte** level and `QSettings` reads the result
+/// back with `QString::fromUtf8`, so the same is done here: a non-ASCII value
+/// arrives as its raw UTF-8 bytes and decoding must not touch them. Casting
+/// each byte to a `char` instead (the first version of this function) read
+/// `思源黑体` as five Latin-1 characters and wrote the mojibake into
+/// `settings.json` — the reason this is `String::from_utf8`.
+///
+/// Bytes that are not valid UTF-8 answer `None`, which [`parse_value`] reports
+/// as skipped: never Latin-1 mojibake, never a panic.
 fn unescape_string(text: &str) -> Option<String> {
-    let bytes = unescape_bytes(text)?;
-    Some(bytes.iter().map(|byte| *byte as char).collect())
+    String::from_utf8(unescape_bytes(text)?).ok()
 }
 
-/// Qt's value escapes: `\\`, `\"`, `\n`, `\r`, `\t`; any other `\x` keeps `x`.
+/// Qt's value escapes, at the byte level.
+///
+/// - `\\`, `\"`, `\n`, `\r`, `\t` and `\0` (NUL) are the named ones;
+/// - `\x` plus **one or two** hex digits is any other byte below `0x20` — Qt
+///   pads nothing and escapes a following hex digit so the value stays
+///   unambiguous (`a\x1\x62` is `a`, `0x01`, `b`);
+/// - any other escaped character keeps that character (the backslash is
+///   dropped), as Qt's own reader does for an escape it does not know;
+/// - a lone trailing backslash answers `None` (the value stops mid-escape).
+///
+/// Non-ASCII characters are copied through as their UTF-8 bytes, which is
+/// exactly what Qt wrote on disk.
 fn unescape_bytes(text: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(text.len());
-    let mut chars = text.chars();
+    let mut chars = text.chars().peekable();
 
     while let Some(ch) = chars.next() {
         if ch != '\\' {
@@ -238,18 +282,27 @@ fn unescape_bytes(text: &str) -> Option<Vec<u8>> {
             'n' => bytes.push(b'\n'),
             'r' => bytes.push(b'\r'),
             't' => bytes.push(b'\t'),
-            // Qt writes a `QByteArray`'s non-printable bytes as `\xNN`.
+            '0' => bytes.push(0),
+            // Qt writes a `QByteArray`'s non-printable bytes and any other
+            // control byte as `\x` plus one or two hex digits.
             'x' => {
-                let high = chars.next()?;
-                let low = chars.next()?;
-                let hex = [high, low].iter().collect::<String>();
+                let mut hex = String::with_capacity(2);
+                while hex.len() < 2 {
+                    match chars.peek().copied() {
+                        Some(next) if next.is_ascii_hexdigit() => {
+                            hex.push(next);
+                            chars.next();
+                        }
+                        _ => break,
+                    }
+                }
+
                 match u8::from_str_radix(&hex, 16) {
-                    Ok(byte) => bytes.push(byte),
-                    Err(_) => {
+                    Ok(byte) if !hex.is_empty() => bytes.push(byte),
+                    _ => {
+                        // `\xz`: not a hex escape, keep the text as it is.
                         bytes.extend_from_slice(b"\\x");
-                        let mut buffer = [0u8; 4];
-                        bytes.extend_from_slice(high.encode_utf8(&mut buffer).as_bytes());
-                        bytes.extend_from_slice(low.encode_utf8(&mut buffer).as_bytes());
+                        bytes.extend_from_slice(hex.as_bytes());
                     }
                 }
             }
@@ -429,6 +482,54 @@ mod tests {
         let document = parse("[bin]\nb=@ByteArray(\\xff\\xfe)\n");
         assert!(document.entries.is_empty());
         assert_eq!(document.skipped.len(), 1);
+    }
+
+    #[test]
+    fn raw_utf8_values_are_decoded_without_mojibake() {
+        // Real PyQt6 `QSettings(IniFormat)` output: a non-ASCII value is raw
+        // UTF-8 on disk (no `\x`/`%U` escapes), so the reader must not read
+        // those bytes through a Latin-1 cast.
+        let document = parse(
+            "[video_defaults]\nsubtitle_font=思源黑体\n\
+             [misc]\nmixed=Font Café 日本語 🎬\n\
+             quoted=字体 \\\"黑体\\\"\n\
+             hash=#ffcc00\n\
+             path=\"path=/tmp/a;b#c.txt\"\n",
+        );
+
+        assert_eq!(document.entries["video_defaults/subtitle_font"], json!("思源黑体"));
+        assert_eq!(document.entries["misc/mixed"], json!("Font Café 日本語 🎬"));
+        assert_eq!(document.entries["misc/quoted"], json!("字体 \"黑体\""));
+        assert_eq!(document.entries["misc/hash"], json!("#ffcc00"));
+        assert_eq!(document.entries["misc/path"], json!("path=/tmp/a;b#c.txt"));
+        assert!(document.skipped.is_empty());
+    }
+
+    #[test]
+    fn qt_byte_escapes_decode_the_way_qt_writes_them() {
+        // `@ByteArray(\xe6\x80\x9d…)` is real PyQt6 output for a UTF-8
+        // QByteArray; `a\x1\x62` is what Qt writes for `a` + `0x01` + `b`
+        // (one hex digit, then the following hex digit escaped).
+        let document = parse(
+            "[bin]\npayload=@ByteArray(\\xe6\\x80\\x9d\\xe6\\xba\\x90)\n\
+             ctrl=a\\x1\\x62\n\
+             nul=@String(a\\0\\x62)\n",
+        );
+
+        assert_eq!(document.entries["bin/payload"], json!("思源"));
+        assert_eq!(document.entries["bin/ctrl"], json!("a\u{1}b"));
+        assert!(document.skipped.iter().any(|entry| entry.starts_with("bin/nul=")));
+    }
+
+    #[test]
+    fn invalid_utf8_values_are_skipped_and_never_mojibaked() {
+        let document = parse("[bin]\nquoted=\"\\xe6\\x80\"\nraw=\\xff\\xfe\nok=思源\n");
+
+        assert_eq!(document.entries.len(), 1);
+        assert_eq!(document.entries["bin/ok"], json!("思源"));
+        assert_eq!(document.skipped.len(), 2);
+        assert!(document.skipped[0].starts_with("bin/quoted="));
+        assert!(document.skipped[1].starts_with("bin/raw="));
     }
 
     #[test]

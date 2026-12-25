@@ -6,11 +6,22 @@
 //! - `get_user_data_dir_override()` reads env `GP_USER_DATA_DIR`
 //!   (`ENV_USER_DATA_DIR`), expands `~`, and makes a relative value absolute
 //!   against the current directory. That directory is used verbatim.
-//! - Otherwise a portable Windows build uses `<exe>/portable_data`, and every
-//!   other platform uses `QStandardPaths.AppDataLocation`, which is
+//! - Otherwise `is_portable()` (a Windows PyInstaller build with a
+//!   `portable_data` directory beside the executable) makes
+//!   `<exe>/portable_data` the app directory **before** any standard location is
+//!   considered (`app_dir.py:43-47`: the portable check precedes the
+//!   `AppDataLocation` lookup). Every other platform uses
+//!   `QStandardPaths.AppDataLocation`, which is
 //!   `~/Library/Application Support/GridPlayer` on macOS and
 //!   `~/.config/GridPlayer` on Linux.
 //! - `_Settings` always opens `<that dir>/settings.ini` with `IniFormat`.
+//!
+//! The candidate order here follows that priority exactly: env override, the
+//! launcher's `--user-data-dir`, the portable directory, then the standard
+//! locations, then the macOS plist domains. A portable build never applies on
+//! macOS (`is_portable` needs Windows **and** PyInstaller), so the portable
+//! candidate is unreachable here — the ordering is kept so the rule reads the
+//! same as upstream's and a test can pin it.
 //!
 //! The `--user-data-dir` argument is GridPlayer's own launcher flag; it is
 //! offered as the same kind of explicit override.
@@ -93,6 +104,16 @@ pub fn candidates(input: &LocateInput) -> Vec<Candidate> {
         });
     }
 
+    // Upstream checks the portable build before `AppDataLocation`
+    // (`app_dir.py:43-47`), so the same order is kept here.
+    if let Some(directory) = &input.portable_exe_dir {
+        candidates.push(Candidate {
+            path: directory.join("portable_data/settings.ini"),
+            kind: Kind::Ini,
+            origin: "portable data",
+        });
+    }
+
     candidates.push(Candidate {
         path: input
             .home_dir
@@ -106,14 +127,6 @@ pub fn candidates(input: &LocateInput) -> Vec<Candidate> {
         kind: Kind::Ini,
         origin: "XDG config",
     });
-
-    if let Some(directory) = &input.portable_exe_dir {
-        candidates.push(Candidate {
-            path: directory.join("portable_data/settings.ini"),
-            kind: Kind::Ini,
-            origin: "portable data",
-        });
-    }
 
     for (name, origin) in [
         ("vzhd1701.GridPlayer.plist", "macOS preferences plist"),
@@ -206,6 +219,30 @@ mod tests {
                 "/Users/example/.config/GridPlayer/settings.ini",
                 "/Users/example/Library/Preferences/vzhd1701.GridPlayer.plist",
                 "/Users/example/Library/Preferences/com.vzhd1701.GridPlayer.plist",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_portable_build_outranks_the_standard_locations_like_upstream() {
+        // `app_dir.py:43-47`: the portable check comes back before
+        // `QStandardPaths.AppDataLocation` is asked for.
+        let input = LocateInput {
+            home_dir: PathBuf::from("/Users/example"),
+            portable_exe_dir: Some(PathBuf::from("/Volumes/usb/GridPlayer")),
+            ..LocateInput::default()
+        };
+
+        let origins: Vec<&str> = candidates(&input).into_iter().map(|candidate| candidate.origin).collect();
+
+        assert_eq!(
+            origins,
+            vec![
+                "portable data",
+                "macOS application support",
+                "XDG config",
+                "macOS preferences plist",
+                "macOS preferences plist (reverse-DNS domain)",
             ]
         );
     }

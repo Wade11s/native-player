@@ -83,6 +83,9 @@ fn discover_then_analyze_then_apply_imports_the_real_qt_ini() {
     assert_eq!(plan["settings"]["video_defaults/volume_max"], json!(150));
     assert_eq!(plan["settings"]["video_defaults/subtitle_font"], json!("Helvetica"));
     assert_eq!(plan["settings"]["video_defaults/subtitle_size"], json!(120));
+    // A `#`-prefixed colour survives the whole pipeline: not a comment line,
+    // not truncated, still the exact value the text setting accepts (L5).
+    assert_eq!(plan["settings"]["video_defaults/subtitle_color"], json!("#ffcc00"));
     assert_eq!(plan["settings"]["player/language"], json!("zh_CN"));
     // Every proposed setting is one the store knows (and would accept).
     for key in plan["settings"].as_object().expect("settings").keys() {
@@ -213,6 +216,55 @@ fn the_binary_plist_candidate_imports_with_its_native_format_keys() {
     assert_eq!(plan["settings"]["playlist/grid_rows"], json!(2));
 
     std::fs::remove_dir_all(&home).expect("cleanup");
+}
+
+#[test]
+fn a_cjk_subtitle_font_survives_migrate_map_validate_and_apply() {
+    // H1 end to end: a zh_CN GridPlayer user's non-ASCII font name is real Qt
+    // INI output (`qt_utf8.ini`, raw UTF-8 on disk), is renamed by
+    // `migrate::RENAMES` (`subtitles/font` → `video_defaults/subtitle_font`),
+    // mapped and validated, and lands in `settings.json` exactly — never as the
+    // Latin-1 mojibake a byte-to-`char` cast produced.
+    let data_dir = temp_dir("utf8");
+    let legacy_path = fixture("qt_utf8.ini");
+
+    let plan = parse(LegacyImport::analyze(legacy_path.display().to_string()));
+    assert_eq!(plan["ok"], json!(true));
+    assert_eq!(plan["settings"]["video_defaults/subtitle_font"], json!("思源黑体"));
+    assert_eq!(plan["settings"]["video_defaults/subtitle_color"], json!("#ffcc00"));
+
+    for (key, value) in plan["settings"].as_object().expect("settings") {
+        assert!(player_core::settings::schema::is_known(key), "{key}");
+        player_core::settings::schema::validate(key, value)
+            .unwrap_or_else(|reason| panic!("{key}: {reason}"));
+    }
+
+    // `screenshots/dir` and `misc/label` have no NativePlayer setting; they are
+    // reported with their value intact, not silently corrupt or dropped.
+    let unmapped = plan["unmapped"].as_array().expect("unmapped");
+    assert!(unmapped.iter().any(|entry| entry["key"] == json!("screenshots/dir")));
+    assert!(unmapped.iter().any(|entry| entry["key"] == json!("misc/label")));
+
+    let applied = parse(LegacyImport::apply_import(
+        data_dir.display().to_string(),
+        plan["settings"].to_string(),
+        String::new(),
+        legacy_path.display().to_string(),
+    ));
+    assert_eq!(applied["ok"], json!(true));
+
+    let settings: Value = serde_json::from_str(
+        &std::fs::read_to_string(data_dir.join("settings.json")).expect("settings.json"),
+    )
+    .expect("settings JSON");
+    assert_eq!(settings["video_defaults/subtitle_font"], json!("思源黑体"));
+    assert_eq!(settings["video_defaults/subtitle_color"], json!("#ffcc00"));
+    assert!(
+        !settings.to_string().contains('æ'),
+        "no value may hold Latin-1 mojibake: {settings}"
+    );
+
+    std::fs::remove_dir_all(&data_dir).expect("cleanup");
 }
 
 #[test]

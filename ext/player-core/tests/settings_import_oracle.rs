@@ -179,6 +179,9 @@ fn a_real_qt_ini_file_with_its_sections_lands_on_the_expected_flat_keys() {
     assert_eq!(entries["playlist/overlay_marks_shown"], json!(["paused", "loud"]));
     assert_eq!(entries["video_defaults/subtitle_size"], json!("120"));
     assert_eq!(entries["player/language"], json!("zh_CN"));
+    // A `#` at the start of a value is a hex colour, not a comment: Qt wrote it
+    // unquoted and the reader must not strip the line (review L5).
+    assert_eq!(entries["video_defaults/subtitle_color"], json!("#ffcc00"));
 
     decode_json_settings(&mut entries);
     assert_eq!(
@@ -190,4 +193,32 @@ fn a_real_qt_ini_file_with_its_sections_lands_on_the_expected_flat_keys() {
             "Unknown Action From A Later Release": ["Ctrl+U"],
         })
     );
+}
+
+#[test]
+fn a_real_qt_ini_file_keeps_non_ascii_and_punctuated_values_exactly() {
+    // `qt_utf8.ini` is real PyQt6 `QSettings(IniFormat)` output for non-ASCII
+    // **values** (review H1). Qt stores them as raw UTF-8 — no `\x`/`%U`
+    // escapes — so the reader must decode the bytes as UTF-8, never as Latin-1:
+    // a byte-to-`char` cast turns `思源黑体` into `æ\x80…` mojibake that would be
+    // written into `settings.json`.
+    let path = format!(
+        "{}/tests/fixtures/legacy_settings/qt_utf8.ini",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(path).expect("the UTF-8 Qt fixture");
+    let document = ini::parse(&text);
+
+    assert_eq!(document.entries["subtitles/font"], json!("思源黑体"));
+    assert_eq!(document.entries["subtitles/color"], json!("#ffcc00"));
+    // A quoted value with an embedded `"`, and a quoted one with `;`, `#` and a
+    // space: neither is truncated or unescaped wrongly.
+    assert_eq!(document.entries["misc/label"], json!("字体 \"黑体\""));
+    assert_eq!(document.entries["screenshots/dir"], json!("/tmp/a;b#c dir"));
+    assert!(document.skipped.is_empty());
+
+    // The mojibake the Latin-1 cast produced is gone from every value.
+    for value in document.entries.values() {
+        assert!(!value.to_string().contains('æ'), "{value} still holds mojibake");
+    }
 }

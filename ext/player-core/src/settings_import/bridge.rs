@@ -15,7 +15,9 @@
 //!   Reads only; nothing is written and nothing is changed.
 //! - `applyImport(dataDir, patchJson, keymapJson, sourcePath)` — back up the
 //!   current settings, apply the validated patch in one atomic write, record
-//!   the flag.
+//!   the flag. A failure envelope carries `"applied": true` when the settings
+//!   write succeeded and only the flag write failed, so the dialog can say what
+//!   really happened instead of "nothing was changed" (review L1).
 //! - `markOffered(dataDir, decision, sourcePath)` / `offeredState(dataDir)` /
 //!   `settingsExists(dataDir)` — the one-time offer.
 //! - `migrateIniText(text)` — the pure INI → migrated-map step, for diagnostics
@@ -218,7 +220,16 @@ impl LegacyImport {
 
         match store_io::apply_import(&data_dir, &patch, keymap.as_ref(), source.as_ref()) {
             Ok(report) => store_io::apply_report_json(&report).to_string(),
-            Err(error) => failure(error),
+            Err(error) => json!({
+                "ok": false,
+                "error": error.message,
+                "applied": error.applied,
+                "backupPath": error
+                    .backup
+                    .as_ref()
+                    .map(|path| path.display().to_string()),
+            })
+            .to_string(),
         }
     }
 
@@ -412,6 +423,57 @@ mod tests {
                 .expect("json")["offered"],
             json!(true)
         );
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[test]
+    fn apply_import_reports_an_applied_flag_failure_as_applied() {
+        // The last step (the offered flag) is the only one that can fail after
+        // the settings write; the envelope must say the settings were imported.
+        let dir = temp_dir("apply-flag-failure");
+        std::fs::write(dir.join("settings.json"), "{\"playlist/grid_rows\": 5}\n").expect("seed");
+        std::fs::create_dir_all(dir.join("legacy-import.json").join("busy"))
+            .expect("a directory where the flag file must go");
+
+        let answer: Value = serde_json::from_str(&LegacyImport::apply_import(
+            dir.display().to_string(),
+            json!({"playlist/grid_rows": 2}).to_string(),
+            String::new(),
+            "/tmp/legacy/settings.ini".to_owned(),
+        ))
+        .expect("json");
+
+        assert_eq!(answer["ok"], json!(false));
+        assert_eq!(answer["applied"], json!(true));
+        assert!(
+            answer["error"].as_str().expect("error").contains("were imported"),
+            "{}",
+            answer["error"]
+        );
+        assert_eq!(
+            answer["backupPath"],
+            json!(dir.join("settings.json.pre-import-backup").display().to_string())
+        );
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[test]
+    fn a_rejected_patch_answers_an_envelope_that_says_nothing_was_applied() {
+        let dir = temp_dir("apply-rejected");
+
+        let answer: Value = serde_json::from_str(&LegacyImport::apply_import(
+            dir.display().to_string(),
+            json!({"player/mpv_output": "gpu"}).to_string(),
+            String::new(),
+            String::new(),
+        ))
+        .expect("json");
+
+        assert_eq!(answer["ok"], json!(false));
+        assert_eq!(answer["applied"], json!(false));
+        assert!(!dir.join("settings.json").exists());
 
         std::fs::remove_dir_all(&dir).expect("cleanup");
     }
