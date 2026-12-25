@@ -397,3 +397,43 @@ self-testing the warning matcher:
 ./scripts/ci-verify.sh            # the full CI run, locally
 ./scripts/ci-verify.sh scan FILE  # only scan FILE for warning lines
 ```
+
+## Translations (P3.4, issue #28)
+
+The app's own text lives in `locales/en-US.yml` and `locales/zh-CN.yml` (issue
+#15); the 18 languages GridPlayer's community translated are generated from
+upstream's Qt catalogs into `src/features/i18n/catalogs/*.ts` and merged into
+`nsh/i18n` by `initializeI18n()` (`addTranslations`). `locales/` stays
+hand-written; never put a generated manifest or README there, because
+`nsh-i18n` reads every `.yml`/`.json` file in that directory as a locale file.
+The design is recorded in `docs/decisions/0021-i18n-and-upstream-catalogs.md`
+and the developer guide in `docs/i18n.md`.
+
+```sh
+# 1. Upstream checkout, read-only (AGENTS.md §7): 0d395209d6a59a98c64019ab0fbe92d147602f83
+git -C .cache/gridplayer-upstream rev-parse HEAD
+
+# 2. Regenerate the catalogs, manifest and required sources (pure stdlib)
+python3 scripts/i18n/import_upstream_qm.py
+
+# 3. What CI and reviewers run: exit 0 only when the committed files are current
+python3 scripts/i18n/import_upstream_qm.py --check
+
+# 4. Optional whole-catalog cross-check in an isolated Qt environment
+UV_CACHE_DIR=/tmp/np-uv-cache uv run --with PySide6 \
+    python scripts/i18n/import_upstream_qm.py --verify-qm
+
+# 5. The dictionary's Rust-side proof (statuses 1+2 in, 0/3 out, texts match)
+cd ext/player-core && cargo test --locked --test i18n_catalogs
+```
+
+`--check` also reconciles the status counts it computes from the `.ts` XML with
+the golden oracle under `ext/player-core/tests/fixtures/i18n/`, so the
+`lrelease` rule cannot drift silently. `--verify-qm` recompiles each upstream
+`.ts` with `lrelease` and compares the bytes with the committed `.qm` (18/18
+byte-identical on Qt 6.12.1); PySide6 wheels ship `lrelease`/`lupdate` but not
+`lconvert`, so its `.qm` → `.ts` text comparison runs only where a full Qt
+install provides one. A new dynamically-built source string goes into
+`EXTRA_REQUIRED_SOURCES` (or `EXTRA_CONTEXT_SOURCES`) in the script, followed by
+a regeneration; strings written in a literal `tSource`/`tc`/`tPlural` call and
+the `ActionDef` titles of `src/runtime/actions.ts` are picked up automatically.
