@@ -104,6 +104,10 @@
   upstream behaviours, both oracle-tested.
 - **External files** use `drop_action_external` (default `insert`, P1.5 wires
   the picker); `add_mode` is P1.5's.
+- **A drop outside every cell** (no target under the pointer) commits nothing:
+  it is a cancel. Upstream drops to the nearest edge; the surface covers the
+  whole content area here, so only a release over the window's chrome can land
+  outside, and cancelling there is the safe reading.
 
 ## `Weights.lines` (`line_weights`) scope
 

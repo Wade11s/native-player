@@ -132,6 +132,13 @@ test("a release that never became a drag commits nothing", () => {
   const moved = move(pressed, { x: 14, y: 12 }, hit("b", "b"), OPTIONS, NO_KEYS);
   expect(release(moved, NO_KEYS, OPTIONS).commit).toBe(null);
   expect(cancel().phase).toBe("idle");
+
+  // A drop outside every cell (nothing under the pointer) commits nothing:
+  // it is a cancel, never a guess at a nearest edge.
+  const wandered = move(pressed, { x: 60, y: 10 }, null, OPTIONS, NO_KEYS);
+  expect(wandered.phase).toBe("dragging");
+  expect(wandered.hover).toBe(null);
+  expect(release(wandered, NO_KEYS, OPTIONS).commit).toBe(null);
 });
 
 test("single mode takes no tile drags", () => {
@@ -380,6 +387,24 @@ test("Escape cancels a tile drag with the layout unchanged (headless only)", asy
   await app.drop();
   expect(cells(app)).toBe(before);
   expect(status(app)).toContain("order=abcd");
+});
+
+test("a divider drag cancelled by Escape keeps its weights (headless only)", async () => {
+  if (!headlessModuleAccess()) return;
+  const app = await openGrid();
+  // Move the row line off the crossing so the column line's middle is its
+  // own, then hold a drag on it and press Escape.
+  await app.press("id:row-weights");
+  await app.waitFor("text:/colRight=0.5000/");
+  const before = status(app);
+  await app.dragAndHold("id:divider-col-divider-0", { x: 80, y: 0 });
+  // The line followed the pointer: its saved weights are not the start ones.
+  await app.waitFor("text:/colRight/");
+  expect(status(app)).not.toBe(before);
+  await app.keyboard.press("escape");
+  await app.drop();
+  await app.waitFor("text:/drag:idle/");
+  expect(status(app)).toBe(before);
 });
 
 test("a tile dropped on another swaps, and Replace replaces", async () => {
