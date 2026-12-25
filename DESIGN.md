@@ -221,3 +221,34 @@ claimed:
   `text-foreground`, `text-muted-foreground`); no raw hex. ⌾ both appearances,
   themselves asserted exactly in the larger-text test and in the screenshot
   test.
+
+## Motion inventory — Actions & menus (P1.7)
+
+Written before the screen code (`src/features/actions/`). Every row is
+implemented with NSH's own tools; the native menu bar and context menus are
+AppKit's and carry the platform's motion.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Active Cell changes (press, load, close fallback) | Active-cell border colour cross-fades `border-border → border-primary`, 150 ms ease-out (`transition-colors`) on the cell frame; no size, position or shadow change (the media never shifts) | Instant colour swap: `motion-reduce:transition-none` | `Actions.test.tsx`: press A → B swaps the reported border colours; light/dark tokens asserted |
+| Show Overlay Border toggled off | No motion: the border class leaves with the setting; the frame keeps `border-border` so the grid does not reflow | Same (no motion to reduce) | `Actions.test.tsx`: cell A and B report the same border colour after the toggle |
+| Application menu checkmarks / enabled state follow the Active Cell | Native menu-bar update by replacing the item list inside an `effect`; the platform owns any menu animation | Native | Pure builder tests assert checked/disabled/labels per state; `mod+s` dispatch proves the bar is installed |
+| Context menu opens / closes | Native `NSMenu.popup` at the pointer (AppKit's own track-in/fade-out) | Native | `Actions.test.tsx`: right-click B, read entries, choose Mute, menu closes |
+| Toggle titles (Play ↔ Pause, Mute ↔ Unmute) | No motion: the label text changes with the state, so scanning the menu says what the action will do | Same | Pure builder tests: A playing → "Pause"/"Unmute"; B paused → "Play"/"Mute" |
+| Disabled menu item / disabled shortcut | Native dimming; the dispatch guard refuses the action after the click with no visual change elsewhere | Native | `Actions.test.tsx`: disabled context item rejects; disabled Space dispatches nothing |
+| Keyboard shortcut fires | No app motion; the action's own motion (e.g. a seek) is the only feedback | Same | Single-dispatch tests (`dispatch=1` per press) |
+| Seek/volume/rate key auto-repeat | No app motion between repeats; each repeat is one bounded step (`+5 s`, 5 %, 0.1×) | Same | Binding `repeat` assertion + five presses → five dispatches, last step unchanged |
+| Border setting / theme change | Menu-driven, instant token swap; the active ring uses the new `primary` token | Instant | Light/dark border colours asserted headlessly |
+
+Finishing checklist (P1.7 surfaces): radius (cells keep `--radius`; the 2 pt
+ring does not alter it) ✓, typography (menu labels are native; the preview's
+diagnostics are 10 px `muted-foreground`) ✓, spacing (8 pt rows in the
+preview; menus are native) ✓, alignment (the ring is inside the cell frame,
+nothing shifts) ✓, colour (semantic `border-primary`/`border-border` only; no
+raw hex) ✓, hover/pressed/focus (menus and key commands are native; the
+preview's `src/ui` controls keep their states) ✓, disabled (dimmed item + guard
+refuses dispatch) ✓, motion (this inventory; no decorative motion added) ✓,
+reduced motion (`motion-reduce:transition-none` on the only transition) ✓.
+Screenshots are deferred to the cloud CI native VM under the temporary local
+headless-only rule (see `docs/spike/p1.7-actions-verification.md`); no image is
+fabricated.

@@ -54,6 +54,11 @@ pub mod windowing;
 /// `OverlayEngine` nshm.
 pub mod overlay;
 
+/// The action registry (P1.7, issue #13): upstream's predicate trees, the
+/// active-cell reducer, the mouse/keyboard sequence classification and the
+/// seek/rate/volume steps — pure Rust, behind the `ActionCommands` nshm.
+pub mod actions;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -82,6 +87,9 @@ fn native(registry: &mut Registry) {
     // Native window behaviors (P1.8, issue #14): `Windowing.updateTitle(...)`,
     // `powerRefresh(...)`, the cursor policy and `sessionAway(...)`.
     registry.module::<windowing::Windowing>();
+    // The action registry (P1.7, issue #13): `ActionCommands` — the pure
+    // predicates, active cell, keystroke classification and step helpers.
+    registry.module::<actions::ActionCommands>();
 }
 
 /// The crate's version, as the shell shows it.
