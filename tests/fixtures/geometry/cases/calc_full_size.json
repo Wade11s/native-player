@@ -1,0 +1,198 @@
+[
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   1920,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    720,
+    576
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   720,
+   576
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    320,
+    360
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   320,
+   360
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    853,
+    480
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   853,
+   480
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1080,
+    1920
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   1080,
+   1920
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    16,
+    16
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   16,
+   16
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    0,
+    0
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   0,
+   0
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    720,
+    576
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": [
+   1024,
+   576
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    720,
+    576
+   ],
+   "transform": "rotate_90",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": [
+   576,
+   1024
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    320,
+    360
+   ],
+   "transform": "none",
+   "pixel_aspect": 2.0
+  },
+  "expected": [
+   640,
+   360
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    320,
+    360
+   ],
+   "transform": "antitranspose",
+   "pixel_aspect": 2.0
+  },
+  "expected": [
+   360,
+   640
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    1920,
+    1080
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.1851851851851851
+  },
+  "expected": [
+   2276,
+   1080
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    640,
+    480
+   ],
+   "transform": "rotate_90",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   480,
+   640
+  ]
+ },
+ {
+  "kwargs": {
+   "picture_size": [
+    0,
+    1080
+   ],
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": [
+   0,
+   0
+  ]
+ }
+]

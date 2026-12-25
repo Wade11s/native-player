@@ -23,6 +23,9 @@ pub mod render;
 /// The `.gpls` playlist codec (P1.2, issue #8).
 pub mod playlist;
 
+/// Picture geometry (P1.5, issue #11): the pure port of upstream's
+/// `aspect_calc.py`, for the renderer and the engine.
+pub mod geometry;
 /// The native file panels and the platform research helpers (P0.5, issue
 /// #6): `Panel.pickVideos(...)` and friends answer absolute paths, never
 /// file bytes (SPEC §10.4).

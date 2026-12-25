@@ -1,0 +1,740 @@
+[
+ {
+  "kwargs": {
+   "shape_w": 1600,
+   "shape_h": 900,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   16,
+   9
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1600,
+   "shape_h": 900,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   16,
+   9
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1600,
+   "shape_h": 900,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   128,
+   81
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1600,
+   "shape_h": 900,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   1,
+   1
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1600,
+   "shape_h": 900,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   276224,
+   155439
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 800,
+   "shape_h": 600,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   15,
+   16
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 800,
+   "shape_h": 600,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   256,
+   135
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 800,
+   "shape_h": 600,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   3,
+   8
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 800,
+   "shape_h": 600,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   64,
+   27
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 800,
+   "shape_h": 600,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   5395,
+   5757
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 393,
+   "shape_h": 189,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   131,
+   63
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 393,
+   "shape_h": 189,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   131,
+   140
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 393,
+   "shape_h": 189,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   1048,
+   567
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 393,
+   "shape_h": 189,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   655,
+   252
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 393,
+   "shape_h": 189,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   52888,
+   25445
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1000,
+   "shape_h": 1000,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   81,
+   256
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1000,
+   "shape_h": 1000,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   64,
+   45
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1000,
+   "shape_h": 1000,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   5,
+   8
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1000,
+   "shape_h": 1000,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   16,
+   9
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1000,
+   "shape_h": 1000,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   9711,
+   30704
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1,
+   "shape_h": 1,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   1,
+   1
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1,
+   "shape_h": 1,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   1,
+   1
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1,
+   "shape_h": 1,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   8,
+   9
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1,
+   "shape_h": 1,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   9,
+   16
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1,
+   "shape_h": 1,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   17264,
+   17271
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 2560,
+   "shape_h": 1080,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   5,
+   3
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 2560,
+   "shape_h": 1080,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   4096,
+   1215
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 2560,
+   "shape_h": 1080,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   2,
+   3
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 2560,
+   "shape_h": 1080,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   1024,
+   243
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 2560,
+   "shape_h": 1080,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   86320,
+   51813
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 7,
+   "shape_h": 13,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   7,
+   13
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 7,
+   "shape_h": 13,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   63,
+   260
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 7,
+   "shape_h": 13,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   56,
+   117
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 7,
+   "shape_h": 13,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   35,
+   52
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 7,
+   "shape_h": 13,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   9296,
+   17271
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1920,
+   "shape_h": 803,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   1215,
+   1606
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1920,
+   "shape_h": 803,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    720,
+    576
+   ]
+  },
+  "expected": [
+   8192,
+   2409
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1920,
+   "shape_h": 803,
+   "frame_size": [
+    720,
+    576
+   ],
+   "region_size": [
+    1000,
+    500
+   ]
+  },
+  "expected": [
+   1200,
+   803
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1920,
+   "shape_h": 803,
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "region_size": [
+    1,
+    1
+   ]
+  },
+  "expected": [
+   10240,
+   2409
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 1920,
+   "shape_h": 803,
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "region_size": [
+    1919,
+    1079
+   ]
+  },
+  "expected": [
+   77063,
+   101904
+  ]
+ },
+ {
+  "kwargs": {
+   "shape_w": 0,
+   "shape_h": 900,
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "region_size": [
+    1920,
+    1080
+   ]
+  },
+  "expected": [
+   0,
+   0
+  ]
+ }
+]
