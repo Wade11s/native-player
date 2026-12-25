@@ -312,7 +312,7 @@ Verified against `gridplayer/models/playlist.py`:
 - **Envelope keys**:
   - `"format"` (string, required — must equal `"gridplayer-playlist"`, else invalid playlist).
   - `"version"` (optional integer): omitted means `1` (not "latest"). Reject with invalid-playlist error if value is boolean, non-integer, or `< 1`. Reject with **UnsupportedPlaylistVersion** error (`"Playlist format version {version} is not supported"`) if `> 1`.
-  - `"settings"` (optional object, default `{}`): serialized playlist parameters from `Playlist` fields **excluding** `videos`, `bookmarks`, `lists`, and `snapshots` (upstream `_params_data` uses `model_dump(exclude_none=True, exclude={"videos","bookmarks","lists"})` and moves `snapshots` out to top level; on read upstream explicitly pops `videos`/`snapshots`/`bookmarks`/`lists` out of `settings` so they are never read from inside `settings`). Therefore `"settings"` contains keys such as:
+  - `"settings"` (**optional object — OMITTED entirely when empty**: `Playlist().dumps()` produces exactly `{\n  "format": "gridplayer-playlist",\n  "version": 1\n}\n` with no `"settings"` key — verified by running upstream oracle; on read absent/`None` → `{}`): serialized playlist parameters from `Playlist` fields **excluding** `videos`, `bookmarks`, `lists`, and `snapshots` (upstream `_params_data` uses `model_dump(exclude_none=True, exclude={"videos","bookmarks","lists"})` — `Playlist`'s scalar settings fields default to `None`, so only explicitly present non-null fields appear — and moves `snapshots` to top level when non-empty and `grid_state` via `_grid_state_data()` (§6.3); on read upstream explicitly pops `videos`/`snapshots`/`bookmarks`/`lists` out of `settings` so they are never read from inside `settings`). `"settings"` contains keys such as:
     - `"grid_state"`: object (upstream `GridState` fields, §6.3).
     - `"window_state"`: optional `WindowState` (NamedTuple, array form — §6.3).
     - `"video_defaults"`: optional object of playlist-level video default overrides (§6.4).
@@ -326,7 +326,7 @@ Verified against `gridplayer/models/playlist.py`:
   - Write: UTF-8 **without** BOM, non-ASCII characters unescaped (`ensure_ascii=False` equivalent in `serde_json` — note `serde_json::to_string_pretty` writes UTF-8 non-ASCII unescaped by default; verify indentation is **2 spaces** — `serde_json` `PrettyFormatter::with_indent(b"  ")` is required because serde_json default pretty indent is 2 spaces — confirm in test) and a trailing newline (`"\n"`).
   - File write is atomic: write `<filename>.tmp-<pid>` in the same directory and rename over destination (preserving filesystem atomic rename semantics).
 
-Example minimal valid v1 playlist:
+Example verified `.gpls` v1 playlist (local paths are **plain path strings**, not `file://` URLs — see `uri` rules below):
 
 ```json
 {
@@ -334,30 +334,43 @@ Example minimal valid v1 playlist:
   "version": 1,
   "settings": {
     "grid_state": {
-      "mode": "auto_cols",
-      "cells": [],
-      "video_order": []
+      "mode": "fixed",
+      "rows": 2,
+      "cols": 2
     },
-    "save_paths_relative": true
+    "save_paths_relative": true,
+    "video_defaults": {
+      "muted": true,
+      "rate": 1.0
+    }
   },
   "videos": [
     {
-      "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
-      "uri": "file:///Users/example/Movies/Clip%201.mp4",
+      "id": "11111111-1111-4111-8111-111111111111",
+      "uri": "../videos/Clip A.mp4",
       "current_position": 12500,
       "loop_start": 5000,
       "loop_end": 15000,
       "end_action": "loop_file",
       "cell_view_mode": "fit",
-      "volume": 80,
-      "is_muted": false,
+      "volume": 0.8,
+      "is_muted": true,
       "rate": 1.0
     }
   ]
 }
 ```
 
-Note: the exact `"uri"` string representation written by upstream `VideoURI` serialization (`_dump_uri`) — whether `file://` URL or plain path or custom prefix — MUST be verified with the Pydantic golden fixture generator in #8 and matched exactly for both read and write. The example above is illustrative of structure; `uri` canonical format and `extra` keys are fixed by golden tests from upstream `_dump_uri` / `parse_uri` in `models/video_uri.py`.
+**`uri` and `FilePath` exact rules (verified by running upstream):**
+
+- **`_dump_uri` on save**: if `uri` is a `str` containing `"://"` it is written verbatim (`http://...`, `https://...`); otherwise (`Path` or plain string local path) it is written as a **plain POSIX path string** — `relativize_uri` (`os.path.relpath` with `.as_posix()`, e.g. `"../videos/Clip A.mp4"`) when `save_paths_relative` and absolute path and `base_dir` given, else `str(uri)`. **Not** `file://` URLs.
+- **`parse_uri` on load** (`models/video_uri.py`): if `"://" in uri` → return string as-is; otherwise `Path(uri)` — if relative and `base_dir` given, return `Path(os.path.normpath(base_dir.absolute() / path))` (**`normpath` collapses `..` WITHOUT `resolve()`, so symlinks stay portable**), else `path.absolute()`.
+- **`VideoURI` type = `str | AbsoluteFilePath`** where `AbsoluteFilePath` is `pydantic.FilePath` (validates **file exists on disk**!). Consequences:
+  - `Path` inputs (all plain paths, relative or absolute) go through `FilePath` existence validation.
+  - Strings containing `"://"` (including `file://...` strings!) stay `str` and do **not** undergo `FilePath` existence check.
+  - Per-entry failures in `_parse_json_videos` are caught, logged, and **skipped**.
+- **Missing local file handling (`_video_on_its_list`)**: when `Video(**video_args)` fails `ValidationError` (e.g. file missing from disk), upstream **retains the video if and only if** `video_args` has a `list_id` whose string form exists in loaded `lists` (`uri` is a `Path` and `str(list_id)` in `lists` — it builds `Video` with `uri` as string and reassigns `video.uri = path` so the cell survives to continue along its list). Otherwise the missing local file is **dropped at load time**. (NativePlayer shows a clear non-blocking notice and preserves skipped raw records on save — see §6.7 so an unplugged drive never causes playlist data loss.)
+- **Unknown/extra fields**: upstream `Video` and `Playlist` use Pydantic default `extra="ignore"` — unknown keys are **silently dropped** on load/dump (verified: `model_extra` is `None`). NativePlayer preserves unknown keys on round-trip (§6.7).
 
 ### 6.2 Legacy `#GRIDPLAYER` format
 
@@ -366,7 +379,7 @@ Upstream `.parse` dispatches non-JSON text to `_parse_legacy` (`playlist.py`). S
 Rules (from `_parse_legacy`, `_parse_params`, `_parse_videos`):
 
 - Strip blank lines (upstream `[pl.strip() for pl in playlist_txt.splitlines() if pl.strip()]`). First non-empty line must be `#GRIDPLAYER` (else invalid).
-- `#P:{json}` lines (`line.startswith("#P:")`): parse JSON payload `line[3:]` into playlist parameters (merged/validated into `Playlist` fields — mirror upstream `next((model_validate_json(c[3:]) for c in playlist_in if c.startswith("#P:")), cls())` generator behavior exactly; verify order semantics in test).
+- `#P:{json}` lines (`line.startswith("#P:")`): parse JSON payload `line[3:]` via `Playlist.model_validate_json` — upstream uses `next((model_validate_json(c[3:]) for c in playlist_in if c.startswith("#P:")), cls())`, so the **FIRST `#P:` line wins** (and if that first one raises `ValidationError`, `parse` raises — verify oracle/tests).
 - `#V{index}:{json}` lines (`line.startswith("#V")`): `line[2:]` split once on `:` into integer index and JSON object; map index → per-video parameter dict (`_parse_video_params`).
 - Non-empty lines **not** starting with `#`: video URI/path strings in file order (`_parse_video_paths`). Zip by enumeration index `idx` with `#V{idx}` param maps, resolve `uri` via `parse_uri(uri, base_dir)` and defaults via `Video` rules.
 - Per-entry validation failures log and skip that video rather than failing the entire file (matching upstream `try: Video(...) except ValidationError`).
@@ -394,8 +407,14 @@ All string enums in `gridplayer/params/static.py` inherit `AutoName(Enum)` where
 | `PictureScaling` | `smooth`, `pixelated` |
 | `TileResize` | `fit`, `keep` |
 | `AudioChannelMode` | `unset`, `stereo`, `rstereo`, `left`, `right`, `dolbys`, `headphones`, `mono` |
-| `AudioTrackMode` | `default`, `preferred`, `disabled` (plus explicit selection model objects — see below) |
-| `SubtitleTrackMode` | `disabled`, `preferred`, `default` (plus explicit selection model objects) |
+| `AudioTrackMode` | `default`, `preferred`, `disabled` (plus explicit `audio_selection` model objects — see below) |
+| `SubtitleTrackMode` | `disabled`, `preferred`, `default` (plus explicit `subtitle_selection` model objects) |
+| `ListFailAction` | `show_error`, `play_next` |
+| `AddMode` | `cell_each` (default), `one_cell`, `cell_per_file`, `ask` |
+| `StripMode` | `off`, `swap`, `fixed` |
+| `StripSide` | `auto`, `right`, `left`, `bottom`, `top` |
+| `VideoDeinterlaceMode` | `auto`, `discard`, `blend`, `mean`, `bob`, `linear`, `x`, `yadif`, `yadif2x`, `phosphor`, `ivtc` |
+| `Levelling` | `off`, `light`, `strong` |
 
 Other verified constants (`params/static.py`):
 
@@ -410,8 +429,9 @@ Special Pydantic JSON serialization shapes:
 - **`VideoCrop`**: `NamedTuple(Left, Top, Right, Bottom)` (ints; semantic unit — pixels vs percentage — verified from `aspect_calc.py` and crop tests). Pydantic `model_dump(mode="json")` serializes `NamedTuple` as a **JSON array of 4 numbers** `[left, top, right, bottom]`, NOT an object. Rust representation: tuple struct `[i32; 4]` or custom serde that accepts the 4-element array (and optionally object with capitalized keys defensively on read, though only array is written by upstream). Confirm via golden fixture in #8.
 - **`WindowState`**: `NamedTuple(is_maximized: bool, is_fullscreen: bool, geometry: str)` → **3-element JSON array** `[is_maximized, is_fullscreen, geometry]`. `geometry` is Qt's encoded window geometry byte string (base64/hex string — Qt-specific opaque blob): NativePlayer never decodes it; it round-trips the string unchanged and uses NSH `restoreBounds` for live window placement (§10.2).
 - **UUIDs**: `Video.id` (`UUID4` default `uuid4`) and `list_id` serialize as lowercase hyphenated strings; `GridCell.video_id` is `str`. Rust uses `uuid` crate (`Uuid` with `serde` feature) or validated strings.
-- **Color**: `pydantic_extra_types.color.Color` (`Video.color` and `PlaylistVideoDefaults.color`) serializes in JSON mode to its color string representation (confirm exact hex format in golden fixture in #8 — e.g. `#rrggbb` or `#rrggbbaa`). Accept valid color strings on read; round-trip verbatim.
-- **Audio/Subtitle selection (`audio_selection`, `subtitle_selection`)**: `AudioSelection` (`AudioDefault`, `AudioPreferred`, `AudioDisabled`, `AudioExternal`) and `SubtitleSelection` (`SubtitleDefault`, `SubtitlePreferred`, `SubtitleDisabled`, `SubtitleExternal`) are model types, not bare strings. Their exact serialized discriminated-object shapes must be captured in golden fixtures and supported losslessly in `.gpls` (`P2.2` verifies every variant with Pydantic-generated fixtures).
+- **Color**: `pydantic_extra_types.color.Color` serializes in JSON mode to **CSS named color string when exact match, else hex** (verified by oracle: `"#ffffff"` → `"white"`, `"#ff0000"` → `"red"`). Rust `Color` should accept named colors and hex/rgb strings on read (store string transparently and preserve input form losslessly); oracle tests comparing `expected_dumps_json` should compare colors semantically or use canonical named inputs so named-color normalization doesn't produce false mismatches.
+- **Audio/Subtitle selection (`audio_selection`, `subtitle_selection`)**: tagged `"kind"` JSON objects (verified by oracle): `{"kind": "default"}`, `{"kind": "preferred"}`, `{"kind": "disabled"}`, and `{"kind": "external", "file": "<path string>", "track": <int, default 0>}` — `file` resolved/relativized via `parse_uri`/`_dump_uri` with `base_dir`.
+- **`Bookmark` JSON shape**: `{"time_ms": <int, required>, "name": <str|null>, "color": <str|null>}` (`models/bookmark.py`, verified).
 - **`GridState` fields** (from `models/grid_state.py`):
   - `mode` (`GridMode`), `is_fit` (bool), `is_match_shapes` (bool), `crop` (int), `is_reordered` (bool), `is_linked` (bool), `size` (int), `rows` (int), `cols` (int), `preallocate` (bool), `tile_resize` (`TileResize`: `fit`/`keep`), `tile_crop` (int).
   - `cells`: array of `GridCell { video_id: string, row: int, col: int, rowspan: int = 1, colspan: int = 1 }`.
@@ -422,19 +442,43 @@ Special Pydantic JSON serialization shapes:
   - `tiles`: array of `GridTile { video_id: string, box: [left, top, right, bottom] floats }`; `page_shape`: float|null; `page_height`: float|null.
   - `locked_tiles`: array of strings; `locked_homes`: array of `LockedHome { video_id: string, box: [4 floats], page: [floats] }`.
   - `is_tiles_as_placed` has `exclude=True` in upstream — **never written** to `.gpls` and defaults true in memory on load.
-- **`Video` local fields** (from `models/video.py` — verified names and defaults precedence): `id`, `uri`, `title`, `color`, `current_position` (int, default 0), `loop_start` (int|null), `loop_end` (int|null), `sync_offset_ms` (int, default 0, reset to 0 on another file), `end_action`, `picture_time_sec` (note field name ends `_sec` while legacy/default key was `picture_time` — use exact field names from model!), `is_dir_recursive`, `folder_kinds`, `dir_root` (path string|null), `list_id` (UUID|null), `list_index` (int|null), `list_end_action`, `list_fail_action`, `list_fail_wait_sec` (note `_sec` suffix!), `read_as_list` (bool|null), `is_start_random`, `rate`, `cell_view_mode`, `aspect_ratio` (string), `is_muted`, `playback_state` (`VideoInitialState`), `scale`, `is_zoom_to_cursor`, `picture_scaling`, `crop`, `crop_ratio`, `anchor`, `shift` (`VideoShift` — inspect `models/` / `static.py` NamedTuple/base shape and golden fixture!), `is_shift_past_edges`, `volume`, `volume_max`, `transform`, `deinterlace`, `deinterlace_mode`, `picture` (`VideoPicture`), plus `audio_*` / `subtitle_*` / `external_audio` / `external_subtitles` / `audio_selection` / `subtitle_selection` fields (inspect remainder of `models/video.py` lines 280+ for exact names and include golden tests for each). Streaming-specific fields (`http_headers`, `stream_quality`, `quality_adapt_delay_sec`, `network_retry_mode`, `network_retry_times`, `auto_reload_timer`, etc.) are **preserved losslessly via `extra`** (or explicit optional serde fields skipped from UI) and ignored by playback logic.
+- **`shift` (`VideoShift`)**: NamedTuple serialized as **2-element JSON array `[x, y]`** (verified by oracle: default `[0, 0]`, input `[15, -25]` → `[15, -25]`; video pixels per docstring).
+- **`GridState` dump filtering** (`_grid_state_data()`): dumps with `exclude_none=True`, then removes every attr in `GRID_STATE_ATTR.values()` that is **not in `state.model_fields_set`** (only explicitly present grid settings stored — inherited ones omitted so next load uses global settings); removes `cells`/`video_order` if empty and `sizes`/`tiles`/`locked_tiles`/`locked_homes`/`col_weights`/`row_weights`/`line_weights` if empty; omits `grid_state` from `settings` if resulting dict is empty. In Rust, track explicitly-present `GridState` setting attrs (or `Option<T>` with `skip_serializing_if` driven by presence) to match oracle round-trips.
+- **`Video` complete exact field list** (73 fields — introspected from real `Video.model_fields`; use these exact names, never non-existent variants like `audio_delay` or `external_audio_autodiscover` which upstream silently ignores!):
+  `id`, `uri`, `title`, `color`, `current_position`, `loop_start`, `loop_end`, `sync_offset_ms`, `end_action`, `picture_time_sec`, `is_dir_recursive`, `folder_kinds`, `dir_root`, `list_id`, `list_index`, `list_end_action`, `list_fail_action`, `list_fail_wait_sec`, `read_as_list`, `http_headers`, `is_start_random`, `rate`, `cell_view_mode`, `aspect_ratio`, `is_muted`, `playback_state`, `scale`, `is_zoom_to_cursor`, `picture_scaling`, `crop`, `crop_ratio`, `anchor`, `shift`, `is_shift_past_edges`, `volume`, `volume_max`, `transform`, `deinterlace`, `deinterlace_mode`, `picture`, `stream_quality`, `quality_adapt_delay_sec`, `network_retry_mode`, `network_retry_times`, **`auto_reload_timer_min`**, `video_track_id`, `audio_selection`, `audio_channel_mode`, **`audio_delay_ms`**, `audio_effects` (nested `AudioEffects` struct from `models/audio_effects.py` — inspect exact fields in code for serde round-trip), `audio_languages`, `audio_device`, `external_audio`, **`is_external_audio_autodiscover`**, `subtitle_selection`, **`subtitle_delay_ms`**, `subtitle_size`, `subtitle_margin`, `subtitle_color`, `subtitle_font`, `subtitle_bold`, `subtitle_outline`, `subtitle_outline_color`, `subtitle_shadow`, `subtitle_shadow_color`, `subtitle_background`, `subtitle_background_color`, `subtitle_languages`, `subtitle_encoding`, `external_subtitles`, `is_external_subtitle_autodiscover`.
+  - **`volume` vs `volume_max` units (verified from model properties)**: `volume` is a **multiplier float** (`1.0` = 100%, `0.8` = 80%) and `volume_max` is **integer percent** (`100` from `VOLUME_MAXIMUMS = (100, 150, 200)`). Computed properties: `volume_limit = volume_max / VOLUME_PERCENT` (`VOLUME_PERCENT = 100` → multiplier) and `played_volume = min(volume, volume_limit)` (non-destructive cap!). mpv `volume` takes percent → `played_volume * 100` (verify `volume-max` handling in `player.py` for P1.1/#7). (Upstream `volume` validator behavior for unusual values is tested via golden fixtures.)
+  - **`VideoPicture` (`picture` field) exact defaults verified by oracle (15 fields)**: `{"brightness": 0, "contrast": 0, "saturation": 0, "hue": 0, "gamma": 0, "invert": false, "grayscale": false, "sepia": false, "posterize": false, "sharpen": false, "grain": false, "sepia_amount": 50, "posterize_levels": 6, "sharpen_amount": 50, "grain_amount": 50}` — use these exact field names in Rust serde (do NOT write subset shapes that drop `invert`/`sepia`/`sharpen` etc.; inspect `models/video_picture.py` for `extra` behavior — if upstream drops unknown keys on `VideoPicture` too, model all 15 fields explicitly!).
+  - Streaming-specific fields (`http_headers`, `stream_quality`, `quality_adapt_delay_sec`, `network_retry_mode`, `network_retry_times`, `auto_reload_timer_min`): preserve via `extra` or optional fields skipped from UI, ignored by local playback logic.
+- **`Playlist` complete exact field list** (`settings` candidate keys before exclusions): `grid_state`, `window_state`, `videos`, `snapshots`, `bookmarks`, `lists`, `seek_sync_mode`, `view_sync`, `pause_sync`, `rate_sync`, `bookmarks_shared`, `seek_step_short`, `seek_step_medium`, `seek_step_long`, `zoom_step`, `zoom_proportional`, `folder_skip_hidden`, `folder_max_entries`, `shuffle_avoid_open`, `shuffle_on_load`, `disable_mouse_click_events`, `disable_mouse_wheel_events`, `pause_background_videos`, `single_mode_strip`, `single_mode_strip_side`, `single_mode_crop`, `pause_minimized`, `show_overlay_border`, `show_grid_lines`, `grid_line_snap`, `tile_snaps`, `tile_overlap`, `tile_pull`, `tile_animate`, `tile_auto_lock`, `tile_ask_arrange`, `background`, `background_color`, `background_title_bar_theme`, `overlay_show`, `overlay_delayed`, `overlay_delay`, `overlay_timeout`, `overlay_keep_pointed`, `overlay_fade`, `overlay_on_load`, `overlay_on_keys`, `overlay_line`, `overlay_marks`, `overlay_marks_shown`, `overlay_opacity`, `overlay_parts`, `unsaved_changes`, `save_window`, `save_position`, `save_state`, `save_paths_relative`, `save_all_settings`, `drop_action_internal`, `drop_action_external`, `add_mode`, `warn_many_cells`, `list_view`, `list_thumbnails`, `list_get_info`, `list_update`, `video_defaults`. Malformed entries in `"lists"` (or malformed items inside a list) are skipped per `_parse_json_lists` without failing the whole playlist (port with tests).
 
-### 6.4 Defaults and `video_defaults` resolution
+### 6.4 Defaults and `video_defaults` resolution (verified by running upstream)
 
-Upstream `Video` defaults mostly come from `session_field("video_defaults/<name>")` which resolves through `_PlaylistSettings.get("video_defaults/<name>")` → playlist overrides if present, else global `Settings().get(...)`.
+Upstream mechanism (`playlist_settings.py`, `models/playlist.py`, `player/managers/playlist.py`):
 
-Resolution precedence when deserializing a `Video` object from `.gpls` (or creating a new video from app defaults):
+- `Video` defaults use `session_field("video_defaults/<key>")` = `default_factory=lambda: PlaylistSettings().get("video_defaults/<key>")` — reading the **session `PlaylistSettings` override map**, falling back to global `Settings().get(...)` (`_default_settings` in `settings.py`).
+- **Crucial timing fact (verified by oracle case `video_defaults_inheritance`)**: `Playlist.parse` constructs `Video(**video_args)` **before** `load_playlist` installs `playlist.video_defaults` into `PlaylistSettings`. Therefore **existing entries in `.gpls` `"videos"` that omit a field get the GLOBAL `Settings` default, NOT `settings.video_defaults`** (oracle: `video_defaults.rate: 1.75` in file still gave `rate: 1.0` on entry omitting `rate`!).
+- **Where `video_defaults` DOES apply**: `load_playlist` computes `overrides = overrides_from_playlist(playlist)` (maps non-null `PlaylistVideoDefaults` attrs via `VIDEO_DEFAULT_ATTRS` reverse map to `"video_defaults/..."` keys and non-null `Playlist` `PLAYLIST_ATTRS` attrs to setting keys) plus `grid_overrides_from_state(playlist.grid_state)`, then `PlaylistSettings().replace(overrides)`. Those overrides supply defaults for **new videos subsequently added to the playlist** and session-scoped settings. On save, non-null `Playlist` fields serialize into `settings` (with `video_defaults` non-null fields nested under `settings.video_defaults`, omitted if empty).
 
-1. Explicit non-null value present in the video's own JSON dict (after legacy key migrations, §6.5).
-2. Playlist `video_defaults` value (in `.gpls`: `settings.video_defaults` object; in live session: Rust `playlist_overrides` under `video_defaults` attribute names — map using upstream `VIDEO_DEFAULT_ATTRS` / `PlaylistVideoDefaults` field names: `cell_view_mode`, `aspect_ratio`, `transform`, `deinterlace`, `deinterlace_mode`, `end_action`, `rate`, `muted` → `is_muted`, `initial_state`, `scale`, `zoom_to_cursor` → `is_zoom_to_cursor`, `picture_scaling`, `volume`, `volume_max`, `audio_levelling`, `night_mode`, `equalizer`, `color`, `crop`, `crop_ratio`, `anchor`, `shift_past_edges` → `is_shift_past_edges`, etc. — verify the attribute-name mapping in `params/settings_bindings.py` and upstream model field names in a single Rust mapping table with tests!).
-3. Global `SettingsStore` default for that `video_defaults/<name>` key (from `settings.json`, falling back to upstream default constants — extract defaults from upstream `settings.py` / `params/static.py` into a documented Rust defaults table rather than inventing values).
+Exact `PlaylistVideoDefaults` attr vs `Video` field name differences (bridge via explicit table — never string-guess):
+- `muted` → `Video.is_muted` (key `video_defaults/muted`)
+- `zoom_to_cursor` → `Video.is_zoom_to_cursor` (`video_defaults/zoom_to_cursor`)
+- `shift_past_edges` → `Video.is_shift_past_edges` (`video_defaults/shift_past_edges`)
+- `picture_time` → `Video.picture_time_sec` (`video_defaults/picture_time`)
+- `dir_recursive` → `Video.is_dir_recursive` (`video_defaults/dir_recursive`)
+- `list_fail_wait` → `Video.list_fail_wait_sec` (`video_defaults/list_fail_wait`)
+- `random_loop` → `Video.is_start_random` (`video_defaults/random_loop`)
+- `initial_state` → `Video.playback_state` (`video_defaults/initial_state`)
+- `quality_adapt_delay` → `Video.quality_adapt_delay_sec` (`video_defaults/quality_adapt_delay`)
+- `audio_mode` (`PlaylistVideoDefaults`) vs `audio_channel_mode` (`Video` — check each `Video` field's exact `session_field("...")` literal in `models/video.py` lines ~180–340: build ONE explicit Rust `VIDEO_FIELD_SESSION_KEY` table directly from those string literals, never derive by renaming!)
 
-Tests MUST cover: playlist with `"video_defaults": {"rate": 1.5}` and a video omitting `"rate"` loads at `rate == 1.5`; a video explicitly containing `"rate": 1.0` loads at `1.0`; resetting `video_defaults` override falls back to global settings.
+Global upstream defaults of note (full 217-key `_default_settings` exported to Rust `defaults.rs` from verified table):
+- `video_defaults/muted = true` (**new videos default to muted**), `video_defaults/volume = 1.0` (multiplier), `video_defaults/volume_max = 100`, `video_defaults/rate = 1.0`, `video_defaults/end_action = "loop_file"`, `video_defaults/cell_view_mode = "fill"`, `video_defaults/subtitle_track_mode = "disabled"`, `video_defaults/picture_time = 5`, `video_defaults/list_fail_action = "play_next"`, `video_defaults/list_fail_wait = 2`, `video_defaults/list_end_action = "start_over"`.
+- Playlist globals: `playlist/add_mode = "cell_each"`, `playlist/drop_action_internal = "insert"`, `playlist/drop_action_external = "insert"`, `playlist/folder_skip_hidden = true`, `playlist/folder_max_entries = 50000`, `playlist/unsaved_changes = "ask"`, `playlist/overlay_show = "pointer"`, `playlist/overlay_timeout = 3`, `playlist/overlay_delay = 0.3`, `playlist/pause_minimized = true`.
+
+Rust `PlaylistDocument` load steps:
+1. Legacy pre-migrations on raw `serde_json::Value` (§6.5), then parse `settings` (`grid_state`, `video_defaults`, etc.).
+2. Parse each `videos` entry filling omitted fields from global defaults table (via explicit `Video` field → `session_field` key table). Return load report (`skipped_missing_local`, `skipped_invalid`, `skipped_non_local`).
+3. Build `playlist_overrides: Map<String, Value>` from non-null `Playlist`/`PlaylistVideoDefaults` attrs via `VIDEO_DEFAULT_ATTRS`/`PLAYLIST_ATTRS` reverse maps + `grid_overrides_from_state` (explicit `GridState` attrs only) — drives defaults for newly added videos and effective session settings (`save_position` etc. via playlist value if Some else global default).
 
 ### 6.5 Legacy field migrations
 
@@ -445,7 +489,7 @@ Applied on raw `serde_json::Value` before typed deserialization (mirroring Pydan
 | `paused` (bool) when `initial_state` absent | Remove `paused`; set `initial_state` to `"paused"` if true else `"playing"` (`PlaylistVideoDefaults._migrate_paused_default` and `Video` equivalent — check `Video` validator too) |
 | `repeat` present when `end_action` absent | `end_action = repeat`; remove `repeat` (always removed even if `end_action` present per upstream `else: data.pop("repeat", None)`) |
 | `end_action` legacy strings | `_LEGACY_END_ACTION`: `"none"`→`"stop"`, `"single_file"`→`"loop_file"`, `"dir"`→`"next_file"`, `"dir_shuffle"`→`"shuffle_file"`; other strings unchanged (`migrate_end_action`) |
-| `aspect` old key (playlist defaults / `Video` `old_key="aspect"`) | Remove `aspect`; if `cell_view_mode` absent, set `cell_view_mode` via `LEGACY_VIEW_MODES.get(value, value)` (`migrate_aspect`) |
+| `aspect` old key (playlist defaults / `Video` `old_key="aspect"`) | Remove `aspect`; if `cell_view_mode` absent, set `cell_view_mode` via `LEGACY_VIEW_MODES.get(value, value)` — exact `LEGACY_VIEW_MODES` verified: `{"fit": "fill", "none": "fit", "stretch": "stretch"}` (legacy mode tokens, **NOT** ratio strings! `"16:9"` fails `cell_view_mode` validation — oracle `legacy_aspect_ratio_string_rejected`) |
 | `disable_click_pause` / `disable_wheel_seek` (`Playlist`) | Rename to `disable_mouse_click_events` / `disable_mouse_wheel_events` only if new key absent; pop old keys regardless (`_migrate_legacy_mouse_flags`) |
 | `disable_overlay` / `overlay_hide_on_timeout` (`Playlist`) | Compute via `overlay_from_legacy(disable_overlay, overlay_hide_on_timeout)`; if `overlay_show` absent in input, apply resulting settings keys via `setdefault` (`_migrate_legacy_overlay`); port `models/overlay_rules.py` faithfully (`OverlayShow` values are `pointer`/`always`/`never`) |
 | `track_changes` (bool) (`Playlist`) | If `unsaved_changes` absent: `false` → `"discard"`, `true` → `"ask"`; pop `track_changes` (`_migrate_legacy_track_changes`) |
@@ -460,14 +504,16 @@ Applied on raw `serde_json::Value` before typed deserialization (mirroring Pydan
   - Effective `save_paths_relative` = `playlist.save_paths_relative` if non-null else `SettingsStore` default (mirrors `_effective_flag`).
   - Effective `base_dir` = parent of target filename (`save(filename)` recomputes for Save As — never cache old directory).
   - Apply upstream `relativize_uri` / `_dump_uri` / `_dump_dir_root` / `_dump_external_files` / `_dump_file_selection` / `_relativize_snapshot_uris` rules so relative paths point to the same original files regardless of which directory the playlist is saved into.
-- **Path/URI escaping**: non-ASCII and special characters (` `, `#`, `%`, `?`) must round-trip identically. Test `中文 测试 #1 100%.mp4` in both `file://` URI form and relative-path form against upstream `video_uri.py` functions.
+- **Path/URI escaping**: non-ASCII and special characters (` `, `#`, `%`, `?`) in plain local path strings (absolute and relative — canonical `_dump_uri` form) must round-trip identically (`parse_uri` only treats strings with `"://"` as strings/URLs, so plain paths with `#` and `%` become `Path` objects and are never mis-parsed as URL fragments/queries — verified by oracle `utf8_bom_and_unicode_existing_files`). Also test `file://` strings to confirm they follow the `str` `"://"` branch per upstream semantics.
 
 ### 6.7 Error isolation and unknown-field preservation
 
 - **Whole-file errors**: invalid JSON syntax, non-object top level, wrong `"format"`, invalid `"version"` type/range, `"settings"` present but not a dict → return structured `PlaylistError` (friendly user message + detail) and never partially mutate current grid.
-- **Per-video errors**: individual entries in `"videos"` that are not objects or fail field validation/type checks are logged (path/index + reason) and **skipped**; valid siblings still load (upstream `_parse_json_videos` behavior). Return load report `{ loaded_count, skipped_invalid: Vec<{ index, reason }>, skipped_non_local: Vec<String> }` so UI can show a single non-blocking Toast/notice.
+- **Whole-playlist validation failures vs per-video failures**: envelope errors raise `ValueError("Playlist format is not valid")` (including `version` 0/true/string/<1, bad `format`, non-dict `settings`, non-JSON, non-object root); `version > 1` raises `UnsupportedPlaylistVersion("Playlist format version N is not supported")` (all 11 error probes in oracle bundle). Invalid `settings.video_defaults` field values (e.g. `cell_view_mode` invalid enum) raise upstream `ValidationError` (map to `InvalidPlaylist` error kind in Rust, distinct from `UnsupportedPlaylistVersion`). Individual entries inside `"videos"` (non-object, bad field types, or missing local files without a list link) are logged and **skipped per entry**; valid siblings load (`invalid_entries_partial_skip` and `missing_local_file_without_list_skipped` oracle cases).
+- **Missing local files policy in NativePlayer (safe superset)**: follow upstream loaded set (`Playlist.parse` oracle `video_count` — existing files and list-linked missing files load into `videos`; unlinked missing files are NOT placed into playable sessions so `videos_loaded` matches upstream oracle). Additionally, to avoid **data loss when an external drive is unplugged**, keep skipped missing-local raw entries (with absolute normalized `uri`) in a non-serialized document side-list `skipped_missing_local_raw: Vec<Value>` and **re-append them unchanged on `.gpls` save**, plus show a non-blocking UI notice "N missing local files were skipped (kept in playlist file)". Unit-test that skipped-missing entries round-trip on save without appearing in playable sessions.
+- **Load report struct**: `{ loaded_count, skipped_invalid: Vec<{ index, reason }>, skipped_missing_local: Vec<String>, skipped_non_local: Vec<String> }` for UI Toast/notice.
 - **Non-local URIs on load**: `.gpls` files saved by GridPlayer may contain `http://`/`https://`/streaming entries. Because NativePlayer is local-only, entries whose resolved URI is not a local file URI are **not loaded into playback**; they are reported in `skipped_non_local` with a clear notice ("N network/streaming entries were skipped — local playback only"). To keep Save behavior honest and non-surprising: preserve raw skipped entries in a `deferred_non_local_videos: Vec<Value>` side-list on the document and append them back unchanged on `.gpls` save (never altering `videos` order of loaded local items beyond documented placement), so opening and saving a mixed playlist in NativePlayer does not destroy the user's streaming entries. Document and unit-test this preservation rule.
-- **Unknown-field preservation**: use `#[serde(flatten)] pub extra: BTreeMap<String, serde_json::Value>` on playlist settings, `Video`, `GridState`, `Bookmark`, `FileBookmarks`, `MediaList` structs so keys written by newer GridPlayer versions (or streaming/VLC-only fields not modeled in Rust) survive open→save unchanged.
+- **Unknown-field preservation (safe superset — upstream ignores and drops unknown keys)**: upstream Pydantic models use default `extra="ignore"` (verified `model_extra` is `None` for unknown keys), so NativePlayer's `#[serde(flatten)] pub extra: BTreeMap<String, serde_json::Value>` on playlist settings, `Video`, `GridState`, `VideoPicture`, `Bookmark`, `FileBookmarks`, `MediaList` structs is a backward-compatible superset (GridPlayer re-opening a NativePlayer-saved file simply ignores unknown keys). Note: for strict `expected_dumps_json` oracle equality comparisons, compare against upstream normalized fields or assert `extra` keys match input extras explicitly.
   - Internal Rust-only bookkeeping fields (e.g. runtime `CellId`, dirty flags, render stats, UI selection) must **never** be serialized into `.gpls`. Keep runtime state in separate wrapper structs from serde file DTOs.
   - `is_tiles_as_placed` has `exclude=True` upstream — mark `#[serde(skip)]` in Rust so it is never written and defaults to `true` on load.
 
