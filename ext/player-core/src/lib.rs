@@ -42,6 +42,11 @@ pub mod geometry;
 /// #6): `Panel.pickVideos(...)` and friends answer absolute paths, never
 /// file bytes (SPEC §10.4).
 pub mod platform;
+/// Window behaviors (P1.8, issue #14): upstream's window titles, the
+/// display-sleep assertion, the cursor auto-hide policy and pausing while the
+/// window is away, plus the visibility policy behind hidden cells.
+pub mod windowing;
+
 /// The cell overlay (P1.6, issue #12): upstream's overlay rules, the four
 /// size-adaptive layouts, the marks and the line that stay with the controls
 /// gone, the overlay's timing, the buffering detector, and the mouse and
@@ -85,6 +90,9 @@ fn native(registry: &mut Registry) {
     // The cell overlay (P1.6, issue #12): `OverlayEngine.rulesFromSettings`,
     // `.layoutFor`, `.reduce`, `.overlayTrace`, `.wheelNotches`, `.mouseAction`.
     registry.module::<overlay::OverlayEngine>();
+    // Native window behaviors (P1.8, issue #14): `Windowing.updateTitle(...)`,
+    // `powerRefresh(...)`, the cursor policy and `sessionAway(...)`.
+    registry.module::<windowing::Windowing>();
     // The action registry (P1.7, issue #13): `ActionCommands` — the pure
     // predicates, active cell, keystroke classification and step helpers.
     registry.module::<actions::ActionCommands>();
