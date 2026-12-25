@@ -141,6 +141,27 @@ pub trait MpvBackend: Send + Sync + std::fmt::Debug {
     fn set_rate(&self, rate: f64) -> Result<(), BackendError>;
     /// Select (`Some(id)`) or disable (`None`) an audio or subtitle track.
     fn select_track(&self, kind: TrackKind, id: Option<i64>) -> Result<(), BackendError>;
+    /// Set any mpv property by name (P2.2): the parameters panel's
+    /// `audio-delay`, `sub-delay`, `af` and `sub-*` options, which have no
+    /// typed method on this seam. The default accepts nothing, so a backend
+    /// that has no properties (the recording fake before P2.2) still compiles.
+    fn set_custom_property(&self, _name: &str, _value: &str) -> Result<(), BackendError> {
+        Ok(())
+    }
+    /// Run any mpv command (`audio-add`, `sub-add`, `sub-remove`,
+    /// `af-command`, `sub-reload`), for the parameters panel only.
+    fn run_custom_command(&self, _args: &[&str]) -> Result<(), BackendError> {
+        Ok(())
+    }
+    /// Read any mpv property as a string, where the backend can.
+    fn custom_property_string(&self, _name: &str) -> Result<Option<String>, BackendError> {
+        Ok(None)
+    }
+    /// The current `track-list` as JSON, for the panel's track Select. An
+    /// empty array where the backend cannot read one.
+    fn track_list_json(&self) -> Result<String, BackendError> {
+        Ok("[]".to_owned())
+    }
     /// Interrupt a blocking `wait_event`: used on close and quit.
     fn wake(&self) {}
     /// Register the session's event sink.
@@ -165,6 +186,25 @@ pub trait MpvBackend: Send + Sync + std::fmt::Debug {
     /// Whether the player can still accept commands.
     fn is_alive(&self) -> bool {
         true
+    }
+
+    /// Seek to `at_s` seconds with libmpv `seek` flags (issue #16).
+    ///
+    /// The loop and the step planner need sub-millisecond and key-frame seeks:
+    /// [`MpvBackend::seek_absolute_ms`] can only format whole milliseconds, so
+    /// this is the seam for the exact (`absolute+exact`) and key-frame
+    /// (`absolute+keyframes`) commands the planner builds. The default answers
+    /// that this backend cannot, rather than silently seeking somewhere else.
+    fn seek_seconds(&self, at_s: f64, flags: &str) -> Result<(), BackendError> {
+        let _ = (at_s, flags);
+        Err(BackendError::local(
+            "this backend has no second-precision seek",
+        ))
+    }
+
+    /// libmpv's own `frame-back-step` (one frame back by the video's frames).
+    fn step_frame_back(&self) -> Result<(), BackendError> {
+        Err(BackendError::local("this backend cannot step a frame back"))
     }
 }
 
@@ -230,6 +270,14 @@ pub struct FakeMpvBackend {
     alive: AtomicBool,
     shutdowns: AtomicUsize,
     nonblocking_shutdowns: AtomicUsize,
+    custom_property_calls: Mutex<Vec<(String, String)>>,
+    custom_command_calls: Mutex<Vec<Vec<String>>>,
+    fake_track_list: Mutex<String>,
+    // Issue #16's seam: the second-precision seeks and frame steps the loop and
+    // step planners issue. `BackendCall` keeps its exact shape, so every
+    // existing test's command log is unchanged.
+    seek_seconds_calls: Mutex<Vec<(f64, String)>>,
+    frame_back_steps: AtomicUsize,
 }
 
 impl std::fmt::Debug for FakeMpvBackend {
@@ -274,6 +322,19 @@ impl FakeMpvBackend {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .len()
+    }
+
+    /// Every second-precision seek recorded, in order: `(seconds, flags)`.
+    pub fn seek_seconds_calls(&self) -> Vec<(f64, String)> {
+        self.seek_seconds_calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// How many `frame-back-step` commands ran.
+    pub fn frame_back_step_count(&self) -> usize {
+        self.frame_back_steps.load(Ordering::SeqCst)
     }
 
     /// How many times [`MpvBackend::shutdown`] ran.
@@ -327,11 +388,73 @@ impl FakeMpvBackend {
         self.emit(BackendEvent::new(generation, kind))
     }
 
+    /// Every custom property set, in order.
+    pub fn custom_property_calls(&self) -> Vec<(String, String)> {
+        self.custom_property_calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// Every custom property set so far, draining the recorder.
+    pub fn take_custom_property_calls(&self) -> Vec<(String, String)> {
+        std::mem::take(
+            &mut *self
+                .custom_property_calls
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        )
+    }
+
+    /// Every custom command run, in order.
+    pub fn custom_command_calls(&self) -> Vec<Vec<String>> {
+        self.custom_command_calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// Inject the `track-list` JSON a session should report.
+    pub fn set_fake_track_list(&self, json: &str) {
+        *self
+            .fake_track_list
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = json.to_owned();
+    }
+
+    /// Take the pending forced failure, if any: the seam's calls honour it the
+    /// same way [`FakeMpvBackend::record`] does.
+    fn take_failure(&self) -> Result<(), BackendError> {
+        match self
+            .fail_next
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
     fn record(&self, call: BackendCall) -> Result<(), BackendError> {
         self.calls
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .push(call);
+        let failure = self
+            .fail_next
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        match failure {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// The forced failure, if a test asked for one: the custom calls obey the
+    /// same `fail_next` rule the recorded ones do.
+    fn take_forced_failure(&self) -> Result<(), BackendError> {
         let failure = self
             .fail_next
             .lock()
@@ -386,6 +509,44 @@ impl MpvBackend for FakeMpvBackend {
 
     fn select_track(&self, kind: TrackKind, id: Option<i64>) -> Result<(), BackendError> {
         self.record(BackendCall::Track { kind, id })
+    }
+
+    fn set_custom_property(&self, name: &str, value: &str) -> Result<(), BackendError> {
+        self.custom_property_calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push((name.to_owned(), value.to_owned()));
+        self.take_forced_failure()
+    }
+
+    fn run_custom_command(&self, args: &[&str]) -> Result<(), BackendError> {
+        self.custom_command_calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(args.iter().map(|arg| (*arg).to_owned()).collect());
+        self.take_forced_failure()
+    }
+
+    fn track_list_json(&self) -> Result<String, BackendError> {
+        let json = self
+            .fake_track_list
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        Ok(if json.is_empty() { "[]".to_owned() } else { json })
+    }
+
+    fn seek_seconds(&self, at_s: f64, flags: &str) -> Result<(), BackendError> {
+        self.seek_seconds_calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push((at_s, flags.to_owned()));
+        self.take_failure()
+    }
+
+    fn step_frame_back(&self) -> Result<(), BackendError> {
+        self.frame_back_steps.fetch_add(1, Ordering::SeqCst);
+        self.take_failure()
     }
 
     fn set_event_sink(&self, sink: EventSink) {
