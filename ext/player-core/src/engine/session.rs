@@ -506,6 +506,40 @@ impl PlayerSession {
         self.set_loop_range(None, None)
     }
 
+    // -- exact seeking and frame stepping (issue #16) --------------------
+
+    /// Seek to an absolute time in **seconds** with libmpv `seek` flags.
+    ///
+    /// The loop's jump, the key-frame seek and its exact fallback all need a
+    /// precision [`PlayerSession::seek_absolute_ms`] cannot give: it formats
+    /// whole milliseconds, which would round a half-frame offset away. The
+    /// flags are the planner's (`absolute+exact`, `absolute+keyframes`), so the
+    /// decision about *how* exact a seek is stays in
+    /// [`crate::looping::seek_precision`] and this method only guards and
+    /// serializes it like every other command (SPEC §7.3.1).
+    pub fn seek_seconds(&self, at_s: f64, flags: &str) -> Result<(), SessionError> {
+        let at_s = if at_s.is_finite() { at_s.max(0.0) } else { 0.0 };
+        self.command(|core, backend| {
+            backend.seek_seconds(at_s, flags)?;
+            // A seek publishes at once, exactly like the millisecond one.
+            core.live_position_ms = (at_s * 1000.0).round() as i64;
+            core.forget_reports();
+            core.flush_position(Instant::now());
+            Ok(true)
+        })
+    }
+
+    /// libmpv's own `frame-back-step`: one frame back by the video's frames
+    /// (upstream `_send_step`, `player.py:1250`).
+    pub fn step_frame_back(&self) -> Result<(), SessionError> {
+        self.command(|core, backend| {
+            backend.step_frame_back()?;
+            core.forget_reports();
+            core.flush_position(Instant::now());
+            Ok(true)
+        })
+    }
+
     /// Change what happens at end of file.
     pub fn set_end_action(&self, end_action: VideoEndAction) -> Result<(), SessionError> {
         self.command(|core, _backend| {

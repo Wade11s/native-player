@@ -49,3 +49,23 @@ done
 
 echo "test clips in $PWD/$out_dir:"
 ls -lh "$out_dir"/clip-*.mp4 | tail -n "$count"
+
+# A 60 fps clip with a large GOP, for the frame-step and key-frame-seek checks
+# (P2.1, issue #16): `testsrc` draws its own frame counter and timecode, so no
+# font or drawtext filter is needed. The key frame every 120 frames (2 s) makes
+# a key-frame seek land clearly short of its target — the case the forward
+# guard exists for — where the 2 s GOP also makes a fast seek near the end
+# travel back to the previous key frame rather than to the start.
+#
+#   ./scripts/make_test_media.sh   # also writes testdata/frame-counter.mp4
+frame_counter="$out_dir/frame-counter.mp4"
+if [ -f "$frame_counter" ] && [ "${FORCE:-0}" != "1" ]; then
+    echo "keep  $frame_counter"
+else
+    ffmpeg -hide_banner -loglevel error -y \
+        -f lavfi -i "testsrc=duration=6:rate=60:size=320x180" \
+        -c:v libx264 -preset ultrafast -g 120 -pix_fmt yuv420p \
+        -movflags +faststart \
+        "$frame_counter"
+    echo "made  $frame_counter (60 fps, key frame every 120 frames)"
+fi

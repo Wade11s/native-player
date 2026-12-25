@@ -301,6 +301,24 @@ impl MpvBackend for RealMpvBackend {
         Ok(track_list_json_of(&node.view()))
     }
 
+    fn seek_seconds(&self, at_s: f64, flags: &str) -> Result<(), BackendError> {
+        // Issue #16: `f64`'s `Display` is the shortest text that parses back to
+        // the same value, which is what an exact seek needs — the `{:.3}` in
+        // `seek_absolute_ms` would round a half-frame offset away. mpv accepts
+        // both, and `-0` is normalized because a command argument should not
+        // depend on the sign of a zero.
+        let seconds = if at_s == 0.0 {
+            "0".to_owned()
+        } else {
+            format!("{at_s}")
+        };
+        self.command(&["seek", seconds.as_str(), flags])
+    }
+
+    fn step_frame_back(&self) -> Result<(), BackendError> {
+        self.command(&["frame-back-step"])
+    }
+
     fn wake(&self) {
         if let Some(handle) = self.handle() {
             // Interrupt the event thread's `mpv_wait_event` at once
