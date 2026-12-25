@@ -1,0 +1,18 @@
+[package]
+name = "player-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+# Exact pins: the crates must match the `nsh` CLI's version, and the NSH
+# host fails to build if platform crates diverge (see AGENTS.md §5).
+nsh-core = "=0.10.1"
+nsh-base = { version = "=0.10.1", default-features = false }
+
+# Target-only, pinned to the same exact NSH version: the native components,
+# panels and dialogs of the later phases register through it.
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "=0.10.1", default-features = false }

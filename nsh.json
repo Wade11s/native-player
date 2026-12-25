@@ -1,0 +1,47 @@
+{
+  "name": "NativePlayer",
+  "id": "com.wade11s.nativeplayer",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "player-core": {
+      "path": "ext/player-core"
+    }
+  },
+  "theme": "theme.json",
+  "window": {
+    "title": "NativePlayer",
+    "defaultSize": { "width": 1280, "height": 800 },
+    "minSize": { "width": 640, "height": 420 },
+    "restoreBounds": true
+  },
+  "fileTypes": [
+    {
+      "name": "GridPlayer Playlist",
+      "extensions": ["gpls"],
+      "role": "viewer"
+    },
+    {
+      "name": "Video",
+      "extensions": [
+        "mp4",
+        "m4v",
+        "mov",
+        "mkv",
+        "avi",
+        "webm",
+        "mpg",
+        "mpeg",
+        "ts",
+        "m2ts",
+        "mts",
+        "wmv",
+        "flv",
+        "3gp",
+        "ogv"
+      ],
+      "contentTypes": ["public.movie"],
+      "role": "viewer"
+    }
+  ]
+}

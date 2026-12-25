@@ -1,0 +1,67 @@
+//! The app's Rust core, an nshm of its own (`nsh.json` `"dependencies"`):
+//! what `App.tsx` imports from the `player-core` specifier. Its TypeScript
+//! declarations are generated from these types into
+//! `.nsh/types/player-core.d.ts`.
+//!
+//! The playback engine (libmpv sessions, playlist codec, settings store)
+//! lands in the later phases. Every piece of state it will own stays in
+//! Rust module scope, so TSX hot reload never interrupts playback.
+
+use nsh_core::prelude::*;
+
+/// What the nshm exports to TSX, imported from `player-core`.
+#[native_module("player-core")]
+fn native(registry: &mut Registry) {
+    registry.module::<PlayerCore>();
+}
+
+/// The crate's version, as the shell shows it.
+fn crate_version() -> String {
+    env!("CARGO_PKG_VERSION").to_owned()
+}
+
+/// Whether the macOS platform hook crate is linked (always, on this
+/// target). The phases that register native components, panels and dialogs
+/// through `nsh-platform-macos` come later; this keeps the target-only
+/// dependency exercised and its pin to `nsh-core` checked from P0.1.
+#[cfg(target_os = "macos")]
+pub fn macos_platform_linked() -> bool {
+    // A link-time reference is enough; nothing of the platform runs yet.
+    // (Never called: `quit_app` would terminate the host.)
+    let _quit: fn() = nsh_platform_macos::quit_app;
+    true
+}
+
+/// The player engine's public identity and metadata.
+#[module]
+pub struct PlayerCore;
+
+// A module: `PlayerCore.version()`. The struct's doc comment is the
+// module's in TS, each function's its own.
+#[module]
+impl PlayerCore {
+    /// The `player-core` crate's version (the app's engine core).
+    pub fn version() -> String {
+        crate_version()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn version_is_a_non_empty_semver_string() {
+        let version = super::crate_version();
+        assert!(!version.is_empty(), "version must not be empty");
+        assert_eq!(
+            version.split('.').count(),
+            3,
+            "version must be semver: {version}"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_platform_crate_is_linked() {
+        assert!(super::macos_platform_linked());
+    }
+}
