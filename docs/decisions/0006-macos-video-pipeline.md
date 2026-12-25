@@ -3,7 +3,7 @@
 > **Numbering.** SPEC §5.2 reserves the name "`0001` pipeline" for this
 > decision. In `docs/decisions/` the number `0001` is already the P0.3
 > `gpuView`-mounting ADR (and `0000` is the P0.2 libmpv loader), so this file is
-> `0004`: **it is SPEC §5.2's ADR 0001 ("macOS video pipeline")**. Links to SPEC
+> `0006`: **it is SPEC §5.2's ADR 0001 ("macOS video pipeline")**. Links to SPEC
 > "ADR 0001" point here.
 
 - **Status:** accepted (P0.5, issue #6)
