@@ -7,6 +7,7 @@
 // memory state, which is exactly what a relaunch does to the real store.
 import { expect, test } from "nsh/test";
 
+import { effectiveBindings } from "../../runtime/actionKeymap";
 import { createMemorySettingsPort } from "./memoryPorts";
 import {
   createSettingsController,
@@ -229,6 +230,26 @@ test("the keymap overrides are the stored ones", () => {
 
   controller.set("player/keymap", { "seek.forward": ["mod+right"] });
   expect(controller.keymapOverrides()).toEqual({ "seek.forward": ["mod+right"] });
+});
+
+test("the stored keymap overrides reach P1.7's effectiveBindings", () => {
+  const { controller } = setup();
+
+  const keystrokes = (overrides: Record<string, string[] | undefined>) =>
+    effectiveBindings(overrides)
+      .filter((binding) => binding.actionId === "playback.seekForwardShort")
+      .map((binding) => binding.keystroke);
+
+  expect(keystrokes(controller.keymapOverrides())).toEqual(["mod+right"]);
+
+  controller.set("player/keymap", {
+    "playback.seekForwardShort": ["mod+alt+f", "mod+alt+g"],
+  });
+  expect(keystrokes(controller.keymapOverrides())).toEqual(["mod+alt+f", "mod+alt+g"]);
+
+  // An empty list clears the action's keys (P1.7's rule).
+  controller.set("player/keymap", { "playback.seekForwardShort": [] });
+  expect(keystrokes(controller.keymapOverrides())).toEqual([]);
 });
 
 test("a language setting is read as a BCP 47 tag", () => {
