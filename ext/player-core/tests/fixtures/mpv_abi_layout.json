@@ -1,0 +1,203 @@
+{
+  "client_api_version": 131078,
+  "constants": {
+    "MPV_CLIENT_API_VERSION": 131078,
+    "MPV_END_FILE_REASON_EOF": 0,
+    "MPV_END_FILE_REASON_ERROR": 4,
+    "MPV_END_FILE_REASON_QUIT": 3,
+    "MPV_END_FILE_REASON_REDIRECT": 5,
+    "MPV_END_FILE_REASON_STOP": 2,
+    "MPV_ERROR_AO_INIT_FAILED": -14,
+    "MPV_ERROR_COMMAND": -12,
+    "MPV_ERROR_EVENT_QUEUE_FULL": -1,
+    "MPV_ERROR_GENERIC": -20,
+    "MPV_ERROR_INVALID_PARAMETER": -4,
+    "MPV_ERROR_LOADING_FAILED": -13,
+    "MPV_ERROR_NOMEM": -2,
+    "MPV_ERROR_NOTHING_TO_PLAY": -16,
+    "MPV_ERROR_NOT_IMPLEMENTED": -19,
+    "MPV_ERROR_OPTION_ERROR": -7,
+    "MPV_ERROR_OPTION_FORMAT": -6,
+    "MPV_ERROR_OPTION_NOT_FOUND": -5,
+    "MPV_ERROR_PROPERTY_ERROR": -11,
+    "MPV_ERROR_PROPERTY_FORMAT": -9,
+    "MPV_ERROR_PROPERTY_NOT_FOUND": -8,
+    "MPV_ERROR_PROPERTY_UNAVAILABLE": -10,
+    "MPV_ERROR_SUCCESS": 0,
+    "MPV_ERROR_UNINITIALIZED": -3,
+    "MPV_ERROR_UNKNOWN_FORMAT": -17,
+    "MPV_ERROR_UNSUPPORTED": -18,
+    "MPV_ERROR_VO_INIT_FAILED": -15,
+    "MPV_EVENT_AUDIO_RECONFIG": 18,
+    "MPV_EVENT_CLIENT_MESSAGE": 16,
+    "MPV_EVENT_COMMAND_REPLY": 5,
+    "MPV_EVENT_END_FILE": 7,
+    "MPV_EVENT_FILE_LOADED": 8,
+    "MPV_EVENT_GET_PROPERTY_REPLY": 3,
+    "MPV_EVENT_HOOK": 25,
+    "MPV_EVENT_LOG_MESSAGE": 2,
+    "MPV_EVENT_NONE": 0,
+    "MPV_EVENT_PLAYBACK_RESTART": 21,
+    "MPV_EVENT_PROPERTY_CHANGE": 22,
+    "MPV_EVENT_QUEUE_OVERFLOW": 24,
+    "MPV_EVENT_SEEK": 20,
+    "MPV_EVENT_SET_PROPERTY_REPLY": 4,
+    "MPV_EVENT_SHUTDOWN": 1,
+    "MPV_EVENT_START_FILE": 6,
+    "MPV_EVENT_VIDEO_RECONFIG": 17,
+    "MPV_FORMAT_BYTE_ARRAY": 9,
+    "MPV_FORMAT_DOUBLE": 5,
+    "MPV_FORMAT_FLAG": 3,
+    "MPV_FORMAT_INT64": 4,
+    "MPV_FORMAT_NODE": 6,
+    "MPV_FORMAT_NODE_ARRAY": 7,
+    "MPV_FORMAT_NODE_MAP": 8,
+    "MPV_FORMAT_NONE": 0,
+    "MPV_FORMAT_OSD_STRING": 2,
+    "MPV_FORMAT_STRING": 1,
+    "MPV_RENDER_API_TYPE_SW": "sw",
+    "MPV_RENDER_PARAM_ADVANCED_CONTROL": 10,
+    "MPV_RENDER_PARAM_AMBIENT_LIGHT": 7,
+    "MPV_RENDER_PARAM_API_TYPE": 1,
+    "MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME": 12,
+    "MPV_RENDER_PARAM_DEPTH": 5,
+    "MPV_RENDER_PARAM_FLIP_Y": 4,
+    "MPV_RENDER_PARAM_ICC_PROFILE": 6,
+    "MPV_RENDER_PARAM_INVALID": 0,
+    "MPV_RENDER_PARAM_NEXT_FRAME_INFO": 11,
+    "MPV_RENDER_PARAM_OPENGL_FBO": 3,
+    "MPV_RENDER_PARAM_OPENGL_INIT_PARAMS": 2,
+    "MPV_RENDER_PARAM_SKIP_RENDERING": 13,
+    "MPV_RENDER_PARAM_SW_FORMAT": 18,
+    "MPV_RENDER_PARAM_SW_POINTER": 20,
+    "MPV_RENDER_PARAM_SW_SIZE": 17,
+    "MPV_RENDER_PARAM_SW_STRIDE": 19,
+    "MPV_RENDER_UPDATE_FRAME": 1
+  },
+  "generated_by": "scripts/verify_mpv_ffi_layout.sh",
+  "include_dir": "/opt/homebrew/include",
+  "note": "Ground truth for ext/player-core/src/ffi/abi.rs, produced from the installed mpv headers by scripts/mpv-abi-probe.c. Regenerate with scripts/verify_mpv_ffi_layout.sh after a libmpv upgrade.",
+  "primitives": {
+    "char": 1,
+    "double": 8,
+    "int": 4,
+    "int64_t": 8,
+    "short": 2,
+    "size_t": 8,
+    "unsigned_long": 8,
+    "void_ptr": 8
+  },
+  "structs": {
+    "mpv_byte_array": {
+      "align": 8,
+      "offsets": {
+        "data": 0,
+        "size": 8
+      },
+      "size": 16
+    },
+    "mpv_event": {
+      "align": 8,
+      "offsets": {
+        "data": 16,
+        "error": 4,
+        "event_id": 0,
+        "reply_userdata": 8
+      },
+      "size": 24
+    },
+    "mpv_event_client_message": {
+      "align": 8,
+      "offsets": {
+        "args": 8,
+        "num_args": 0
+      },
+      "size": 16
+    },
+    "mpv_event_command": {
+      "align": 8,
+      "offsets": {
+        "result": 0
+      },
+      "size": 16
+    },
+    "mpv_event_end_file": {
+      "align": 8,
+      "offsets": {
+        "error": 4,
+        "playlist_entry_id": 8,
+        "playlist_insert_id": 16,
+        "playlist_insert_num_entries": 24,
+        "reason": 0
+      },
+      "size": 32
+    },
+    "mpv_event_hook": {
+      "align": 8,
+      "offsets": {
+        "id": 8,
+        "name": 0
+      },
+      "size": 16
+    },
+    "mpv_event_log_message": {
+      "align": 8,
+      "offsets": {
+        "level": 8,
+        "log_level": 24,
+        "prefix": 0,
+        "text": 16
+      },
+      "size": 32
+    },
+    "mpv_event_property": {
+      "align": 8,
+      "offsets": {
+        "data": 16,
+        "format": 8,
+        "name": 0
+      },
+      "size": 24
+    },
+    "mpv_event_start_file": {
+      "align": 8,
+      "offsets": {
+        "playlist_entry_id": 0
+      },
+      "size": 8
+    },
+    "mpv_node": {
+      "align": 8,
+      "offsets": {
+        "format": 8,
+        "u": 0
+      },
+      "size": 16
+    },
+    "mpv_node_list": {
+      "align": 8,
+      "offsets": {
+        "keys": 16,
+        "num": 0,
+        "values": 8
+      },
+      "size": 24
+    },
+    "mpv_render_frame_info": {
+      "align": 8,
+      "offsets": {
+        "flags": 0,
+        "target_time": 8
+      },
+      "size": 16
+    },
+    "mpv_render_param": {
+      "align": 8,
+      "offsets": {
+        "data": 8,
+        "type": 0
+      },
+      "size": 16
+    }
+  }
+}
