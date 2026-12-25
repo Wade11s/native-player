@@ -1,0 +1,5468 @@
+{
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "OVERLAY_SETTINGS": [
+    "playlist/overlay_show",
+    "playlist/overlay_delayed",
+    "playlist/overlay_delay",
+    "playlist/overlay_timeout",
+    "playlist/overlay_keep_pointed",
+    "playlist/overlay_fade",
+    "playlist/overlay_on_load",
+    "playlist/overlay_line",
+    "playlist/overlay_marks",
+    "playlist/overlay_marks_shown",
+    "playlist/overlay_opacity",
+    "playlist/overlay_parts",
+    "playlist/show_overlay_border"
+  ],
+  "overlay_defaults": {
+    "playlist/overlay_show": "pointer",
+    "playlist/overlay_delayed": true,
+    "playlist/overlay_delay": 0.3,
+    "playlist/overlay_timeout": 3,
+    "playlist/overlay_keep_pointed": true,
+    "playlist/overlay_fade": true,
+    "playlist/overlay_on_load": false,
+    "playlist/overlay_line": false,
+    "playlist/overlay_marks": false,
+    "playlist/overlay_marks_shown": [
+      "paused",
+      "sound_on",
+      "loud",
+      "zoomed",
+      "sync_offset"
+    ],
+    "playlist/overlay_opacity": 70,
+    "playlist/overlay_parts": [
+      "title",
+      "list_place",
+      "size",
+      "parameters",
+      "close",
+      "play_pause",
+      "previous_next",
+      "time",
+      "seek_bar",
+      "volume"
+    ],
+    "playlist/show_overlay_border": true
+  },
+  "gesture_and_mouse_defaults": {
+    "playlist/disable_mouse_click_events": false,
+    "playlist/disable_mouse_wheel_events": false,
+    "video_defaults/zoom_to_cursor": false,
+    "misc/mouse_hide": true,
+    "misc/mouse_hide_timeout": 5
+  },
+  "enums": {
+    "OverlayShow": {
+      "POINTER": "pointer",
+      "ALWAYS": "always",
+      "NEVER": "never"
+    },
+    "OverlayPart": {
+      "TITLE": "title",
+      "LIST_PLACE": "list_place",
+      "SIZE": "size",
+      "PARAMETERS": "parameters",
+      "CLOSE": "close",
+      "PLAY_PAUSE": "play_pause",
+      "PREVIOUS_NEXT": "previous_next",
+      "TIME": "time",
+      "SEEK_BAR": "seek_bar",
+      "VOLUME": "volume"
+    },
+    "OverlayMark": {
+      "PAUSED": "paused",
+      "SOUND_ON": "sound_on",
+      "LOUD": "loud",
+      "LIVE": "live",
+      "SPEED": "speed",
+      "ZOOMED": "zoomed",
+      "SYNC_OFFSET": "sync_offset",
+      "LOOP": "loop",
+      "EFFECTS": "effects",
+      "LIST_PLACE": "list_place"
+    }
+  },
+  "from_settings_cases": [
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 250,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 250,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 250,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 500,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 500,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 500,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 250,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 250,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 250,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 500,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 500,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "always",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "always",
+        "delay_ms": 500,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": true,
+          "is_never": false,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": false,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.0,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 0,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 250,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 250,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.25,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 250,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 1,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 500,
+        "timeout_s": 1,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 500,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "never",
+        "overlay_delayed": true,
+        "overlay_delay": 0.5,
+        "overlay_timeout": 10,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "loud",
+          "paused",
+          "sound_on",
+          "sync_offset",
+          "zoomed"
+        ],
+        "overlay_opacity": 70,
+        "overlay_parts": [
+          "close",
+          "list_place",
+          "parameters",
+          "play_pause",
+          "previous_next",
+          "seek_bar",
+          "size",
+          "time",
+          "title",
+          "volume"
+        ],
+        "show_overlay_border": true
+      },
+      "rules": {
+        "show": "never",
+        "delay_ms": 500,
+        "timeout_s": 10,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on",
+          "loud",
+          "zoomed",
+          "sync_offset"
+        ],
+        "opacity": 70,
+        "parts": [
+          "title",
+          "list_place",
+          "size",
+          "parameters",
+          "close",
+          "play_pause",
+          "previous_next",
+          "time",
+          "seek_bar",
+          "volume"
+        ],
+        "is_border": true,
+        "properties": {
+          "is_always": false,
+          "is_never": true,
+          "is_on_pointer": false
+        }
+      }
+    }
+  ],
+  "from_settings_extra_cases": [
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": false,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": false,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": false,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": false,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": false,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": false,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": false,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": false,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": false,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": false,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    },
+    {
+      "settings": {
+        "overlay_show": "pointer",
+        "overlay_delayed": true,
+        "overlay_delay": 0.3,
+        "overlay_timeout": 3,
+        "overlay_keep_pointed": true,
+        "overlay_fade": true,
+        "overlay_on_load": true,
+        "overlay_line": true,
+        "overlay_marks": true,
+        "overlay_marks_shown": [
+          "paused",
+          "sound_on"
+        ],
+        "overlay_opacity": 45,
+        "overlay_parts": [
+          "list_place",
+          "title"
+        ],
+        "show_overlay_border": false
+      },
+      "rules": {
+        "show": "pointer",
+        "delay_ms": 300,
+        "timeout_s": 3,
+        "is_kept_pointed": true,
+        "is_fade": true,
+        "is_on_load": true,
+        "is_line": true,
+        "is_marks": true,
+        "mark_kinds": [
+          "paused",
+          "sound_on"
+        ],
+        "opacity": 45,
+        "parts": [
+          "title",
+          "list_place"
+        ],
+        "is_border": false,
+        "properties": {
+          "is_always": false,
+          "is_never": false,
+          "is_on_pointer": true
+        }
+      }
+    }
+  ],
+  "overlay_from_legacy_cases": [
+    {
+      "is_disabled": null,
+      "is_hidden_on_timeout": null,
+      "out": {}
+    },
+    {
+      "is_disabled": null,
+      "is_hidden_on_timeout": true,
+      "out": {}
+    },
+    {
+      "is_disabled": null,
+      "is_hidden_on_timeout": false,
+      "out": {
+        "overlay_show": "always"
+      }
+    },
+    {
+      "is_disabled": true,
+      "is_hidden_on_timeout": null,
+      "out": {
+        "overlay_show": "never",
+        "show_overlay_border": false
+      }
+    },
+    {
+      "is_disabled": true,
+      "is_hidden_on_timeout": true,
+      "out": {
+        "overlay_show": "never",
+        "show_overlay_border": false
+      }
+    },
+    {
+      "is_disabled": true,
+      "is_hidden_on_timeout": false,
+      "out": {
+        "overlay_show": "never",
+        "show_overlay_border": false
+      }
+    },
+    {
+      "is_disabled": false,
+      "is_hidden_on_timeout": null,
+      "out": {}
+    },
+    {
+      "is_disabled": false,
+      "is_hidden_on_timeout": true,
+      "out": {}
+    },
+    {
+      "is_disabled": false,
+      "is_hidden_on_timeout": false,
+      "out": {
+        "overlay_show": "always"
+      }
+    }
+  ]
+}
