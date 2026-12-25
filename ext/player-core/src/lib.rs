@@ -27,6 +27,10 @@ pub mod playlist;
 /// by Rust module scope so TSX hot reload never interrupts playback.
 pub mod engine;
 
+/// The grid layout engine (P1.4, issue #10): upstream GridPlayer's layout
+/// geometry and the state machine TSX draws, pure and oracle-tested.
+pub mod layout;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -41,6 +45,9 @@ fn native(registry: &mut Registry) {
     // The playback engine (P1.1, issue #7): `PlayerEngine` — session
     // commands plus the `roster()` / `progress()` accessors.
     registry.module::<engine::PlayerEngine>();
+    // The grid layout engine (P1.4, issue #10): `GridEngine` — a layout
+    // handle, snapshots as JSON, and the reducer actions TSX applies.
+    registry.module::<layout::GridEngine>();
 }
 
 /// The crate's version, as the shell shows it.
