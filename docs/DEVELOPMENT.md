@@ -38,6 +38,7 @@ cargo test --manifest-path ext/player-core/Cargo.toml   # crate unit tests
 | `PlaylistCodec.test.tsx` | both modes (`nsh test` proves the bridge; on a target it skips itself, see below) | `PlaylistCodec.inspect(text)` across the TSX → Rust bridge: JSON and legacy `#GRIDPLAYER` recognition, the summary shape, and the canonical error codes/messages |
 | `MpvLibrary.test.tsx` | `nsh test` (asserts); `nsh test --target macos --headless` (skips the module calls — native module functions are only callable from a test file in a headless run) | The `player-core` libmpv diagnostics module across the Rust → TSX bridge: required client API, `locate()` and `probe()` status shape and consistency, with or without libmpv installed |
 | `Engine.test.tsx` | `nsh test` only (skips itself on a target) | `src/runtime/engineStore.ts` against `PlayerEngine`: the two accessors are acquired once (the real crate's signals; a stand-in cannot be an accessor), every command dispatches with the engine's id and the exact typed arguments, and the pump task delivers a real (non-latching) engine change — `closeAll()`'s revision bump — to a JSX binding; the quit hook goes through its stand-in |
+| `Panel.test.tsx` | both modes | The `Panel` module's path/media helpers and the AppKit panel read-back, asserted **through the probe entry** `tests/panel-probe.tsx` (a native module is only reachable from a component under `--target`): `fileUri`/`pathFromFileUri` round trips, the extension list, and the real `NSOpenPanel`/`NSSavePanel` properties read back **without presenting a panel** |
 
 **Never switch the macOS system appearance in tests**: `open`'s `colorScheme`
 option and `app.setColorScheme` change the OS appearance on a target; the
@@ -143,6 +144,38 @@ uv run --isolated --with 'pydantic>=2.12.5,<3' \
 Both scripts set a temporary `HOME`, `GP_USER_DATA_DIR` and an offscreen Qt
 platform, so the developer's real GridPlayer preferences are never read or
 written.
+
+### Picture-geometry oracle
+
+`tests/fixtures/geometry/` holds 1,571 input→output cases from **upstream's own**
+`gridplayer/utils/aspect_calc.py` at the same pinned commit, for the 26 pure
+fitting/crop/anchor/shift/zoom/VLC-geometry functions the Rust port in
+`ext/player-core/src/geometry/` reproduces. Each case stores the arguments by
+their Python signature names and the encoded result (`manifest.json` and
+`README.md` explain the encoding and the units); `errors.json` records the three
+inputs that make upstream raise, which the port answers instead of panicking.
+
+`ext/player-core/tests/geometry_parity.rs` runs every case through the Rust
+function of the same name and compares field by field — whole numbers, strings
+and `null` exactly, floats within 1e-6 (the largest difference seen is 4.5e-13).
+A function or case the harness does not know how to encode fails the test, so
+nothing is silently skipped.
+
+```sh
+# regenerate from upstream and prove the committed data is what it produces
+uv run --isolated --python 3.12 scripts/parity/export_geometry_oracle.py \
+    --out /tmp/np-geometry-oracle --upstream .cache/gridplayer-upstream
+diff -r /tmp/np-geometry-oracle tests/fixtures/geometry \
+    --exclude=replay_oracle.py
+
+# or check the committed bundle against upstream, without writing anything
+uv run --isolated --python 3.12 tests/fixtures/geometry/replay_oracle.py \
+    --bundle tests/fixtures/geometry --upstream .cache/gridplayer-upstream
+```
+
+The geometry's coordinate basis, the squeeze model for rotations and the
+subtitle-safe turn/flip filter rule are recorded in
+[`decisions/0004-picture-geometry.md`](decisions/0004-picture-geometry.md).
 
 ## libmpv (playback engine)
 
@@ -272,6 +305,53 @@ in [`docs/spike/p0.3-render-benchmark.md`](spike/p0.3-render-benchmark.md) and
   `NATIVEPLAYER_SOAK=1` via `VideoGrid.benchPlan()`). Both run off screen in the
   native host.
 
+## Native panels and the VideoToolbox spike (P0.5)
+
+`ext/player-core/src/platform/` answers paths, never bytes:
+
+- `paths.rs` / `media.rs` — `file://` URI ↔ absolute POSIX path (RFC 3986
+  percent-encoding), extension rules, the file types the panels enable.
+- `spec.rs` — a panel request as data (`PanelSpec`) and the property read-back
+  (`PanelConfig`); the macOS layer only applies and reports.
+- `panel.rs` — the `Panel` module (`Panel.pickVideos(true)`,
+  `Panel.pickFolder()`, `Panel.pickPlaylist()`, `Panel.savePlaylist(name)`,
+  `Panel.saveSnapshot(name)`), all `Promise`s that resolve to paths and never
+  throw. Cancel is `[]` (open panels) or `null` (save panels).
+- `macos/panels.rs` — real `NSOpenPanel`/`NSSavePanel` as sheets of the current
+  NSH window (`nsh_platform_macos::presenting_view`, run through
+  `run_on_main_thread`), the answer bridged by a one-shot future. Without a
+  running `NSApplication` (the headless runner) nothing is created and the
+  methods answer "cancelled".
+- `macos/videotoolbox.rs` — `classify(requested, current)` turns
+  `hwdec-current` into `Software` / `HardwareOnGpu` / `HardwareCopyBack` and
+  the one fallback notice P2.8 needs.
+
+**Never present a panel from a test.** A panel waits for a human click, so a
+test that showed one would hang. `Panel.inspectOpenPanelDefaults()` /
+`inspectSavePanelDefaults(name)` build, configure, read back and drop a real
+panel on the native host; `Panel.test.tsx` asserts those values off screen and
+opens no dialog.
+
+```sh
+nsh test Panel.test.tsx                              # headless: appRunning=no
+nsh test --target macos --headless Panel.test.tsx    # real AppKit read-back
+```
+
+**VideoToolbox research** (measure, then decide — the decision is
+[`docs/decisions/0006-macos-video-pipeline.md`](decisions/0006-macos-video-pipeline.md),
+SPEC §5.2's "ADR 0001", and the raw numbers are in
+[`docs/spike/p0.5-videotoolbox-notes.md`](spike/p0.5-videotoolbox-notes.md)):
+
+```sh
+cargo run --release --manifest-path ext/player-core/Cargo.toml --example vt_probe -- \
+  --clips /tmp/np-vt/h264-1080p.mp4,/tmp/np-vt/hevc10-1080p.mp4 --streams 4 --seconds 8
+```
+
+It is an example, not a test: it needs a libmpv dylib and clips, never runs in
+CI, and plays every stream with `ao=null`. It reports `hwdec-current`, fps,
+playback rate, process CPU and RSS per mode (`no`, `videotoolbox`,
+`videotoolbox-copy`).
+
 ## Project layout
 
 ```text
@@ -286,11 +366,15 @@ ext/player-core/src/render/   libmpv SW frames → gpuView (wgpu) bridge
 bench/              the P0.3 benchmark entry and its soak test (not CI)
 ext/player-core/src/engine/     one libmpv playback session per cell (issue #7)
 src/runtime/        the TSX store over player-core (engineStore.ts)
+tests/panel-probe.tsx  the P0.5 panel read-back entry (only a test opens it)
+ext/player-core/src/platform/   native panels + path/media rules (P0.5)
 ext/player-core/src/playlist/   the .gpls codec (issue #8)
-ext/player-core/tests/          the golden oracle suite
+ext/player-core/src/geometry/   the picture-geometry port (issue #11)
+ext/player-core/tests/          the golden oracle suites
 tests/fixtures/gpls/            upstream-generated .gpls fixtures
+tests/fixtures/geometry/        upstream-generated picture-geometry cases
 tests/fixtures/parity/          settings tables the codec resolves defaults from
-scripts/parity/                 the fixture exporter and the upstream cross-check
+scripts/parity/                 the fixture exporters and the upstream cross-checks
 ```
 
 Design standards, semantic tokens and the per-screen motion inventories live

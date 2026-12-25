@@ -1,0 +1,1195 @@
+{
+ "bundle": "np-geometry-oracle",
+ "purpose": "Golden picture-geometry oracle for porting gridplayer/utils/aspect_calc.py to Rust (Issue #11 / P1.5)",
+ "upstream_path": "/Users/hwj/Desktop/SI/NativePlayer/.cache/gridplayer-upstream",
+ "upstream_sha": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+ "upstream_file": "gridplayer/utils/aspect_calc.py",
+ "python_version": "3.12.16",
+ "seed": 20261225,
+ "float_tolerance": "compare floats with abs tolerance 1e-6 (upstream itself uses _ROUNDING_SLACK = 1e-6); ints, strings and None must match exactly",
+ "encoding": {
+  "namedtuple": "object keyed by field name",
+  "dataclass": "object keyed by field name",
+  "tuple_list": "JSON array",
+  "dict": "object",
+  "enum": "its .value string",
+  "fraction": "{\"fraction\": \"num/den\", \"float\": <number>}"
+ },
+ "common_input_fields": {
+  "frame_size": "[width, height] ints, frame (video output) pixels",
+  "pane_size": "[width, height] ints, pane (cell/view widget) pixels",
+  "picture_size": "[width, height] ints, picture pixels",
+  "video_dimensions": "[width, height] ints, video pixels",
+  "window_size": "[width, height] ints, window pixels for calc_vlc_picture",
+  "crop": "VideoCrop dict {Left,Top,Right,Bottom}, ints, FRAME PIXELS (never percent)",
+  "shift": "VideoShift dict {X,Y}, ints, WHOLE FRAME PIXELS (positive = right/down)",
+  "view": "ViewParams dict {cell_view_mode, scale, crop, anchor, shift, is_shift_past_edges, aspect_ratio, crop_ratio, is_aspect_ratio_listed, is_crop_ratio_listed, fill_limit}",
+  "cell_view_mode": "\"fill\" | \"fit\" | \"stretch\" (VideoCellViewMode)",
+  "anchor": "\"center\" | \"top\" | \"bottom\" | \"left\" | \"right\" | \"top_left\" | \"top_right\" | \"bottom_left\" | \"bottom_right\" (VideoAnchor)",
+  "transform": "\"none\" | \"rotate_90\" | \"rotate_180\" | \"rotate_270\" | \"hflip\" | \"vflip\" | \"transpose\" | \"antitranspose\" | null (VideoTransform)",
+  "pixel_aspect": "float sample aspect ratio: width of a frame pixel for its height, before the transform",
+  "placement": "ViewPlacement dict {source:[x,y,w,h], target:[x,y,w,h]}; source in frame pixels, target in pane pixels",
+  "selection": "[x, y, width, height] floats, PANE pixels",
+  "focus": "[x, y] floats, PANE pixels",
+  "moved": "[dx, dy] floats, PANE pixels",
+  "kept": "[x, y] with nullable floats, FRAME pixels from the picture's near edge",
+  "room": "[width, height] floats, PANE pixels, or null",
+  "sharp_in": "[width, height] ints, device pixels, or null",
+  "steps": "[right_steps, down_steps] ints, counts of moves",
+  "geometry": "[aspect_override, crop_geometry] strings as produced by calc_view_geometry",
+  "shared": "SharedView dict as produced by calc_shared_view",
+  "place_x / place_y": "AxisPlace dict {is_middle: bool, share: float}",
+  "aspect_ratio / crop_ratio": "strings like \"16:9\"; \"\" means none. The \"own\"/\"none\" sentinels are resolved BEFORE aspect_calc and are not used here",
+  "fill_limit": "int percent of the picture Fill may cut, NO_FILL_LIMIT=100 for any"
+ },
+ "constants": {
+  "MAX_SCALE": 10.0,
+  "MIN_SCALE": 1.0,
+  "SHIFT_STEP": 0.05,
+  "NO_FILL_LIMIT": 100,
+  "MAX_ASPECT_RATIO": 10.0,
+  "MIN_ASPECT_RATIO": 0.1,
+  "WHOLE_MAX_SIDE": 16000,
+  "WHOLE_MAX_PIXELS": 32000000,
+  "VLC_UINT_LIMIT": 2147483647,
+  "ROUNDING_SLACK": 1e-06
+ },
+ "total_cases": 1571,
+ "total_errors": 3,
+ "error_notes": [
+  {
+   "match": "calc_full_size / ZeroDivisionError / pixel_aspect 0.0",
+   "note": "calc_frame_pixel_shape -> calc_full_pixel_shape divides by unit_x = pixel_aspect, so pixel_aspect=0 raises ZeroDivisionError. calc_view_placement guards it (_Fit.of returns None for pixel_aspect <= 0), calc_full_size does not. Rust must decide on a documented behaviour (upstream raises)."
+  },
+  {
+   "match": "_shape_override / ZeroDivisionError / shape_h 0",
+   "note": "The docstring says a degenerate shape returns (0,0), but Fraction(shape_w * region_y, shape_h * region_x) raises ZeroDivisionError first. In practice callers always pass max(round(...), 1), so this path is unreachable through calc_view_geometry. Recorded so the port does not 'fix' it silently."
+  }
+ ],
+ "function_order": [
+  "calc_crop_region",
+  "calc_view_placement",
+  "calc_view_geometry",
+  "calc_picture_rect",
+  "calc_picture_shape",
+  "parse_aspect_ratio",
+  "calc_shown_pixel_aspect",
+  "calc_ratio_crop",
+  "calc_view_borders",
+  "calc_frame_pixel_shape",
+  "calc_full_pixel_shape",
+  "calc_full_size",
+  "calc_render_size",
+  "calc_whole_placement",
+  "calc_whole_geometry",
+  "calc_view_shift",
+  "calc_shift_range",
+  "calc_view_step",
+  "calc_moved_shift",
+  "calc_dragged_shift",
+  "calc_zoomed_shift",
+  "calc_selection_zoom",
+  "calc_shared_view",
+  "calc_followed_view",
+  "calc_vlc_picture",
+  "_shape_override"
+ ],
+ "functions": {
+  "calc_crop_region": {
+   "signature": "calc_crop_region(video_dimensions: tuple[int, int], crop: gridplayer.params.static.VideoCrop) -> tuple[int, int, int, int]",
+   "parameters": [
+    {
+     "name": "video_dimensions",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "crop",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'VideoCrop'>"
+    }
+   ],
+   "returns": "tuple[int, int, int, int]",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 104,
+   "output_shape_note": "[x, y, width, height] ints, frame pixels",
+   "units_note": "crop margins are frame pixels per side; the result is clamped to the frame, at least 1px each way",
+   "quirks": "x/y clamp to [0, side-1]; width/height clamp to >= 1, so over-cropping yields a 1px region, never 0 or negative.",
+   "file": "cases/calc_crop_region.json",
+   "result_type": "tuple[int, int, int, int]"
+  },
+  "calc_view_placement": {
+   "signature": "calc_view_placement(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.utils.aspect_calc.ViewPlacement | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "ViewPlacement | None",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 146,
+   "output_shape_note": "ViewPlacement dict {source:[x,y,w,h], target:[x,y,w,h]} or null",
+   "units_note": "source rect = frame pixels (crop + shift coordinates), target rect = pane pixels, clipped to the pane",
+   "quirks": "view.aspect_ratio and view.crop_ratio are NOT read here; the caller folds the aspect override into pixel_aspect via calc_shown_aspect (calc_shown_pixel_aspect). Returns None when frame, pane, scale or pixel_aspect is <= 0, or when the clipped target has a 0 side.",
+   "file": "cases/calc_view_placement.json",
+   "result_type": "ViewPlacement | None"
+  },
+  "calc_view_geometry": {
+   "signature": "calc_view_geometry(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[str, str]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[str, str]",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 45,
+   "output_shape_note": "[aspect_override, crop_geometry] strings (never null)",
+   "units_note": "libvlc strings: override 'A:B', crop '+left+top+right+bottom' in frame pixels",
+   "quirks": "never None: with nothing placeable it falls back to the whole-frame override plus the user's crop.",
+   "file": "cases/calc_view_geometry.json",
+   "result_type": "tuple[str, str]"
+  },
+  "calc_picture_rect": {
+   "signature": "calc_picture_rect(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[float, float, float, float] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, float, float, float] | None",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 40,
+   "output_shape_note": "[x, y, width, height] floats, or null",
+   "units_note": "unclipped picture rect in pane pixels (may extend past the pane)",
+   "quirks": null,
+   "file": "cases/calc_picture_rect.json",
+   "result_type": "tuple[float, float, float, float] | None"
+  },
+  "calc_picture_shape": {
+   "signature": "calc_picture_shape(frame_size: tuple[int, int], crop: gridplayer.params.static.VideoCrop, transform: gridplayer.params.static.VideoTransform | None, pixel_aspect: float = 1.0) -> float | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "crop",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'VideoCrop'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "float | None",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 48,
+   "output_shape_note": "float (width/height) or null",
+   "units_note": "shown picture aspect after crop, transform and pixel_aspect",
+   "quirks": null,
+   "file": "cases/calc_picture_shape.json",
+   "result_type": "float | None"
+  },
+  "parse_aspect_ratio": {
+   "signature": "parse_aspect_ratio(text: str) -> float | None",
+   "parameters": [
+    {
+     "name": "text",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'str'>"
+    }
+   ],
+   "returns": "float | None",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 54,
+   "output_shape_note": "float or null",
+   "units_note": "no units; accepted range is [_MIN_ASPECT_RATIO, _MAX_ASPECT_RATIO] = [0.1, 10.0]",
+   "quirks": "splits on the FIRST ':' only; returns None (no exception) for malformed, zero-divisor, empty, negative, inf and nan text, and for ratios outside [0.1, 10.0].",
+   "file": "cases/parse_aspect_ratio.json",
+   "result_type": "float | None"
+  },
+  "calc_shown_pixel_aspect": {
+   "signature": "calc_shown_pixel_aspect(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, aspect_ratio: str, pixel_aspect: float = 1.0) -> float",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "aspect_ratio",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'str'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'float'>",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 52,
+   "output_shape_note": "float",
+   "units_note": "sample aspect ratio of a frame pixel that shows a chosen aspect ratio",
+   "quirks": null,
+   "file": "cases/calc_shown_pixel_aspect.json",
+   "result_type": "<class 'float'>"
+  },
+  "calc_ratio_crop": {
+   "signature": "calc_ratio_crop(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, crop_ratio: str, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoCrop",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "crop_ratio",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'str'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoCrop'>",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 89,
+   "output_shape_note": "VideoCrop dict {Left,Top,Right,Bottom}, frame pixels",
+   "units_note": "crop margins in frame pixels, split evenly between the two sides the picture is too long between",
+   "quirks": null,
+   "file": "cases/calc_ratio_crop.json",
+   "result_type": "<class 'VideoCrop'>"
+  },
+  "calc_view_borders": {
+   "signature": "calc_view_borders(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoCrop",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoCrop'>",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 40,
+   "output_shape_note": "VideoCrop dict {Left,Top,Right,Bottom}, frame pixels",
+   "units_note": "whole-pixel borders of the source rect, zoom included, at least 1px each way",
+   "quirks": null,
+   "file": "cases/calc_view_borders.json",
+   "result_type": "<class 'VideoCrop'>"
+  },
+  "calc_frame_pixel_shape": {
+   "signature": "calc_frame_pixel_shape(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, pixel_aspect: float = 1.0) -> tuple[float, float]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, float]",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 65,
+   "output_shape_note": "[unit_x, unit_y] floats",
+   "units_note": "relative size of a frame pixel on screen (a rotation squeezes the turned picture)",
+   "quirks": null,
+   "file": "cases/calc_frame_pixel_shape.json",
+   "result_type": "tuple[float, float]"
+  },
+  "calc_full_pixel_shape": {
+   "signature": "calc_full_pixel_shape(frame_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None, pixel_aspect: float = 1.0) -> tuple[float, float]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, float]",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 36,
+   "output_shape_note": "[unit_x, unit_y] floats",
+   "units_note": "frame pixel size that keeps the whole picture, grown so no side shrinks",
+   "quirks": null,
+   "file": "cases/calc_full_pixel_shape.json",
+   "result_type": "tuple[float, float]"
+  },
+  "calc_full_size": {
+   "signature": "calc_full_size(picture_size: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, pixel_aspect: float = 1.0) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "picture_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[int, int]",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 14,
+   "output_shape_note": "[width, height] ints >= 1 (or [0,0] for an empty picture)",
+   "units_note": "whole frame pixels of square ones",
+   "quirks": "returns (0, 0) if any picture side is 0; otherwise max(round(x), 1) per side.",
+   "file": "cases/calc_full_size.json",
+   "result_type": "tuple[int, int]"
+  },
+  "calc_render_size": {
+   "signature": "calc_render_size(picture_size: tuple[int, int], placement: gridplayer.utils.aspect_calc.ViewPlacement, device_ratio: float = 1.0, pixel_aspect: float = 1.0, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, sharp_in: tuple[int, int] | None = None) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "picture_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "placement",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewPlacement'>"
+    },
+    {
+     "name": "device_ratio",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "sharp_in",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "None",
+     "annotation": "tuple[int, int] | None"
+    }
+   ],
+   "returns": "tuple[int, int]",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 42,
+   "output_shape_note": "[width, height] ints >= 2",
+   "units_note": "device pixels to draw; placement.source is in frame pixels, placement.target in pane pixels",
+   "quirks": "each side is max(round(x), 2), so never below 2px; sharp_in only raises the cap, never lowers it (has_room >= 1).",
+   "file": "cases/calc_render_size.json",
+   "result_type": "tuple[int, int]"
+  },
+  "calc_whole_placement": {
+   "signature": "calc_whole_placement(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.utils.aspect_calc.ViewPlacement | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "ViewPlacement | None",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 47,
+   "output_shape_note": "ViewPlacement dict or null",
+   "units_note": "source is always the whole frame; target in pane pixels, may extend past the pane; null past _WHOLE_MAX_SIDE/_WHOLE_MAX_PIXELS",
+   "quirks": "None when max(whole_w, whole_h) > 16000 (_WHOLE_MAX_SIDE) or whole_w*whole_h > 32_000_000 (_WHOLE_MAX_PIXELS); both tests are strict '>'.",
+   "file": "cases/calc_whole_placement.json",
+   "result_type": "ViewPlacement | None"
+  },
+  "calc_whole_geometry": {
+   "signature": "calc_whole_geometry(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, is_turned: bool = False, *, pixel_aspect: float = 1.0) -> tuple[str, str] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "is_turned",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "False",
+     "annotation": "<class 'bool'>"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[str, str] | None",
+   "group": "core",
+   "group_note": "Needed for MVP #11: cropping, fit/fill/stretch placement, libvlc geometry strings.",
+   "count": 35,
+   "output_shape_note": "[aspect_override, crop_geometry] strings or null",
+   "units_note": "stored orientation; is_turned transposes the frame for placement and inverts pixel_aspect",
+   "quirks": "when is_turned, the frame size is transposed AND pixel_aspect inverted for placement, and the resulting shape is transposed back.",
+   "file": "cases/calc_whole_geometry.json",
+   "result_type": "tuple[str, str] | None"
+  },
+  "calc_view_shift": {
+   "signature": "calc_view_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoShift",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoShift'>",
+   "group": "pan/zoom",
+   "group_note": "Needed for pan/zoom bounds and zoom-to-cursor.",
+   "count": 40,
+   "output_shape_note": "VideoShift dict {X,Y}, ints",
+   "units_note": "whole frame pixels; the clamped effective shift",
+   "quirks": "returns the clamped shift; the stored view.shift may be outside the range.",
+   "file": "cases/calc_view_shift.json",
+   "result_type": "<class 'VideoShift'>"
+  },
+  "calc_shift_range": {
+   "signature": "calc_shift_range(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[gridplayer.params.static.VideoShift, gridplayer.params.static.VideoShift]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[VideoShift, VideoShift]",
+   "group": "pan/zoom",
+   "group_note": "Needed for pan/zoom bounds and zoom-to-cursor.",
+   "count": 40,
+   "output_shape_note": "[lowest, highest], each a VideoShift dict, ints",
+   "units_note": "whole frame pixels; 0 is always inside",
+   "quirks": "_ROUNDING_SLACK=1e-6 is subtracted before ceil (low) and added before floor (high), so 0 is always in range.",
+   "file": "cases/calc_shift_range.json",
+   "result_type": "tuple[VideoShift, VideoShift]"
+  },
+  "calc_view_step": {
+   "signature": "calc_view_step(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[int, int]",
+   "group": "pan/zoom",
+   "group_note": "Needed for pan/zoom bounds and zoom-to-cursor.",
+   "count": 32,
+   "output_shape_note": "[step_x, step_y] ints",
+   "units_note": "whole frame pixels per move, SHIFT_STEP=0.05 of the shown part",
+   "quirks": "step = max(round(shown * 0.05), 1), negated when the picture is bigger than the pane on that axis.",
+   "file": "cases/calc_view_step.json",
+   "result_type": "tuple[int, int]"
+  },
+  "calc_moved_shift": {
+   "signature": "calc_moved_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, steps: tuple[int, int], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.VideoShift",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "steps",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "<class 'VideoShift'>",
+   "group": "pan/zoom",
+   "group_note": "Needed for pan/zoom bounds and zoom-to-cursor.",
+   "count": 87,
+   "output_shape_note": "VideoShift dict {X,Y}",
+   "units_note": "steps are counts of moves; the shift is whole frame pixels",
+   "quirks": "moves land on whole multiples of the step measured from the anchor (via _on_steps), then get clamped.",
+   "file": "cases/calc_moved_shift.json",
+   "result_type": "<class 'VideoShift'>"
+  },
+  "calc_dragged_shift": {
+   "signature": "calc_dragged_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, moved: tuple[float, float], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> tuple[gridplayer.params.static.VideoShift, tuple[float, float]]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "moved",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[float, float]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[VideoShift, tuple[float, float]]",
+   "group": "pan/zoom",
+   "group_note": "Needed for pan/zoom bounds and zoom-to-cursor.",
+   "count": 224,
+   "output_shape_note": "[VideoShift, [left_x, left_y]]",
+   "units_note": "moved in pane pixels; the leftover is in pane pixels too",
+   "quirks": "leftover is only reported where the picture was NOT held; a held move reports 0.0 leftover.",
+   "file": "cases/calc_dragged_shift.json",
+   "result_type": "tuple[VideoShift, tuple[float, float]]"
+  },
+  "calc_zoomed_shift": {
+   "signature": "calc_zoomed_shift(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, scale: float, focus: tuple[float, float], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, kept: tuple[float | None, float | None] = (None, None), *, pixel_aspect: float = 1.0) -> tuple[gridplayer.params.static.VideoShift, tuple[float | None, float | None]]",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "scale",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "focus",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[float, float]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "kept",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "(None, None)",
+     "annotation": "tuple[float | None, float | None]"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[VideoShift, tuple[float | None, float | None]]",
+   "group": "pan/zoom",
+   "group_note": "Needed for pan/zoom bounds and zoom-to-cursor.",
+   "count": 65,
+   "output_shape_note": "[VideoShift, [kept_x, kept_y]]",
+   "units_note": "focus in pane pixels; kept in frame pixels from the picture's near edge, null where none kept",
+   "quirks": "on an axis where the zoomed picture fits the pane, the shift is 0 and kept is None unless is_shift_past_edges; kept is dropped (None) on any axis that was clamped.",
+   "file": "cases/calc_zoomed_shift.json",
+   "result_type": "tuple[VideoShift, tuple[float | None, float | None]]"
+  },
+  "calc_selection_zoom": {
+   "signature": "calc_selection_zoom(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, selection: tuple[float, float, float, float], transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, max_scale: float = 10.0, room: tuple[float, float] | None = None, *, pixel_aspect: float = 1.0) -> tuple[float, gridplayer.params.static.VideoShift] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "selection",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[float, float, float, float]"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "max_scale",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "10.0",
+     "annotation": "<class 'float'>"
+    },
+    {
+     "name": "room",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "None",
+     "annotation": "tuple[float, float] | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "tuple[float, VideoShift] | None",
+   "group": "pan/zoom",
+   "group_note": "Needed for pan/zoom bounds and zoom-to-cursor.",
+   "count": 44,
+   "output_shape_note": "[scale, VideoShift] or null",
+   "units_note": "selection in pane pixels; scale in hundredths, capped by max_scale",
+   "quirks": "scale = max(floor(scale*100 + 1e-6)/100, view.scale), capped by max_scale; None when under _ROUNDING_SLACK of the selection is over the picture, or nothing can be worked out.",
+   "file": "cases/calc_selection_zoom.json",
+   "result_type": "tuple[float, VideoShift] | None"
+  },
+  "calc_shared_view": {
+   "signature": "calc_shared_view(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.utils.aspect_calc.SharedView | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "SharedView | None",
+   "group": "view sync",
+   "group_note": "Needed for P2.4 view_sync.",
+   "count": 40,
+   "output_shape_note": "SharedView dict {view, frame_size, pane_size, transform, place_x, place_y, pixel_aspect} or null",
+   "units_note": "AxisPlace.share is a share of the picture when is_middle, else of the room beside it",
+   "quirks": "share is a share of the picture when is_middle is true, else a share of the room (pane - picture); a picture that fits exactly reports share = anchor.",
+   "file": "cases/calc_shared_view.json",
+   "result_type": "SharedView | None"
+  },
+  "calc_followed_view": {
+   "signature": "calc_followed_view(frame_size: tuple[int, int], pane_size: tuple[int, int], view: gridplayer.params.static.ViewParams, shared: gridplayer.utils.aspect_calc.SharedView, transform: gridplayer.params.static.VideoTransform | None = <VideoTransform.NONE: 'none'>, *, pixel_aspect: float = 1.0) -> gridplayer.params.static.ViewParams | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "pane_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "view",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'ViewParams'>"
+    },
+    {
+     "name": "shared",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'SharedView'>"
+    },
+    {
+     "name": "transform",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": "<VideoTransform.NONE: 'none'>",
+     "annotation": "VideoTransform | None"
+    },
+    {
+     "name": "pixel_aspect",
+     "kind": "KEYWORD_ONLY",
+     "default": "1.0",
+     "annotation": "<class 'float'>"
+    }
+   ],
+   "returns": "ViewParams | None",
+   "group": "view sync",
+   "group_note": "Needed for P2.4 view_sync.",
+   "count": 36,
+   "output_shape_note": "ViewParams dict or null",
+   "units_note": "scale and anchor come from the shared view; shift in whole frame pixels",
+   "quirks": null,
+   "file": "cases/calc_followed_view.json",
+   "result_type": "ViewParams | None"
+  },
+  "calc_vlc_picture": {
+   "signature": "calc_vlc_picture(frame_size: tuple[int, int], geometry: tuple[str, str], window_size: tuple[int, int]) -> tuple[int, int, int, int] | None",
+   "parameters": [
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "geometry",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[str, str]"
+    },
+    {
+     "name": "window_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    }
+   ],
+   "returns": "tuple[int, int, int, int] | None",
+   "group": "bonus",
+   "group_note": "Extra coverage the Rust port can also pin.",
+   "count": 65,
+   "output_shape_note": "[x, y, width, height] ints or null",
+   "units_note": "VLC 3 vout_display_PlacePicture emulation, window pixels",
+   "quirks": "returns None when any of override terms, frame sides or window sides is <= 0; uses integer (floor) division like VLC's 32-bit sums.",
+   "file": "cases/calc_vlc_picture.json",
+   "result_type": "tuple[int, int, int, int] | None"
+  },
+  "_shape_override": {
+   "signature": "_shape_override(shape_w: int, shape_h: int, frame_size: tuple[int, int], region_size: tuple[int, int]) -> tuple[int, int]",
+   "parameters": [
+    {
+     "name": "shape_w",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'int'>"
+    },
+    {
+     "name": "shape_h",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "<class 'int'>"
+    },
+    {
+     "name": "frame_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    },
+    {
+     "name": "region_size",
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "default": null,
+     "annotation": "tuple[int, int]"
+    }
+   ],
+   "returns": "tuple[int, int]",
+   "group": "private helper",
+   "group_note": "Private upstream helper, included because its Fraction limiting is the subtlest part of the geometry.",
+   "count": 41,
+   "output_shape_note": "[override_num, override_den] ints",
+   "units_note": "VLC aspect override; terms bounded by _VLC_UINT_LIMIT; [0,0] resets to native aspect",
+   "quirks": "sar bounded by Fraction.limit_denominator on the inverse when sar >= 1; a degenerate shape raises ZeroDivisionError upstream (see errors.json) even though the docstring says (0,0).",
+   "file": "cases/_shape_override.json",
+   "result_type": "tuple[int, int]"
+  }
+ }
+}

@@ -1,0 +1,818 @@
+[
+ {
+  "kwargs": {
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.7592592592592593
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.8461538461538463
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.803921568627451
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.25
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.2152777777777777
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.3432835820895523
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.2403100775193798
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.5625
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.5520833333333334
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.574468085106383
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1080,
+    1920
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.5376344086021505
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    640,
+    480
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.3333333333333333
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    640,
+    480
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.2916666666666667
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    640,
+    480
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.4545454545454546
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    640,
+    480
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.3333333333333333
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    853,
+    480
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.7770833333333333
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    853,
+    480
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.7354166666666666
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    853,
+    480
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.9386363636363637
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    853,
+    480
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.8404761904761904
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1000,
+    1000
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.0
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1000,
+    1000
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.98
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1000,
+    1000
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.0416666666666667
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1000,
+    1000
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.9787234042553191
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.7685185185185186
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.8113207547169812
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    3840,
+    2160
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.7904761904761906
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    320,
+    360
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.8888888888888888
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    320,
+    360
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 10,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.8333333333333334
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    320,
+    360
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 20,
+    "Right": 0,
+    "Bottom": 20
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 1.0
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    320,
+    360
+   ],
+   "crop": {
+    "Left": 40,
+    "Top": 30,
+    "Right": 40,
+    "Bottom": 30
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": 0.8
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "rotate_90",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 0.5625
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "rotate_180",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "rotate_270",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 0.5625
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "hflip",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "vflip",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 1.7777777777777777
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "transpose",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 0.5625
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "antitranspose",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 0.5625
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 20,
+    "Bottom": 0
+   },
+   "transform": "rotate_90",
+   "pixel_aspect": 1.1851851851851851
+  },
+  "expected": 0.6468750000000001
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 20,
+    "Bottom": 0
+   },
+   "transform": "rotate_90",
+   "pixel_aspect": 1.4222222222222223
+  },
+  "expected": 0.5390625
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 20,
+    "Bottom": 0
+   },
+   "transform": "rotate_90",
+   "pixel_aspect": 2.0
+  },
+  "expected": 0.38333333333333336
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    720,
+    576
+   ],
+   "crop": {
+    "Left": 10,
+    "Top": 0,
+    "Right": 20,
+    "Bottom": 0
+   },
+   "transform": "rotate_90",
+   "pixel_aspect": 0.75
+  },
+  "expected": 1.0222222222222221
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    0,
+    1080
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1920,
+    0
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    0,
+    0
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 1.0
+  },
+  "expected": null
+ },
+ {
+  "kwargs": {
+   "frame_size": [
+    1920,
+    1080
+   ],
+   "crop": {
+    "Left": 0,
+    "Top": 0,
+    "Right": 0,
+    "Bottom": 0
+   },
+   "transform": "none",
+   "pixel_aspect": 0.0
+  },
+  "expected": null
+ }
+]

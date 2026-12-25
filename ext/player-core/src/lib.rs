@@ -30,6 +30,13 @@ pub mod engine;
 /// The grid layout engine (P1.4, issue #10): upstream GridPlayer's layout
 /// geometry and the state machine TSX draws, pure and oracle-tested.
 pub mod layout;
+/// Picture geometry (P1.5, issue #11): the pure port of upstream's
+/// `aspect_calc.py`, for the renderer and the engine.
+pub mod geometry;
+/// The native file panels and the platform research helpers (P0.5, issue
+/// #6): `Panel.pickVideos(...)` and friends answer absolute paths, never
+/// file bytes (SPEC §10.4).
+pub mod platform;
 
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
@@ -48,6 +55,8 @@ fn native(registry: &mut Registry) {
     // The grid layout engine (P1.4, issue #10): `GridEngine` — a layout
     // handle, snapshots as JSON, and the reducer actions TSX applies.
     registry.module::<layout::GridEngine>();
+    // The native open/save panels (P0.5, issue #6): paths only, no bytes.
+    registry.module::<platform::Panel>();
 }
 
 /// The crate's version, as the shell shows it.
