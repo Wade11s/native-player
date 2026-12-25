@@ -38,6 +38,10 @@ pub mod geometry;
 /// #6): `Panel.pickVideos(...)` and friends answer absolute paths, never
 /// file bytes (SPEC §10.4).
 pub mod platform;
+/// Window behaviors (P1.8, issue #14): upstream's window titles, the
+/// display-sleep assertion, the cursor auto-hide policy and pausing while the
+/// window is away, plus the visibility policy behind hidden cells.
+pub mod windowing;
 
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
@@ -58,6 +62,9 @@ fn native(registry: &mut Registry) {
     // Local media (P1.3, issue #9): `Library.scanFolder(...)`,
     // `Library.intakePaths(...)`, `Library.applyEffects(...)`.
     registry.module::<library::Library>();
+    // Native window behaviors (P1.8, issue #14): `Windowing.updateTitle(...)`,
+    // `powerRefresh(...)`, the cursor policy and `sessionAway(...)`.
+    registry.module::<windowing::Windowing>();
 }
 
 /// The crate's version, as the shell shows it.
