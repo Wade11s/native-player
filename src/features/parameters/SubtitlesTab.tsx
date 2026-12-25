@@ -89,7 +89,7 @@ export function SubtitlesTab(props: {
   const outlineItems = () =>
     (catalog()?.outlines ?? []).map((outline) => ({
       value: outline,
-      title: outline.charAt(0).toUpperCase() + outline.slice(1),
+      title: outlineLabel(outline),
     }));
 
   return (

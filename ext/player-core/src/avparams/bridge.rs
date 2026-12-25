@@ -231,6 +231,7 @@ impl AudioSubParams {
         };
         let mut commands = Vec::new();
         let mut note: Option<String> = None;
+        let mut replanned_chain = false;
         if let Some(capabilities) = config.get("capabilities")
             && let Ok(parsed) = serde_json::from_value::<Capabilities>(capabilities.clone())
         {
@@ -250,6 +251,7 @@ impl AudioSubParams {
                 );
                 entry.last_note = chain.headphones_note.clone();
                 note = chain.headphones_note;
+                replanned_chain = true;
             }
             entry.capabilities = parsed;
             entry.capabilities_configured = true;
@@ -275,6 +277,10 @@ impl AudioSubParams {
         });
         if let Some(note) = note {
             answer["note"] = Value::String(note);
+        } else if replanned_chain {
+            // A re-plan that cleared the headphones note emits explicit null
+            // so callers distinguish it from a view-only configure.
+            answer["note"] = Value::Null;
         }
         answer.to_string()
     }
@@ -1464,6 +1470,56 @@ mod tests {
         assert_eq!(
             none["unavailable"],
             json!(["levelling", "is_night_mode", "eq_preset"])
+        );
+        AudioSubParams::destroy(handle);
+    }
+
+    #[test]
+    fn a_capability_restore_emits_explicit_null_note_and_unrelated_configure_omits_note() {
+        let handle = handle(AvParams::default().to_json());
+        let caps_on = json!({
+            "dynaudnorm": true, "acompressor": true, "firequalizer": true,
+            "volume": true, "sofalizer": true, "room_file": "/room/hrtf.sofa"
+        });
+        let first = AudioSubParams::configure(
+            handle.clone(),
+            json!({ "capabilities": caps_on.clone(), "trackChannels": 6 }).to_string(),
+        );
+        let first_v: Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(first_v["ok"], true);
+        assert_eq!(first_v["commands"], json!([]));
+
+        let _ = action(&handle, json!({"type": "audioChannelMode", "mode": "headphones"}));
+
+        let caps_off = json!({
+            "dynaudnorm": true, "acompressor": true, "firequalizer": true,
+            "volume": true, "sofalizer": false, "room_file": "/room/hrtf.sofa"
+        });
+        let degraded = AudioSubParams::configure(
+            handle.clone(),
+            json!({ "capabilities": caps_off.clone(), "trackChannels": 6 }).to_string(),
+        );
+        let degraded_v: Value = serde_json::from_str(&degraded).unwrap();
+        assert!(degraded_v["note"].is_string(), "degraded re-plan carries note string");
+
+        // A configure with unchanged capabilities does NOT re-plan and omits note.
+        let unrelated = AudioSubParams::configure(
+            handle.clone(),
+            json!({ "trackChannels": 6 }).to_string(),
+        );
+        let unrelated_v: Value = serde_json::from_str(&unrelated).unwrap();
+        assert!(unrelated_v.get("note").is_none(), "no re-plan omits note key: {unrelated}");
+
+        // Restoring sofalizer re-plans, clears the note, and must emit explicit null.
+        let restored = AudioSubParams::configure(
+            handle.clone(),
+            json!({ "capabilities": caps_on.clone(), "trackChannels": 6 }).to_string(),
+        );
+        let restored_v: Value = serde_json::from_str(&restored).unwrap();
+        assert_eq!(
+            restored_v.get("note"),
+            Some(&Value::Null),
+            "re-plan clearing note must emit explicit null: {restored}"
         );
         AudioSubParams::destroy(handle);
     }

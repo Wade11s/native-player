@@ -617,7 +617,7 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
       if (report === null) return;
       if (report.state !== undefined) surface.params = report.state;
       if (report.unavailable !== undefined) surface.unavailable = report.unavailable;
-      surface.note = report.note ?? surface.note;
+      surface.note = report.note === undefined ? surface.note : report.note;
       const commands = report.commands ?? [];
       if (commands.length > 0) {
         const executed = deps.bridge.execute(sessionId, commands);
