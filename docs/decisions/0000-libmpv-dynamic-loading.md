@@ -77,11 +77,35 @@ distinguishes `MISSING` / `WONT_LOAD` / `TOO_OLD` for exactly that reason.
    SPEC §7.3 close order is a compile-time requirement, not a comment.
 
 10. **Threading is documented, not serialized here.** `MpvHandle` is
-    `Send + Sync` (libmpv's client API is thread safe apart from a single
-    `mpv_wait_event` caller). The per-session command mutex, `is_closing`
-    checks and the one event thread belong to P1.1; `wait_event` returns a
-    copied `MpvEventSnapshot` so an event's scalars stay readable after the
-    next wait, while payload pointers are only reachable through `unsafe`.
+    `Send + Sync`, and that safety claim rests on obligations the session
+    layer (P1.1, SPEC §7.3) must honour — they are part of this ADR, not a
+    later detail:
+
+    - **Exactly one `mpv_wait_event` consumer per handle.** The session layer
+      spawns one dedicated event-wait thread per `MpvHandle`; no other thread
+      ever calls `wait_event` on that handle (libmpv documents one waiting
+      thread per handle — concurrent callers race on the shared `mpv_event`).
+      Producers elsewhere (`wakeup`, async commands, property writes) are
+      allowed and are how that one thread is woken.
+    - **One render thread per `mpv_render_context`.** Only the thread that
+      created a context drives it (`update`/`render`/`report_swap`/
+      `set_update_callback`), and the update callback itself may only set an
+      atomic/wake a channel — never call mpv, take the session lock or touch
+      JS. `MpvRenderContext<'h>` additionally borrows its handle so the
+      context is provably freed before `mpv_terminate_destroy`.
+    - **All other calls go through the session command mutex**, with the
+      `is_closing` check made after acquiring it (SPEC §7.3.1); that mutex is
+      what makes the remaining `&self` methods safe to call from several
+      threads.
+
+    Until P1.1 provides that discipline (event thread, render thread, command
+    mutex), treat a handle as usable from one coordinating thread plus the
+    documented async producers. If the discipline is ever relaxed, the
+    replacement is an explicit token guard in this crate (a `wait_event`
+    token held by the one consumer), not a silent assumption. `wait_event`
+    returns a copied `MpvEventSnapshot`, so an event's scalars stay readable
+    after the next wait, while payload pointers are only reachable through
+    `unsafe`.
 
 ## Consequences
 
@@ -95,3 +119,7 @@ distinguishes `MISSING` / `WONT_LOAD` / `TOO_OLD` for exactly that reason.
 - `#[repr(C)]` types use `c_int` aliases plus constant modules instead of Rust
   `enum`s, because a newer library may return an id we do not know yet and an
   unknown value must not be instant UB.
+- `terminate_destroy` frees the `mpv_handle` through libmpv and then lets the
+  ordinary `Drop` release the fields (notably the `Arc<LibmpvInner>`); a
+  test asserts the reference count drops, because suppressing the drop there
+  would leak the dylib reference once per closed cell.
