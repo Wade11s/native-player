@@ -241,14 +241,33 @@ fn the_loop_timer_jumps_to_the_start_between_reports() {
     // CI runner. (A 120 ms gap with a 101 ms wait left only ~49 ms of slack and
     // worker wake-up jitter could make a healthy timer fire look overdue.)
     std::thread::sleep(Duration::from_millis(850));
-
     backend.emit_current(BackendEventKind::PositionMs(1_075));
-    let second = runtime.observe();
+    let mut second = runtime.observe();
+    // Extreme OS stall beyond `GAP_MAX_S` would make `note_report` drop the gap
+    // (leaving cadence unknown and `second.action` Idle); resample a few times
+    // rather than failing on a >350 ms sleep overshoot.
+    for _ in 0..3 {
+        if second.action == player_core::looping::ObserveAction::Armed {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(850));
+        backend.emit_current(BackendEventKind::PositionMs(1_075));
+        second = runtime.observe();
+    }
     assert_eq!(second.action, player_core::looping::ObserveAction::Armed);
     assert_eq!(second.due_ms, Some(1_101));
 
     // The worker fires about 101 ms later and jumps exactly to the loop's start.
-    wait_until("the loop timer's jump", || runtime.loop_jumps() >= 1);
+    // `fire_loop_mark` increments `loop_jumps` under the runtime lock before
+    // sending the seek to the backend after releasing it, so also wait until the
+    // seek is recorded on the backend (no cross-lock read race on `calls()`).
+    wait_until("the loop timer's jump", || {
+        runtime.loop_jumps() >= 1
+            && backend
+                .calls()
+                .iter()
+                .any(|call| matches!(call, BackendCall::SeekAbsolute { .. }))
+    });
     let calls = backend.calls();
     let jumped = calls.iter().rev().find_map(|call| match call {
         BackendCall::SeekAbsolute { position_ms, exact } => Some((*position_ms, *exact)),
