@@ -10,8 +10,8 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, Instant};
 
 use player_core::engine::{
-    BackendCall, BackendEventKind, BackendFactory, EndFileEvent, EndFileReason, Engine,
-    FakeMpvBackend, MediaSource, MpvBackend, SessionStatus,
+    BackendCall, BackendEvent, BackendEventKind, BackendFactory, EndFileEvent, EndFileReason, Engine,
+    FakeMpvBackend, MediaSource, MpvBackend, POSITION_REPORT_INTERVAL, SessionStatus,
 };
 
 /// An engine whose every session gets a recording fake, so a test can inspect
@@ -461,40 +461,71 @@ fn a_roster_change_always_wakes_the_pump_queue() {
 
 #[test]
 fn a_position_tick_is_published_at_most_once_per_two_hundred_milliseconds() {
+    // Deterministic virtual clock via `handle_backend_event_at`: zero sleeps
+    // and zero wall-clock deadlines, so scheduler jitter on a loaded CI
+    // runner cannot change the number of emitted or published reports.
+    assert_eq!(POSITION_REPORT_INTERVAL, Duration::from_millis(200));
+
     let harness = Harness::new();
     let id = harness
         .engine
         .open_session(source("/tmp/clip.mp4"), true)
         .expect("open");
     let session = harness.engine.session(&id).expect("the session");
-    let backend = harness.backend(0);
-    backend.emit_current(BackendEventKind::FileLoaded);
-    // Bypass the engine's poll loop: the session throttles, so the published
-    // position moves a handful of times, not 60 times a second.
-    let started = Instant::now();
-    let deadline = started + Duration::from_millis(450);
-    let mut step = 0_i64;
-    let mut changes = 0;
-    let mut last = session.published_position_ms();
-    while Instant::now() < deadline {
-        backend.emit_current(BackendEventKind::PositionMs(step * 10));
-        step += 1;
-        std::thread::sleep(Duration::from_millis(5));
+    let generation = session.generation();
+    let t0 = Instant::now();
+    // `FileLoaded` moves status to Ready and forgets prior report cadence.
+    session.handle_backend_event_at(
+        BackendEvent::new(generation, BackendEventKind::FileLoaded),
+        t0,
+    );
+
+    // 90 distinct position reports 5 ms apart (last at t = 450 ms), as if
+    // coming from a fast position poll bypassing the engine's poll loop.
+    let total_reports = 90_u64;
+    let mut last_published = session.published_position_ms();
+    let mut prev_change_offset_ms: Option<u64> = None;
+    let mut changes = 0_u64;
+
+    for step in 1..=total_reports {
+        let offset_ms = step * 5;
+        let pos_ms = (offset_ms as i64) * 10;
+        session.handle_backend_event_at(
+            BackendEvent::new(generation, BackendEventKind::PositionMs(pos_ms)),
+            t0 + Duration::from_millis(offset_ms),
+        );
+        assert_eq!(
+            session.live_position_ms(),
+            pos_ms,
+            "live position follows every report even inside the throttle window"
+        );
         let published = session.published_position_ms();
-        if published != last {
+        if published != last_published {
+            assert_eq!(
+                published, pos_ms,
+                "a flush publishes the latest live position"
+            );
+            if let Some(prev) = prev_change_offset_ms {
+                assert!(
+                    offset_ms - prev >= POSITION_REPORT_INTERVAL.as_millis() as u64,
+                    "publishes at {prev} ms and {offset_ms} ms are closer than 200 ms"
+                );
+            }
+            prev_change_offset_ms = Some(offset_ms);
+            last_published = published;
             changes += 1;
-            last = published;
         }
     }
-    let elapsed = started.elapsed();
-    assert!(
-        step > 40,
-        "the test emitted only {step} reports in {elapsed:?}"
+
+    // With first publish at t = 5 ms and interval 200 ms, flushes land at
+    // t = 5, 205 and 405 ms (next would be 605 ms) -> exactly 3 changes.
+    assert_eq!(
+        changes, 3,
+        "200 ms throttle over 450 ms of virtual ticks must publish exactly 3 times (got {changes})"
     );
-    // 5 Hz over the run: 2-4 publishes for ~450 ms. A per-report publish
-    // would be one per report (60+ here).
     assert!(
-        (2..=4).contains(&changes),
-        "{changes} publishes in {elapsed:?} — the 200 ms throttle did not hold"
+        changes * 10 < total_reports,
+        "throttle must suppress intermediate position reports"
     );
+    harness.engine.close_all();
 }
