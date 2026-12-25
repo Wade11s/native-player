@@ -129,6 +129,7 @@ export type AvAction =
   | { type: "resetSubtitleDelay" }
   | { type: "audioSelection"; selection: AudioSelection; tracks?: unknown }
   | { type: "subtitleSelection"; selection: SubtitleSelection; tracks?: unknown }
+  | { type: "replanSelections"; tracks?: unknown }
   | { type: "audioChannelMode"; mode: string }
   | { type: "effectsPreset"; preset: string }
   | { type: "eqBand"; index: number; value: number; nowMs?: number; flush?: boolean }
@@ -140,7 +141,7 @@ export type AvAction =
   | { type: "styleField"; field: string; value: string | number | boolean }
   | { type: "replaceStyle"; style: SubtitleStyle }
   | { type: "resetStyle" }
-  | { type: "encoding"; value: string }
+  | { type: "encoding"; value: string; hasSelectedSubtitle?: boolean }
   | { type: "externalAudio"; file: string; track?: number; tracks?: unknown }
   | { type: "removeExternalAudio"; file: string; tracks?: unknown }
   | { type: "externalSubtitle"; file: string; track?: number; tracks?: unknown }
@@ -160,6 +161,27 @@ export interface AvActionReport {
   error?: string;
 }
 
+/**
+ * What `AudioSubParams.configure` answers: the (unchanged) state, the effects
+ * this libmpv lacks for the greyed-out rows, and — when a **late** capability
+ * probe invalidated the planned graph — the commands that fix it.
+ */
+export interface AvConfigureReport {
+  ok: boolean;
+  state?: AvSnapshot;
+  commands?: AvCommand[];
+  unavailable?: string[];
+  note?: string | null;
+  error?: string;
+}
+
+/** What `AudioSubParams.resolvePlan` answers: the pre-playback plan. */
+export interface AvPlanReport {
+  ok: boolean;
+  commands?: AvCommand[];
+  error?: string;
+}
+
 /** What `AudioSubParams.execute` answers. */
 export interface ExecuteReport {
   ok: boolean;
@@ -176,16 +198,25 @@ export interface ParametersBridge {
   destroy(handle: string): void;
   state(handle: string): AvSnapshot | null;
   action(handle: string, action: AvAction): AvActionReport;
-  configure(handle: string, config: unknown): unknown;
+  configure(handle: string, config: unknown): AvConfigureReport | null;
   execute(sessionId: string, commands: AvCommand[]): ExecuteReport;
   catalog(): ParametersCatalog;
   parseTracks(trackListJson: string): TrackSet;
   trackList(sessionId: string): string | null;
+  resolvePlan(params: AvSnapshot, trackListJson: string): AvPlanReport;
   subtitleOptions(
     params: AvSnapshot,
     view: unknown,
     limits: unknown,
   ): { options: [string, string][]; codepage: string };
+}
+
+/** What `ParametersController.applySelectionPlan` answers. */
+export interface ApplyPlanResult {
+  ok: boolean;
+  /** The commands it ran, in order (empty when there was nothing to do). */
+  commands: string[];
+  error?: string;
 }
 
 /** What the panel shows, as one value the view reads. */
@@ -201,6 +232,9 @@ export interface ParametersViewState {
   note: string | null;
   lastCommands: string[];
   notice: string | null;
+  /** The effects this libmpv lacks (`AudioSubParams.configure`), by their
+   * `AudioEffects` field names: the rows the tab greys out. */
+  unavailable: string[];
   /** The computed `sub-pos` / `sub-margin-x` / `sub-scale` the subtitle style
    * gives on a 720-high picture, for the layout line. */
   layout: { subPos: string; subMarginX: string; subScale: string } | null;

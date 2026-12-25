@@ -15,6 +15,8 @@ import type {
   AvAction,
   AvActionReport,
   AvCommand,
+  AvConfigureReport,
+  AvPlanReport,
   AvSnapshot,
   ExecuteReport,
   ParametersBridge,
@@ -81,8 +83,11 @@ export function rustParametersBridge(): ParametersBridge {
       return raw ?? { ok: false, error: "the module answered no JSON" };
     },
 
-    configure(handle: string, config: unknown): unknown {
-      return parseJson<unknown>(AudioSubParams.configure(handle, JSON.stringify(config ?? {})));
+    configure(handle: string, config: unknown): AvConfigureReport | null {
+      const parsed = parseJson<AvConfigureReport>(
+        AudioSubParams.configure(handle, JSON.stringify(config ?? {})),
+      );
+      return parsed !== null && failureOf(parsed) === null ? parsed : null;
     },
 
     execute(sessionId: string, commands: AvCommand[]): ExecuteReport {
@@ -116,6 +121,13 @@ export function rustParametersBridge(): ParametersBridge {
         AudioSubParams.trackList(sessionId),
       );
       return raw?.ok === true && typeof raw.tracks === "string" ? raw.tracks : null;
+    },
+
+    resolvePlan(params: AvSnapshot, trackListJson: string): AvPlanReport {
+      const raw = parseJson<AvPlanReport>(
+        AudioSubParams.resolvePlan(JSON.stringify(params), trackListJson),
+      );
+      return raw ?? { ok: false, error: "the module answered no JSON" };
     },
 
     subtitleOptions(

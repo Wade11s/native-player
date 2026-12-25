@@ -397,21 +397,30 @@ impl AvApplier {
 
     /// The `sub-codepage` command when the encoding changed. Upstream settles
     /// the codepage when the input opens (`mpv_player/player.py:965-967`), so
-    /// a change on an already-loaded file re-opens the subtitle file: the
-    /// planner emits `sub-codepage` plus a `sub-reload` command, which mpv
-    /// applies to the current subtitle (and a no-op without one).
-    pub fn plan_encoding(&mut self, params: &AvParams) -> Vec<SessionCommand> {
+    /// a change on an already-loaded file re-opens the subtitle file.
+    ///
+    /// `sub-reload` is only for a subtitle that is showing: with none, mpv
+    /// refuses the command and the caller would report a refusal even though
+    /// the codepage did apply. `has_selected_subtitle` comes from the caller,
+    /// which knows the track list; without a subtitle showing, the codepage
+    /// alone is set and the next subtitle load uses it.
+    pub fn plan_encoding(
+        &mut self,
+        params: &AvParams,
+        has_selected_subtitle: bool,
+    ) -> Vec<SessionCommand> {
         if self.last_encoding.as_ref() == Some(&params.subtitle_encoding) {
             return Vec::new();
         }
         self.last_encoding = Some(params.subtitle_encoding.clone());
-        vec![
-            SessionCommand::SetProperty {
-                name: "sub-codepage".to_owned(),
-                value: super::subtitles::subtitle_codepage(&params.subtitle_encoding),
-            },
-            SessionCommand::RunCommand(vec!["sub-reload".to_owned()]),
-        ]
+        let mut commands = vec![SessionCommand::SetProperty {
+            name: "sub-codepage".to_owned(),
+            value: super::subtitles::subtitle_codepage(&params.subtitle_encoding),
+        }];
+        if has_selected_subtitle {
+            commands.push(SessionCommand::RunCommand(vec!["sub-reload".to_owned()]));
+        }
+        commands
     }
 }
 
@@ -600,6 +609,36 @@ mod tests {
             }
         )));
         session.close();
+    }
+
+    #[test]
+    fn an_encoding_change_reloads_only_a_subtitle_that_is_showing() {
+        let mut applier = AvApplier::new();
+        let mut params = AvParams::default();
+        params.subtitle_encoding = "GB18030".to_owned();
+
+        // Subtitles off: the codepage is set, and mpv is never asked to
+        // reload a subtitle it does not have (it would refuse the command).
+        assert_eq!(
+            applier.plan_encoding(&params, false),
+            vec![SessionCommand::SetProperty {
+                name: "sub-codepage".to_owned(),
+                value: "GB18030".to_owned(),
+            }]
+        );
+        // Nothing changed: nothing is sent at all.
+        assert!(applier.plan_encoding(&params, true).is_empty());
+
+        // A subtitle is showing: codepage, then the reload that applies it.
+        params.subtitle_encoding = "UTF-8".to_owned();
+        assert_eq!(
+            applier
+                .plan_encoding(&params, true)
+                .iter()
+                .map(SessionCommand::describe)
+                .collect::<Vec<_>>(),
+            vec!["set sub-codepage UTF-8".to_owned(), "sub-reload".to_owned()]
+        );
     }
 
     #[test]

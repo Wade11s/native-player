@@ -53,6 +53,19 @@ export const PARAMETERS_LABELS = {
     resetEffects: "Reset Effects",
     band: "Band",
     degraded: "Headphone room effect unavailable: playing the plain stereo mix.",
+    unavailable: "Unavailable on this libmpv",
+    /** `AudioChannelMode`'s eight values, as VLC (and upstream) names them
+     * (`params/settings_fields/choices.py` `audio_modes`). */
+    channelModes: {
+      unset: "Original",
+      stereo: "Stereo",
+      rstereo: "Reverse Stereo",
+      left: "Left",
+      right: "Right",
+      dolbys: "Dolby Surround",
+      headphones: "Headphones",
+      mono: "Mono",
+    },
   },
   subtitles: {
     track: "Track",
@@ -80,6 +93,14 @@ export const PARAMETERS_LABELS = {
     backgroundColor: "Box Color",
     resetStyle: "Reset Styles",
     layout: "Subtitle Layout",
+    /** `SubtitleOutline`'s four values, as upstream's `subtitle_outlines`
+     * names them (the values themselves stay the file strings). */
+    outlines: {
+      none: "None",
+      thin: "Thin",
+      normal: "Normal",
+      thick: "Thick",
+    },
   },
   diagnostics: {
     lastCommand: "Last command",

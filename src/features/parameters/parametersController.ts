@@ -9,14 +9,20 @@
 //
 // Scope mirrors upstream `video_parameters_each.py`: "This cell" sends a change
 // to the active cell's session, "All open cells" to every open one. Copy/Paste
-// mirrors `video_parameters_copy.py`'s default groups — the audio subset is the
-// channel mode and the effects (not the volume and not a delay, which upstream
-// leaves out of a default copy), the subtitle subset is the whole look and the
-// effects (again not the delay).
+// mirrors `video_parameters_copy.py`'s default groups — a `DEFAULT_COPY_GROUPS`
+// set that leaves out `VOLUME`, `DELAY`, `DEVICE` and `SUBTITLE_DELAY`. What is
+// carried is exactly upstream's other groups:
+//
+// - audio: `MODE` (the channel mode) + `AUDIO_EFFECTS`;
+// - subtitles: `SUBTITLE_LOOK` (`size`, `margin`, `color`, `font`, `bold`) +
+//   `SUBTITLE_EFFECTS` (`outline`, `outline_color`, `shadow`, `shadow_color`,
+//   `background`, `background_color`), which together are every field of
+//   `SubtitleStyle`, so one `style` carries both groups.
 
 import { signal, type Accessor } from "nsh";
 import { PARAMETERS_LABELS } from "./labels";
 import type {
+  ApplyPlanResult,
   AvAction,
   AvCommand,
   AvSnapshot,
@@ -50,13 +56,18 @@ export interface ParametersDeps {
   now?(): number;
 }
 
-/** The audio subset Copy/Paste carries (`video_parameters_copy.py`). */
+/** The audio subset Copy/Paste carries (`video_parameters_copy.py`:
+ * `MODE` + `AUDIO_EFFECTS`; not `VOLUME`, `DELAY` or `DEVICE`). */
 interface CopiedAudio {
   channelMode: string;
   effects: AvSnapshot["audioEffects"];
 }
 
-/** The subtitle subset Copy/Paste carries. */
+/** The subtitle subset Copy/Paste carries: upstream's `SUBTITLE_LOOK` (size,
+ * margin, color, font, bold) **and** `SUBTITLE_EFFECTS` (outline and its
+ * color, shadow and its color, the box and its color), which are together the
+ * whole of `SubtitleStyle`. `SUBTITLE_DELAY` is left out, as upstream's
+ * `DEFAULT_COPY_GROUPS` does. */
 interface CopiedSubtitles {
   style: SubtitleStyle;
 }
@@ -69,6 +80,10 @@ interface Surface {
   /** The raw mpv `track-list` JSON, for the resolver's external-file match. */
   trackListJson: string | null;
   note: string | null;
+  /** The effects this libmpv lacks, from the last capability answer. */
+  unavailable: string[];
+  /** The last applied pre-playback plan, so applying it twice runs it once. */
+  appliedPlan: string | null;
 }
 
 /** The mutating half of the controller, as the view calls it. */
@@ -118,8 +133,15 @@ export interface ParametersController {
   setTracks(sessionId: string, tracks: TrackSet, trackListJson?: string): void;
   /** Tell the Rust planner what the player and the picture can do
    * (`{capabilities, view, limits, trackChannels}`). The shell calls this when
-   * a file's tracks are known and after the filter probe answers. */
+   * a file's tracks are known and after the filter probe answers. A late
+   * answer re-plans the `af` graph through the same execution path, so a mode
+   * picked before the probe is corrected without a second click. */
   configureSession(sessionId: string, config: unknown): void;
+  /** Apply the model's saved selection to a session that just loaded its file
+   * (`trackList` → `resolvePlan` → `execute`): the shell calls it once the
+   * track list is known, before playback resumes, so a `.gpls` reopens on the
+   * track it was saved with and its external files re-attach. */
+  applySelectionPlan(sessionId: string): ApplyPlanResult;
   /** Put a session's parameters and tracks away (its cell closed). */
   forget(sessionId: string): void;
 }
@@ -154,6 +176,7 @@ function initialView(catalog: ParametersCatalog | null): ParametersViewState {
     note: null,
     lastCommands: [],
     notice: null,
+    unavailable: [],
     layout: null,
   };
 }
@@ -244,6 +267,8 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
       tracks: { audio: [], subtitles: [] },
       trackListJson: null,
       note: null,
+      unavailable: [],
+      appliedPlan: null,
     };
     surfaces.set(sessionId, surface);
     return surface;
@@ -268,6 +293,7 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
       primaryId === null ? null : (surfaces.get(primaryId)?.params ?? null);
     const tracks = primaryId === null ? { audio: [], subtitles: [] } : targetTrackSet(primaryId);
     const note = primaryId === null ? null : (surfaces.get(primaryId)?.note ?? null);
+    const unavailable = primaryId === null ? [] : (surfaces.get(primaryId)?.unavailable ?? []);
     const layout =
       primary === null
         ? null
@@ -280,10 +306,22 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
       primary,
       tracks,
       note: note ?? null,
+      unavailable,
       copied: { audio: copiedAudio !== null, subtitles: copiedSubtitles !== null },
       catalog,
       layout,
     });
+  }
+
+  /** Whether a subtitle is showing, for the `sub-reload` half of a codepage
+   * change: the model's choice is not "off", and — when the track list is
+   * known — the file really carries a subtitle track. mpv refuses
+   * `sub-reload` with nothing selected, so that case sets the codepage only. */
+  function hasSelectedSubtitle(surface: Surface): boolean {
+    const kind = surface.params.subtitleSelection.kind;
+    if (kind === "disabled" || kind === "site") return false;
+    if (surface.trackListJson === null) return true;
+    return surface.tracks.subtitles.length > 0;
   }
 
   /** Send one action to every target session, in order. */
@@ -294,15 +332,20 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
     let notice: string | null = null;
     for (const sessionId of sessions) {
       const surface = surfaceFor(sessionId);
-      const enriched: AvAction =
+      let enriched: AvAction = action;
+      if (
         action.type === "audioSelection" ||
         action.type === "subtitleSelection" ||
+        action.type === "replanSelections" ||
         action.type === "externalAudio" ||
         action.type === "removeExternalAudio" ||
         action.type === "externalSubtitle" ||
         action.type === "removeExternalSubtitle"
-          ? { ...action, tracks: surface.trackListJson ?? "[]" }
-          : action;
+      ) {
+        enriched = { ...action, tracks: surface.trackListJson ?? "[]" };
+      } else if (action.type === "encoding") {
+        enriched = { ...action, hasSelectedSubtitle: hasSelectedSubtitle(surface) };
+      }
       const report = deps.bridge.action(surface.handle, enriched);
       if (!report.ok) {
         notice = report.error ?? "the parameters change was refused";
@@ -348,7 +391,10 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
     if (json === null) return;
     surface.tracks = deps.bridge.parseTracks(json);
     surface.trackListJson = json;
-    publish();
+    // mpv's list just moved: the model's choice may now resolve (a first add
+    // landed, or a saved sidecar was re-attached). The Rust planner sends only
+    // a pick that changed, so a periodic refresh re-issues nothing.
+    dispatch({ type: "replanSelections" }, { only: [sessionId] });
   }
 
   const controller: ParametersController = {
@@ -433,10 +479,19 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
       if (primary === null) return;
       const list = state().tracks.audio;
       if (list.length === 0) return;
+      // mpv's own `cycle audio` order: the file's tracks, then `no`, then
+      // round again. `Disabled` on a sound-only file is a `Leave` pick in the
+      // planner, so mpv keeps playing rather than ending the file (upstream's
+      // guard, `mpv_player/player.py:2064-2072`).
+      const order = [...list.map((track) => track.id), "off"];
       const current = audioSelectValue(primary.audioSelection);
-      const index = list.findIndex((track) => track.id === current);
-      const next = list[(index + 1 + list.length) % list.length];
-      dispatch({ type: "audioSelection", selection: { kind: "track", id: Number(next.id) } });
+      const index = order.indexOf(current);
+      const next = order[(index + 1) % order.length];
+      if (next === "off") {
+        dispatch({ type: "audioSelection", selection: { kind: "disabled" } });
+        return;
+      }
+      dispatch({ type: "audioSelection", selection: { kind: "track", id: Number(next) } });
     },
 
     cycleSubtitles() {
@@ -444,13 +499,19 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
       if (primary === null) return;
       const list = state().tracks.subtitles;
       const current = subtitleSelectValue(primary.subtitleSelection);
-      const index = list.findIndex((track) => track.id === current);
       if (list.length === 0) {
         dispatch({ type: "subtitleSelection", selection: { kind: "disabled" } });
         return;
       }
-      const next = list[(index + 1 + list.length) % list.length];
-      dispatch({ type: "subtitleSelection", selection: { kind: "track", id: Number(next.id) } });
+      // As mpv's `cycle sub`: every track, then off, then round again.
+      const order = [...list.map((track) => track.id), "off"];
+      const index = order.indexOf(current);
+      const next = order[(index + 1) % order.length];
+      if (next === "off") {
+        dispatch({ type: "subtitleSelection", selection: { kind: "disabled" } });
+        return;
+      }
+      dispatch({ type: "subtitleSelection", selection: { kind: "track", id: Number(next) } });
     },
 
     async addExternalAudio() {
@@ -542,13 +603,68 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
     setTracks(sessionId, tracks, trackListJson) {
       const surface = surfaceFor(sessionId);
       surface.tracks = tracks;
-      if (trackListJson !== undefined) surface.trackListJson = trackListJson;
+      if (trackListJson !== undefined) {
+        surface.trackListJson = trackListJson;
+        // A new list may resolve the same selection to a different id.
+        surface.appliedPlan = null;
+      }
       publish();
     },
 
     configureSession(sessionId, config) {
       const surface = surfaceFor(sessionId);
-      deps.bridge.configure(surface.handle, config);
+      const report = deps.bridge.configure(surface.handle, config);
+      if (report === null) return;
+      if (report.state !== undefined) surface.params = report.state;
+      if (report.unavailable !== undefined) surface.unavailable = report.unavailable;
+      surface.note = report.note ?? surface.note;
+      const commands = report.commands ?? [];
+      if (commands.length > 0) {
+        const executed = deps.bridge.execute(sessionId, commands);
+        state.set({
+          ...state(),
+          lastCommands: commands.map(describeCommand),
+          notice: executed.ok ? null : (executed.error ?? "the player refused a command"),
+        });
+      }
+      publish();
+    },
+
+    applySelectionPlan(sessionId) {
+      // The session is asked first: an id that closed meanwhile answers
+      // cleanly, and no surface is created for it.
+      const json = deps.bridge.trackList(sessionId);
+      if (json === null) {
+        return { ok: false, commands: [], error: "unknown session" };
+      }
+      const surface = surfaceFor(sessionId);
+      surface.tracks = deps.bridge.parseTracks(json);
+      surface.trackListJson = json;
+      const plan = deps.bridge.resolvePlan(surface.params, json);
+      if (!plan.ok) {
+        publish();
+        return { ok: false, commands: [], error: plan.error ?? "the plan could not be resolved" };
+      }
+      const commands = plan.commands ?? [];
+      // A refresh that changes nothing runs nothing: the plan is a function of
+      // the model and the track list, so an equal plan is already in force.
+      const key = JSON.stringify(commands);
+      if (surface.appliedPlan === key) {
+        publish();
+        return { ok: true, commands: [] };
+      }
+      let ran: string[] = [];
+      if (commands.length > 0) {
+        const executed = deps.bridge.execute(sessionId, commands);
+        if (!executed.ok) {
+          return { ok: false, commands: [], error: executed.error ?? "the player refused a command" };
+        }
+        ran = commands.map(describeCommand);
+      }
+      surface.appliedPlan = key;
+      state.set({ ...state(), lastCommands: ran });
+      publish();
+      return { ok: true, commands: ran };
     },
 
     forget(sessionId) {

@@ -57,7 +57,7 @@ use super::session_params::{AvApplier, COALESCE_INTERVAL_MS, SessionCommand, app
 use super::subtitles::{
     SUBTITLE_ENCODINGS, SubtitleLimits, SubtitleView, subtitle_codepage, subtitle_options,
 };
-use super::tracks::{TrackList, initial_selection_plan};
+use super::tracks::{SelectionPlan, TrackList, TrackPick, initial_selection_plan};
 
 /// One cell's parameters, its planner, and what the caller told us about the
 /// player and the picture.
@@ -65,10 +65,23 @@ struct Entry {
     params: AvParams,
     applier: AvApplier,
     capabilities: Capabilities,
+    /// Whether a probe has answered yet: the first `configure` only records
+    /// what it learned, later ones re-plan the graph a probe invalidates.
+    capabilities_configured: bool,
     view: SubtitleView,
     limits: SubtitleLimits,
     track_channels: i64,
     last_note: Option<String>,
+    /// The track picks the planner last resolved, so a periodic track-list
+    /// refresh re-plans only what actually moved.
+    last_plan: PlanMemory,
+}
+
+/// The picks `reduce` last resolved per track kind.
+#[derive(Debug, Clone, Default)]
+struct PlanMemory {
+    audio: Option<TrackPick>,
+    subtitle: Option<TrackPick>,
 }
 
 struct Entries {
@@ -112,10 +125,12 @@ impl AudioSubParams {
                 params,
                 applier: AvApplier::new(),
                 capabilities: Capabilities::unknown(),
+                capabilities_configured: false,
                 view: SubtitleView::default(),
                 limits: SubtitleLimits::default(),
                 track_channels: 2,
                 last_note: None,
+                last_plan: PlanMemory::default(),
             },
         );
         handle
@@ -198,6 +213,13 @@ impl AudioSubParams {
 
     /// Set what the panel may assume about the player and the picture:
     /// `{capabilities:{…}, view:{…}, limits:{…}, trackChannels:n}`.
+    ///
+    /// A capability answer that arrives **after** the first one (a filter
+    /// probe returning late) re-plans the `af` graph, because the previous
+    /// one may name a filter this libmpv turns out not to have — the user
+    /// need not re-pick the mode for the note and the graph to catch up. The
+    /// first answer only records what it learned: the graph is planned when
+    /// a mode or an effect changes.
     pub fn configure(handle: String, config_json: String) -> String {
         let config = match serde_json::from_str::<Value>(&config_json) {
             Ok(config) => config,
@@ -207,10 +229,30 @@ impl AudioSubParams {
         let Some(entry) = guard.by_handle.get_mut(&handle) else {
             return failure("unknown parameters handle");
         };
+        let mut commands = Vec::new();
+        let mut note: Option<String> = None;
         if let Some(capabilities) = config.get("capabilities")
             && let Ok(parsed) = serde_json::from_value::<Capabilities>(capabilities.clone())
         {
+            if entry.capabilities_configured && entry.capabilities != parsed {
+                commands.extend(entry.applier.plan_chain(
+                    &entry.params,
+                    entry.track_channels,
+                    &parsed,
+                    parsed.room_file.as_deref(),
+                ));
+                let chain = filters::audio_chain(
+                    entry.params.audio_channel_mode,
+                    entry.track_channels,
+                    Some(&entry.params.audio_effects),
+                    &parsed,
+                    parsed.room_file.as_deref(),
+                );
+                entry.last_note = chain.headphones_note.clone();
+                note = chain.headphones_note;
+            }
             entry.capabilities = parsed;
+            entry.capabilities_configured = true;
         }
         if let Some(view) = config.get("view")
             && let Ok(parsed) = serde_json::from_value::<SubtitleView>(view.clone())
@@ -225,7 +267,16 @@ impl AudioSubParams {
         if let Some(channels) = config.get("trackChannels").and_then(Value::as_i64) {
             entry.track_channels = channels.max(0);
         }
-        json!({"ok": true, "state": entry.params.to_json()}).to_string()
+        let mut answer = json!({
+            "ok": true,
+            "state": entry.params.to_json(),
+            "commands": commands.iter().map(SessionCommand::to_json).collect::<Vec<_>>(),
+            "unavailable": filters::unavailable_effects(&entry.capabilities),
+        });
+        if let Some(note) = note {
+            answer["note"] = Value::String(note);
+        }
+        answer.to_string()
     }
 
     /// Apply one UI change: `{type: …, …}`. Returns the new state and the
@@ -312,6 +363,11 @@ impl AudioSubParams {
     /// The pre-playback plan for the current selection and a track list:
     /// `{audio:{kind:…}, subtitle:{kind:…}, commands:[…]}`. Applied on
     /// `file-loaded`/`preloaded`, before playback resumes.
+    ///
+    /// A saved external file that mpv has not attached yet is part of the
+    /// plan: `audio-add`/`sub-add` comes first, and the selection itself waits
+    /// for the refreshed track list (mpv's own `select` flag picks it), exactly
+    /// as `TrackPick::AttachExternal` documents.
     pub fn resolve_plan(params_json: String, track_list_json: String) -> String {
         let Some((params, tracks)) = read_params_and_tracks(&params_json, &track_list_json) else {
             return failure("parameters or track list could not be read");
@@ -323,7 +379,13 @@ impl AudioSubParams {
             &params.audio_languages,
             &params.subtitle_languages,
         );
-        let commands: Vec<Value> = plan.commands().iter().map(|(kind, id)| {
+        let mut commands: Vec<Value> = Vec::new();
+        for (op, pick) in [("audio-add", &plan.audio), ("sub-add", &plan.subtitle)] {
+            if let TrackPick::AttachExternal { file, .. } = pick {
+                commands.push(json!({"op": "command", "args": [op, file]}));
+            }
+        }
+        commands.extend(plan.commands().iter().map(|(kind, id)| {
             json!({
                 "op": "track",
                 "kind": match kind {
@@ -332,7 +394,7 @@ impl AudioSubParams {
                 },
                 "id": id,
             })
-        }).collect();
+        }));
         json!({
             "ok": true,
             "audio": serde_json::to_value(&plan.audio).unwrap_or(Value::Null),
@@ -514,7 +576,11 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
             )
             .map_err(|error| format!("not an audio selection: {error}"))?;
             params.audio_selection = selection;
-            commands.extend(plan_audio_selection(params, action.get("tracks")));
+            let (planned, pick) = plan_audio_selection(params, action.get("tracks"));
+            commands.extend(planned);
+            if pick.is_some() {
+                entry.last_plan.audio = pick;
+            }
         }
         "subtitleSelection" => {
             let selection = serde_json::from_value::<SubtitleSelection>(
@@ -525,7 +591,33 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
             )
             .map_err(|error| format!("not a subtitle selection: {error}"))?;
             params.subtitle_selection = selection;
-            commands.extend(plan_subtitle_selection(params, action.get("tracks")));
+            let (planned, pick) = plan_subtitle_selection(params, action.get("tracks"));
+            commands.extend(planned);
+            if pick.is_some() {
+                entry.last_plan.subtitle = pick;
+            }
+        }
+        "replanSelections" => {
+            // mpv's track list moved (a first add landed, or a saved external
+            // file was re-attached): re-plan the model's choice against it.
+            // Only a pick that actually changed is sent, so a periodic refresh
+            // never re-issues `select_track` for the track already playing.
+            let (planned_audio, audio_pick) =
+                plan_audio_selection(params, action.get("tracks"));
+            let (planned_subtitles, subtitle_pick) =
+                plan_subtitle_selection(params, action.get("tracks"));
+            if let Some(pick) = audio_pick {
+                if entry.last_plan.audio.as_ref() != Some(&pick) {
+                    commands.extend(planned_audio);
+                }
+                entry.last_plan.audio = Some(pick);
+            }
+            if let Some(pick) = subtitle_pick {
+                if entry.last_plan.subtitle.as_ref() != Some(&pick) {
+                    commands.extend(planned_subtitles);
+                }
+                entry.last_plan.subtitle = Some(pick);
+            }
         }
         "audioChannelMode" => {
             let mode = action
@@ -703,7 +795,20 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
                 .and_then(Value::as_str)
                 .ok_or_else(|| "no encoding".to_owned())?;
             params.subtitle_encoding = value.to_owned();
-            commands.extend(entry.applier.plan_encoding(params));
+            // `sub-reload` is only for a subtitle that is showing: with none
+            // mpv refuses it, and the refusal would hide the codepage change
+            // that did apply. The caller says which case this is (it knows
+            // the track list); with no answer the model's own choice decides.
+            let has_selected_subtitle = action
+                .get("hasSelectedSubtitle")
+                .and_then(Value::as_bool)
+                .unwrap_or_else(|| {
+                    !matches!(
+                        params.subtitle_selection,
+                        SubtitleSelection::Disabled | SubtitleSelection::Site { .. }
+                    )
+                });
+            commands.extend(entry.applier.plan_encoding(params, has_selected_subtitle));
         }
         "externalAudio" => {
             let file = action
@@ -721,7 +826,16 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
                 file: file.to_owned(),
                 track: action.get("track").and_then(Value::as_i64).unwrap_or(0),
             };
-            commands.extend(plan_audio_selection(params, action.get("tracks")));
+            // A first add plans against the list from **before** `audio-add`, so
+            // the file is not in it yet: `TrackPick::AttachExternal` plans no
+            // track command at all, and mpv's own `select` flag keeps the
+            // track the add just picked. Anything else here (a container
+            // `aid=…`) would override it in the same batch.
+            let (planned, pick) = plan_audio_selection(params, action.get("tracks"));
+            commands.extend(planned);
+            if pick.is_some() {
+                entry.last_plan.audio = pick;
+            }
         }
         "removeExternalAudio" => {
             let file = action
@@ -737,7 +851,11 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
             if params.audio_selection.external_file() == Some(file) {
                 params.audio_selection = AudioSelection::Default;
             }
-            commands.extend(plan_audio_selection(params, action.get("tracks")));
+            let (planned, pick) = plan_audio_selection(params, action.get("tracks"));
+            commands.extend(planned);
+            if pick.is_some() {
+                entry.last_plan.audio = pick;
+            }
         }
         "externalSubtitle" => {
             let file = action
@@ -755,7 +873,14 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
                 file: file.to_owned(),
                 track: action.get("track").and_then(Value::as_i64).unwrap_or(0),
             };
-            commands.extend(plan_subtitle_selection(params, action.get("tracks")));
+            // As with `audio-add`: a first add must not be followed by a
+            // selection planned from the pre-add list (that `sid=no` would
+            // hide the subtitle mpv just selected).
+            let (planned, pick) = plan_subtitle_selection(params, action.get("tracks"));
+            commands.extend(planned);
+            if pick.is_some() {
+                entry.last_plan.subtitle = pick;
+            }
         }
         "removeExternalSubtitle" => {
             let file = action
@@ -771,7 +896,11 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
             if params.subtitle_selection.external_file() == Some(file) {
                 params.subtitle_selection = SubtitleSelection::Disabled;
             }
-            commands.extend(plan_subtitle_selection(params, action.get("tracks")));
+            let (planned, pick) = plan_subtitle_selection(params, action.get("tracks"));
+            commands.extend(planned);
+            if pick.is_some() {
+                entry.last_plan.subtitle = pick;
+            }
         }
         "volume" => {
             if let Some(percent) = action.get("percent").and_then(Value::as_f64) {
@@ -856,12 +985,17 @@ fn merge_style(style: &SubtitleStyle, fields: &serde_json::Map<String, Value>) -
     merged
 }
 
-/// The audio selection's commands against a track list (when one is given).
-fn plan_audio_selection(params: &AvParams, tracks: Option<&Value>) -> Vec<SessionCommand> {
+/// The audio selection's commands against a track list (when one is given),
+/// and the pick they came from — the pick is what a track-list refresh
+/// compares against so the same selection is not sent twice.
+fn plan_audio_selection(
+    params: &AvParams,
+    tracks: Option<&Value>,
+) -> (Vec<SessionCommand>, Option<TrackPick>) {
     let Some(tracks) = tracks.and_then(parse_tracks_value) else {
         // Without a track list only an explicit id, "off" or "leave" can be
         // honoured; a language or file pick waits for the next plan.
-        return match &params.audio_selection {
+        let commands = match &params.audio_selection {
             AudioSelection::Disabled => vec![SessionCommand::SelectTrack {
                 kind: crate::engine::TrackKind::Audio,
                 id: None,
@@ -872,6 +1006,7 @@ fn plan_audio_selection(params: &AvParams, tracks: Option<&Value>) -> Vec<Sessio
             }],
             _ => Vec::new(),
         };
+        return (commands, None);
     };
     let plan = initial_selection_plan(
         &params.audio_selection,
@@ -880,17 +1015,19 @@ fn plan_audio_selection(params: &AvParams, tracks: Option<&Value>) -> Vec<Sessio
         &params.audio_languages,
         &params.subtitle_languages,
     );
-    plan.commands()
-        .into_iter()
-        .filter(|(kind, _)| *kind == crate::engine::TrackKind::Audio)
-        .map(|(kind, id)| SessionCommand::SelectTrack { kind, id })
-        .collect()
+    (
+        track_commands(&plan, crate::engine::TrackKind::Audio),
+        Some(plan.audio),
+    )
 }
 
 /// The subtitle selection's commands against a track list.
-fn plan_subtitle_selection(params: &AvParams, tracks: Option<&Value>) -> Vec<SessionCommand> {
+fn plan_subtitle_selection(
+    params: &AvParams,
+    tracks: Option<&Value>,
+) -> (Vec<SessionCommand>, Option<TrackPick>) {
     let Some(tracks) = tracks.and_then(parse_tracks_value) else {
-        return match &params.subtitle_selection {
+        let commands = match &params.subtitle_selection {
             SubtitleSelection::Disabled | SubtitleSelection::Site { .. } => {
                 vec![SessionCommand::SelectTrack {
                     kind: crate::engine::TrackKind::Subtitle,
@@ -903,6 +1040,7 @@ fn plan_subtitle_selection(params: &AvParams, tracks: Option<&Value>) -> Vec<Ses
             }],
             _ => Vec::new(),
         };
+        return (commands, None);
     };
     let plan = initial_selection_plan(
         &params.audio_selection,
@@ -911,10 +1049,23 @@ fn plan_subtitle_selection(params: &AvParams, tracks: Option<&Value>) -> Vec<Ses
         &params.audio_languages,
         &params.subtitle_languages,
     );
+    (
+        track_commands(&plan, crate::engine::TrackKind::Subtitle),
+        Some(plan.subtitle),
+    )
+}
+
+/// The track commands of one kind a plan carries. `Leave` and
+/// `AttachExternal` carry none: the first asks mpv nothing, the second is an
+/// add whose selection waits for the refreshed list.
+fn track_commands(plan: &SelectionPlan, kind: crate::engine::TrackKind) -> Vec<SessionCommand> {
     plan.commands()
         .into_iter()
-        .filter(|(kind, _)| *kind == crate::engine::TrackKind::Subtitle)
-        .map(|(kind, id)| SessionCommand::SelectTrack { kind, id })
+        .filter(|(pick_kind, _)| *pick_kind == kind)
+        .map(|(pick_kind, id)| SessionCommand::SelectTrack {
+            kind: pick_kind,
+            id,
+        })
         .collect()
 }
 
@@ -1107,6 +1258,213 @@ mod tests {
         );
         let commands = removed["commands"].as_array().unwrap();
         assert!(commands.contains(&json!({"op": "command", "args": ["sub-remove", "7"]})));
+        AudioSubParams::destroy(handle);
+    }
+
+    /// Issue #17 review F1: a first add plans against the list mpv had
+    /// **before** the add, so it must send no track command at all (mpv's own
+    /// `select` flag picks the added track); the refreshed list then selects
+    /// the real id once, and a second identical refresh sends nothing.
+    #[test]
+    fn a_first_external_add_sends_no_track_command_from_the_pre_add_list() {
+        let internals = json!([
+            {"id": 1, "type": "video", "codec": "h264", "default": true},
+            {"id": 2, "type": "audio", "lang": "eng", "codec": "aac", "channels": 2},
+            {"id": 5, "type": "sub", "lang": "eng", "codec": "subrip"},
+        ]);
+        let handle = handle(AvParams::default().to_json());
+
+        let audio = action(
+            &handle,
+            json!({"type": "externalAudio", "file": "/media/Movie.en.ac3", "tracks": internals}),
+        );
+        assert_eq!(
+            audio["commands"],
+            json!([{"op": "command", "args": ["audio-add", "/media/Movie.en.ac3"]}]),
+            "the add must not be followed by a container `aid` override"
+        );
+
+        let subtitle = action(
+            &handle,
+            json!({"type": "externalSubtitle", "file": "/media/Movie.en.srt", "tracks": internals}),
+        );
+        assert_eq!(
+            subtitle["commands"],
+            json!([{"op": "command", "args": ["sub-add", "/media/Movie.en.srt"]}]),
+            "the add must not be followed by `sid=no`"
+        );
+
+        // mpv now reports the two attached files: the re-plan selects them.
+        let refreshed = json!([
+            {"id": 1, "type": "video", "codec": "h264", "default": true},
+            {"id": 2, "type": "audio", "lang": "eng", "codec": "aac", "channels": 2},
+            {"id": 7, "type": "audio", "external": true,
+             "external-filename": "/media/Movie.en.ac3", "codec": "ac3", "channels": 2},
+            {"id": 5, "type": "sub", "lang": "eng", "codec": "subrip"},
+            {"id": 9, "type": "sub", "external": true,
+             "external-filename": "/media/Movie.en.srt", "codec": "subrip"},
+        ]);
+        let replanned = action(
+            &handle,
+            json!({"type": "replanSelections", "tracks": refreshed}),
+        );
+        assert_eq!(
+            replanned["commands"],
+            json!([
+                {"op": "track", "kind": "audio", "id": 7},
+                {"op": "track", "kind": "subtitle", "id": 9},
+            ])
+        );
+
+        // A periodic refresh of the same list re-issues nothing.
+        let again = action(
+            &handle,
+            json!({"type": "replanSelections", "tracks": refreshed}),
+        );
+        assert_eq!(again["commands"], json!([]));
+        AudioSubParams::destroy(handle);
+    }
+
+    /// Issue #17 review F3: the pre-playback plan attaches a saved external
+    /// file first and selects it only once mpv reports it — never `sid=no`.
+    #[test]
+    fn the_pre_playback_plan_attaches_a_saved_external_file_first() {
+        let internals = json!([
+            {"id": 1, "type": "video", "codec": "h264", "default": true},
+            {"id": 2, "type": "audio", "lang": "eng", "codec": "aac", "channels": 2},
+        ]);
+        let params = AvParams {
+            audio_selection: AudioSelection::External {
+                file: "/media/Movie.en.ac3".to_owned(),
+                track: 0,
+            },
+            subtitle_selection: SubtitleSelection::External {
+                file: "/media/Movie.en.srt".to_owned(),
+                track: 0,
+            },
+            ..AvParams::default()
+        };
+        let plan: Value = serde_json::from_str(&AudioSubParams::resolve_plan(
+            params.to_json().to_string(),
+            internals.to_string(),
+        ))
+        .unwrap();
+        assert_eq!(
+            plan["commands"],
+            json!([
+                {"op": "command", "args": ["audio-add", "/media/Movie.en.ac3"]},
+                {"op": "command", "args": ["sub-add", "/media/Movie.en.srt"]},
+            ]),
+            "a saved sidecar is attached, and no track is disabled meanwhile"
+        );
+
+        // The attached list: the same plan now names the real ids.
+        let attached = json!([
+            {"id": 1, "type": "video", "codec": "h264", "default": true},
+            {"id": 2, "type": "audio", "lang": "eng", "codec": "aac", "channels": 2},
+            {"id": 7, "type": "audio", "external": true,
+             "external-filename": "/media/Movie.en.ac3", "codec": "ac3", "channels": 2},
+            {"id": 9, "type": "sub", "external": true,
+             "external-filename": "/media/Movie.en.srt", "codec": "subrip"},
+        ]);
+        let plan: Value = serde_json::from_str(&AudioSubParams::resolve_plan(
+            params.to_json().to_string(),
+            attached.to_string(),
+        ))
+        .unwrap();
+        assert_eq!(
+            plan["commands"],
+            json!([
+                {"op": "track", "kind": "audio", "id": 7},
+                {"op": "track", "kind": "subtitle", "id": 9},
+            ])
+        );
+
+        // A default selection asks mpv nothing at all (never `select_track`
+        // with `None`, which would disable the track).
+        let nothing_asked = AvParams {
+            subtitle_selection: SubtitleSelection::Default,
+            ..AvParams::default()
+        };
+        let plan: Value = serde_json::from_str(&AudioSubParams::resolve_plan(
+            nothing_asked.to_json().to_string(),
+            attached.to_string(),
+        ))
+        .unwrap();
+        assert_eq!(plan["commands"], json!([]));
+        assert_eq!(plan["audio"]["kind"], "leave");
+        assert_eq!(plan["subtitle"]["kind"], "leave");
+    }
+
+    /// Issue #17 review F4 + F9: the capability answer carries the effects
+    /// this libmpv lacks, and a **late** answer re-plans the `af` graph so a
+    /// room filter that turns out to be missing does not linger.
+    #[test]
+    fn a_late_capability_answer_replans_the_audio_chain() {
+        let handle = handle(AvParams::default().to_json());
+        let first: Value = serde_json::from_str(&AudioSubParams::configure(
+            handle.clone(),
+            json!({
+                "capabilities": {
+                    "dynaudnorm": true, "acompressor": true, "firequalizer": true,
+                    "volume": true, "sofalizer": true, "room_file": "/room/hrtf.sofa"
+                },
+                "trackChannels": 6,
+            })
+            .to_string(),
+        ))
+        .unwrap();
+        assert_eq!(first["ok"], true);
+        assert_eq!(first["commands"], json!([]), "the first answer only records");
+        assert_eq!(first["unavailable"], json!([]));
+
+        // With sofalizer: the room filter is in the graph.
+        let picked = action(
+            &handle,
+            json!({"type": "audioChannelMode", "mode": "headphones"}),
+        );
+        assert!(picked["commands"].to_string().contains("sofalizer=sofa=/room/hrtf.sofa"));
+
+        // The probe answers late: no sofalizer after all.
+        let late: Value = serde_json::from_str(&AudioSubParams::configure(
+            handle.clone(),
+            json!({
+                "capabilities": {
+                    "dynaudnorm": true, "acompressor": true, "firequalizer": true,
+                    "volume": true, "sofalizer": false, "room_file": "/room/hrtf.sofa"
+                },
+                "trackChannels": 6,
+            })
+            .to_string(),
+        ))
+        .unwrap();
+        assert_eq!(
+            late["commands"],
+            json!([{"op": "set", "name": "af", "value": ""}]),
+            "the stale room filter is cleared without the user re-picking a mode"
+        );
+        assert_eq!(
+            late["note"],
+            "This libmpv has no sofalizer filter; playing the plain stereo mix."
+        );
+
+        // A libmpv with none of the optional filters names each effect the
+        // panel must grey out, in `AudioEffects`' own field names.
+        let none: Value = serde_json::from_str(&AudioSubParams::configure(
+            handle.clone(),
+            json!({
+                "capabilities": {
+                    "dynaudnorm": false, "acompressor": false, "firequalizer": false,
+                    "volume": false, "sofalizer": false, "room_file": null
+                },
+            })
+            .to_string(),
+        ))
+        .unwrap();
+        assert_eq!(
+            none["unavailable"],
+            json!(["levelling", "is_night_mode", "eq_preset"])
+        );
         AudioSubParams::destroy(handle);
     }
 

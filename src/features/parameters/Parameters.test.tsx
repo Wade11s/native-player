@@ -11,8 +11,10 @@
 // Cross-mode by design, as `actionCommands.test.ts`: under `--target` the Rust
 // member is not callable from the test file, so these skip themselves.
 import { type App, expect, open, test } from "nsh/test";
-import { bridgeAvailable } from "./audioSubBridge";
+import { bridgeAvailable, rustParametersBridge } from "./audioSubBridge";
 import { tabForContext } from "./intents";
+import { createParametersController, defaultParams, describeCommand } from "./parametersController";
+import type { AvSnapshot } from "./types";
 
 const ENTRY = "./ParametersPreview.tsx";
 
@@ -34,6 +36,32 @@ function lineStarting(app: App, prefix: string): string {
 /** Scroll the panel to reach a control below the fold. */
 async function scrollPanel(app: App, distance = 260): Promise<void> {
   await app.scroll("id:parameters-scroll", distance);
+}
+
+/** How many times `needle` appears in the diagnostics line. */
+function count(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1;
+}
+
+/** The percent the Volume line shows. */
+function volumeShown(app: App): number {
+  const line = app.texts().find((text) => text.startsWith("Volume:"));
+  if (line === undefined) return Number.NaN;
+  return Number(line.replace("Volume: ", "").replace("%", ""));
+}
+
+/** The dB the given band's line shows. */
+function bandShown(app: App, hz: string): number {
+  const line = app.texts().find((text) => text.startsWith(`Band ${hz}:`));
+  if (line === undefined) return Number.NaN;
+  return Number(line.split(": ")[1].replace(" dB", ""));
+}
+
+/** The percent the Text Size line shows, from the style summary. */
+function sizeShown(app: App): number {
+  const line = app.texts().find((text) => text.startsWith("size "));
+  if (line === undefined) return Number.NaN;
+  return Number(line.split(" ")[1]);
 }
 
 test("the panel opens on Audio with the scope, Copy/Paste and the four tabs", async () => {
@@ -94,9 +122,20 @@ test("audio track Select, Off and Cycle pick the right ids", async () => {
   await app.press("id:audio-track-off");
   expect(recorded(app)).toContain("s1: audio off");
 
-  // From Off, Cycle starts at the first audio track.
+  // mpv's `cycle audio` order: the file's tracks **including the attached
+  // external one**, then Off, then round again (mpv's `no` is part of the
+  // cycle, not a wrap past it).
   await app.press("id:audio-track-cycle");
   expect(recorded(app)).toContain("s1: audio 2");
+  await app.press("id:audio-track-cycle");
+  expect(recorded(app)).toContain("s1: audio 3");
+  await app.press("id:audio-track-cycle");
+  expect(recorded(app)).toContain("s1: audio 7");
+  await app.press("id:audio-track-cycle");
+  expect(count(recorded(app), "s1: audio off")).toBe(2);
+  // …and round again to the first track.
+  await app.press("id:audio-track-cycle");
+  expect(count(recorded(app), "s1: audio 2")).toBe(2);
 });
 
 test("external audio attaches once, selects its track and removes by id", async () => {
@@ -197,15 +236,22 @@ test("subtitle delay steps and clamps; the encoding warp sends the codepage", as
   await app.press("id:subtitle-delay-reset");
   await app.waitFor("text:Subtitle Delay: 0 ms");
 
-  // The Select opens and a choice is a real action…
+  // With no subtitle showing, mpv would refuse `sub-reload`: the codepage is
+  // set alone, and the change is never reported as a refusal.
   await app.press("id:subtitle-encoding");
   await app.waitFor("text:Universal (UTF-8)");
   await app.press("text:Universal (UTF-8)");
   expect(recorded(app)).toContain("s1: set sub-codepage UTF-8");
-  expect(recorded(app)).toContain("s1: sub-reload");
+  expect(recorded(app)).not.toContain("s1: sub-reload");
+
+  // A subtitle is selected now: the same change also reloads it.
+  await app.press("id:subtitle-track-select");
+  await app.waitFor("text:Track 1 — English (subrip)");
+  await app.press("text:Track 1 — English (subrip)");
   // …and the GB18030 codepage (upstream's Chinese entry) is the same path.
   await app.press("id:probe-encoding");
   expect(recorded(app)).toContain("s1: set sub-codepage GB18030");
+  expect(recorded(app)).toContain("s1: sub-reload");
 });
 
 test("subtitle tracks, external files and the style controls send sub-* options", async () => {
@@ -302,4 +348,264 @@ test("the context helper maps each entry point to its tab", () => {
   expect(tabForContext("subtitles")).toBe("subtitles");
   expect(tabForContext("view")).toBe("view");
   expect(tabForContext("general")).toBe("playback");
+});
+
+test("a first external add sends the add alone, then selects the real id once", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+
+  // mpv has not attached anything yet: this is the list a first add plans
+  // against, and no plan may follow the add (`review F1`).
+  await app.press("id:probe-tracks-before-add");
+  expect(recorded(app)).toBe("none");
+
+  await app.press("id:probe-add-subtitle");
+  // The whole batch, exactly: `sub-add` on its own. A `sid=no` here would
+  // override mpv's own `select` flag and hide the subtitle.
+  expect(recorded(app)).toBe("s1: sub-add /tmp/parameters/Movie.en.srt");
+
+  await app.press("id:probe-add-audio");
+  expect(recorded(app)).toBe(
+    "s1: sub-add /tmp/parameters/Movie.en.srt | s1: audio-add /tmp/parameters/Movie.en.ac3",
+  );
+
+  // mpv now reports both files: the re-plan selects their real ids, once.
+  await app.press("id:probe-refresh-tracks");
+  expect(count(recorded(app), "s1: subtitle 9")).toBe(1);
+  expect(count(recorded(app), "s1: audio 7")).toBe(1);
+
+  // A periodic refresh of the same list re-issues nothing.
+  await app.press("id:probe-refresh-tracks");
+  await app.press("id:probe-refresh-tracks");
+  expect(count(recorded(app), "s1: subtitle 9")).toBe(1);
+  expect(count(recorded(app), "s1: audio 7")).toBe(1);
+  // …and the subtitle was never turned off along the way.
+  expect(recorded(app)).not.toContain("subtitle off");
+});
+
+test("the volume slider drags to a new value and sends it", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+  expect(volumeShown(app)).toBe(100);
+
+  // A slider's drag is its thumb's (`role:adjustable`): the label names it.
+  await app.drag("label:Volume", { x: -120, y: 0 });
+  const landed = volumeShown(app);
+  expect(Number.isFinite(landed)).toBe(true);
+  expect(landed).not.toBe(100);
+  expect(recorded(app)).toContain(`s1: volume ${landed}`);
+  // A drag never takes the value out of the slider's own range.
+  expect(landed).toBeGreaterThanOrEqual(0);
+  expect(landed).toBeLessThanOrEqual(100);
+});
+
+test("an EQ band drag moves the graph and flushes it on release", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+  // The equalizer has to be on for a band to move in place (`eq_commands`).
+  await app.press("id:audio-eq-preset");
+  await app.waitFor("text:Rock");
+  await app.press("text:Rock");
+  const before = count(recorded(app), "gain_entry");
+
+  // Held down: the burst is coalesced to the planner's rate, so nothing is
+  // sent while the pointer is still down (the thumb shows the drag's value).
+  await app.dragAndHold("label:Band 60", { x: 60, y: 0 });
+  expect(count(recorded(app), "gain_entry")).toBe(before);
+
+  // Released: `onChangeEnd` flushes the value the drag landed on.
+  await app.drop();
+  expect(count(recorded(app), "gain_entry")).toBe(before + 1);
+  const landed = bandShown(app, "60");
+  expect(Number.isFinite(landed)).toBe(true);
+  expect(landed).not.toBe(8);
+  expect(recorded(app)).toContain(`entry(60,${landed.toFixed(1)})`);
+});
+
+test("the preamp and the subtitle size sliders drag too", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+
+  await scrollPanel(app, 120);
+  await app.drag("label:Preamp", { x: 80, y: 0 });
+  const preamp = app
+    .texts()
+    .find((text) => text.startsWith("Preamp:"))
+    ?.replace("Preamp: ", "")
+    .replace(" dB", "");
+  expect(preamp).toBeDefined();
+  expect(Number(preamp)).not.toBe(0);
+  // The clamp instead of a drag past the bound: -99 dB lands on the minimum.
+  await app.press("id:probe-preamp-clamp");
+  await app.waitFor("text:Preamp: -20.0 dB");
+  expect(recorded(app)).toContain("s1: af-command gp-preamp volume -20.0dB");
+
+  await app.press("id:parameters-tab-subtitles");
+  expect(sizeShown(app)).toBe(100);
+  await app.drag("label:Text Size", { x: 90, y: 0 });
+  const size = sizeShown(app);
+  expect(Number.isFinite(size)).toBe(true);
+  expect(size).not.toBe(100);
+  expect(recorded(app)).toContain(`s1: set sub-scale ${(size / 100).toFixed(4)}`);
+});
+
+test("a capability answer that lacks a filter greys its row out", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+  expect(app.shows("id:audio-unavailable-eq")).toBe(false);
+  expect(app.shows("id:audio-unavailable-levelling")).toBe(false);
+  expect(app.shows("id:audio-unavailable-night-mode")).toBe(false);
+
+  // This libmpv has no dynaudnorm, acompressor, firequalizer or volume filter.
+  await app.press("id:probe-caps-missing");
+  await app.waitFor("id:audio-unavailable-eq");
+  expect(app.texts()).toContain("Equalizer: Unavailable on this libmpv");
+  expect(app.texts()).toContain("Volume Levelling: Unavailable on this libmpv");
+  expect(app.texts()).toContain("Night Mode: Unavailable on this libmpv");
+
+  // A probe that answers the other way clears them again.
+  await app.press("id:probe-caps-present");
+  await app.waitFor("text:Preamp: 0.0 dB");
+  expect(app.shows("id:audio-unavailable-eq")).toBe(false);
+  expect(app.shows("id:audio-unavailable-levelling")).toBe(false);
+});
+
+test("Copy/Paste carries the look and the effects, never the delay", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+  await app.press("id:parameters-tab-subtitles");
+
+  // A look value and an effects value, plus a delay that must not travel.
+  await app.press("id:probe-outline");
+  await app.press("id:subtitle-shadow");
+  await app.press("label:+500 ms");
+  await app.waitFor("text:Subtitle Delay: +500 ms");
+  await app.press("id:parameters-copy-subtitles");
+
+  await app.press("id:subtitle-reset-style");
+  expect(app.texts()).toContain(
+    "size 100 · raise 0 · #ffffff · default font · bold off · outline normal · shadow on · box off",
+  );
+  const delays = count(recorded(app), "sub-delay");
+
+  await app.press("id:parameters-paste");
+  await app.waitFor("text:Parameters pasted");
+  // Both cards came across: `SUBTITLE_LOOK` and `SUBTITLE_EFFECTS`.
+  expect(app.texts()).toContain(
+    "size 100 · raise 0 · #ffffff · default font · bold off · outline thick · shadow off · box off",
+  );
+  expect(recorded(app)).toContain("s1: set sub-outline-size 3");
+  expect(recorded(app)).toContain("s1: set sub-shadow-offset 0");
+  // `SUBTITLE_DELAY` is out of upstream's default copy groups.
+  expect(count(recorded(app), "sub-delay")).toBe(delays);
+  await app.waitFor("text:Subtitle Delay: +500 ms");
+});
+
+test("the channel modes and outlines are named, not raw enum values", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+
+  await scrollPanel(app, 400);
+  await app.press("id:audio-channel-mode");
+  await app.waitFor("text:Dolby Surround");
+  expect(app.texts()).toContain("Reverse Stereo");
+  expect(app.texts()).toContain("Original");
+  expect(app.texts()).not.toContain("Dolbys");
+  await app.press("text:Dolby Surround");
+  await app.waitFor("text:Dolby Surround");
+
+  await app.press("id:parameters-tab-subtitles");
+  await scrollPanel(app, 260);
+  await app.press("id:subtitle-outline");
+  await app.waitFor("text:Thick");
+  await app.press("text:Thick");
+  expect(recorded(app)).toContain("s1: set sub-outline-size 3");
+});
+
+test("cycle on the subtitles lands on Off too", async () => {
+  if (!bridgeAvailable()) return;
+  const app = await openPanel();
+  await app.press("id:parameters-tab-subtitles");
+
+  await app.press("id:subtitle-track-select");
+  await app.waitFor("text:Track 2 — French (ass)");
+  await app.press("text:Track 2 — French (ass)");
+  expect(recorded(app)).toContain("s1: subtitle 6");
+
+  // The cycle order is mpv's: every subtitle track, then Off, then round
+  // again (the external file is a track of the list too).
+  await app.press("id:subtitle-track-cycle");
+  expect(recorded(app)).toContain("s1: subtitle 9");
+  await app.press("id:subtitle-track-cycle");
+  expect(recorded(app)).toContain("s1: subtitle off");
+  await app.press("id:subtitle-track-cycle");
+  expect(recorded(app)).toContain("s1: subtitle 5");
+});
+
+// The pre-playback plan (`review F3`): the controller resolves the model's
+// saved choice against the session's own track list and runs it through the
+// same `execute` path every other change uses. Driven directly, with the Rust
+// planner, because a pure headless run has no session to ask.
+test("applySelectionPlan restores a saved selection and is idempotent", () => {
+  if (!bridgeAvailable()) return;
+  const executed: string[] = [];
+  let tracks: string | null = JSON.stringify([
+    { id: 1, type: "video", codec: "h264", default: true },
+    { id: 2, type: "audio", lang: "eng", codec: "aac", channels: 2 },
+    { id: 3, type: "audio", lang: "jpn", codec: "ac3", channels: 6 },
+  ]);
+  const base = rustParametersBridge();
+  const saved: AvSnapshot = {
+    ...defaultParams(),
+    audioSelection: { kind: "track" as const, id: 3 },
+    // The plan of a `Default` subtitle choice asks mpv nothing.
+    subtitleSelection: { kind: "default" as const },
+  };
+
+  const make = (params: AvSnapshot | null) =>
+    createParametersController({
+      bridge: {
+        ...base,
+        trackList: (sessionId) => (sessionId === "s1" ? tracks : null),
+        execute: (sessionId, commands) => {
+          const lines = commands.map((command) => `${sessionId}: ${describeCommand(command)}`);
+          executed.push(...lines);
+          return { ok: true, executed: lines };
+        },
+      },
+      targets: { primary: () => "s1", open: () => ["s1"] },
+      paramsForSession: (sessionId) =>
+        params !== null && sessionId === "s1" ? params : defaultParams(),
+    });
+
+  const controller = make(saved);
+  const first = controller.applySelectionPlan("s1");
+  expect(first.ok).toBe(true);
+  expect(first.commands).toEqual(["audio 3"]);
+  expect(executed).toEqual(["s1: audio 3"]);
+
+  // The same plan again runs nothing (a periodic refresh is idempotent).
+  const again = controller.applySelectionPlan("s1");
+  expect(again.ok).toBe(true);
+  expect(again.commands).toEqual([]);
+  expect(executed).toEqual(["s1: audio 3"]);
+
+  // A closed/unknown session answers cleanly instead of throwing.
+  tracks = null;
+  const unknown = controller.applySelectionPlan("gone");
+  expect(unknown.ok).toBe(false);
+  expect(unknown.error).toBe("unknown session");
+
+  // A selection of `Default` on both kinds asks mpv nothing at all: no
+  // `audio off` is ever sent by a plan that resolved nothing.
+  tracks = JSON.stringify([{ id: 1, type: "video", codec: "h264", default: true }]);
+  executed.length = 0;
+  const defaults = {
+    ...defaultParams(),
+    subtitleSelection: { kind: "default" as const },
+  };
+  const nothing = make(defaults).applySelectionPlan("s1");
+  expect(nothing.ok).toBe(true);
+  expect(nothing.commands).toEqual([]);
+  expect(executed).toEqual([]);
 });

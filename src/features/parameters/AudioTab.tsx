@@ -53,9 +53,15 @@ export function AudioTab(props: {
     const all = catalog()?.channelModes ?? [];
     return all.map((mode) => ({
       value: mode,
-      title: mode.charAt(0).toUpperCase() + mode.slice(1),
+      title: channelLabel(mode),
     }));
   };
+
+  /** The effects this libmpv lacks, by their `AudioEffects` field names: the
+   * rows the tab greys out with a note (`unavailable_effects`,
+   * `audio_effects.py:49-60`; the planner already omits their filters). */
+  const unavailable = (): string[] => props.view().unavailable;
+  const isUnavailable = (key: string): boolean => unavailable().includes(key);
 
   const external = (): string[] => primary()?.externalAudio ?? [];
 
@@ -185,6 +191,11 @@ export function AudioTab(props: {
 
       <View class="gap-2">
         <Heading>{L.audio.effects}</Heading>
+        <If when={isUnavailable("eq_preset")}>
+          <Text testID="audio-unavailable-eq" class="text-xs text-muted-foreground">
+            {`${L.audio.equalizer}: ${L.audio.unavailable}`}
+          </Text>
+        </If>
         <View class="flex-row items-center gap-2">
           <Select
             items={presetItems()}
@@ -246,6 +257,11 @@ export function AudioTab(props: {
             </View>
           )}
         </Each>
+        <If when={isUnavailable("levelling")}>
+          <Text testID="audio-unavailable-levelling" class="text-xs text-muted-foreground">
+            {`${L.audio.levelling}: ${L.audio.unavailable}`}
+          </Text>
+        </If>
         <View class="flex-row items-center gap-3">
           <Select
             items={levellingItems()}
@@ -265,6 +281,11 @@ export function AudioTab(props: {
             <Text class="text-sm text-foreground">{L.audio.nightMode}</Text>
           </Switch>
         </View>
+        <If when={isUnavailable("is_night_mode")}>
+          <Text testID="audio-unavailable-night-mode" class="text-xs text-muted-foreground">
+            {`${L.audio.nightMode}: ${L.audio.unavailable}`}
+          </Text>
+        </If>
         <View class="flex-row items-center gap-2">
           <Select
             items={channelItems()}
@@ -301,6 +322,12 @@ export function AudioTab(props: {
       </View>
     </View>
   );
+}
+
+/** A channel mode as the menu shows it: VLC's name, never the raw value. */
+function channelLabel(mode: string): string {
+  const label = (L.audio.channelModes as Record<string, string | undefined>)[mode];
+  return label ?? mode.charAt(0).toUpperCase() + mode.slice(1);
 }
 
 /** The track label the Select's value names, for the line above it. */

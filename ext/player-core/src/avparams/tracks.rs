@@ -340,10 +340,20 @@ pub fn resolve_audio(
 ) -> TrackPick {
     let audio = tracks.audio();
 
-    if let AudioSelection::External { file, track } = selection
-        && let Some(id) = track_of_file(*track, &tracks.external_ids(TrackType::Audio, file))
-    {
-        return TrackPick::Select { id };
+    if let AudioSelection::External { file, track } = selection {
+        return match track_of_file(*track, &tracks.external_ids(TrackType::Audio, file)) {
+            Some(id) => TrackPick::Select { id },
+            // The file the choice names is not in this list yet: a first add
+            // (`audio-add` is still in flight), or a saved file a reload has
+            // not re-attached. Attach it, and plan again against the list mpv
+            // reports afterwards — mpv's own `select` flag picks it meanwhile.
+            // Falling through here would end on the container default and
+            // silently undo the add.
+            None => TrackPick::AttachExternal {
+                file: file.clone(),
+                track: *track,
+            },
+        };
     }
     if matches!(selection, AudioSelection::Disabled) {
         // With no picture at all, mpv would have nothing to play and end the
@@ -390,10 +400,17 @@ pub fn resolve_subtitle(
     tracks: &TrackList,
     subtitle_languages: &str,
 ) -> TrackPick {
-    if let SubtitleSelection::External { file, track } = selection
-        && let Some(id) = track_of_file(*track, &tracks.external_ids(TrackType::Sub, file))
-    {
-        return TrackPick::Select { id };
+    if let SubtitleSelection::External { file, track } = selection {
+        return match track_of_file(*track, &tracks.external_ids(TrackType::Sub, file)) {
+            Some(id) => TrackPick::Select { id },
+            // Not attached here yet: attach and re-plan (see `resolve_audio`).
+            // The final `Disable` below must never answer this choice: it
+            // would turn the subtitle mpv just selected straight back off.
+            None => TrackPick::AttachExternal {
+                file: file.clone(),
+                track: *track,
+            },
+        };
     }
     if matches!(
         selection,

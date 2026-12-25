@@ -336,6 +336,11 @@ function currentSubtitleLabel(view: ParametersViewState): string {
   return view.tracks.subtitles.find((track) => track.id === value)?.label ?? value;
 }
 
+function outlineLabel(outline: string): string {
+  const label = (L.subtitles.outlines as Record<string, string | undefined>)[outline];
+  return label ?? outline.charAt(0).toUpperCase() + outline.slice(1);
+}
+
 function styleSummary(style: SubtitleStyle | null): string {
   if (style === null) return "";
   return `size ${style.size} · raise ${style.margin} · ${style.color} · ${style.font || "default font"} · bold ${
