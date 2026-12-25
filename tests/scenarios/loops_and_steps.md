@@ -65,7 +65,7 @@ a native window, run on the cloud `native-cloud` runner (`workflow_dispatch`),
 | 3.4 | A back-step over a large GOP, then a forward step | the forward step still goes forward (nothing wedges) | A — `loop_seek_real` (`BACK …` then a forward step) |
 | 3.5 | Steps on 30 / 23.976 / 60 fps, mp4 and mkv | one frame each, in the video's own rate | A for the arithmetic (the oracle's 24/25/30/60 fps grid); N for the containers |
 | 3.6 | A frame step across the loop's end | goes round the segment for a one-frame step inside it; otherwise runs the end action with no seek | A — `frame_step::stepping_past_a_segment_end_goes_round_it` and `..._runs_the_end_action` |
-| 3.7 | A frame step after an ordinary seek | the queued steps are dropped (no burst fires elsewhere) | A — `loop_seek_session::an_ordinary_seek_drops_a_queued_burst` (session path; the planner rule itself is `frame_step::an_ordinary_seek_drops_the_queued_steps`) |
+| 3.7 | A frame step after an ordinary seek | the queued steps are dropped (no burst fires elsewhere) | A — `loop_seek_session::an_ordinary_seek_drops_a_queued_step_burst` (session path; the planner rule itself is `frame_step::an_ordinary_seek_drops_the_queued_steps`) |
 
 ## 4. Transport, persistence and end actions
 
