@@ -1,4 +1,5 @@
 import { Image, token } from "nsh";
+import chevronDown from "../assets/icons/chevron-down.svg";
 import moon from "../assets/icons/moon.svg";
 import sun from "../assets/icons/sun.svg";
 
@@ -6,6 +7,7 @@ import sun from "../assets/icons/sun.svg";
 const icons = {
   sun,
   moon,
+  "chevron-down": chevronDown,
 } as const;
 
 /** An icon of the family. */
@@ -20,6 +22,14 @@ export type IconTone =
   | "overlay-text"
   | "overlay-accent";
 
+/** The style of an `Icon`, from its current props. Called inside the JSX
+ * `style` expression so a bound `tone`/`size` restyles the icon reactively
+ * (a value read in a component body would be a stale snapshot). */
+function iconStyle(props: IconProps): { width: number; height: number; tintColor: string } {
+  const size = props.size ?? 16;
+  return { width: size, height: size, tintColor: token(props.tone ?? "foreground") };
+}
+
 export interface IconProps {
   /** Which icon of the family to draw. */
   name: IconName;
@@ -29,6 +39,8 @@ export interface IconProps {
   tone?: IconTone;
   /** The caller's layout classes. */
   class?: string;
+  /** A stable id for tests. */
+  testID?: string;
 }
 
 /**
@@ -37,16 +49,7 @@ export interface IconProps {
  * an icon-only button carries its own `accessibilityLabel`.
  */
 export function Icon(props: IconProps) {
-  const size = props.size ?? 16;
   return (
-    <Image
-      src={icons[props.name]}
-      style={{
-        width: size,
-        height: size,
-        tintColor: token(props.tone ?? "foreground"),
-      }}
-      class={props.class}
-    />
+    <Image src={icons[props.name]} style={iconStyle(props)} class={props.class} testID={props.testID} />
   );
 }

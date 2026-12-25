@@ -70,51 +70,79 @@ never raw `nsh/base`. Components take `variant`, `size`, states and slots —
 never colors or radii.
 
 - `Button` — `variant`: `primary | secondary | outline | ghost | destructive`;
-  `size`: `sm | md | icon`. Press feedback and focus ring built in.
+  `size`: `sm | md | icon`. Press feedback and focus ring built in; an
+  icon-only button (`size: "icon"`) requires `accessibilityLabel` (enforced
+  by the `ButtonProps` type union).
 - `Switch` — styled `track`/`thumb` parts (an unstyled switch is invisible).
 - `Slider` — styled `track`/`indicator`/`range`/`thumb` parts.
+- `Select` — styled trigger (with chevron icon), popup, list, rows and group
+  headers; the popup grows out of its trigger and leaves the same way
+  (starting/ending classes), faster.
+- `Dialog` — titled dialog with description, body and footer of actions;
+  Escape and a backdrop press close it (base defaults), `open` kept in sync
+  in `onOpenChange`.
 - `Field` — visible label above a styled `Input`, help/error line below.
 - `Icon` — one SVG family (`src/assets/icons/*.svg`, black-fill originals,
-  recolored with `tintColor`), never text glyphs or emoji.
-- `motion.ts` — the motion tokens below, as the single source components use.
+  recolored with `tintColor`), never text glyphs or emoji. **Approved
+  exception**: SVG icon source files may use monochrome black or
+  `currentColor` fills/strokes as tint masks; the rendered color always
+  comes from a semantic `tintColor` token.
+- `motion.ts` — the motion tokens below, as the single source every
+  component consumes (class strings interpolate them; no contradicting
+  literals).
+- `gallery.tsx` — the debug screen the Design Guides ask for: every control
+  in its variants and states, driven by `src/ui/gallery.test.tsx`.
 
 ## Motion tokens
 
-Defined in `src/ui/motion.ts`; Tailwind classes in `src/ui` hard-code the same
-values via `duration-[...]`. Reduced motion: every token collapses to instant
-(`motion-reduce:transition-none`, motions skipped with `reduceMotion()`).
+Defined in `src/ui/motion.ts` and consumed by every `src/ui` component by
+interpolation — the single source; no contradicting literals anywhere.
+Reduced motion: every token collapses to instant
+(`motion-reduce:transition-none`, motions skipped under `reducedMotion`).
 
 | Token | Value | For |
 |---|---|---|
-| `instant` | 120 ms | Hover washes, color-only changes |
+| `instant` | 120 ms | Color-only changes: the Select trigger wash, the Field border |
 | `fast` | 180 ms | Press settle, control state changes |
-| `base` | 240 ms | Glyph swaps, a selection sliding |
-| `slow` | 360 ms | Reveals: the shell card, menus opening |
+| `base` | 240 ms | Glyph swaps, the Select popup |
+| `slow` | 360 ms | Reveals: the shell card entrance, dialogs opening |
 | Easings | ease-out entering, ease-in-out moving, soft settle `cubic-bezier(0.22, 1, 0.36, 1)` for presses | |
 | Press scale | 0.97 (control), 0.95 (icon button) | |
 | Enter distance | 8 pt rise, 0.97 scale | |
 
 ## Motion inventory — Bootstrap shell (`App.tsx`, `P0.1`)
 
-Written before the shell code. Every line was verified in the off-screen native
-host (`nsh test --target macos --headless`) plus screenshots in both schemes.
+Written before the shell code. Rows are exercised by the cross-mode tests
+(`nsh test` and `nsh test --target macos --headless`): each test step resolves
+only after native animations settle. Rows marked ⌾ were additionally
+confirmed visually in the curated screenshots (`docs/screenshots/p0.1/`),
+captured off-screen through the app's own toggle — never the macOS system
+appearance.
 
-| Change | Motion | Reduced motion |
-|---|---|---|
-| Shell card appears (app launch) | `createMotion` enter: rise 8 pt + fade, `slow` (360 ms), ease-out | Skipped (`reduceMotion()`): card shows at once |
-| Press on any `ui` Button | Whole-button scale 0.97, `fast` (180 ms), soft settle (`transition-transform active:scale-[0.97]`) | Instant: `motion-reduce:transition-none` |
-| Hover on Buttons | Translucent wash in, `fast` (180 ms, the control's settle) ease-out (`transition-colors`) | Wash applies, no fade |
-| Theme toggle: scheme flips | Card and controls cross-fade colors, `fast` (180 ms) (`transition-colors`) | Instant color swap |
-| Theme toggle glyph (sun ↔ moon) | Cross-fade swap, `base` (240 ms) ease-in-out (`transition-opacity` between the two icons) | Instant icon swap |
-| Switch thumb travel | `translate-x` on the thumb, `fast` (180 ms) ease-in-out (`transition-transform` on `thumbClass`) | Thumb jumps, no travel |
-| Slider thumb / range | Follows the pointer 1:1 while dragging (set, never eased); no transition | Same (already 1:1) |
-| Loading / streaming / live surfaces | None on this screen (no async work yet) | — |
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Shell card appears (app launch) | `createMotion` enter: rise 8 pt, fade, from 0.97 scale, `slow` (360 ms), ease-out | Skipped: NSH lands the motion at its end values at once | ⌾ screenshots (end state); `reducedMotion: true` test |
+| Press on any `ui` Button | Whole-button scale 0.97 (`icon`: 0.95), `fast` (180 ms), soft settle (`transition` + `ease-[cubic-bezier(0.22,1,0.36,1)]`) | Instant: `motion-reduce:transition-none` | Test steps settle after presses (headless + target) |
+| Hover on Buttons / Select trigger | Translucent wash in, `fast` (180 ms, the control's settle) ease-out (`transition-colors`) | Wash applies, no fade | Not separately asserted (no hover verification off-screen) |
+| Theme toggle: scheme flips | Card and controls cross-fade colors, `fast` (180 ms) (`transition-colors`) | Instant color swap | ⌾ light and dark screenshots |
+| Theme toggle glyph (sun ↔ moon) | Cross-fade swap, `base` (240 ms) ease-in-out (`transition-opacity` between the two icons) | Instant icon swap | ⌾ screenshots show both glyphs |
+| Switch thumb travel | `translate-x` on the thumb, `fast` (180 ms) ease-in-out (`transition-transform` on `thumbClass`) | Thumb jumps, no travel | Mute-switch tests flip state (headless + target) |
+| Slider thumb / range | Follows the pointer 1:1 while dragging (set, never eased); no transition | Same (already 1:1) | Drag test (headless + target) |
+| Select popup opens / closes | Grows from its trigger (`origin-top`, 0.97 scale) and fades in, `base` (240 ms) ease-out; leaves the same way | Appears at once | Gallery test chooses options (headless + target) |
+| Dialog opens / closes | Fade (`animation="fade"`), the platform's own timing | The platform's reduced-motion behavior | Gallery test opens, cancel- and Escape-closes (headless + target) |
+| Field focus / error border | Border color transition, `instant` (120 ms) ease-out | Instant | Gallery test types and submits (headless + target) |
+| Loading / streaming / live surfaces | None on these screens (no async work yet) | — | — |
 
 ## Finishing checklist status (`P0.1` shell)
 
-Verified off-screen in light and dark: radius (8 pt card, 0 px canvas) ✓,
-typography (text-sm base, font-semibold title) ✓, spacing (Tailwind scale
+Verified off-screen in light and dark (curated screenshots in
+`docs/screenshots/p0.1/`, captured through the app's own toggle — the macOS
+system appearance is never touched by tests): radius (8 pt card, 0 px canvas)
+✓, typography (text-sm base, font-semibold title) ✓, spacing (Tailwind scale
 only) ✓, alignment (centered card, `items-center` rows) ✓, color (semantic
-tokens only; no raw hex in `src/` or `App.tsx`) ✓, hover/pressed/focus-visible
-on every control ✓, states (Switch on/off, Slider values) ✓, motion (inventory
-above) ✓.
+tokens only; the SVG tint-mask exception is the one approved raw-color use,
+in icon sources) ✓, hover/pressed/focus-visible on every control ✓, states
+(Switch on/off, Slider values, Select choice, Dialog open/closed) ✓, motion
+(inventory above, per-row verification status) ✓, reduced motion
+(`reducedMotion: true` test: entrance lands at once, every control still
+works) ✓.

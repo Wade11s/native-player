@@ -10,7 +10,7 @@ import {
 } from "nsh";
 import { Window } from "nsh/desktop";
 import { PlayerCore } from "player-core";
-import { Button, Icon, Slider, Switch } from "./src/ui";
+import { Button, Icon, motion, Slider, Switch } from "./src/ui";
 
 // The Rust core's version, read once at module scope (a synchronous call).
 const CORE_VERSION = PlayerCore.version();
@@ -21,14 +21,19 @@ const CORE_VERSION = PlayerCore.version();
  * sample of the `src/ui` controls. The video grid replaces it in Phase 1.
  */
 function Shell() {
-  // Entrance: rise 8 pt and fade in, `slow` (360 ms) ease-out
-  // (`DESIGN.md` motion inventory). Under reduced motion NSH lands the
-  // motion where it ends without moving, so the card shows at once.
+  // Entrance: rise 8 pt, fade in, from 0.97 scale — `slow` (360 ms)
+  // ease-out (`DESIGN.md` motion inventory). Under reduced motion NSH
+  // lands the motion where it ends without moving, so the card shows at
+  // once.
   const enter = createMotion({
-    initial: { opacity: 0, translateY: 8 },
+    initial: { opacity: 0, translateY: motion.enterRise, scale: motion.enterScale },
     enter: {
-      keyframes: { opacity: [0, 1], translateY: [8, 0] },
-      duration: 360,
+      keyframes: {
+        opacity: [0, 1],
+        translateY: [motion.enterRise, 0],
+        scale: [motion.enterScale, 1],
+      },
+      duration: motion.slow,
       easing: "easeOut",
     },
   });
@@ -42,7 +47,7 @@ function Shell() {
       <View
         style={enter.style}
         testID="shell-card"
-        class="w-96 max-w-full gap-5 rounded-(--radius) border border-border bg-card p-6 shadow-lg transition-colors duration-[180ms] ease-out motion-reduce:transition-none"
+        class={`w-96 max-w-full gap-5 rounded-(--radius) border border-border bg-card p-6 shadow-lg transition-colors duration-[${motion.fast}ms] ease-out motion-reduce:transition-none`}
       >
         <View class="gap-1">
           <Text role="header" class="text-base font-semibold text-foreground">
@@ -68,13 +73,13 @@ function Shell() {
             {/* The glyph swap: sun and moon cross-fade, `base` (240 ms). */}
             <View class="relative size-4">
               <View
-                class="absolute inset-0 items-center justify-center transition-opacity duration-[240ms] ease-in-out motion-reduce:transition-none"
+                class={`absolute inset-0 items-center justify-center transition-opacity duration-[${motion.base}ms] ease-in-out motion-reduce:transition-none`}
                 style={{ opacity: dark() ? 0 : 1 }}
               >
                 <Icon name="sun" size={14} />
               </View>
               <View
-                class="absolute inset-0 items-center justify-center transition-opacity duration-[240ms] ease-in-out motion-reduce:transition-none"
+                class={`absolute inset-0 items-center justify-center transition-opacity duration-[${motion.base}ms] ease-in-out motion-reduce:transition-none`}
                 style={{ opacity: dark() ? 1 : 0 }}
               >
                 <Icon name="moon" size={14} />

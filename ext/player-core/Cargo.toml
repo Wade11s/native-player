@@ -7,17 +7,12 @@ publish = false
 [workspace]
 
 [dependencies]
-nsh-core = "0.10.1"
-nsh-base = { version = "0.10.1", default-features = false }
+# Exact pins: the crates must match the `nsh` CLI's version, and the NSH
+# host fails to build if platform crates diverge (see AGENTS.md §5).
+nsh-core = "=0.10.1"
+nsh-base = { version = "=0.10.1", default-features = false }
 
-# Target-only, pinned to the exact NSH version (must match `nsh-core`;
-# the NSH host fails to build if platform crates diverge).
+# Target-only, pinned to the same exact NSH version: the native components,
+# panels and dialogs of the later phases register through it.
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "=0.10.1", default-features = false }
-
-# `nsh-platform-macos` is the target-only platform hook crate the native
-# components, dialogs and panels of the later phases register through; it is
-# pinned to the exact NSH version (must match `nsh-core`). Nothing uses it
-# yet in P0.1, and the lint would warn about that.
-[lints]
-cargo.unused_dependencies = "allow"

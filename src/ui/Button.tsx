@@ -1,5 +1,6 @@
 import type { JSX } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { motion } from "./motion";
 
 /** What a `Button` means, not how it looks. */
 export type ButtonVariant =
@@ -24,20 +25,34 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: "h-6 gap-1.5 px-2.5 text-xs",
-  md: "h-8 gap-2 px-3.5 text-sm",
-  icon: "size-8",
+  sm: `h-6 gap-1.5 px-2.5 text-xs active:scale-[${motion.pressScale}]`,
+  md: `h-8 gap-2 px-3.5 text-sm active:scale-[${motion.pressScale}]`,
+  // An icon button presses deeper than a labelled control (DESIGN.md).
+  icon: `size-8 active:scale-[${motion.pressScaleIcon}]`,
 };
 
-export interface ButtonProps {
+/** The whole class of a `Button`, from its current props. Called inside the
+ * JSX `class` expression so a prop the caller bound to a signal restyles the
+ * button (a value read in a component body would be a stale snapshot). */
+function buttonClass(props: ButtonProps): string {
+  const variant = props.variant ?? "secondary";
+  const size = props.size ?? "md";
+  return `flex-row items-center justify-center rounded-(--radius) font-medium transition duration-[${motion.fast}ms] ease-[cubic-bezier(${motion.settle.join(",")})] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${props.class ?? ""}`;
+}
+
+/**
+ * The app's button: a `nsh/base` `Button` with the app's look, press
+ * feedback, focus ring and disabled state built in. Features never style a
+ * base button themselves.
+ *
+ * An icon-only button (`size: "icon"`) must say what it does: its
+ * `accessibilityLabel` is required, enforced by the type.
+ */
+export type ButtonProps = {
   /** The button's meaning (default `secondary`). */
   variant?: ButtonVariant;
-  /** Its size (default `md`; `icon` is for an icon-only button). */
-  size?: ButtonSize;
   /** No presses, no press feedback. */
   disabled?: boolean;
-  /** What screen readers say; required when the content is only an icon. */
-  accessibilityLabel?: string;
   /** A stable id for tests. */
   testID?: string;
   /** The caller's layout classes (width, flex, margin). */
@@ -46,23 +61,29 @@ export interface ButtonProps {
   children?: JSX.Element;
   /** The button was pressed. */
   onPress?: () => void;
-}
+} & (
+  | {
+      /** Its size (default `md`). */
+      size?: Exclude<ButtonSize, "icon">;
+      /** What screen readers say, when its content is not enough. */
+      accessibilityLabel?: string;
+    }
+  | {
+      /** An icon-only button. */
+      size: "icon";
+      /** What screen readers say; required when the content is only an icon. */
+      accessibilityLabel: string;
+    }
+);
 
-/**
- * The app's button: a `nsh/base` `Button` with the app's look, press
- * feedback, focus ring and disabled state built in. Features never style a
- * base button themselves.
- */
 export function Button(props: ButtonProps) {
-  const variant = props.variant ?? "secondary";
-  const size = props.size ?? "md";
   return (
     <BaseButton
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
       onPress={props.onPress}
-      class={`flex-row items-center justify-center rounded-(--radius) font-medium transition duration-[180ms] ease-out motion-reduce:transition-none active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${props.class ?? ""}`}
+      class={buttonClass(props)}
     >
       {props.children}
     </BaseButton>

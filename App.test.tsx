@@ -53,18 +53,49 @@ test("the volume slider drags to a new value", async () => {
   expect(app.texts()).not.toContain("80%");
 });
 
-test("the shell draws a screenshot on a real platform", async () => {
+test("the shell renders both appearances with real screenshots (on a target)", async () => {
   const app: App = await openShell();
-  // Under `--target macos --headless` this is the off-screen AppKit render.
-  // Pure headless draws nothing: NSH rejects the screenshot there (a real
-  // platform is required), so this test skips itself in that mode.
   try {
-    // `.nsh/` always exists (every command refreshes it) and is gitignored;
-    // the driver, not the sandboxed app, writes the file.
-    const bytes = await app.screenshot(".nsh/p01-shell.png");
-    expect(bytes.length).toBeGreaterThan(0);
+    // Light and dark through the app's own toggle: `setColorScheme` is
+    // app-surface appearance, never the macOS system setting. The test's
+    // `open` colorScheme option is deliberately unused — on a target it
+    // switches the OS appearance.
+    const startsDark = app.texts().some((text) => text.includes("Appearance: Dark"));
+    if (startsDark) {
+      await app.press("label:Toggle color scheme");
+    }
+    await app.waitFor("text:Appearance: Light");
+    const light = await app.screenshot(".nsh/p0.1-light.png");
+    expect(light.length).toBeGreaterThan(0);
+    await app.press("label:Toggle color scheme");
+    await app.waitFor("text:Appearance: Dark");
+    const dark = await app.screenshot(".nsh/p0.1-dark.png");
+    expect(dark.length).toBeGreaterThan(0);
   } catch (error) {
+    // Pure headless draws nothing: NSH rejects the screenshot there. On a
+    // target this test must run, not skip.
     if (String(error).includes("needs a real platform")) return;
     throw error;
   }
+});
+
+test("the shell works with reduced motion", async () => {
+  // `reducedMotion` is a launch option of the app's engine, not a system
+  // setting: animations land at their final values.
+  const app: App = await open("./App.tsx", {
+    platform: "macos",
+    width: 1280,
+    height: 800,
+    reducedMotion: true,
+  });
+  expect(app.texts()).toContain("NativePlayer");
+  // Every control still works; the entrance motion landed at once.
+  expect(app.shows("id:shell-card")).toBe(true);
+  const startsDark = app.texts().some((text) => text.includes("Appearance: Dark"));
+  await app.press("label:Toggle color scheme");
+  await app.waitFor(
+    startsDark ? "text:Appearance: Light" : "text:Appearance: Dark",
+  );
+  await app.press("label:Mute audio");
+  await app.waitFor("text:On");
 });

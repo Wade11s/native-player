@@ -32,8 +32,14 @@ cargo test --manifest-path ext/player-core/Cargo.toml   # crate unit tests
 
 | File | Runs under | What it covers |
 |---|---|---|
-| `App.test.tsx` | `nsh test` **and** `nsh test --target macos --headless` | Rendering, the Rust version string, theme toggle, `ui` Switch/Slider interaction, an off-screen screenshot (real pixels on the target) |
+| `App.test.tsx` | `nsh test` **and** `nsh test --target macos --headless` | Rendering, the Rust version string, theme toggle, `ui` Switch/Slider interaction, reduced motion, and off-screen light + dark screenshots through the app's own toggle (real pixels on the target; headless skips the capture — it draws nothing) |
 | `App.stubs.test.tsx` | `nsh test` only (skips itself on a target) | `open`'s `modules` stand-ins replacing `PlayerCore.version` |
+| `src/ui/gallery.test.tsx` | both modes | The whole `src/ui` layer via the gallery: reactive Button variant / Icon tone restyling after mount, Select open/choose, Dialog open/cancel/Escape/confirm, Field edit/submit with object payloads |
+
+**Never switch the macOS system appearance in tests**: `open`'s `colorScheme`
+option and `app.setColorScheme` change the OS appearance on a target; the
+tests use the app's own toggle (`setColorScheme` from `nsh` is surface-local)
+instead. `reducedMotion` in `open` is an app-engine launch option and safe.
 
 `open`'s `modules` stand-ins are **headless-only**: under `--target` the
 option is rejected with `ERR_NSH_TEST_UNSUPPORTED`, which
@@ -43,8 +49,10 @@ modes never pass `modules`. Tests in both files open the app as a desktop
 (`platform: "macos"`, `width`, `height`), which every desktop target honors.
 
 Under `nsh test --target macos --headless` the windows stay off the screen
-and nothing the run started is left running after it. Screenshots written by
-tests go to gitignored `testdata/screenshots/`.
+and nothing the run started is left running after it. Smoke screenshots the
+tests write go to gitignored `.nsh/` (`p0.1-light.png`, `p0.1-dark.png`);
+curated screenshots for PRs are copied (resized ≤ 1600 px wide with `sips`)
+into `docs/screenshots/p0.1/` and committed.
 
 ## Project layout
 
@@ -64,7 +72,17 @@ in [`DESIGN.md`](DESIGN.md); the product/engineering specification in
 
 ## CI
 
-`.github/workflows/ci.yml` runs one job (`check`) on `macos-14` on every pull
-request and push to `main`: it installs `nsh` 0.10.1 from the upstream
-release archive (asserting the version), then runs `nsh check`, `nsh build`,
-headless `nsh test --junit test-results.xml`, and the crate's `cargo test`.
+`.github/workflows/ci.yml` runs one job (`check`) on an arm64 `macos-15`
+runner on every pull request and push to `main`. It installs `nsh` 0.10.1
+from the upstream release archive (asserting both `uname -m` = `arm64` and
+the version), restores the `CARGO_TARGET_DIR` cache (the NSH host builds),
+and runs everything through `scripts/ci-verify.sh` — which runs `nsh check`,
+`nsh build`, headless `nsh test --junit test-results.xml`, and
+`cargo test --locked`, and **fails on any warning** those tools print
+(they exit 0 on warnings themselves). Its `scan` mode exists for
+self-testing the warning matcher:
+
+```sh
+./scripts/ci-verify.sh            # the full CI run, locally
+./scripts/ci-verify.sh scan FILE  # only scan FILE for warning lines
+```

@@ -26,3 +26,7 @@ build/
 
 # Secrets / local environment
 .env
+.autopilot/
+
+# CI test reports (uploaded as artifacts, not committed)
+test-results.xml

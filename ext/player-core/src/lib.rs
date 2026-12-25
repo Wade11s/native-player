@@ -20,6 +20,18 @@ fn crate_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
 }
 
+/// Whether the macOS platform hook crate is linked (always, on this
+/// target). The phases that register native components, panels and dialogs
+/// through `nsh-platform-macos` come later; this keeps the target-only
+/// dependency exercised and its pin to `nsh-core` checked from P0.1.
+#[cfg(target_os = "macos")]
+pub fn macos_platform_linked() -> bool {
+    // A link-time reference is enough; nothing of the platform runs yet.
+    // (Never called: `quit_app` would terminate the host.)
+    let _quit: fn() = nsh_platform_macos::quit_app;
+    true
+}
+
 /// The player engine's public identity and metadata.
 #[module]
 pub struct PlayerCore;
@@ -45,5 +57,11 @@ mod tests {
             3,
             "version must be semver: {version}"
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_platform_crate_is_linked() {
+        assert!(super::macos_platform_linked());
     }
 }

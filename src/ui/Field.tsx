@@ -1,14 +1,15 @@
 import type { InputRef, ViewRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
+import { motion } from "./motion";
 
 export interface FieldProps {
   /** The visible label; also the input's `accessibilityLabel`. */
   label: string;
   /** The value (controlled): the app owns it. */
   value: string;
-  /** The user changed the text. */
-  onChange: (value: string) => void;
+  /** The user changed the text. The base handler's one-object payload. */
+  onChange: (event: { value: string }) => void;
   /** An error, shown once the app has checked the value. */
   error?: string | null;
   /** Help text under the field, shown when there is no error. */
@@ -19,8 +20,8 @@ export interface FieldProps {
   masked?: boolean;
   /** What the return key does: focus the next field or submit. */
   returnKeyType?: "next" | "done";
-  /** The return key was pressed. */
-  onSubmit?: () => void;
+  /** The return key was pressed. The base handler's one-object payload. */
+  onSubmit?: (event: { text: string }) => void;
   /** Takes the input's ref. */
   ref?: (input: InputRef) => void;
 }
@@ -39,15 +40,15 @@ export function Field(props: FieldProps) {
       <Input
         ref={props.ref}
         value={props.value}
-        onChange={({ value }) => props.onChange(value)}
-        onSubmit={() => props.onSubmit?.()}
+        onChange={props.onChange}
+        onSubmit={props.onSubmit}
         accessibilityLabel={props.label}
         accessibilityState={{ invalid: !!props.error }}
         accessibilityDescribedBy={message() ? line() ?? null : null}
         multiline={props.multiline}
         masked={props.masked}
         returnKeyType={props.returnKeyType}
-        class={`rounded-(--radius) border px-3 py-1.5 text-sm text-foreground transition-colors duration-[180ms] ease-out ${
+        class={`rounded-(--radius) border px-3 py-1.5 text-sm text-foreground transition-colors duration-[${motion.instant}ms] ease-out motion-reduce:transition-none ${
           props.multiline ? "min-h-24" : "h-8"
         } ${props.error ? "border-destructive" : "border-input focus-visible:border-ring"}`}
       />

@@ -1,0 +1,70 @@
+// The `ui` layer's tests, driven through the gallery (`./gallery.tsx`),
+// which mounts every control. Cross-mode: this file runs green under BOTH
+// pure headless `nsh test` and the off-screen native host
+// `nsh test --target macos --headless` (no `modules` stand-ins here).
+import { type App, expect, open, test } from "nsh/test";
+
+// A desktop `platform` runs under every desktop target, and `width`/`height`
+// are honored on desktops.
+async function openGallery() {
+  return open("./gallery.tsx", {
+    platform: "macos",
+    width: 1280,
+    height: 800,
+  });
+}
+
+test("button variant and icon tone restyle after mount (reactive props)", async () => {
+  const app: App = await openGallery();
+  expect(app.texts()).toContain("variant: primary · tone: primary");
+  // Pressing cycles the signals the Button's variant and the Icon's tone
+  // are bound to: the components read their props in JSX bindings, so the
+  // restyle happens without remounting them.
+  await app.press("label:Cycle variant");
+  await app.waitFor("text:variant: ghost · tone: muted-foreground");
+  expect(app.texts()).not.toContain("variant: primary · tone: primary");
+  // And back.
+  await app.press("label:Cycle variant");
+  await app.waitFor("text:variant: primary · tone: primary");
+});
+
+test("the select opens, chooses an option, and follows the value", async () => {
+  const app: App = await openGallery();
+  expect(app.texts()).toContain("Quality: high");
+  await app.press("label:Playback quality");
+  await app.press("text:Best");
+  await app.waitFor("text:Quality: best");
+  // Choosing closed the popup: the trigger holds the chosen title.
+  expect(app.texts()).toContain("Best");
+  expect(app.texts()).not.toContain("Quality: high");
+});
+
+test("the dialog opens, cancels, reopens, and confirms", async () => {
+  const app: App = await openGallery();
+  await app.press("text:Show dialog");
+  await app.waitFor("text:Reset settings?");
+  expect(app.texts()).toContain("The action cannot be undone.");
+  // Cancel closes it and resets nothing.
+  await app.press("role:button[Cancel]");
+  await app.waitFor("text:Reset settings?", { state: "gone" });
+  expect(app.shows("id:gallery-reset")).toBe(false);
+  // Escape closes it too.
+  await app.press("text:Show dialog");
+  await app.waitFor("text:Reset settings?");
+  await app.keyboard.press("escape");
+  await app.waitFor("text:Reset settings?", { state: "gone" });
+  // Confirm resets.
+  await app.press("text:Show dialog");
+  await app.waitFor("text:Reset settings?");
+  await app.press("role:button[Reset]");
+  await app.waitFor("id:gallery-reset");
+  expect(app.texts()).toContain("Settings were reset.");
+});
+
+test("the field edits and submits with object payloads", async () => {
+  const app: App = await openGallery();
+  await app.type("label:Nickname", "grid");
+  await app.submit("label:Nickname");
+  await app.waitFor("id:gallery-submitted");
+  expect(app.texts()).toContain("Submitted: grid");
+});
