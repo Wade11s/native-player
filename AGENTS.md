@@ -152,6 +152,13 @@ Mechanics:
 
 ## 4. Testing and Verification Policy (No `agent-desktop`)
 
+> **TEMPORARY OWNER OVERRIDE — LOCAL MAC HEADLESS-ONLY TESTING (user request, effective immediately until owner lifts it):**
+> - Native `--target` test hosts on the user's local Mac steal the user's mouse cursor and frontmost window even with `--headless` (AppKit `NSWindow.makeKeyAndOrderFront`, `NSApplication.activateIgnoringOtherApps`, and native `NSMenu.popUpMenuPositioningItem` modal tracking grabbing mouse/keyboard globally).
+> - Therefore, **on this local Mac**: NEVER run `nsh test --target ...` (any `--target` form), NEVER run `nsh run`, NEVER launch any native AppKit test host binary directly, and NEVER launch apps via `e2e` (`npx e2e list` non-launching checks remain allowed). Do this regardless of any older bullet below recommending local `--target macos --headless` runs.
+> - **All local verification uses pure headless only**: `./scripts/ci-verify.sh` (pure headless `nsh check`/`nsh build`/`nsh test`/`cargo test` — the exact required GitHub CI gate), `nsh test` (NO `--target`), `nsh test <single-path>` (NO `--target`), `scripts/test-local-headless.sh`, and `cargo test --locked` (stable and default). Pure headless `nsh test` runs without displaying windows (`nsh-platform-apple` `headless` swizzles `NSWindow` ordering so windows never order on screen). Pass both sequential pure headless runs when checking state isolation.
+> - **Native AppKit verification belongs on disposable cloud CI VMs, not the user's Mac**: `.github/workflows/native-cloud-test.yml` (`workflow_dispatch` ONLY — never triggers on `push`/`pull_request`, never part of required `check` so merges are never blocked by it) runs `nsh test --target macos --headless` on GitHub's `macos-26` runner and uploads test results/PNGs as artifacts. Orchestrator dispatches it ONLY when zero `check` runs are queued/running so it never competes for the account's macOS runner lane.
+> - **Screenshots during this override**: `app.screenshot` works only on native target, which is forbidden locally right now. Do NOT capture native screenshots on the local Mac and NEVER fabricate PNGs. Verify app-scoped theme tokens (`setColorScheme`/`colorScheme` from `"nsh"`), layout/style contracts and text/visibility in pure headless tests, and state explicitly in ADR/report that native screenshots are deferred to cloud CI VM artifacts. Reviewers must treat native screenshots deferred by this documented owner override as accepted scope, not a defect (and must never ask a child to run `--target` on the local Mac).
+
 ### 4.1 Hierarchy and hard rules
 
 1. **First priority — NSH's built-in `nsh test`**, run in **headless mode** by default:

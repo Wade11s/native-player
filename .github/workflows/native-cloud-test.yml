@@ -1,0 +1,99 @@
+name: native-cloud
+
+# Manual-only native AppKit verification on disposable cloud macOS VMs.
+# Never runs on push/PR: user machines stay headless-only (no mouse/focus theft),
+# and branch-protection required `check` merges are never affected by this job.
+on:
+  workflow_dispatch:
+    inputs:
+      test_path:
+        description: "Optional single test file path (e.g. src/features/window/Window.native.test.tsx); empty runs the full native --headless suite"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-cloud-${ github.ref }
+  cancel-in-progress: true
+
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/.nsh/cargo-target
+
+jobs:
+  native-macos:
+    name: native-macos
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install NSH 0.10.1 (pinned release archive, arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Fail fast on a runner/archive architecture mismatch.
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "::error::this job needs an arm64 runner (got $(uname -m)): the pinned nsh-macos-arm64.tar.gz cannot run"
+            exit 1
+          fi
+          gh release download v0.10.1 --repo longbridge/nsh \
+            --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          # The archive holds nsh/bin/nsh plus nsh/runtime/macos/*; the CLI
+          # finds its runtime relative to itself, so keep the layout intact.
+          tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
+          echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
+          NSH_BIN="$RUNNER_TEMP/nsh-dist/nsh/bin/nsh"
+          case "$("$NSH_BIN" --version)" in
+            *0.10.1*) echo "nsh $("$NSH_BIN" --version) installed" ;;
+            *) echo "::error::nsh --version did not report 0.10.1"; exit 1 ;;
+          esac
+
+      # dtolnay/rust-toolchain @ master (no releases; pinned by commit)
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+
+      # actions/cache v6.1.0 — the NSH host builds (CARGO_TARGET_DIR) and
+      # the downloaded crates; keyed on the exact NSH version and the lock
+      # files, so a dependency change rebuilds instead of restoring stale
+      # artifacts.
+      - name: Cache Rust builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .nsh/cargo-target
+            ~/.cargo/registry
+          key: rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-${{ hashFiles('ext/player-core/Cargo.lock', 'ext/player-core/Cargo.toml', 'nsh.lock') }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-
+
+      - name: Prepare test media and run off-screen native tests (cloud VM only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v ffmpeg >/dev/null 2>&1; then
+            chmod +x ./scripts/make_test_media.sh
+            ./scripts/make_test_media.sh 4 10 || ./scripts/make_test_media.sh
+          else
+            echo "::notice::ffmpeg not found on runner; tests needing generated clips will report exact unavailability"
+          fi
+          TEST_PATH="${{ inputs.test_path }}"
+          if [ -n "$TEST_PATH" ]; then
+            nsh test --target macos --headless --junit native-test-results.xml "$TEST_PATH"
+          else
+            nsh test --target macos --headless --junit native-test-results.xml
+          fi
+
+      # actions/upload-artifact v7.0.2 (pinned identical to ci.yml)
+      - name: Upload native test results and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-cloud-artifacts
+          path: |
+            native-test-results.xml
+            .nsh/*.png
+          if-no-files-found: ignore
