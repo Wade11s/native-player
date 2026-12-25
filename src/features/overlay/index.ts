@@ -1,6 +1,19 @@
 /** The cell overlay (P1.6, issue #12): the adaptive overlay, its controller
- * and its input model, as one barrel for the shell. */
-export { CellOverlay, asNumber, type CellOverlayProps } from "./CellOverlay";
+ * and its input model, as one barrel for the shell.
+ *
+ * Test ids: every layer names itself `<base>-<cell>` (`overlay-chrome-a`,
+ * `mark-loud-a`, `overlay-line-a`, `overlay-loading-a`, `overlay-error-a`,
+ * `overlay-notice-a`, `overlay-seek-a`) so a grid of cells can be read apart;
+ * without a cell id the base stands alone. */
+export { cellTestId } from "./testIds";
+export {
+  CellOverlay,
+  asNumber,
+  seekCommitChanged,
+  seekPreviewChanged,
+  volumeChanged,
+  type CellOverlayProps,
+} from "./CellOverlay";
 export {
   OverlayLine,
   OverlayMarks,

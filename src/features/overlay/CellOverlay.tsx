@@ -52,6 +52,7 @@ import type {
 import type { OverlayPartKind } from "./overlayBridge";
 import { OverlayMarks, OverlayLine } from "./OverlayMarks";
 import { OverlayError, OverlayLoading, OverlayNotice } from "./OverlayStatus";
+import { cellTestId } from "./testIds";
 
 /** The cell's title bar height and the bottom bar's, in points. */
 const TOP_BAR = 26;
@@ -75,13 +76,43 @@ export interface CellOverlayProps {
 
 /** The chrome's test id: one per cell, so a grid can be read cell by cell. */
 export function chromeTestId(props: CellOverlayProps): string {
-  return props.testID === undefined ? "overlay-chrome" : `overlay-chrome-${props.testID}`;
+  return cellTestId("overlay-chrome", props.testID);
 }
 
 /** A control's test id, one per cell (`overlay-close-a`), so a grid of cells
  * can be read and pressed apart. */
 function tid(props: CellOverlayProps, name: string): string {
-  return props.testID === undefined ? name : `${name}-${props.testID}`;
+  return cellTestId(name, props.testID);
+}
+
+/**
+ * The seek bar's drag: a preview while the thumb moves, the landing when it
+ * stops. Exported (and used by the JSX below) so the handler the `Slider`
+ * calls is itself testable — the bar nested in the control rows is driven by
+ * a real drag in `Overlay.native.test.tsx`, the volume bar's handler is tested
+ * where the test harness' selector cannot reach it.
+ */
+export function seekPreviewChanged(
+  controller: CellOverlayController,
+  value: SliderValue,
+): void {
+  controller.seekPreview(asNumber(value));
+}
+
+/** The seek bar's drag ended: land on this position. */
+export function seekCommitChanged(
+  controller: CellOverlayController,
+  value: SliderValue,
+): void {
+  controller.seekCommit(asNumber(value));
+}
+
+/** The volume bar moved: 0..`volumeMax`, which never seeks or pans. */
+export function volumeChanged(
+  controller: CellOverlayController,
+  value: SliderValue,
+): void {
+  controller.setVolumePercent(asNumber(value));
 }
 
 /** Whether the playlist lets this part show in this tier. */
@@ -253,8 +284,8 @@ export function CellOverlay(props: CellOverlayProps) {
               accessibilityLabel="Seek"
               testID={tid(props, "overlay-seek")}
               class="flex-1"
-              onChange={(event) => props.controller.seekPreview(asNumber(event.value))}
-              onChangeEnd={(event) => props.controller.seekCommit(asNumber(event.value))}
+              onChange={(event) => seekPreviewChanged(props.controller, event.value)}
+              onChangeEnd={(event) => seekCommitChanged(props.controller, event.value)}
             />
           </If>
 
@@ -289,10 +320,11 @@ export function CellOverlay(props: CellOverlayProps) {
         }
       >
         <View
+          testID={tid(props, "overlay-volume-box")}
           class="absolute items-center justify-center"
           style={{ right: 6, bottom: BOTTOM_BAR + 12, width: 20, height: VOLUME_BAR }}
         >
-          <View style={{ width: VOLUME_BAR, height: 18, rotate: -90 }}>
+          <View testID={tid(props, "overlay-volume-track")} style={{ width: VOLUME_BAR, height: 18, rotate: -90 }}>
             <Slider
               value={Math.round((props.cell().volume ?? 1) * 100)}
               min={0}
@@ -300,7 +332,7 @@ export function CellOverlay(props: CellOverlayProps) {
               step={1}
               accessibilityLabel="Volume"
               testID={tid(props, "overlay-volume")}
-              onChange={(event) => props.controller.setVolumePercent(asNumber(event.value))}
+              onChange={(event) => volumeChanged(props.controller, event.value)}
             />
           </View>
         </View>
@@ -316,18 +348,18 @@ export function CellOverlay(props: CellOverlayProps) {
             step={1}
             accessibilityLabel="Seek"
             testID={tid(props, "overlay-seek-line")}
-            onChange={(event) => props.controller.seekPreview(asNumber(event.value))}
-            onChangeEnd={(event) => props.controller.seekCommit(asNumber(event.value))}
+            onChange={(event) => seekPreviewChanged(props.controller, event.value)}
+            onChangeEnd={(event) => seekCommitChanged(props.controller, event.value)}
           />
         </View>
       </If>
       </View>
 
-      <OverlayMarks controller={props.controller} cell={props.cell} />
-      <OverlayLine controller={props.controller} cell={props.cell} />
-      <OverlayLoading controller={props.controller} cell={props.cell} />
-      <OverlayError controller={props.controller} cell={props.cell} />
-      <OverlayNotice controller={props.controller} cell={props.cell} />
+      <OverlayMarks controller={props.controller} cell={props.cell} testID={props.testID} />
+      <OverlayLine controller={props.controller} cell={props.cell} testID={props.testID} />
+      <OverlayLoading controller={props.controller} cell={props.cell} testID={props.testID} />
+      <OverlayError controller={props.controller} cell={props.cell} testID={props.testID} />
+      <OverlayNotice controller={props.controller} cell={props.cell} testID={props.testID} />
     </View>
   );
 }

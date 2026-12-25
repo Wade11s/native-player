@@ -1,5 +1,5 @@
 //! Time text (P1.6, issue #12): a port of upstream
-//! `gridplayer/utils/time_txt.py:6-44` (`get_time_txt`) and `57-73`
+//! `gridplayer/utils/time_txt.py:8-31` (`get_time_txt`) and `121-137`
 //! (`timestamp_txt`), the two the cell overlay prints.
 //!
 //! The rule that matters is the hour: seconds are laid out `M:SS` unless the
@@ -16,8 +16,8 @@ pub const HOUR_SECONDS: i64 = 3_600;
 /// - negative positions read `0:00` (`time_txt.py:11`);
 /// - `max_seconds` smaller than the position is ignored (`13-14`);
 /// - `H:MM:SS` when the longer of the two is an hour or more, `M:SS` when it
-///   is a minute or more, `0:SS` under a minute (`_fmt_time`, `110-116`);
-/// - `strip` drops leading zeros of the minutes (`19-20`), which upstream
+///   is a minute or more, `0:SS` under a minute (`_fmt_time`, `140-146`);
+/// - `strip` drops leading zeros of the minutes (`25-26`), which upstream
 ///   uses for a timed title, not for the overlay.
 pub fn get_time_txt(seconds: i64, max_seconds: Option<i64>, strip: bool) -> String {
     let seconds = seconds.max(0);
@@ -58,7 +58,7 @@ pub fn get_time_txt(seconds: i64, max_seconds: Option<i64>, strip: bool) -> Stri
 /// One day in seconds (`time_txt.py:5`).
 pub const DAY_SECONDS: i64 = HOUR_SECONDS * 24;
 
-/// Upstream `_fmt_time` (`time_txt.py:110-116`): the clock, from the longer
+/// Upstream `_fmt_time` (`time_txt.py:140-146`): the clock, from the longer
 /// of the two lengths.
 fn format_clock(seconds: i64, seconds_cnt: i64) -> String {
     if seconds_cnt >= HOUR_SECONDS {
@@ -76,7 +76,7 @@ fn format_clock(seconds: i64, seconds_cnt: i64) -> String {
 }
 
 /// Upstream `timestamp_txt(time_ms, length_ms, is_precise)`
-/// (`time_txt.py:132-152`): a time a video's description lists, `M:SS` or
+/// (`time_txt.py:121-137`): a time a video's description lists, `M:SS` or
 /// `H:MM:SS` by the *length*, to the millisecond when `is_precise`.
 pub fn timestamp_txt(time_ms: i64, length_ms: i64, is_precise: bool) -> String {
     let whole_seconds = time_ms.max(0) / 1000;

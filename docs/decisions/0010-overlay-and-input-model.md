@@ -15,6 +15,8 @@
   `ext/player-core/tests/fixtures/overlay/{upstream_oracle.json,README.md}`,
   `src/features/overlay/`, `src/features/overlay/Overlay.test.tsx`,
   `src/features/overlay/Overlay.native.test.tsx`,
+  `src/features/overlay/OverlayProbe.tsx` (a test-only host),
+  `src/features/overlay/testIds.ts`,
   `docs/screenshots/p1.6/`
 - **Number:** `0009` belongs to issue #11's follow-up and `0007` to issue #10;
   this issue's assigned number is `0010`.
@@ -36,7 +38,7 @@
    95, including the two things that are easy to get wrong:
    - `delay_ms = round(delay × 1000)` when `overlay_delayed` is on, `0`
      otherwise, with Python's **half-to-even** rounding
-     (`overlay_rules.py:60-64`), which is
+     (`overlay_rules.py:56-75`, `round` at `:60`), which is
      `geometry::arith::round_i64`, not `f64::round`;
    - `parts` and `mark_kinds` are **sorted into enum declaration order**,
      whatever order the playlist lists them in (`overlay_parts.py:20-24`,
@@ -65,7 +67,7 @@
    |---|---|---|
    | `OverlayHover.pointer_moved` (`video_block_hover.py:60-82`) | `PointerEnter` / `PointerMove` | `pointer`: the delay starts (`delay_ms`); already up or `delay_ms ≤ 0`, shows at once. `always`: shows at once, no hide timer. `never`: nothing shows. |
    | `_rested` (`video_block_hover.py:112-114`) | `Tick` at the delay deadline | shows only if the pointer is still on the cell |
-   | `VideoBlock.show_overlay` (`video_block.py:1585-1606`) | inside `show` | `is_up = true`, the trace cleared, the hide timer started with `timeout_s × 1000`, none at all for `always` |
+   | `VideoBlock.show_overlay` (`video_block.py:1585-1618`, hide timer at `:1617`) | inside `show` | `is_up = true`, the trace cleared, the hide timer started with `timeout_s × 1000`, none at all for `always` |
    | `_overlay_timed_out` (`video_block.py:1658-1664`) | `Tick` at the hide deadline | kept by the pointer, or hidden |
    | `is_overlay_kept_by_pointer` (`video_block.py:1666-1677`) | `is_kept_by_pointer` | `keep_pointed && on_pointer && up && pointer on the controls && not clicked since it rested`; a kept timeout **restarts the full timeout** |
    | `hover.pressed` (`video_block_hover.py:84-95`) | `ControlsPress` | the rest is spent and the timeout restarts from now |
@@ -123,16 +125,16 @@
    (`video_block_buffering.py`): the video's own time standing still for
    **1 s** (`WAIT_SHOWN_AFTER_MS`, `:24`) or **2.5 frames** when that is longer
    (`WAIT_FRAMES`, `:27`), divided by the rate when played slower
-   (`_wait_ms`, `:119-125`), watched only while a video with a time to it is
-   playing (`_is_watched`, `:124-136`) and only after its time has moved once.
+   (`_wait_ms`, `:88-95`), watched only while a video with a time to it is
+   playing (`_is_watched`, `:97-112`) and only after its time has moved once.
    A stream whose time never moves, and a still picture, never show it.
 8. **Mouse and trackpad input is upstream's default bindings, applied through
    upstream's wheel accumulator.** No action is invented:
 
    | Sequence | Action | Upstream |
    |---|---|---|
-   | `Click` | play/pause | `params/actions.py:124-132` (`keys: ["Ctrl+Space", "Click"]`) |
-   | `Double Click` | Single Mode on/off | `params/actions.py:137-146` |
+   | `Click` | play/pause | `params/actions.py:115-123` (`keys: ["Ctrl+Space", "Click"]` at `:117`) |
+   | `Double Click` | Single Mode on/off | `params/actions.py:129-138` (`shares_keys` with "Show Big", `:140-149`) |
    | `Wheel-Down` | +1 % of the length (forward) | `params/actions.py:349-354` |
    | `Wheel-Up` | −1 % (back) | `params/actions.py:370-375` |
    | `Shift+Wheel-Down` / `Shift+Wheel-Up` | ±5 % | `params/actions.py:356-362`, `377-383` |
@@ -148,6 +150,27 @@
    (`utils/step_sizes.py:68-106`) with `playlist/zoom_step = 10` and
    `zoom_proportional = false` (`settings.py:224-225`), clamped to the
    geometry module's `MIN_SCALE`/`MAX_SCALE` (1.0–10.0, ADR 0004).
+
+   **Picture pan is shell-granted, not button-detected.** Upstream binds
+   `GESTURE_PAN` to `Middle-Drag` and reserves a plain left `Drag` for moving
+   a video between cells (`params/gestures.py:41-46`). NSH's `PanEvent`
+   (`.nsh/types/nsh/types.d.ts` `PanEvent`) carries `cancelled`, `origin`,
+   `translation`, `velocity` and no button at all, and its `onPanStart` /
+   `onPanEnd` pair fires for every mouse drag. A left drag here belongs to
+   P1.4's tile reorder, so `panStart` enters pan mode only when the shell set
+   `input.isPanEnabled === true` (**off by default**, an explicit opt-in) and
+   the drag is not a Ctrl-drag (that is `GESTURE_ZOOM_SELECT`). A shell that
+   turns it on keeps the two apart (a zoomed picture, a modifier, whatever it
+   decides); when P1.4's drag-to-reorder lands, its tests must confirm the two
+   never both fire.
+
+   **Strip cells' double click** is upstream's other `Double Click` binding:
+   `Show Big` shares the keys with `Single Mode ON / OFF`
+   (`params/actions.py:140-149`, `shares_keys: True`) and applies instead when
+   the active video is in the strip (`show_if: is_active_in_strip`). That is
+   P1.4 strip-mode scope, not P1.6's: the single binding table maps a double
+   click to Single Mode, and #13's binding table must add the strip variant
+   rather than re-binding the key.
 
    **Wheel accumulation** is `WheelNotches` (`utils/keymap.py:33-69`) one for
    one: turns are added up, one action fires per whole notch, and the count
@@ -278,6 +301,7 @@ const controller = createCellOverlayController({
 
 controller.setSize(width, height);       // the cell's frame, in points
 controller.setCell(cellState);           // from the engine listener, NOT an effect
+controller.settle();                     // nothing pending: settle it where it stands
 controller.dispose();                    // when the cell goes away
 
 <CellOverlay controller={controller} cell={() => cellStates()[id]} testID={id} />
@@ -312,6 +336,14 @@ controller.dispose();                    // when the cell goes away
 part whose callback is absent is **not rendered** — a shell without a
 parameters dialog (P2.2) shows no Parameters button rather than a dead one.
 
+`settle()` sends the reducer's `Settle` event (upstream `settle_overlay`,
+`video_block.py:1705-1720`): pending deadlines are dropped, `always` shows
+and everything else is put away with whatever stays of it. It is the event
+the shell will need when Single Mode and list windows land. `dispose()` is
+idempotent and makes the controller **inert**: every timer is cleared, and
+every later method call (including `setCell`, presses, wheel turns and seeks)
+returns without calling the shell back.
+
 `CellOverlayState` is what the shell pushes in, from its own engine store:
 `mode` (`video`/`stopped`/`loading`/`held`/`error`), `title`, `isPlaying`,
 `isPausable`, `isMuted`, `hasAudio`, `volume` (a multiplier, `1.0` = 100 %),
@@ -319,6 +351,48 @@ parameters dialog (P2.2) shows no Parameters button rather than a dead one.
 `hasEffects`, `listPlace`, `positionMs`, `lengthMs`, `stillText`, `msPerFrame`,
 `isActive`, `errorMessage`, `notice`, `canGoPrevious`, `canGoNext`. Every field
 is optional but `mode`, `title`, `isPlaying`, `positionMs` and `lengthMs`.
+
+## Test ids
+
+Every layer of a cell's overlay names itself `<base>-<cell>`, where `<cell>`
+is the id the shell passed to `CellOverlay` (`testID`), so a grid can be read
+and pressed cell by cell:
+
+| Layer | Test id |
+|---|---|
+| chrome and its controls | `overlay-chrome-<cell>`, `overlay-play-pause-<cell>`, `overlay-seek-<cell>`, `overlay-volume-<cell>`, … |
+| marks | `mark-<kind>-<cell>` (`mark-loud-a`) |
+| line | `overlay-line-<cell>` |
+| loading / error / notice | `overlay-loading-<cell>`, `overlay-error-<cell>`, `overlay-error-reason-<cell>`, `overlay-retry-<cell>`, `overlay-notice-<cell>` |
+
+Without a cell id the base stands alone (a single cell in a gallery). This is
+why a two-cell stage can assert that one cell's chip is not another's; the
+helper lives in `src/features/overlay/testIds.ts` and is exported from the
+barrel.
+
+`OverlayProbe.tsx` is a **test-only host**, not a screen and never
+photographed: it mounts one real `CellOverlay`/controller and adds the
+buffering, dispose and diagnostic controls the tests need, while
+`OverlayPreview.tsx` stays exactly the stage the committed screenshots show.
+It exists because a controller created in a *test file's* context keeps the
+system's timers and clock — only a controller created in the app's own context
+moves with `open(..., { clock: {} })` and `app.wait`. Measured harness
+limitation: NSH's `label:`/`role:` selectors do not reach a `Slider` nested in
+an absolutely positioned box (the volume bar), though `id:` and the
+accessibility tree do, so the seek bar is driven by a real drag and the volume
+bar's handler is exercised through the exported `volumeChanged` (the exact
+function its `onChange` calls).
+
+## Deferred to the shell
+
+Two bullets of Issue #12's own scope list are shell work, not overlay work,
+and are recorded here so they are not silently lost:
+
+- **The title's tooltip with the full path** needs the shell's tooltip/hover
+  layer and the cell's real source path (the overlay only receives the title
+  text), so it lands with the grid and menus (#13/#14).
+- **The window-fullscreen toggle button** is the window controller's action
+  (#14); the overlay's part table has no fullscreen part upstream either.
 
 ## Consequences
 

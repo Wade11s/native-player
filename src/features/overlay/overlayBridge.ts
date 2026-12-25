@@ -156,6 +156,9 @@ export interface CellMarkState {
 /** What decides whether anything stays with the controls gone
  * (`TraceState`). */
 export interface TraceState {
+  /** What the cell shows: the line is drawn only over a `video`
+   * (`_is_line_shown_alone`, `video_overlay.py:1228-1237`). */
+  mode: OverlayModeKind;
   is_active: boolean;
   position_ms: number;
   length_ms: number;
@@ -482,6 +485,8 @@ export function reduceStall(
     ms_per_frame: number;
     rate: number;
     now_ms: number;
+    /** Where the video's loop ends (`null`: no length yet). */
+    loop_end_ms: number | null;
   },
 ): Answer<StallState> {
   return call<StallState>(() =>

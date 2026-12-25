@@ -33,19 +33,82 @@ import {
   timeTxt,
   wheelNotches,
   type OverlayRules,
+  type OverlayShowKind,
   type OverlayState,
+  type OverlayTierKind,
   type WheelNotchState,
 } from "./overlayBridge";
 import {
   MAX_ZOOM,
   MIN_ZOOM,
   clampVolumePercent,
+  isNewScrubPreview,
   seekMsForPercent,
   zoomStepped,
 } from "./cellInput";
-import { asNumber } from "./CellOverlay";
+import { asNumber, seekCommitChanged, seekPreviewChanged, volumeChanged } from "./CellOverlay";
 import { lineWidth, markLabel } from "./OverlayMarks";
 import { createClickTimer, DOUBLE_CLICK_WINDOW_MS } from "./clickTimer";
+import {
+  createCellOverlayController,
+  type CellOverlayActions,
+  type CellOverlayState,
+} from "./cellOverlayController";
+
+/**
+ * A deliberately out-of-union value, for the tests that prove a bad playlist
+ * setting is an answer rather than a throw. One helper here keeps every call
+ * site cast-free and states the intent once.
+ */
+function invalidInput<T>(value: unknown): T {
+  return value as T;
+}
+
+/** One callback the overlay called, in order, with its argument when it has
+ * one. */
+interface Recorded {
+  name: string;
+  value?: number;
+  focus?: { x: number; y: number };
+}
+
+/** The shell's callbacks, recorded, so a controller's effect can be asserted
+ * without a preview stage. */
+function recordingActions(): { actions: CellOverlayActions; calls: Recorded[] } {
+  const calls: Recorded[] = [];
+  const note = (name: string, value?: number) => calls.push({ name, value });
+
+  return {
+    calls,
+    actions: {
+      onPlayPause: () => note("play_pause"),
+      onClose: () => note("close"),
+      onPrevious: () => note("previous"),
+      onNext: () => note("next"),
+      onSeek: (positionMs) => note("seek", positionMs),
+      onSeekRelative: (deltaMs) => note("seek_relative", deltaMs),
+      onVolume: (percent) => note("volume", percent),
+      onMuteToggle: () => note("mute"),
+      onSingleMode: () => note("single_mode"),
+      onZoom: (scale, focus) => calls.push({ name: "zoom", value: scale, focus }),
+      onPan: (translation) => note("pan", translation.x),
+      onPreviewSeek: (positionMs) => note("preview_seek", positionMs),
+    },
+  };
+}
+
+/** A playing video cell at a known position, for the controller tests. */
+function playingCell(overrides: Partial<CellOverlayState> = {}): CellOverlayState {
+  return {
+    mode: "video",
+    title: "Aurora.mkv",
+    isPlaying: true,
+    positionMs: 1_000,
+    lengthMs: 60_000,
+    msPerFrame: 40,
+    ...overrides,
+  };
+}
 
 /** The runner's own words for "reach this through the app" (target runs). */
 const TARGET_ONLY_ERROR = "is not available in the test file under --target";
@@ -135,7 +198,7 @@ test("a playlist's settings read into rules, and a bad one answers an error", ()
   const bad = rulesFromSettings({
     ...DEFAULT_SETTINGS,
     // A string the enum does not have: the bridge answers, it does not throw.
-    overlay_show: "sometimes" as never,
+    overlay_show: invalidInput<OverlayShowKind>("sometimes"),
   });
   expect(bad.ok).toBe(false);
   if (!bad.ok) expect(bad.error).toContain("sometimes");
@@ -144,7 +207,12 @@ test("a playlist's settings read into rules, and a bad one answers an error", ()
 test("the tiers come from the sizes, with upstream's slack", () => {
   if (!moduleReachableFromTestFile()) return;
 
-  const walk = [
+  const walk: {
+    width: number;
+    height: number;
+    current: OverlayTierKind | null;
+    tier: OverlayTierKind;
+  }[] = [
     { width: 600, height: 320, current: null, tier: "full" },
     { width: 520, height: 280, current: "full", tier: "compact" },
     // 320×180 is still Compact: its least size is 300×160, with a 16 px
@@ -158,7 +226,7 @@ test("the tiers come from the sizes, with upstream's slack", () => {
   ];
 
   for (const step of walk) {
-    const answer = layoutFor(step.width, step.height, step.current as never);
+    const answer = layoutFor(step.width, step.height, step.current);
     expect(answer.ok).toBe(true);
     if (!answer.ok) continue;
     expect(answer.value.tier).toBe(step.tier);
@@ -205,7 +273,14 @@ test("a paused, loud cell keeps the marks its playlist allows", () => {
       has_effects: false,
       list_place: "3/12",
     },
-    { is_active: false, position_ms: 0, length_ms: 60_000, still_text: null, is_waiting: false },
+    {
+      mode: "video",
+      is_active: false,
+      position_ms: 0,
+      length_ms: 60_000,
+      still_text: null,
+      is_waiting: false,
+    },
     rules.value,
   );
 
@@ -371,6 +446,176 @@ test("the overlay state the reducer works on is the one the UI sends", () => {
   expect(answer.ok).toBe(true);
   expect(answer.value.is_pointer_on_cell).toBe(false);
   expect(answer.value.away_since_ms).toBe(1_500);
+});
+
+// ------------------------------------------------- the controller, wired
+
+test("Mini's seek line obeys the playlist's seek_bar part", () => {
+  if (!moduleReachableFromTestFile()) return;
+
+  const keepsBar = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions: recordingActions().actions,
+  });
+  keepsBar.setSize(140, 80);
+  expect(keepsBar.tier()).toBe("mini");
+  expect(keepsBar.hasSeekLine()).toBe(true);
+
+  // The playlist turned the bar off: Mini has no line either
+  // (`_sync_seek_line`'s `_has_bar_part`, `video_overlay.py:1324-1336`).
+  const withoutBar = createCellOverlayController({
+    settings: {
+      ...DEFAULT_SETTINGS,
+      overlay_parts: DEFAULT_SETTINGS.overlay_parts.filter((part) => part !== "seek_bar"),
+    },
+    actions: recordingActions().actions,
+  });
+  withoutBar.setSize(140, 80);
+  expect(withoutBar.tier()).toBe("mini");
+  expect(withoutBar.hasSeekLine()).toBe(false);
+  // The rest of Mini is untouched by that setting.
+  expect(withoutBar.parts()).toContain("play_pause");
+});
+
+test("the picture pans only when the shell grants it, and a Ctrl-drag is not a pan", () => {
+  if (!moduleReachableFromTestFile()) return;
+
+  const off = recordingActions();
+  const defaulted = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions: off.actions,
+  });
+  defaulted.setSize(600, 320);
+  defaulted.setCell(playingCell({ zoom: 2 }));
+  defaulted.panStart({ origin: { x: 0, y: 0 }, modifiers: {} });
+  defaulted.panEnd({ cancelled: false, translation: { x: 30, y: 0 } });
+  expect(off.calls.filter((call) => call.name === "pan")).toEqual([]);
+
+  const on = recordingActions();
+  const granted = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions: on.actions,
+    input: { isPanEnabled: true },
+  });
+  granted.setSize(600, 320);
+  granted.setCell(playingCell({ zoom: 2 }));
+
+  granted.panStart({ origin: { x: 0, y: 0 }, modifiers: {} });
+  granted.panEnd({ cancelled: false, translation: { x: 30, y: 0 } });
+  expect(on.calls.filter((call) => call.name === "pan")).toEqual([
+    { name: "pan", value: 30 },
+  ]);
+
+  // A cancelled drag never pans, and Ctrl-drag is the zoom selection.
+  granted.panStart({ origin: { x: 0, y: 0 }, modifiers: {} });
+  granted.panEnd({ cancelled: true, translation: { x: 30, y: 0 } });
+  granted.panStart({ origin: { x: 0, y: 0 }, modifiers: { control: true } });
+  granted.panEnd({ cancelled: false, translation: { x: 30, y: 0 } });
+  expect(on.calls.filter((call) => call.name === "pan")).toHaveLength(1);
+});
+
+test("a pinch zooms about the pointer or the centre as the playlist asks", () => {
+  if (!moduleReachableFromTestFile()) return;
+
+  const centre = recordingActions();
+  const about = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions: centre.actions,
+  });
+  about.setSize(600, 320);
+  about.setCell(playingCell({ zoom: 1 }));
+  about.pinch({ delta: 0.1, position: { x: 30, y: 40 } });
+  expect(centre.calls.filter((call) => call.name === "zoom")).toEqual([
+    { name: "zoom", value: 1.1, focus: { x: 0.5, y: 0.5 } },
+  ]);
+
+  const atPointer = recordingActions();
+  const focused = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions: atPointer.actions,
+    input: { zoomToCursor: true },
+  });
+  focused.setSize(600, 320);
+  focused.setCell(playingCell({ zoom: 1 }));
+  focused.pinch({ delta: 0.1, position: { x: 30, y: 40 } });
+  expect(atPointer.calls.filter((call) => call.name === "zoom")).toEqual([
+    { name: "zoom", value: 1.1, focus: { x: 30, y: 40 } },
+  ]);
+});
+
+test("the controller settles the overlay through the reducer", () => {
+  if (!moduleReachableFromTestFile()) return;
+
+  const controller = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions: recordingActions().actions,
+  });
+  controller.setSize(600, 320);
+  controller.setCell(playingCell());
+
+  // The pointer starts the show delay; nothing else is pending.
+  controller.pointerEnter({ x: 10, y: 10 });
+  expect(controller.peekState().delay_deadline_ms).not.toBe(null);
+
+  controller.settle();
+  expect(controller.peekState().delay_deadline_ms).toBe(null);
+  expect(controller.peekState().hide_deadline_ms).toBe(null);
+  expect(controller.peekState().is_up).toBe(false);
+});
+
+test("the seek bar's preview is throttled and its release commits", () => {
+  if (!moduleReachableFromTestFile()) return;
+
+  const { actions, calls } = recordingActions();
+  const controller = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions,
+  });
+
+  controller.seekPreview(1_000);
+  controller.seekPreview(1_050);
+  controller.seekPreview(1_100);
+  expect(
+    calls.filter((call) => call.name === "preview_seek").map((call) => call.value),
+  ).toEqual([1_000, 1_100]);
+
+  controller.seekCommit(1_200);
+  expect(calls.at(-1)).toEqual({ name: "seek", value: 1_200 });
+
+  // The commit resets the throttle, so the next drag's first move previews.
+  controller.seekPreview(1_300);
+  expect(calls.at(-1)).toEqual({ name: "preview_seek", value: 1_300 });
+
+  // The volume bar never seeks.
+  controller.setVolumePercent(150);
+  expect(calls.filter((call) => call.name === "seek")).toHaveLength(1);
+  expect(calls.at(-1)).toEqual({ name: "volume", value: 100 });
+});
+
+test("the bars' Slider handlers reach the controller and only their own action", () => {
+  const { actions, calls } = recordingActions();
+  const controller = createCellOverlayController({
+    settings: DEFAULT_SETTINGS,
+    actions,
+  });
+
+  // The volume bar's move: clamped to the playlist's cap, and nothing else.
+  volumeChanged(controller, 140);
+  expect(calls).toEqual([{ name: "volume", value: 100 }]);
+
+  // The seek bar's preview and landing.
+  seekPreviewChanged(controller, 1_000);
+  seekCommitChanged(controller, 1_200);
+  expect(calls.filter((call) => call.name === "preview_seek")).toEqual([
+    { name: "preview_seek", value: 1_000 },
+  ]);
+  expect(calls.filter((call) => call.name === "seek")).toEqual([
+    { name: "seek", value: 1_200 },
+  ]);
+
+  // Neither bar's handler seeks relatively or pans.
+  expect(calls.filter((call) => call.name === "seek_relative")).toHaveLength(0);
+  expect(calls.filter((call) => call.name === "pan")).toHaveLength(0);
 });
 
 // ------------------------------------------------------------ pure helpers

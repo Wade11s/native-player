@@ -455,7 +455,7 @@ fn in_part_order(parts: &[OverlayPart]) -> Vec<OverlayPart> {
 
 /// The playlist settings "Disable overlay" and "Hide overlay after timeout"
 /// come to, now that "Show overlay" has taken their place
-/// (`overlay_rules.py:78-92`): none for the defaults, or neither set.
+/// (`overlay_rules.py:89-102`): none for the defaults, or neither set.
 ///
 /// A `None` is a setting the playlist never had (upstream's `None`), and is
 /// not the same as `false`.

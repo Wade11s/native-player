@@ -106,7 +106,7 @@ impl OverlayEngine {
 
     /// The playlist settings "Disable overlay" and "Hide overlay after
     /// timeout" come to now that "Show overlay" has taken their place
-    /// (`overlay_rules.py:78-92`). `null` is a setting the playlist never had,
+    /// (`overlay_rules.py:89-102`). `null` is a setting the playlist never had,
     /// which is not the same as `false`.
     pub fn overlay_from_legacy(is_disabled: Option<bool>, is_hidden_on_timeout: Option<bool>) -> String {
         let settings = overlay_from_legacy(is_disabled, is_hidden_on_timeout);

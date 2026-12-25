@@ -46,16 +46,28 @@ const CELLS: PreviewCell[] = [
   { id: "d", width: 140, height: 80, title: "Short.webm", listPlace: "4/4" },
 ];
 
-/** What the stage last did, and how many times, for the tests to read. */
+/** What the stage last did, how many times, and with which number, for the
+ * tests to read. The number is what tells a wheel down from a wheel up and a
+ * seek's landing position: the line reads `Last action: seek_relative x1
+ * (2400)`, and a screenshot's `Last action: idle x0` is unchanged. */
 const lastAction = signal("idle");
+const lastDetail = signal<number | null>(null);
 const actionCounts = signal<Record<string, number>>({});
 
-function record(action: string): void {
+function record(action: string, detail?: number): void {
   const counts = actionCounts();
   const next: Record<string, number> = { ...counts };
   next[action] = (next[action] ?? 0) + 1;
   actionCounts.set(next);
   lastAction.set(action);
+  lastDetail.set(detail === undefined ? null : detail);
+}
+
+/** The diagnostic line: name, count, and the number the action carried. */
+function actionLine(): string {
+  const detail = lastDetail();
+  const count = actionCounts()[lastAction()] ?? 0;
+  return `Last action: ${lastAction()} x${count}${detail === null ? "" : ` (${detail})`}`;
 }
 
 /** The callbacks a shell wires to `PlayerEngine`; the stage counts them. */
@@ -64,17 +76,17 @@ const actions: CellOverlayActions = {
   onClose: () => record("close"),
   onPrevious: () => record("previous"),
   onNext: () => record("next"),
-  onSeek: () => record("seek"),
-  onSeekRelative: () => record("seek_relative"),
-  onVolume: () => record("volume"),
+  onSeek: (positionMs) => record("seek", Math.round(positionMs)),
+  onSeekRelative: (deltaMs) => record("seek_relative", Math.round(deltaMs)),
+  onVolume: (percent) => record("volume", Math.round(percent)),
   onMuteToggle: () => record("mute"),
   onSingleMode: () => record("single_mode"),
   onParameters: () => record("parameters"),
   onSizeStep: () => record("size_step"),
-  onZoom: () => record("zoom"),
-  onPan: () => record("pan"),
+  onZoom: (scale) => record("zoom", Math.round(scale * 100) / 100),
+  onPan: (translation) => record("pan", Math.round(translation.x)),
   onRetry: () => record("retry"),
-  onPreviewSeek: () => record("preview_seek"),
+  onPreviewSeek: (positionMs) => record("preview_seek", Math.round(positionMs)),
   onContextMenu: () => record("context_menu"),
 };
 
@@ -192,6 +204,31 @@ function updateCell(id: string, patch: Partial<CellOverlayState>): void {
   controllerOf(id).setCell(next[id]);
 }
 
+/** The modifier keys the shell last saw held. NSH's `PanEvent` carries none
+ * (`.nsh/types/nsh/types.d.ts` `PanEvent`: `cancelled`, `origin`,
+ * `translation`, `velocity`), so the hit layer remembers them from the
+ * pointer, press and wheel events and hands them to `panStart`, which is how a
+ * Ctrl-drag is told from a plain one. The stage leaves `isPanEnabled` off, so
+ * a plain drag stays free for the tile reorder (P1.4); the handlers are wired
+ * because the contract the shell copies is this one. */
+let lastModifiers = { control: false, alt: false, shift: false, meta: false };
+
+/** NSH's `Modifiers` as the controller's `HeldModifiersInput` (`platform` is
+ * Meta / Command). */
+function heldModifiers(modifiers: {
+  control: boolean;
+  alt: boolean;
+  shift: boolean;
+  platform: boolean;
+}): typeof lastModifiers {
+  return {
+    control: modifiers.control,
+    alt: modifiers.alt,
+    shift: modifiers.shift,
+    meta: modifiers.platform,
+  };
+}
+
 /** A cell's frame: the video surface, the hit layer, and the overlay. */
 function PreviewCellView(props: { cell: PreviewCell; controller: (typeof controllers)[number] }) {
   return (
@@ -209,16 +246,38 @@ function PreviewCellView(props: { cell: PreviewCell; controller: (typeof control
         <View
           testID={`hit-${props.cell.id}`}
           class="absolute inset-0"
-          onMouseEnter={(event) => props.controller.pointerEnter(event.pagePosition)}
-          onMouseMove={(event) => props.controller.pointerMove(event.pagePosition)}
+          onMouseEnter={(event) => {
+            lastModifiers = heldModifiers(event.modifiers);
+            props.controller.pointerEnter(event.pagePosition);
+          }}
+          onMouseMove={(event) => {
+            lastModifiers = heldModifiers(event.modifiers);
+            props.controller.pointerMove(event.pagePosition);
+          }}
           onMouseLeave={() => props.controller.pointerLeave()}
-          onPress={(event) => props.controller.press(event.clickCount)}
-          onWheel={(event) =>
+          onPress={(event) => {
+            lastModifiers = heldModifiers(event.modifiers);
+            props.controller.press(event.clickCount);
+          }}
+          onWheel={(event) => {
+            lastModifiers = heldModifiers(event.modifiers);
             props.controller.wheel({
               delta: event.delta,
               deltaMode: event.deltaMode,
               modifiers: event.modifiers,
               position: event.position,
+            });
+          }}
+          onPinch={(event) =>
+            props.controller.pinch({ delta: event.delta, position: event.position })
+          }
+          onPanStart={(event) =>
+            props.controller.panStart({ origin: event.origin, modifiers: lastModifiers })
+          }
+          onPanEnd={(event) =>
+            props.controller.panEnd({
+              cancelled: event.cancelled,
+              translation: event.translation,
             })
           }
           onContextMenu={(event) =>
@@ -313,7 +372,7 @@ function Preview() {
           <Text>Playing</Text>
         </Button>
         <Text testID="preview-last-action" class="text-xs text-muted-foreground">
-          {`Last action: ${lastAction()} x${actionCounts()[lastAction()] ?? 0}`}
+          {actionLine()}
         </Text>
       </View>
 

@@ -6,8 +6,8 @@
 //!
 //! | Sequence | Action | Upstream |
 //! |---|---|---|
-//! | `Click` | play/pause | `params/actions.py:127` (`"keys": ["Ctrl+Space", "Click"]`) |
-//! | `Double Click` | Single Mode on/off | `params/actions.py:134-143` |
+//! | `Click` | play/pause | `params/actions.py:115-123` (`"keys": ["Ctrl+Space", "Click"]`, `:117`) |
+//! | `Double Click` | Single Mode on/off | `params/actions.py:129-138` |
 //! | `Wheel-Up` | −1 % of the length | `params/actions.py:370-375` |
 //! | `Wheel-Down` | +1 % | `params/actions.py:349-354` |
 //! | `Shift+Wheel-Up` | −5 % | `params/actions.py:377-383` |
@@ -21,7 +21,8 @@
 //! *recognized* sequences (`utils/keymap.py:104-107`) but no action in
 //! `params/actions.py` is bound to one, so they answer no action — the same as
 //! upstream, where a click nothing is bound to does nothing
-//! (`actions.py:337-340`). A right click opens the context menu instead,
+//! (`player/managers/actions.py:348-350`). A right click opens the context
+//! menu instead,
 //! which is P1.7's (`onContextMenu`, #5 measured it firing).
 //!
 //! # Wheel normalization
@@ -67,9 +68,10 @@ pub const POINTS_PER_NOTCH: f64 = 50.0;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MouseAction {
-    /// Play or pause the cell (`Play / Pause`, `actions.py:124-132`).
+    /// Play or pause the cell (`Play / Pause`, `params/actions.py:115-123`).
     PlayPause,
-    /// Enter or leave Single Mode (`Single Mode ON / OFF`, `actions.py:137-146`).
+    /// Enter or leave Single Mode (`Single Mode ON / OFF`,
+    /// `params/actions.py:129-138`).
     SingleMode,
     /// Seek by a percentage of the video's length (`seek_shift_percent`,
     /// `widgets/video_block.py:2866-2869`).

@@ -23,10 +23,14 @@
 import { type Accessor, reduceMotion, Text, View } from "nsh";
 import { Button } from "../../ui";
 import type { CellOverlayController, CellOverlayState } from "./cellOverlayController";
+import { cellTestId } from "./testIds";
 
 export interface OverlayStatusProps {
   controller: CellOverlayController;
   cell: Accessor<CellOverlayState>;
+  /** The cell's id, so each layer's test id is its own
+   * (`overlay-loading-a`, `overlay-error-a`, `overlay-notice-a`). */
+  testID?: string;
 }
 
 /** Whether the cell is waiting: loading a file, or its time standing still. */
@@ -43,7 +47,7 @@ export function OverlayLoading(props: OverlayStatusProps) {
     <If when={isWaitingState(props.cell(), props.controller.isWaiting())}>
       <View class="absolute inset-0 items-center justify-center" style={{ pointerEvents: "none" }}>
         <View
-          testID="overlay-loading"
+          testID={cellTestId("overlay-loading", props.testID)}
           class="flex-row items-center gap-2 rounded-(--radius) bg-overlay-surface px-3 py-1.5"
         >
           <View
@@ -73,11 +77,14 @@ export function OverlayError(props: OverlayStatusProps) {
     <If when={props.cell().mode === "error"}>
       <View class="absolute inset-0 items-center justify-center p-3" style={{ pointerEvents: "box-none" }}>
         <View
-          testID="overlay-error"
+          testID={cellTestId("overlay-error", props.testID)}
           class="max-w-full gap-2 rounded-(--radius) border border-destructive bg-overlay-surface p-3"
         >
           <Text class="text-xs font-bold text-overlay-text">This video could not be played</Text>
-          <Text testID="overlay-error-reason" class="line-clamp-2 text-[10px] text-overlay-text">
+          <Text
+            testID={cellTestId("overlay-error-reason", props.testID)}
+            class="line-clamp-2 text-[10px] text-overlay-text"
+          >
             {props.cell().errorMessage ?? "The player did not say why."}
           </Text>
           <View class="flex-row items-center gap-2">
@@ -85,7 +92,7 @@ export function OverlayError(props: OverlayStatusProps) {
               <Button
                 size="sm"
                 accessibilityLabel="Retry"
-                testID="overlay-retry"
+                testID={cellTestId("overlay-retry", props.testID)}
                 onPress={() => props.controller.retry()}
               >
                 <Text>Retry</Text>
@@ -94,7 +101,7 @@ export function OverlayError(props: OverlayStatusProps) {
             <Button
               size="sm"
               accessibilityLabel="Close"
-              testID="overlay-error-close"
+              testID={cellTestId("overlay-error-close", props.testID)}
               onPress={() => props.controller.close()}
             >
               <Text>Close</Text>
@@ -116,7 +123,7 @@ export function OverlayNotice(props: OverlayStatusProps) {
     <If when={(props.cell().notice ?? "").length > 0}>
       <View class="absolute right-1 bottom-1 left-1" style={{ pointerEvents: "none" }}>
         <Text
-          testID="overlay-notice"
+          testID={cellTestId("overlay-notice", props.testID)}
           class="line-clamp-2 rounded-(--radius) bg-overlay-surface px-2 py-1 text-[10px] text-overlay-text"
         >
           {props.cell().notice ?? ""}

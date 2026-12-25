@@ -219,7 +219,10 @@ pub fn active_marks(state: &CellMarkState, rules: &OverlayRules) -> Vec<StatusMa
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TraceState {
-    /// The cell is the active one (`_is_border_wanted`, `1276-1278`).
+    /// What the cell shows ([`OverlayMode`]). `_is_line_shown_alone` draws the
+    /// line only over a video (`video_overlay.py:1228-1237`).
+    pub mode: OverlayMode,
+    /// The cell is the active one (`_is_border_wanted`, `1239-1241`).
     pub is_active: bool,
     /// Where the video is, in milliseconds (`_is_line_shown_alone` needs a
     /// length and no still text).
@@ -235,6 +238,7 @@ pub struct TraceState {
 impl Default for TraceState {
     fn default() -> Self {
         Self {
+            mode: OverlayMode::Video,
             is_active: false,
             position_ms: 0,
             length_ms: 0,
@@ -245,9 +249,17 @@ impl Default for TraceState {
 }
 
 /// Whether the position line is wanted on its own
-/// (`_is_line_shown_alone`, `video_overlay.py:1228-1238`).
+/// (`_is_line_shown_alone`, `video_overlay.py:1228-1237`): only over a video,
+/// with a length and no still text. A stopped, held or failed cell that still
+/// reports a stale length shows no line, exactly as upstream's
+/// `self._mode is OverlayMode.VIDEO` has it. `has_trace` reads this function,
+/// so the mode gate reaches it the way upstream's `has_trace` reads its own
+/// `_is_line_shown_alone` (`video_overlay.py:1301-1322`).
 pub fn is_line_shown_alone(rules: &OverlayRules, trace: &TraceState) -> bool {
-    rules.is_line && trace.length_ms > 0 && trace.still_text.is_none()
+    rules.is_line
+        && trace.mode == OverlayMode::Video
+        && trace.length_ms > 0
+        && trace.still_text.is_none()
 }
 
 /// Whether the active cell's border is wanted
@@ -521,6 +533,44 @@ mod tests {
             ..TraceState::default()
         };
         assert!(has_trace(&rules, &active, &[]));
+    }
+
+    #[test]
+    fn the_line_shows_alone_only_over_a_video() {
+        // `_is_line_shown_alone` (`video_overlay.py:1228-1237`): the line is
+        // `overlay_line` and a length and no still text **and** the cell is a
+        // video; a stopped, held or failed cell with a stale length shows none.
+        let rules = OverlayRules::from_settings(&OverlaySettings {
+            overlay_line: true,
+            ..OverlaySettings::default()
+        });
+
+        for mode in [
+            OverlayMode::Stopped,
+            OverlayMode::Loading,
+            OverlayMode::Held,
+            OverlayMode::Error,
+        ] {
+            let trace = TraceState {
+                mode,
+                position_ms: 1_000,
+                length_ms: 60_000,
+                ..TraceState::default()
+            };
+            assert!(!is_line_shown_alone(&rules, &trace), "{mode:?}");
+            // And the trace does not keep the cell on the strength of a line
+            // upstream would not draw either.
+            assert!(!has_trace(&rules, &trace, &[]), "{mode:?}");
+        }
+
+        let video = TraceState {
+            mode: OverlayMode::Video,
+            position_ms: 1_000,
+            length_ms: 60_000,
+            ..TraceState::default()
+        };
+        assert!(is_line_shown_alone(&rules, &video));
+        assert!(has_trace(&rules, &video, &[]));
     }
 
     #[test]

@@ -10,7 +10,7 @@
 // (`video_overlay.py:1242-1300`). No emoji, no `▶`/`✕`, nothing a screen
 // reader would read out as a symbol.
 //
-// The line is upstream's `trace_line` (`video_overlay.py:1228-1238`): where
+// The line is upstream's `trace_line` (`video_overlay.py:1228-1236`): where
 // the video is, drawn along the bottom edge, only when `overlay_line` is on
 // and there is a length to be somewhere in.
 //
@@ -21,6 +21,7 @@
 import { type Accessor, Text, View } from "nsh";
 import type { StatusMark } from "./overlayBridge";
 import type { CellOverlayController, CellOverlayState } from "./cellOverlayController";
+import { cellTestId } from "./testIds";
 
 /** What a mark with no text of its own says (upstream draws those as icons:
  * a pause bar, a speaker, an effects note). */
@@ -42,6 +43,8 @@ export function markLabel(mark: StatusMark): string {
 export interface OverlayMarksProps {
   controller: CellOverlayController;
   cell: Accessor<CellOverlayState>;
+  /** The cell's id, so each mark's test id is its own (`mark-loud-a`). */
+  testID?: string;
 }
 
 /**
@@ -57,7 +60,7 @@ export function OverlayMarks(props: OverlayMarksProps) {
         <Each of={props.controller.marks()} key="index">
           {(mark) => (
             <Text
-              testID={`mark-${mark().kind}`}
+              testID={cellTestId(`mark-${mark().kind}`, props.testID)}
               class="rounded-(--radius) bg-overlay-surface px-1.5 py-0.5 text-[10px] text-overlay-text"
             >
               {markLabel(mark())}
@@ -72,6 +75,8 @@ export function OverlayMarks(props: OverlayMarksProps) {
 export interface OverlayLineProps {
   controller: CellOverlayController;
   cell: Accessor<CellOverlayState>;
+  /** The cell's id, so the line's test id is its own (`overlay-line-a`). */
+  testID?: string;
 }
 
 /**
@@ -87,7 +92,10 @@ export function OverlayLine(props: OverlayLineProps) {
         props.cell().lengthMs > 0
       }
     >
-      <View testID="overlay-line" class="absolute right-0 bottom-0 left-0 h-0.5 bg-muted">
+      <View
+        testID={cellTestId("overlay-line", props.testID)}
+        class="absolute right-0 bottom-0 left-0 h-0.5 bg-muted"
+      >
         <View
           class="h-0.5 bg-overlay-accent"
           style={{

@@ -126,6 +126,70 @@ fn the_buffering_detector_waits_a_second_of_standing_still() {
 }
 
 #[test]
+fn the_buffering_detector_re_arms_at_the_end_of_a_loop() {
+    // Held near the loop's end, the deadline starts again instead of the
+    // spinner showing (`video_block_buffering.py:79-84`).
+    let context = json!({
+        "is_watched": true,
+        "ms_per_frame": 40.0,
+        "rate": 1.0,
+        "now_ms": 0,
+        "loop_end_ms": 60_000
+    });
+    let state = parse(OverlayEngine::stall_reduce(
+        "{}".to_owned(),
+        json!({ "type": "time", "time_ms": 59_500 }).to_string(),
+        context.to_string(),
+    ));
+    assert_eq!(state["value"]["deadline_ms"], 1_000);
+
+    let ticked = parse(OverlayEngine::stall_reduce(
+        state["value"].to_string(),
+        json!({ "type": "tick" }).to_string(),
+        json!({
+            "is_watched": true,
+            "ms_per_frame": 40.0,
+            "rate": 1.0,
+            "now_ms": 1_000,
+            "loop_end_ms": 60_000
+        })
+        .to_string(),
+    ));
+    assert_eq!(ticked["value"]["is_waiting"], false);
+    assert_eq!(ticked["value"]["deadline_ms"], 2_000);
+}
+
+#[test]
+fn the_line_shows_alone_only_over_a_video_through_the_bridge() {
+    let mut settings: Value = parse(OverlayEngine::default_rules())["value"]["settings"].clone();
+    settings["overlay_line"] = json!(true);
+    settings["overlay_marks"] = json!(false);
+    settings["show_overlay_border"] = json!(false);
+
+    let rules = parse(OverlayEngine::rules_from_settings(settings.to_string()));
+    let rules_json = rules["value"].to_string();
+
+    let video = parse(OverlayEngine::overlay_trace(
+        json!({ "mode": "video", "is_playing": true }).to_string(),
+        json!({ "mode": "video", "is_active": false, "length_ms": 60_000, "position_ms": 0 })
+            .to_string(),
+        rules_json.clone(),
+    ));
+    assert_eq!(video["value"]["is_line"], true);
+    assert_eq!(video["value"]["has_trace"], true);
+
+    // A held cell with a stale length draws no line, and nothing keeps it.
+    let held = parse(OverlayEngine::overlay_trace(
+        json!({ "mode": "held", "is_playing": false }).to_string(),
+        json!({ "mode": "held", "is_active": false, "length_ms": 60_000, "position_ms": 0 })
+            .to_string(),
+        rules_json,
+    ));
+    assert_eq!(held["value"]["is_line"], false);
+    assert_eq!(held["value"]["has_trace"], false);
+}
+
+#[test]
 fn a_wheel_turn_accumulates_into_whole_notches_and_names_its_sequence() {
     let first = parse(OverlayEngine::wheel_notches(
         "{}".to_owned(),

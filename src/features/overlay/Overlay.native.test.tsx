@@ -87,6 +87,43 @@ function lastAction(app: App): string {
   return line.slice("Last action: ".length).split(" x")[0] ?? "";
 }
 
+/** The number the last action carried (a seek position, a volume percentage,
+ * a seek delta), or `null` when it carried none. */
+function lastDetail(app: App): number | null {
+  const line = app
+    .texts()
+    .find((text) => text.startsWith("Last action: "));
+  const match = line === undefined ? null : /\((-?\d+(?:\.\d+)?)\)$/.exec(line);
+  return match === null ? null : Number(match[1]);
+}
+
+/** The probe host's entry: a test-only stage with diagnostics, so the
+ * screenshot stage (`OverlayPreview.tsx`) keeps the shape its committed
+ * evidence shows. */
+const PROBE_ENTRY = "./OverlayProbe.tsx";
+
+/** Open the probe host on a manual clock. */
+async function openProbe(): Promise<App> {
+  const app = await open(PROBE_ENTRY, {
+    platform: "macos",
+    width: 1280,
+    height: 800,
+    clock: {},
+  });
+  await app.waitFor("id:probe-arm");
+  return app;
+}
+
+/** How many times an action ran, read from the probe host's totals line. */
+function countOf(app: App, action: string): number {
+  const line = app
+    .texts()
+    .find((text) => text.startsWith("Actions: "));
+  if (line === undefined) return -1;
+  const match = new RegExp(`(?:^| )${action}=(\\d+)`).exec(line);
+  return match === null ? 0 : Number(match[1]);
+}
+
 test("every tier is in its own layout", async () => {
   const app = await openPreview();
 
@@ -180,7 +217,7 @@ test("the overlay goes after its timeout and leaves its marks and line", async (
   expect(chromeOpacity(app, "a")).toBe(UP_OPACITY);
 
   // Nothing stays while the controls are up.
-  expect(app.shows("id:mark-loud")).toBe(false);
+  expect(app.shows("id:mark-loud-a")).toBe(false);
 
   // The timeout is 3 s, and the pointer is over the cell but not over the
   // controls, so `overlay_keep_pointed` does not hold it.
@@ -189,9 +226,9 @@ test("the overlay goes after its timeout and leaves its marks and line", async (
 
   // What stays: the marks (`overlay_marks` on) and the line (`overlay_line`
   // on, with a length to be somewhere in).
-  await app.waitFor("id:mark-loud");
-  await app.waitFor("id:mark-zoomed");
-  await app.waitFor("id:overlay-line");
+  await app.waitFor("id:mark-loud-a");
+  await app.waitFor("id:mark-zoomed-a");
+  await app.waitFor("id:overlay-line-a");
 });
 
 test("the error state says what failed and offers Retry and Close", async () => {
@@ -200,12 +237,12 @@ test("the error state says what failed and offers Retry and Close", async () => 
   await app.waitFor("id:preview-error");
   await app.press("id:preview-error");
 
-  await app.waitFor("id:overlay-error");
-  await app.waitFor("id:overlay-error-reason");
+  await app.waitFor("id:overlay-error-a");
+  await app.waitFor("id:overlay-error-reason-a");
   expect(app.texts()).toContain("This video could not be played");
 
-  await app.waitFor("id:overlay-retry");
-  await app.press("id:overlay-retry");
+  await app.waitFor("id:overlay-retry-a");
+  await app.press("id:overlay-retry-a");
   await app.waitFor("text:/Last action: retry x1/");
 });
 
@@ -219,7 +256,7 @@ test("the loading chip shows with the overlay itself away", async () => {
   await app.press("id:preview-loading");
 
   // …and the loading chip shows anyway, as `OVERLAY.md` says it must.
-  await app.waitFor("id:overlay-loading");
+  await app.waitFor("id:overlay-loading-a");
   expect(app.texts()).toContain("Loading…");
   expect(chromeOpacity(app, "a")).toBe(0);
 });
@@ -245,6 +282,110 @@ test("a paused cell kept pointed at holds the overlay, and a click lets it go", 
   await app.press("id:overlay-mute-b");
   await app.wait(3_100);
   expect(chromeOpacity(app, "b")).toBe(0);
+});
+
+test("each cell's marks and status chips carry their own id", async () => {
+  const app = await openPreview();
+
+  // Cell `a` plays, and the stage reports no new position: a second of its
+  // own time standing still is upstream's buffering rule, and its chip is its
+  // own (`overlay-loading-a`), not every cell's.
+  expect(app.shows("id:overlay-loading-a")).toBe(false);
+  await app.wait(1_100);
+  await app.waitFor("id:overlay-loading-a");
+  expect(app.texts()).toContain("Buffering…");
+  expect(app.shows("id:overlay-loading-b")).toBe(false);
+
+  // The marks are per cell too: `a`'s loud mark must not answer for `b`'s
+  // paused one, and each keeps its own id.
+  await app.waitFor("id:mark-loud-a");
+  await app.waitFor("id:mark-paused-b");
+  expect(app.shows("id:mark-loud-b")).toBe(false);
+  expect(app.shows("id:mark-paused-a")).toBe(false);
+});
+
+test("a paused cell never shows the buffering chip", async () => {
+  const app = await openPreview();
+
+  // Cell `b` is paused in the stage, so its time standing still is not a
+  // wait (`_is_watched`: not paused). Several seconds of it change nothing.
+  await app.wait(4_000);
+  expect(app.shows("id:overlay-loading-b")).toBe(false);
+});
+
+test("a playing cell whose time moves never shows the buffering chip", async () => {
+  const app = await openProbe();
+
+  for (let step = 0; step < 2; step += 1) {
+    await app.press("id:probe-move");
+    await app.wait(600);
+    expect(app.shows("id:overlay-loading-probe")).toBe(false);
+  }
+});
+
+test("a wheel over the hit layer seeks forward and back by the bound percentage", async () => {
+  const app = await openPreview();
+  await app.waitFor("id:hit-a");
+
+  try {
+    // 50 points is one notch (`POINTS_PER_NOTCH`), and NSH's positive `y` is
+    // down, which is upstream's `Wheel-Down`: +1 % of the cell's 4 minutes.
+    await app.wheel("id:hit-a", { y: 50 });
+  } catch (error) {
+    // `app.wheel` is documented headless-only; the native host rejects it —
+    // and ONLY that code means "unsupported", never a real failure.
+    expect((error as { code?: string }).code).toBe("ERR_NSH_TEST_UNSUPPORTED");
+    return;
+  }
+
+  await app.waitUntil(() => lastDetail(app) === 2_400);
+  expect(lastAction(app)).toBe("seek_relative");
+
+  // The other way is the other direction, not the same number again.
+  await app.wheel("id:hit-a", { y: -50 });
+  await app.waitUntil(() => lastDetail(app) === -2_400);
+  expect(lastAction(app)).toBe("seek_relative");
+});
+
+test("dragging the seek bar previews while it moves and lands on the release", async () => {
+  const app = await openPreview();
+  await showOverlay(app, "a");
+  await app.waitFor("id:overlay-chrome-a >> label:Seek");
+
+  // A drag lands on the thumb and follows it; far left asks for the minimum.
+  await app.drag("id:overlay-chrome-a >> label:Seek", { x: -1_000, y: 0 });
+  await app.waitUntil(() => lastAction(app) === "seek");
+  // The far-left drag asks for the minimum; the preview callback it carries
+  // while moving is throttled and proved at the controller level.
+  expect(lastDetail(app)).toBe(0);
+});
+
+test("a disposed controller's timers never call back, and disposing twice is safe", async () => {
+  const app = await openProbe();
+  await app.waitFor("id:probe-dispose");
+  await app.press("id:probe-dispose");
+
+  // The probe armed the show delay, the click window, the buffering deadline
+  // and the hide timeout, then disposed, and was called into again. None of
+  // those calls may reach the shell — not at once, and not later.
+  expect(countOf(app, "probe_disposed_play_pause")).toBe(0);
+  expect(countOf(app, "probe_disposed_seek")).toBe(0);
+  expect(countOf(app, "probe_disposed_pan")).toBe(0);
+  expect(countOf(app, "probe_disposed_seek_relative")).toBe(0);
+
+  await app.wait(5_000);
+  expect(countOf(app, "probe_disposed_play_pause")).toBe(0);
+  expect(countOf(app, "probe_disposed_seek")).toBe(0);
+  expect(countOf(app, "probe_disposed_pan")).toBe(0);
+});
+
+test("the same probe without dispose does call back, so that check is not vacuous", async () => {
+  const app = await openProbe();
+  await app.waitFor("id:probe-live");
+  await app.press("id:probe-live");
+
+  // Its click window is out 500 ms later and plays/pauses the probe's cell.
+  await app.waitUntil(() => countOf(app, "probe_live_play_pause") === 1);
 });
 
 test("light and dark screenshots of the overlay over a cell", async () => {
@@ -274,7 +415,7 @@ test("light and dark screenshots of the overlay over a cell", async () => {
     // And the error state, dark, as the issue asks for evidence of a failure.
     await app.waitFor("id:preview-error");
     await app.press("id:preview-error");
-    await app.waitFor("id:overlay-error");
+    await app.waitFor("id:overlay-error-a");
     const error = await app.screenshot(".nsh/p1.6-overlay-error-dark.png");
     expect(error.length).toBeGreaterThan(0);
   } catch (error) {

@@ -132,7 +132,7 @@ export const EMPTY_CELL_STATE: CellOverlayState = {
  * dialog yet (P2.2) shows no Parameters button rather than a dead one.
  */
 export interface CellOverlayActions {
-  /** Play or pause this cell (`Play / Pause`, `actions.py:124-132`). */
+  /** Play or pause this cell (`Play / Pause`, `params/actions.py:115-123`). */
   onPlayPause(): void;
   /** Close the video in this cell (`close_video`). */
   onClose(): void;
@@ -149,7 +149,7 @@ export interface CellOverlayActions {
   /** Mute or unmute. */
   onMuteToggle(): void;
   /** Enter or leave Single Mode (the double click's default,
-   * `actions.py:137-146`). */
+   * `params/actions.py:129-138`). */
   onSingleMode(): void;
   /** The parameters dialog (P2.2): the part is hidden without it. */
   onParameters?(): void;
@@ -180,7 +180,13 @@ export interface CellInputSettings {
   /** `video_defaults/zoom_to_cursor`: zoom about the pointer, not the centre. */
   zoomToCursor?: boolean;
   /** Whether the pointer may pan the picture while zoomed (upstream's
-   * `GESTURE_PAN` is middle-drag, which needs no threshold). */
+   * `GESTURE_PAN` is middle-drag, which needs no threshold).
+   *
+   * Off by default, and opt-in: NSH's `PanEvent` reports no button
+   * (`.nsh/types/nsh/types.d.ts` `PanEvent` — `cancelled`, `origin`,
+   * `translation`, `velocity`), so a drag cannot be told from the
+   * drag-to-reorder of P1.4 by its button. A shell that wants the picture to
+   * pan grants it here and keeps the two apart itself. */
   isPanEnabled?: boolean;
 }
 
@@ -296,6 +302,9 @@ export interface CellOverlayController {
   contextMenu(event: { position: Point }): void;
   /** Try the failed load again (the error state's Retry). */
   retry(): void;
+  /** Nothing is going on any more: settle the overlay where it stands
+   * (upstream `settle_overlay`, `video_block.py:1705-1720`). */
+  settle(): void;
   /** Close the video in this cell (the overlay's Close, and the error's). */
   close(): void;
   /** A slider drag on the seek bar: preview while moving. */
@@ -309,7 +318,8 @@ export interface CellOverlayController {
    * signal: the overlay's own bindings read the accessors above). */
   peekState(): OverlayState;
   /** Drop every timer (the cell is going away). A pending single click is
-   * dropped with them. */
+   * dropped with them, and every later call is inert: a disposed controller
+   * never calls the shell back. Calling it twice is harmless. */
   dispose(): void;
 }
 
@@ -415,6 +425,7 @@ export function createCellOverlayController(
   /** The trace input, from the shell's state. */
   function traceState(): TraceState {
     return {
+      mode: cell.mode,
       is_active: cell.isActive ?? false,
       position_ms: cell.positionMs,
       length_ms: cell.lengthMs,
@@ -455,6 +466,8 @@ export function createCellOverlayController(
 
   /** Apply one event through the Rust reducer and reschedule its timer. */
   function send(event: unknown): void {
+    if (disposed) return;
+
     const answer = reduceOverlay(overlayState, event, now(), rules, hasTrace);
     if (!answer.ok) {
       report(answer);
@@ -501,6 +514,8 @@ export function createCellOverlayController(
 
   /** Run the buffering detector, and sleep until it would show the spinner. */
   function watchStall(kind: "time" | "changed" | "stop" | "start" | "tick"): void {
+    if (disposed) return;
+
     const before = stallState.is_waiting;
 
     const answer = reduceStall(stallState, stallEvent(kind, cell.positionMs), {
@@ -508,6 +523,7 @@ export function createCellOverlayController(
       ms_per_frame: cell.msPerFrame ?? 0,
       rate: cell.rate ?? 1,
       now_ms: now(),
+      loop_end_ms: loopEndMs(cell),
     });
 
     if (!answer.ok) {
@@ -547,11 +563,17 @@ export function createCellOverlayController(
     tier.set(answer.value.tier);
 
     // The size allows some parts; the playlist allows some; both must agree.
-    // `seek_line` is Mini's bar, not an `OverlayPart`.
+    // `seek_line` is Mini's bar, not an `OverlayPart`, so the playlist's
+    // `seek_bar` setting gates it (`_sync_seek_line`'s `_has_bar_part`,
+    // `video_overlay.py:1077-1078` and `1324-1336`).
     const allowed = answer.value.parts;
     const chosen = rules.parts.filter((part) => allowed.includes(part));
     parts.set(chosen);
-    hasSeekLine.set(allowed.includes("seek_line"));
+    // `chosen` is the intersection with what the tier shows, and Mini's parts
+    // name `seek_line` rather than `seek_bar` — so the playlist's own part is
+    // asked directly (`_has_bar_part` asks `_parts`, not the layout,
+    // `video_overlay.py:1077-1078`).
+    hasSeekLine.set(allowed.includes("seek_line") && rules.parts.includes("seek_bar"));
   }
 
   /** A built answer for `setCell`'s transitions. */
@@ -613,26 +635,38 @@ export function createCellOverlayController(
     // `video_block_hover.py:84-95`) — the overlay goes after its timeout from
     // the click, not kept up by a pointer that has not moved.
     playPause() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onPlayPause();
     },
     previous() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onPrevious();
     },
     next() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onNext();
     },
     toggleMute() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onMuteToggle();
     },
     sizeStep() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onSizeStep?.();
     },
     parameters() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onParameters?.();
     },
@@ -657,6 +691,13 @@ export function createCellOverlayController(
       if (kind === "stopped") watchStall("stop");
       if (kind === "playing" || kind === "paused") watchStall("changed");
       if (kind !== null) send({ type: kind });
+
+      // The time moved: that is the buffering rule's only input (`note_time`,
+      // `video_block_buffering.py:42-47`). Without it `last_time_ms` stays
+      // `null`, no deadline is ever armed and the 1 s time-still rule can
+      // never fire. A repeated report of the same position is not a move, so
+      // the watch is not restarted (`note_time`'s `time_ms != last`).
+      if (cell.positionMs !== previous.positionMs) watchStall("time");
     },
 
     title,
@@ -690,6 +731,8 @@ export function createCellOverlayController(
     },
 
     press(clickCount) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       // A press spends the pointer's rest whether or not it does anything
       // (`VideoBlock.mousePressEvent` → `hover.pressed()`), which is why the
       // guards are checked inside the timer's actions and not here.
@@ -698,6 +741,8 @@ export function createCellOverlayController(
     },
 
     wheel(turn) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       if (!isMouseEventEnabled(guards, "wheel")) return;
 
       const answer = wheelNotches(wheelState, {
@@ -721,6 +766,8 @@ export function createCellOverlayController(
     },
 
     aux(event) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       if (!isMouseEventEnabled(guards, "aux")) return;
 
       // Upstream binds no action to the auxiliary buttons
@@ -732,6 +779,8 @@ export function createCellOverlayController(
     },
 
     pinch(event) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       if (options.actions.onZoom === undefined) return;
       if (!isMouseEventEnabled(guards, "aux")) return;
 
@@ -741,18 +790,24 @@ export function createCellOverlayController(
     },
 
     panStart(event) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       // `GESTURE_PAN` is middle-drag; `GESTURE_ZOOM_SELECT` is Ctrl-drag
-      // (`params/gestures.py:41-50`).
-      isPanning = event.modifiers.control !== true;
+      // (`params/gestures.py:41-50`). NSH's `PanEvent` has no button, so a
+      // plain drag becomes a pan only when the shell granted it — a plain
+      // left drag belongs to P1.4's tile reorder otherwise.
+      isPanning = input.isPanEnabled === true && event.modifiers.control !== true;
       isZoomSelecting = event.modifiers.control === true;
       send({ type: "pointer_move", is_dragging: true });
     },
     panEnd(event) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       // A drag pans the picture while it is held (`GESTURE_PAN` is
       // middle-drag); the distance is reported once, at the end, because a
       // pressed-move stream over a `gpuView` is not reliable on every host
       // (P0.4 §3 measured it: native yes, headless no).
-      if (isPanning && !event.cancelled) {
+      if (input.isPanEnabled === true && isPanning && !event.cancelled) {
         options.actions.onPan?.(event.translation);
       }
       isPanning = false;
@@ -760,20 +815,32 @@ export function createCellOverlayController(
     },
 
     contextMenu(event) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       options.actions.onContextMenu?.(event.position);
     },
 
     retry() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onRetry?.();
     },
 
+    settle() {
+      send({ type: "settle" });
+    },
+
     close() {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onClose();
     },
 
     seekPreview(positionMs) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       if (options.actions.onPreviewSeek === undefined) return;
       if (!Number.isNaN(lastScrubMs) && !isNewScrubPreview(lastScrubMs, positionMs)) return;
 
@@ -782,12 +849,16 @@ export function createCellOverlayController(
     },
 
     seekCommit(positionMs) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       lastScrubMs = Number.NaN;
       send({ type: "controls_press" });
       options.actions.onSeek(positionMs);
     },
 
     setVolumePercent(percent) {
+      // A disposed cell is gone: nothing it is told calls the shell back.
+      if (disposed) return;
       markPressed();
       options.actions.onVolume(clampVolumePercent(percent, volumeMax));
     },
@@ -893,7 +964,7 @@ function auxiliarySequence(button: string): string | null {
 }
 
 /** Whether the buffering rule looks at this cell at all
- * (`_is_watched`, `video_block_buffering.py:124-136`). */
+ * (`_is_watched`, `video_block_buffering.py:97-112`). */
 function isWatchedForStall(cell: CellOverlayState): boolean {
   return (
     cell.mode === "video" &&
@@ -901,6 +972,16 @@ function isWatchedForStall(cell: CellOverlayState): boolean {
     (cell.stillText ?? null) === null &&
     cell.lengthMs > 0
   );
+}
+
+/** Where the cell's loop ends, in milliseconds, or `null` while its length is
+ * unknown. Upstream's `loop_end` is the length when the playlist set no loop
+ * (`video_block.py:1466-1476`), so a plain video is held near its own end. */
+function loopEndMs(cell: CellOverlayState): number | null {
+  if (!(cell.lengthMs > 0)) return null;
+
+  const percent = Math.min(Math.max(cell.loopEnd ?? 100, 0), 100);
+  return Math.round((cell.lengthMs * percent) / 100);
 }
 
 /** The stall detector's event, tagged as Rust reads it. */
