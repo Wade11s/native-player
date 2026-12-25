@@ -269,6 +269,38 @@ impl MpvBackend for RealMpvBackend {
         }
     }
 
+    fn set_custom_property(&self, name: &str, value: &str) -> Result<(), BackendError> {
+        // mpv's `set` is asynchronous: a filter graph it refuses (as Homebrew's
+        // FFmpeg refuses `sofalizer`) is reported on the event thread, never
+        // here, so this cannot panic on a rejected filter.
+        self.set(name, value)
+    }
+
+    fn run_custom_command(&self, args: &[&str]) -> Result<(), BackendError> {
+        self.command(args)
+    }
+
+    fn custom_property_string(&self, name: &str) -> Result<Option<String>, BackendError> {
+        let Some(handle) = self.handle() else {
+            return Err(BackendError::local("the player was shut down"));
+        };
+        match handle.get_property_string(name) {
+            Ok(value) => Ok(Some(value)),
+            // `PROPERTY_UNAVAILABLE` before a file loads is not an error the
+            // panel should show; any other code keeps its message.
+            Err(error) if error.code == abi::error::PROPERTY_UNAVAILABLE => Ok(None),
+            Err(error) => Err(to_backend_error(error)),
+        }
+    }
+
+    fn track_list_json(&self) -> Result<String, BackendError> {
+        let Some(handle) = self.handle() else {
+            return Err(BackendError::local("the player was shut down"));
+        };
+        let node = handle.get_property_node("track-list").map_err(to_backend_error)?;
+        Ok(track_list_json_of(&node.view()))
+    }
+
     fn wake(&self) {
         if let Some(handle) = self.handle() {
             // Interrupt the event thread's `mpv_wait_event` at once
@@ -354,6 +386,50 @@ impl MpvBackend for RealMpvBackend {
     fn is_alive(&self) -> bool {
         !self.state.closing.load(Ordering::SeqCst)
     }
+}
+
+/// Serialize an `mpv_node` `track-list` into the panel's JSON shape.
+///
+/// Only the fields the panel shows and resolves are kept; a missing one is
+/// simply absent, and a node of an unexpected kind yields an empty array rather
+/// than a panic (the panel then shows no tracks, which is honest).
+fn track_list_json_of(node: &crate::ffi::MpvNodeRef<'_>) -> String {
+    let Some(list) = node.as_list() else {
+        return "[]".to_owned();
+    };
+    let tracks: Vec<serde_json::Value> = list
+        .iter()
+        .filter_map(|(_, entry)| {
+            let mut object = serde_json::Map::new();
+            if let Some(id) = entry.get("id").and_then(|value| value.as_i64()) {
+                object.insert("id".to_owned(), serde_json::json!(id));
+            } else {
+                return None;
+            }
+            if let Some(kind) = entry.get("type").and_then(|value| value.as_str()) {
+                object.insert("type".to_owned(), serde_json::json!(kind));
+            }
+            for key in ["lang", "title", "codec", "external-filename"] {
+                if let Some(value) = entry.get(key).and_then(|value| value.as_str())
+                    && !value.is_empty()
+                {
+                    object.insert(key.to_owned(), serde_json::json!(value));
+                }
+            }
+            for key in ["external", "default", "forced", "selected", "image"] {
+                if let Some(value) = entry.get(key).and_then(|value| value.as_flag()) {
+                    object.insert(key.to_owned(), serde_json::json!(value));
+                }
+            }
+            for key in ["channels", "samplerate"] {
+                if let Some(value) = entry.get(key).and_then(|value| value.as_i64()) {
+                    object.insert(key.to_owned(), serde_json::json!(value));
+                }
+            }
+            Some(serde_json::Value::Object(object))
+        })
+        .collect();
+    serde_json::Value::Array(tracks).to_string()
 }
 
 impl RealMpvBackend {

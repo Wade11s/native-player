@@ -1,0 +1,2693 @@
+{
+ "cases": [
+  {
+   "audio": [
+    "Movie.ac3",
+    "Movie.en.ac3",
+    "Movie.m4a"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie-cover.jpg"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.English.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.ass"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.m4a"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.mkv"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Unrelated.srt"
+    },
+    {
+     "is_file": true,
+     "name": "movie.ja.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.ass",
+     "label_alone": "Movie.ass",
+     "name": "Movie.ass",
+     "tag": null
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.English.srt",
+     "name": "Movie.English.srt",
+     "tag": "english"
+    },
+    {
+     "label": "Japanese",
+     "label_alone": "movie.ja.srt",
+     "name": "movie.ja.srt",
+     "tag": "ja"
+    },
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.ass",
+    "Movie.en.srt",
+    "Movie.English.srt",
+    "movie.ja.srt",
+    "Movie.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie 2.srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.old.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movies Vol 2.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie 2.srt",
+     "label_alone": "Movie 2.srt",
+     "name": "Movie 2.srt",
+     "tag": null
+    },
+    {
+     "label": "Mochi",
+     "label_alone": "Movie.old.srt",
+     "name": "Movie.old.srt",
+     "tag": "old"
+    },
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie 2.srt",
+    "Movie.old.srt",
+    "Movie.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.2001.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.2001.srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.2001.en.srt",
+     "name": "Movie.2001.en.srt",
+     "tag": "en"
+    },
+    {
+     "label": "Movie.2001.srt",
+     "label_alone": "Movie.2001.srt",
+     "name": "Movie.2001.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.2001.en.srt",
+    "Movie.2001.srt"
+   ],
+   "video": "Movie.2001.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.idx"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.sub"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.idx"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.sub"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.idx",
+     "name": "Movie.en.idx",
+     "tag": "en"
+    },
+    {
+     "label": "Movie.idx",
+     "label_alone": "Movie.idx",
+     "name": "Movie.idx",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.en.idx",
+    "Movie.idx"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [
+    "Show S01E01.mp3"
+   ],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Show S01E01.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Show S01E01.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Show S01E02.en.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Show S01E01.en.srt",
+     "name": "Show S01E01.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Show S01E01.en.srt"
+   ],
+   "video": "Show S01E01.mkv"
+  },
+  {
+   "audio": [
+    "Film.FLAC",
+    "Film.MKA",
+    "Film.MP3",
+    "Film.opus",
+    "Film.WAV"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Film.FLAC"
+    },
+    {
+     "is_file": true,
+     "name": "Film.MKA"
+    },
+    {
+     "is_file": true,
+     "name": "Film.MP3"
+    },
+    {
+     "is_file": true,
+     "name": "Film.WAV"
+    },
+    {
+     "is_file": true,
+     "name": "Film.opus"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Film.mkv"
+  },
+  {
+   "audio": [
+    "Film rus.m4a",
+    "Film-rus.mp3",
+    "Film_rus.ac3"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Film rus.m4a"
+    },
+    {
+     "is_file": true,
+     "name": "Film-rus.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Film_rus.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Filmrus.mp3"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Film.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Film.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Film.srt.bak"
+    },
+    {
+     "is_file": true,
+     "name": "Film.txt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Film.srt",
+     "label_alone": "Film.srt",
+     "name": "Film.srt",
+     "tag": null
+    },
+    {
+     "label": "Film.txt",
+     "label_alone": "Film.txt",
+     "name": "Film.txt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Film.srt",
+    "Film.txt"
+   ],
+   "video": "Film.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Film.en.forced.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Film.en.sdh.ass"
+    },
+    {
+     "is_file": true,
+     "name": "Film.forced.srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Film.en.forced.srt",
+     "name": "Film.en.forced.srt",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Film.en.sdh.ass",
+     "name": "Film.en.sdh.ass",
+     "tag": "en"
+    },
+    {
+     "label": "Film.forced.srt",
+     "label_alone": "Film.forced.srt",
+     "name": "Film.forced.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Film.en.forced.srt",
+    "Film.en.sdh.ass",
+    "Film.forced.srt"
+   ],
+   "video": "Film.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Film.es-419.vtt"
+    },
+    {
+     "is_file": true,
+     "name": "Film.pt_BR.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Film.zh-Hans.srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Spanish",
+     "label_alone": "Film.es-419.vtt",
+     "name": "Film.es-419.vtt",
+     "tag": "es"
+    },
+    {
+     "label": "Portuguese",
+     "label_alone": "Film.pt_BR.srt",
+     "name": "Film.pt_BR.srt",
+     "tag": "pt"
+    },
+    {
+     "label": "Chinese",
+     "label_alone": "Film.zh-Hans.srt",
+     "name": "Film.zh-Hans.srt",
+     "tag": "zh"
+    }
+   ],
+   "subtitles": [
+    "Film.es-419.vtt",
+    "Film.pt_BR.srt",
+    "Film.zh-Hans.srt"
+   ],
+   "video": "Film.mkv"
+  },
+  {
+   "audio": [
+    "Film.oga",
+    "Film.ogg",
+    "Film.spx"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Film.oga"
+    },
+    {
+     "is_file": true,
+     "name": "Film.ogg"
+    },
+    {
+     "is_file": true,
+     "name": "Film.spx"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Film.mkv"
+  },
+  {
+   "audio": [
+    "a.mp3"
+   ],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "a.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "ab.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "b.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "a.mkv"
+  },
+  {
+   "audio": [
+    "Movie.01.mp3",
+    "Movie.02.mp3",
+    "Movie.03.mp3"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.01.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.02.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.03.mp3"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [
+    "Movie.01.ac3",
+    "Movie.02.ac3",
+    "Movie.03.ac3",
+    "Movie.04.ac3",
+    "Movie.05.ac3",
+    "Movie.06.ac3",
+    "Movie.07.ac3",
+    "Movie.08.ac3"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.01.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.02.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.03.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.04.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.05.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.06.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.07.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.08.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.09.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.10.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.11.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.12.ac3"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.01.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.02.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.03.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.04.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.05.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.06.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.07.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.08.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.09.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.10.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.11.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.12.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.13.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.14.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.15.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.16.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.17.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.18.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.19.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.20.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.21.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.22.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.23.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.24.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.25.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.26.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.27.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.28.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.29.srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.01.srt",
+     "label_alone": "Movie.01.srt",
+     "name": "Movie.01.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.02.srt",
+     "label_alone": "Movie.02.srt",
+     "name": "Movie.02.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.03.srt",
+     "label_alone": "Movie.03.srt",
+     "name": "Movie.03.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.04.srt",
+     "label_alone": "Movie.04.srt",
+     "name": "Movie.04.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.05.srt",
+     "label_alone": "Movie.05.srt",
+     "name": "Movie.05.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.06.srt",
+     "label_alone": "Movie.06.srt",
+     "name": "Movie.06.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.07.srt",
+     "label_alone": "Movie.07.srt",
+     "name": "Movie.07.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.08.srt",
+     "label_alone": "Movie.08.srt",
+     "name": "Movie.08.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.09.srt",
+     "label_alone": "Movie.09.srt",
+     "name": "Movie.09.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.10.srt",
+     "label_alone": "Movie.10.srt",
+     "name": "Movie.10.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.11.srt",
+     "label_alone": "Movie.11.srt",
+     "name": "Movie.11.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.12.srt",
+     "label_alone": "Movie.12.srt",
+     "name": "Movie.12.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.13.srt",
+     "label_alone": "Movie.13.srt",
+     "name": "Movie.13.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.14.srt",
+     "label_alone": "Movie.14.srt",
+     "name": "Movie.14.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.15.srt",
+     "label_alone": "Movie.15.srt",
+     "name": "Movie.15.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.16.srt",
+     "label_alone": "Movie.16.srt",
+     "name": "Movie.16.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.17.srt",
+     "label_alone": "Movie.17.srt",
+     "name": "Movie.17.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.18.srt",
+     "label_alone": "Movie.18.srt",
+     "name": "Movie.18.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.19.srt",
+     "label_alone": "Movie.19.srt",
+     "name": "Movie.19.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.20.srt",
+     "label_alone": "Movie.20.srt",
+     "name": "Movie.20.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.21.srt",
+     "label_alone": "Movie.21.srt",
+     "name": "Movie.21.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.22.srt",
+     "label_alone": "Movie.22.srt",
+     "name": "Movie.22.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.23.srt",
+     "label_alone": "Movie.23.srt",
+     "name": "Movie.23.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.24.srt",
+     "label_alone": "Movie.24.srt",
+     "name": "Movie.24.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.01.srt",
+    "Movie.02.srt",
+    "Movie.03.srt",
+    "Movie.04.srt",
+    "Movie.05.srt",
+    "Movie.06.srt",
+    "Movie.07.srt",
+    "Movie.08.srt",
+    "Movie.09.srt",
+    "Movie.10.srt",
+    "Movie.11.srt",
+    "Movie.12.srt",
+    "Movie.13.srt",
+    "Movie.14.srt",
+    "Movie.15.srt",
+    "Movie.16.srt",
+    "Movie.17.srt",
+    "Movie.18.srt",
+    "Movie.19.srt",
+    "Movie.20.srt",
+    "Movie.21.srt",
+    "Movie.22.srt",
+    "Movie.23.srt",
+    "Movie.24.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en-US.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en_GB.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en-US.srt",
+     "name": "Movie.en-US.srt",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en_GB.srt",
+     "name": "Movie.en_GB.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.en-US.srt",
+    "Movie.en.srt",
+    "Movie.en_GB.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.de.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.deu.srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.german.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "German",
+     "label_alone": "Movie.de.srt",
+     "name": "Movie.de.srt",
+     "tag": "de"
+    },
+    {
+     "label": "German",
+     "label_alone": "Movie.deu.srt",
+     "name": "Movie.deu.srt",
+     "tag": "deu"
+    },
+    {
+     "label": "German",
+     "label_alone": "Movie.german.srt",
+     "name": "Movie.german.srt",
+     "tag": "german"
+    }
+   ],
+   "subtitles": [
+    "Movie.de.srt",
+    "Movie.deu.srt",
+    "Movie.german.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.mis.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.mul.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.und.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.zz.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.mis.srt",
+     "label_alone": "Movie.mis.srt",
+     "name": "Movie.mis.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.mul.srt",
+     "label_alone": "Movie.mul.srt",
+     "name": "Movie.mul.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.und.srt",
+     "label_alone": "Movie.und.srt",
+     "name": "Movie.und.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.zz.srt",
+     "label_alone": "Movie.zz.srt",
+     "name": "Movie.zz.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.mis.srt",
+    "Movie.mul.srt",
+    "Movie.und.srt",
+    "Movie.zz.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": ".srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    },
+    {
+     "is_file": true,
+     "name": "srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.eng.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.english.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.eng.srt",
+     "name": "Movie.eng.srt",
+     "tag": "eng"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.english.srt",
+     "name": "Movie.english.srt",
+     "tag": "english"
+    }
+   ],
+   "subtitles": [
+    "Movie.en.srt",
+    "Movie.eng.srt",
+    "Movie.english.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.ja.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.jp.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.jpn.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Japanese",
+     "label_alone": "Movie.ja.srt",
+     "name": "Movie.ja.srt",
+     "tag": "ja"
+    },
+    {
+     "label": "Movie.jp.srt",
+     "label_alone": "Movie.jp.srt",
+     "name": "Movie.jp.srt",
+     "tag": null
+    },
+    {
+     "label": "Japanese",
+     "label_alone": "Movie.jpn.srt",
+     "name": "Movie.jpn.srt",
+     "tag": "jpn"
+    }
+   ],
+   "subtitles": [
+    "Movie.ja.srt",
+    "Movie.jp.srt",
+    "Movie.jpn.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.ass"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.ssa"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.sub"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.vtt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.ass",
+     "label_alone": "Movie.ass",
+     "name": "Movie.ass",
+     "tag": null
+    },
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    },
+    {
+     "label": "Movie.ssa",
+     "label_alone": "Movie.ssa",
+     "name": "Movie.ssa",
+     "tag": null
+    },
+    {
+     "label": "Movie.sub",
+     "label_alone": "Movie.sub",
+     "name": "Movie.sub",
+     "tag": null
+    },
+    {
+     "label": "Movie.vtt",
+     "label_alone": "Movie.vtt",
+     "name": "Movie.vtt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.ass",
+    "Movie.srt",
+    "Movie.ssa",
+    "Movie.sub",
+    "Movie.vtt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.dfxp"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.smi"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.smil"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.tt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.ttml"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.dfxp",
+     "label_alone": "Movie.dfxp",
+     "name": "Movie.dfxp",
+     "tag": null
+    },
+    {
+     "label": "Movie.smi",
+     "label_alone": "Movie.smi",
+     "name": "Movie.smi",
+     "tag": null
+    },
+    {
+     "label": "Movie.smil",
+     "label_alone": "Movie.smil",
+     "name": "Movie.smil",
+     "tag": null
+    },
+    {
+     "label": "Movie.tt",
+     "label_alone": "Movie.tt",
+     "name": "Movie.tt",
+     "tag": null
+    },
+    {
+     "label": "Movie.ttml",
+     "label_alone": "Movie.ttml",
+     "name": "Movie.ttml",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.dfxp",
+    "Movie.smi",
+    "Movie.smil",
+    "Movie.tt",
+    "Movie.ttml"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.cdg"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.mks"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.rt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.scc"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.stl"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.cdg",
+     "label_alone": "Movie.cdg",
+     "name": "Movie.cdg",
+     "tag": null
+    },
+    {
+     "label": "Movie.mks",
+     "label_alone": "Movie.mks",
+     "name": "Movie.mks",
+     "tag": null
+    },
+    {
+     "label": "Movie.rt",
+     "label_alone": "Movie.rt",
+     "name": "Movie.rt",
+     "tag": null
+    },
+    {
+     "label": "Movie.scc",
+     "label_alone": "Movie.scc",
+     "name": "Movie.scc",
+     "tag": null
+    },
+    {
+     "label": "Movie.stl",
+     "label_alone": "Movie.stl",
+     "name": "Movie.stl",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.cdg",
+    "Movie.mks",
+    "Movie.rt",
+    "Movie.scc",
+    "Movie.stl"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [
+    "Movie.mp3"
+   ],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.srt"
+   ],
+   "video": "Movie.avi"
+  },
+  {
+   "audio": [
+    "Movie.opus"
+   ],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.opus"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.vtt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.vtt",
+     "label_alone": "Movie.vtt",
+     "name": "Movie.vtt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.vtt"
+   ],
+   "video": "Movie.webm"
+  },
+  {
+   "audio": [
+    "movie.mp3"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "MOVIE.SRT"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.En.SrT"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "movie.mp3"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.En.SrT",
+     "name": "Movie.En.SrT",
+     "tag": "en"
+    },
+    {
+     "label": "MOVIE.SRT",
+     "label_alone": "MOVIE.SRT",
+     "name": "MOVIE.SRT",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.En.SrT",
+    "MOVIE.SRT"
+   ],
+   "video": "Movie.MKV"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    },
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.en.srt",
+    "Movie.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie-srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie_.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Moviesen.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie_.srt",
+     "label_alone": "Movie_.srt",
+     "name": "Movie_.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie_.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.en.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": false,
+     "name": "Sub"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.en.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.e.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "E",
+     "label_alone": "Movie.e.srt",
+     "name": "Movie.e.srt",
+     "tag": "e"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.e.srt",
+    "Movie.en.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt.bak"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt.orig"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt~"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [
+    "Movie.aac",
+    "Movie.ac3",
+    "Movie.dts"
+   ],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.aac"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.ac3"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.dts"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.eac3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [
+    "Movie.m4a",
+    "Movie.m4b",
+    "Movie.m4p"
+   ],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.m4a"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.m4b"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.m4p"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [
+    "Movie.en.ac3",
+    "Movie.en.m4a",
+    "Movie.en.mp3"
+   ],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.ac3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.m4a"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.mp3"
+    }
+   ],
+   "subtitle_labels": [],
+   "subtitles": [],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "..srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Other..srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.en.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt.old"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.en.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie 2020.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie 2021.en.srt"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie 2020.en.srt",
+     "name": "Movie 2020.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie 2020.en.srt"
+   ],
+   "video": "Movie 2020.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en-US.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en_US.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en-US.srt",
+     "name": "Movie.en-US.srt",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en_US.srt",
+     "name": "Movie.en_US.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.en-US.srt",
+    "Movie.en.srt",
+    "Movie.en_US.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": true,
+     "name": "Movie.ass"
+    },
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.ass"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "Movie.ass",
+     "label_alone": "Movie.ass",
+     "name": "Movie.ass",
+     "tag": null
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en.ass",
+     "name": "Movie.en.ass",
+     "tag": "en"
+    },
+    {
+     "label": "Movie.srt",
+     "label_alone": "Movie.srt",
+     "name": "Movie.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "Movie.ass",
+    "Movie.en.ass",
+    "Movie.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.idx"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.srt"
+    },
+    {
+     "is_file": true,
+     "name": "Movie.en.sub"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "English",
+     "label_alone": "Movie.en.idx",
+     "name": "Movie.en.idx",
+     "tag": "en"
+    },
+    {
+     "label": "English",
+     "label_alone": "Movie.en.srt",
+     "name": "Movie.en.srt",
+     "tag": "en"
+    }
+   ],
+   "subtitles": [
+    "Movie.en.idx",
+    "Movie.en.srt"
+   ],
+   "video": "Movie.mkv"
+  },
+  {
+   "audio": [
+    "noext.mp3"
+   ],
+   "entries": [
+    {
+     "is_file": false,
+     "name": "Movie.dir.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "noext.mp3"
+    },
+    {
+     "is_file": true,
+     "name": "noext.srt"
+    }
+   ],
+   "subtitle_labels": [
+    {
+     "label": "noext.srt",
+     "label_alone": "noext.srt",
+     "name": "noext.srt",
+     "tag": null
+    }
+   ],
+   "subtitles": [
+    "noext.srt"
+   ],
+   "video": "noext"
+  }
+ ],
+ "languages": [
+  {
+   "canonical": "",
+   "name": null,
+   "normalize": null,
+   "tag": ""
+  },
+  {
+   "canonical": "en",
+   "name": "English",
+   "normalize": "en",
+   "tag": "  EN  "
+  },
+  {
+   "canonical": "eng",
+   "name": "English",
+   "normalize": "en",
+   "tag": "ENG"
+  },
+  {
+   "canonical": "english",
+   "name": "English",
+   "normalize": "en",
+   "tag": "English"
+  },
+  {
+   "canonical": "sdh",
+   "name": "Southern Kurdish",
+   "normalize": "sdh",
+   "tag": "SDH"
+  },
+  {
+   "canonical": "chinese",
+   "name": "Chinese",
+   "normalize": "zh",
+   "tag": "chinese"
+  },
+  {
+   "canonical": "de",
+   "name": "German",
+   "normalize": "de",
+   "tag": "de"
+  },
+  {
+   "canonical": "deu",
+   "name": "German",
+   "normalize": "de",
+   "tag": "deu"
+  },
+  {
+   "canonical": "e",
+   "name": "E",
+   "normalize": "eee",
+   "tag": "e"
+  },
+  {
+   "canonical": "en",
+   "name": "English",
+   "normalize": "en",
+   "tag": "en"
+  },
+  {
+   "canonical": "en-us",
+   "name": "English",
+   "normalize": "en",
+   "tag": "en-US"
+  },
+  {
+   "canonical": "eng",
+   "name": "English",
+   "normalize": "en",
+   "tag": "eng"
+  },
+  {
+   "canonical": "english",
+   "name": "English",
+   "normalize": "en",
+   "tag": "english"
+  },
+  {
+   "canonical": "es",
+   "name": "Spanish",
+   "normalize": "es",
+   "tag": "es"
+  },
+  {
+   "canonical": "es-419",
+   "name": "Spanish",
+   "normalize": "es",
+   "tag": "es-419"
+  },
+  {
+   "canonical": "forced",
+   "name": null,
+   "normalize": "forced",
+   "tag": "forced"
+  },
+  {
+   "canonical": "fr",
+   "name": "French",
+   "normalize": "fr",
+   "tag": "fr"
+  },
+  {
+   "canonical": "fra",
+   "name": "French",
+   "normalize": "fr",
+   "tag": "fra"
+  },
+  {
+   "canonical": "fre",
+   "name": "French",
+   "normalize": "fr",
+   "tag": "fre"
+  },
+  {
+   "canonical": "ger",
+   "name": "German",
+   "normalize": "de",
+   "tag": "ger"
+  },
+  {
+   "canonical": "german",
+   "name": "German",
+   "normalize": "de",
+   "tag": "german"
+  },
+  {
+   "canonical": "ja",
+   "name": "Japanese",
+   "normalize": "ja",
+   "tag": "ja"
+  },
+  {
+   "canonical": "jp",
+   "name": null,
+   "normalize": "jp",
+   "tag": "jp"
+  },
+  {
+   "canonical": "jpn",
+   "name": "Japanese",
+   "normalize": "ja",
+   "tag": "jpn"
+  },
+  {
+   "canonical": "ko",
+   "name": "Korean",
+   "normalize": "ko",
+   "tag": "ko"
+  },
+  {
+   "canonical": "kor",
+   "name": "Korean",
+   "normalize": "ko",
+   "tag": "kor"
+  },
+  {
+   "canonical": "mis",
+   "name": null,
+   "normalize": null,
+   "tag": "mis"
+  },
+  {
+   "canonical": "mul",
+   "name": null,
+   "normalize": null,
+   "tag": "mul"
+  },
+  {
+   "canonical": "old",
+   "name": "Mochi",
+   "normalize": "old",
+   "tag": "old"
+  },
+  {
+   "canonical": "pt",
+   "name": "Portuguese",
+   "normalize": "pt",
+   "tag": "pt"
+  },
+  {
+   "canonical": "pt-br",
+   "name": "Portuguese",
+   "normalize": "pt",
+   "tag": "pt-br"
+  },
+  {
+   "canonical": "pt-br",
+   "name": "Portuguese",
+   "normalize": "pt",
+   "tag": "pt_BR"
+  },
+  {
+   "canonical": "ru",
+   "name": "Russian",
+   "normalize": "ru",
+   "tag": "ru"
+  },
+  {
+   "canonical": "rus",
+   "name": "Russian",
+   "normalize": "ru",
+   "tag": "rus"
+  },
+  {
+   "canonical": "spa",
+   "name": "Spanish",
+   "normalize": "es",
+   "tag": "spa"
+  },
+  {
+   "canonical": "srt",
+   "name": "Sauri",
+   "normalize": "srt",
+   "tag": "srt"
+  },
+  {
+   "canonical": "und",
+   "name": null,
+   "normalize": null,
+   "tag": "und"
+  },
+  {
+   "canonical": "xx-yy",
+   "name": null,
+   "normalize": "xx",
+   "tag": "xx-YY"
+  },
+  {
+   "canonical": "zh",
+   "name": "Chinese",
+   "normalize": "zh",
+   "tag": "zh"
+  },
+  {
+   "canonical": "zh-hans",
+   "name": "Chinese",
+   "normalize": "zh",
+   "tag": "zh-Hans"
+  },
+  {
+   "canonical": "zh-hant-tw",
+   "name": "Chinese",
+   "normalize": "zh",
+   "tag": "zh-Hant-TW"
+  },
+  {
+   "canonical": "zh-hans",
+   "name": "Chinese",
+   "normalize": "zh",
+   "tag": "zh-hans"
+  },
+  {
+   "canonical": "zxx",
+   "name": null,
+   "normalize": null,
+   "tag": "zxx"
+  },
+  {
+   "canonical": "zz",
+   "name": null,
+   "normalize": "zz",
+   "tag": "zz"
+  },
+  {
+   "canonical": "",
+   "name": null,
+   "normalize": null,
+   "tag": null
+  }
+ ],
+ "meta": {
+  "note": "Pure upstream functions called on synthetic empty-file directories under a temp directory; no user data read.",
+  "source": "gridplayer/utils/external_audio.py, external_subtitles.py, track_language.py, models/audio_selection.py, models/subtitle_selection.py",
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83"
+ },
+ "picked": [
+  {
+   "candidates": [
+    [
+     "a",
+     null
+    ],
+    [
+     "b",
+     "jpn"
+    ],
+    [
+     "c",
+     "en"
+    ],
+    [
+     "d",
+     "en-GB"
+    ]
+   ],
+   "picked": "c",
+   "preferences": [
+    "en"
+   ]
+  },
+  {
+   "candidates": [
+    [
+     "a",
+     "en"
+    ],
+    [
+     "b",
+     "en-GB"
+    ],
+    [
+     "c",
+     "eng"
+    ]
+   ],
+   "picked": "b",
+   "preferences": [
+    "en-gb"
+   ]
+  },
+  {
+   "candidates": [
+    [
+     "a",
+     "de"
+    ],
+    [
+     "b",
+     "ger"
+    ]
+   ],
+   "picked": "a",
+   "preferences": [
+    "deu"
+   ]
+  },
+  {
+   "candidates": [
+    [
+     "a",
+     "zz"
+    ],
+    [
+     "b",
+     "en"
+    ]
+   ],
+   "picked": "a",
+   "preferences": [
+    "zz"
+   ]
+  },
+  {
+   "candidates": [
+    [
+     "a",
+     "en"
+    ]
+   ],
+   "picked": null,
+   "preferences": []
+  }
+ ],
+ "preferences": [
+  {
+   "input": "",
+   "parsed": []
+  },
+  {
+   "input": "en",
+   "parsed": [
+    "en"
+   ]
+  },
+  {
+   "input": "en, ja",
+   "parsed": [
+    "en",
+    "ja"
+   ]
+  },
+  {
+   "input": "en;ja|fr",
+   "parsed": [
+    "en",
+    "ja",
+    "fr"
+   ]
+  },
+  {
+   "input": "deu ger",
+   "parsed": [
+    "deu",
+    "ger"
+   ]
+  },
+  {
+   "input": "pt_BR, en-US",
+   "parsed": [
+    "pt-br",
+    "en-us"
+   ]
+  },
+  {
+   "input": "  ",
+   "parsed": []
+  },
+  {
+   "input": "und",
+   "parsed": [
+    "und"
+   ]
+  },
+  {
+   "input": "en,,,ja",
+   "parsed": [
+    "en",
+    "ja"
+   ]
+  }
+ ],
+ "selections": [
+  {
+   "dump": {
+    "kind": "default"
+   },
+   "file_dump": {
+    "kind": "default"
+   },
+   "selection": "AudioDefault"
+  },
+  {
+   "dump": {
+    "kind": "preferred"
+   },
+   "file_dump": {
+    "kind": "preferred"
+   },
+   "selection": "AudioPreferred"
+  },
+  {
+   "dump": {
+    "kind": "disabled"
+   },
+   "file_dump": {
+    "kind": "disabled"
+   },
+   "selection": "AudioDisabled"
+  },
+  {
+   "dump": {
+    "id": 1,
+    "kind": "track",
+    "position": null
+   },
+   "file_dump": {
+    "id": 1,
+    "kind": "track"
+   },
+   "selection": "AudioTrackId"
+  },
+  {
+   "dump": {
+    "kind": "language",
+    "tag": "en"
+   },
+   "file_dump": {
+    "kind": "language",
+    "tag": "en"
+   },
+   "selection": "AudioLanguage"
+  },
+  {
+   "dump": {
+    "file": "/media/Movie.en.ac3",
+    "kind": "external",
+    "track": 0
+   },
+   "file_dump": {
+    "file": "/media/Movie.en.ac3",
+    "kind": "external",
+    "track": 0
+   },
+   "selection": "AudioExternal"
+  },
+  {
+   "dump": {
+    "file": "/media/Movie.ac3",
+    "kind": "external",
+    "track": 2
+   },
+   "file_dump": {
+    "file": "/media/Movie.ac3",
+    "kind": "external",
+    "track": 2
+   },
+   "selection": "AudioExternal"
+  },
+  {
+   "dump": {
+    "kind": "disabled"
+   },
+   "file_dump": {
+    "kind": "disabled"
+   },
+   "selection": "SubtitleDisabled"
+  },
+  {
+   "dump": {
+    "kind": "preferred"
+   },
+   "file_dump": {
+    "kind": "preferred"
+   },
+   "selection": "SubtitlePreferred"
+  },
+  {
+   "dump": {
+    "kind": "default"
+   },
+   "file_dump": {
+    "kind": "default"
+   },
+   "selection": "SubtitleDefault"
+  },
+  {
+   "dump": {
+    "id": 2,
+    "kind": "track",
+    "position": null
+   },
+   "file_dump": {
+    "id": 2,
+    "kind": "track"
+   },
+   "selection": "SubtitleTrackId"
+  },
+  {
+   "dump": {
+    "kind": "language",
+    "tag": "ja"
+   },
+   "file_dump": {
+    "kind": "language",
+    "tag": "ja"
+   },
+   "selection": "SubtitleLanguage"
+  },
+  {
+   "dump": {
+    "file": "/media/Movie.en.srt",
+    "kind": "external",
+    "track": 0
+   },
+   "file_dump": {
+    "file": "/media/Movie.en.srt",
+    "kind": "external",
+    "track": 0
+   },
+   "selection": "SubtitleExternal"
+  },
+  {
+   "dump": {
+    "file": "/media/Movie.srt",
+    "kind": "external",
+    "track": 1
+   },
+   "file_dump": {
+    "file": "/media/Movie.srt",
+    "kind": "external",
+    "track": 1
+   },
+   "selection": "SubtitleExternal"
+  },
+  {
+   "dump": {
+    "kind": "site",
+    "language": "en",
+    "source": "own"
+   },
+   "file_dump": {
+    "kind": "site",
+    "language": "en",
+    "source": "own"
+   },
+   "selection": "SubtitleSite"
+  },
+  {
+   "dump": {
+    "kind": "site",
+    "language": "en",
+    "source": "auto"
+   },
+   "file_dump": {
+    "kind": "site",
+    "language": "en",
+    "source": "auto"
+   },
+   "selection": "SubtitleSite"
+  }
+ ]
+}
