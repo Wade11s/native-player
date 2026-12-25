@@ -55,6 +55,13 @@ function playbackSummary(app: App): string {
   return line ?? "";
 }
 
+/** Reads the `checked` prop of a Switch's native view. */
+function switchChecked(app: App, selector: string): boolean {
+  const node = app.accessibility(selector);
+  if (node === null) throw new Error(`no accessibility node for ${selector}`);
+  const bag = node as unknown as Record<string, unknown>;
+  return bag.checked === true || bag.checked === 1 || bag.checked === "true";
+}
 /** A value line's number, e.g. `"Brightness: +25"` -> 25. */
 function valueOf(app: App, prefix: string): string {
   const line = app.texts().find((text) => text.startsWith(prefix));
@@ -314,6 +321,28 @@ test("deinterlacing offers its modes and disables the ones this libmpv lacks", a
   expect(viewRecorded(app)).toContain("yadif=mode=send_field");
 });
 
+test("pressing the disabled Blend option never selects it or emits its mode chain", async () => {
+  if (!viewPlaybackAvailable()) return;
+  const app = await openPanel("view");
+
+  await app.press("id:probe-vp-caps-missing");
+  await app.waitFor("id:view-deinterlace-unavailable");
+  await app.press("id:view-deinterlace-mode");
+  await app.waitFor("text:Blend");
+  expect(app.enabled("text:Blend")).toBe(false);
+  expect(app.texts()).toContain("auto / auto");
+
+  const recordedBefore = viewRecorded(app);
+  await app.press("text:Blend").catch(() => {});
+  if (app.menu() !== null) {
+    await app.closeMenu();
+  }
+
+  expect(app.texts()).toContain("auto / auto");
+  expect(viewRecorded(app)).toBe(recordedBefore);
+  expect(viewRecorded(app)).not.toContain("convolution");
+});
+
 test("a turn and a flip compose the vf chain and the transform value", async () => {
   if (!viewPlaybackAvailable()) return;
   const app = await openPanel("view");
@@ -431,9 +460,11 @@ test("the folder and list rules are state, and the failure wait drags", async ()
   const wait = Number(line.replace("Show the error for: ", "").replace("s", ""));
   expect(wait).toBeGreaterThan(2);
 
+  expect(switchChecked(app, "id:playback-random-start")).toBe(false);
   await app.press("id:playback-random-start");
-  expect(viewLog(app)).toBeDefined();
-  expect(viewRecorded(app)).toBeDefined();
+  expect(switchChecked(app, "id:playback-random-start")).toBe(true);
+  await app.press("id:playback-random-start");
+  expect(switchChecked(app, "id:playback-random-start")).toBe(false);
 });
 
 test("the seek precision is a global setting the shell is told about", async () => {

@@ -124,7 +124,7 @@ record it. Nothing imports `src/settings/`.
 
 ### 5. Copy/Paste groups
 
-Upstream `COPY_GROUPS` order and `DEFAULT_COPY_GROUPS`
+Panel-order group list for the groups these tabs own and `DEFAULT_COPY_GROUPS`
 (`video_parameters_copy.py:52-84`) restricted to the groups these two tabs
 own; the Audio and Subtitles halves keep #17's dedicated Copy buttons, which
 carry exactly upstream's remaining default groups.
@@ -149,6 +149,8 @@ Default = every group but `deinterlace` and `speed` (upstream also excludes
 only the selected groups, to the panel's scope (This cell / All open cells);
 `copyState`/`pasteState` in Rust are the single source of the field mapping,
 and a pasted crop ratio clears the margins it came with (`normalize`).
+
+**Cross-instance OS clipboard envelope (deferred to shell mount):** JSON copy via `Clipboard.writeText`/`readText` between app instances is deferred until the shell mounts the Parameters window (when a second instance can exist); copy/paste here is in-memory like upstream `video_parameters_copy.py` and #17, and tests never touch the OS clipboard.
 
 ### 6. Crop Ratio dialog
 
@@ -215,7 +217,7 @@ const parameters = createParametersController({
   viewPlayback: vp,
 });
 
-// In App.tsx, beside the existing `If when={parameters.view().isOpen}`:
+// When the shell mounts the player (future shell step, at ActionRoot root level):
 <If when={parameters.view().isOpen}>
   <ParametersWindow controller={parameters} />
 </If>
@@ -233,7 +235,7 @@ direct assignment, and `state.normalize()` has already applied the crop rule.
 
 - Pure Rust: 638 lib unit tests plus the new integration suites
   `view_playback_oracle.rs` (15 tests, every oracle section, counts pinned) and
-  `view_playback_planner.rs` (14 tests through the real bridge, including a
+  `view_playback_planner.rs` (16 tests through the real bridge, including a
   `.gpls` round-trip that keeps `auto_reload_timer_min`). No libmpv is opened by
   these tests.
 - Pure headless TSX: `ViewPlayback.test.tsx` (17 mounted tests) drives every

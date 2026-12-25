@@ -959,7 +959,7 @@ fn just_panic_free() {
 
 #[test]
 fn the_copy_groups_are_upstreams() {
-    // Upstream `COPY_GROUPS` order, and `DEFAULT_COPY_GROUPS` minus the groups
+    // Groups these tabs own (panel order), matching `DEFAULT_COPY_GROUPS` minus the groups
     // the Audio tab owns (volume/delay/device/subtitle_delay) which #17 copies
     // with its own buttons.
     assert_eq!(

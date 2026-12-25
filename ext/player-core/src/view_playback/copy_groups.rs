@@ -32,7 +32,7 @@ use serde_json::{Map, Value};
 
 use super::state::ViewPlaybackState;
 
-/// Every group the View & Playback tabs offer, in upstream's order.
+/// Every group the View & Playback tabs offer, in panel order.
 pub const GROUPS: [&str; 12] = [
     "adjust",
     "effects",

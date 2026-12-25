@@ -30,10 +30,6 @@ export const PARAMETERS_LABELS = {
     subtitles: "Subtitles",
     view: "View",
   },
-  placeholders: {
-    playback: "Playback parameters arrive in P2.3.",
-    view: "View parameters arrive in P2.3.",
-  },
   shared: {
     reset: "Reset",
     copyToAll: "Copy to all videos",
