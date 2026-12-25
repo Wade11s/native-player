@@ -77,6 +77,12 @@ pub mod avparams;
 /// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
 pub mod looping;
 
+/// Bookmarks, chapters and seek-bar marks (P2.5, issue #20): upstream's
+/// bookmark rules and playlist scoping, the global per-file `bookmarks.json`
+/// library, mpv's `chapter-list`, and the `Bookmarks` nshm behind the
+/// manager, the menus and the bar's ticks.
+pub mod bookmarks;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -114,6 +120,10 @@ fn native(registry: &mut Registry) {
     // playlist overrides and the three-tier resolution.
     registry.module::<settings::SettingsStore>();
     registry.module::<settings::PlaylistSettings>();
+    // Bookmarks, chapters and the seek bar's marks (P2.5, issue #20):
+    // `Bookmarks` — one handle per data directory, the playlist registry, the
+    // confirmation query, and a session's chapters.
+    registry.module::<bookmarks::Bookmarks>();
     // The Parameters inspector's Audio & Subtitles tabs (P2.2, issue #17):
     // `AudioSubParams` — the parameters value, the coalesced command planner,
     // tracks/labels, sidecar discovery and the `execute` that routes through

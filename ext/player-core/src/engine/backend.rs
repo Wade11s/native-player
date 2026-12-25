@@ -160,6 +160,12 @@ pub trait MpvBackend: Send + Sync + std::fmt::Debug {
     fn track_list_json(&self) -> Result<String, BackendError> {
         Ok("[]".to_owned())
     }
+    /// The current `chapter-list` as JSON (`[{"title", "time"}]`, time in
+    /// seconds), for the bookmarks/chapters feature (issue #20). `None` where
+    /// the backend has no such property to read.
+    fn chapter_list_json(&self) -> Result<Option<String>, BackendError> {
+        Ok(None)
+    }
     /// Interrupt a blocking `wait_event`: used on close and quit.
     fn wake(&self) {}
     /// Register the session's event sink.
