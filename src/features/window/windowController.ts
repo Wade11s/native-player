@@ -139,6 +139,7 @@ export class WindowController {
   private readonly timers = new Set<number>();
   private cursor: CursorStateView | null = null;
   private disposed = false;
+  private forgottenWindow = false;
   /** The mode this controller last asked for (a fake window never echoes it). */
   private pendingMode: WindowMode | null = null;
   /**
@@ -325,6 +326,7 @@ export class WindowController {
    * the window was told. Every window keeps its own change-only memory.
    */
   syncTitle(grid: TitleGrid): boolean {
+    if (this.disposed) return false;
     const update = Windowing.updateTitle(this.windowId, {
       blocks: grid.cells.map((cell) => ({
         id: cell.id,
@@ -345,6 +347,7 @@ export class WindowController {
 
   /** Turns the video's name in the title on or off (the `View` menu). */
   setVideoTitleEnabled(enabled: boolean): boolean {
+    if (this.disposed) return false;
     const update = Windowing.setVideoTitleEnabled(this.windowId, enabled);
     if (update === null) {
       return false;
@@ -394,6 +397,7 @@ export class WindowController {
 
   /** Turns `playlist/pause_minimized` on or off for this window. */
   setPauseMinimized(enabled: boolean): void {
+    if (this.disposed) return;
     Windowing.setPauseMinimized(this.windowId, enabled);
   }
 
@@ -409,6 +413,7 @@ export class WindowController {
    * Call it on every cell open and close, and with `[]` when the grid is empty.
    */
   setWindowSessions(sessionIds: readonly string[]): void {
+    if (this.disposed) return;
     this.windowSessions = [...sessionIds];
     Windowing.setWindowSessions(this.windowId, this.windowSessions);
   }
@@ -427,6 +432,7 @@ export class WindowController {
    * reads (review N6).
    */
   setAway(away: boolean): MinimizeOutcome {
+    if (this.disposed) return { paused: [], resumed: [], away: false, enabled: false };
     this.inputs.windowAway = away;
     this.setAwaySignal(away);
     void this.refreshCursor();
@@ -449,6 +455,7 @@ export class WindowController {
    * windowed mode it left, exactly as the toggle does.
    */
   onModeChange(event: { mode: WindowMode; minimized: boolean }): MinimizeOutcome {
+    if (this.disposed) return { paused: [], resumed: [], away: false, enabled: false };
     const note = this.pendingFullscreen;
     if (event.mode === "fullScreen") {
       if (note !== null && note.expected === "fullScreen") {
@@ -489,11 +496,13 @@ export class WindowController {
    * resume, and stays paused when the window comes back.
    */
   noteManualPause(cellId: string): void {
+    if (this.disposed) return;
     Windowing.noteManualPause(this.windowId, cellId);
   }
 
   /** Forgets what was auto-paused (the media keys' `forget_minimize_pause`). */
   forgetMinimizePause(): void {
+    if (this.disposed) return;
     Windowing.forgetMinimizePause(this.windowId);
   }
 
@@ -509,6 +518,7 @@ export class WindowController {
    * Answers the resulting `visible` value.
    */
   setCellVisible(cellId: string, visibleInLayout: boolean): boolean {
+    if (this.disposed) return this.cellVisible(cellId);
     const current = this.visibility();
     this.visibility.set({
       away: current.away,
@@ -789,9 +799,17 @@ export class WindowController {
    * cannot await can call it safely after `shutdown()` has run (review N4).
    * The power assertion and the cursor are process-wide and stay.
    */
+  isDisposed(): boolean {
+    return this.disposed;
+  }
+
   dispose(): void {
     this.disposed = true;
     this.clearTimers();
+    if (this.forgottenWindow) {
+      return;
+    }
+    this.forgottenWindow = true;
     this.windowSessions = [];
     Windowing.forgetWindow(this.windowId);
   }

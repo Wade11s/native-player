@@ -384,7 +384,11 @@ impl Windowing {
 
     /// The plain title the window should show right now.
     pub fn display_title(window_id: String) -> String {
-        state().window(&window_id).title.display_title()
+        let st = state();
+        match st.windows.get(&window_id) {
+            Some(window) => window.title.display_title(),
+            None => WindowState::new(&st.app_name).title.display_title(),
+        }
     }
 
     /// Forgets one window's per-window state (its window closed, review N4):
@@ -534,6 +538,14 @@ impl Windowing {
     /// N3). Replaces the set; an empty list means the window owns none. The
     /// `pause_minimized` reducer only ever sees these sessions.
     pub fn set_window_sessions(window_id: String, session_ids: Vec<String>) {
+        // An empty report for a window the bridge does not hold must never
+        // auto-vivify a forgotten window's map entry (review R3-M1 round 4).
+        if session_ids.is_empty() {
+            let st = state();
+            if !st.windows.contains_key(&window_id) {
+                return;
+            }
+        }
         let playing_count = playing_sessions();
         let mut st = state();
         st.window(&window_id).owned_sessions = session_ids.into_iter().collect();
@@ -874,5 +886,29 @@ mod tests {
             !session_playbacks_of(&[]).iter().any(|session| session.playing),
             "no sessions, no playing count"
         );
+    }
+
+    #[test]
+    fn a_forgotten_window_is_not_resurrected_by_empty_sessions_or_reads() {
+        let id = "r5-resurrect-isolation-window".to_owned();
+        Windowing::forget_window(id.clone());
+
+        Windowing::set_window_sessions(id.clone(), vec![]);
+        assert!(
+            !Windowing::window_ids().contains(&id),
+            "empty set_window_sessions must not auto-vivify a forgotten window"
+        );
+
+        let _title = Windowing::display_title(id.clone());
+        assert!(!Windowing::window_ids().contains(&id));
+
+        Windowing::set_window_sessions(id.clone(), vec!["s-real".to_owned()]);
+        assert!(Windowing::window_ids().contains(&id));
+        Windowing::set_window_sessions(id.clone(), vec![]);
+        assert!(Windowing::window_ids().contains(&id));
+
+        Windowing::forget_window(id.clone());
+        Windowing::set_window_sessions(id.clone(), vec![]);
+        assert!(!Windowing::window_ids().contains(&id));
     }
 }

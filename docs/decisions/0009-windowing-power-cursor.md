@@ -242,7 +242,7 @@
      keep `all_windows_away` true from the grave). The bridge unit test pins
      the aggregate rule **and the mode each step computes**: two windows in
      sight → not away, `screen`; one away → not away, `screen`; only the away
-     one left → away, `sleep`; none left → not away, `none`.
+     one left → away, `sleep`; none left → not away; `screen` if videos are still playing, `none` if no videos are playing.
 8. **`pause_minimized` pauses only what plays and resumes only what it
    paused.** Upstream's `_update_away` records `video_blocks.unpaused`, pauses
    everything and replays the recorded ones on return

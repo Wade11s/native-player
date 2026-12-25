@@ -50,6 +50,7 @@ import {
   type TitleGrid,
   WindowController,
 } from "./index";
+import type { WindowMode } from "nsh/desktop";
 
 /**
  * The real per-cell video surface (`player-core`'s renderer, ADR 0001): the
@@ -303,6 +304,7 @@ function Section(props: { heading: string; children?: JSX.Element }) {
 }
 
 function Preview() {
+  previewDisposed = false;
   // A window that closes or unmounts **without** the app quitting forgets its
   // per-window state here (review R3-M1): the bridge's title memory, the
   // `pause_minimized` reducer, the cells and the owned sessions go with the
@@ -331,6 +333,28 @@ function Preview() {
           }}
         >
           <Text>Normalize</Text>
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          accessibilityLabel="Re-check window in bridge"
+          testID="preview-recheck-bridge"
+          onPress={() => reCheckWindowInBridge()}
+        >
+          <Text>Re-check window in bridge</Text>
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          accessibilityLabel="Simulate late window mode event"
+          testID="preview-late-mode-event"
+          onPress={() => {
+            handleWindowModeChange({ mode: "normal", minimized: true });
+          }}
+        >
+          <Text>Simulate late window mode event</Text>
         </Button>
         <Text testID="preview-cleanup" class="text-xs text-muted-foreground">
           {cleanupState()}
@@ -818,6 +842,11 @@ function Preview() {
  * (review N5).
  */
 async function normalize(): Promise<void> {
+  if (previewDisposed) {
+    windowInBridge.set(Windowing.windowIds().includes(WINDOW_ID));
+    cleanupState.set(cleanupLine());
+    return;
+  }
   if (controller === null) {
     return;
   }
@@ -877,7 +906,29 @@ function cleanupLine(): string {
  * last read-out update, so the screen says `window in bridge: no` without
  * asking the bridge for the window it just forgot.
  */
+function reCheckWindowInBridge(): void {
+  windowInBridge.set(Windowing.windowIds().includes(WINDOW_ID));
+  cleanupState.set(cleanupLine());
+}
+
+function handleWindowModeChange(event: {
+  mode: WindowMode;
+  minimized: boolean;
+}): void {
+  if (previewDisposed || controller === null) {
+    reCheckWindowInBridge();
+    return;
+  }
+  controller.onModeChange(event);
+  refresh();
+}
+
 function disposePreviewWindow(): void {
+  if (previewDisposed) {
+    windowInBridge.set(Windowing.windowIds().includes(WINDOW_ID));
+    cleanupState.set(cleanupLine());
+    return;
+  }
   previewDisposed = true;
   controller?.dispose();
   windowInBridge.set(Windowing.windowIds().includes(WINDOW_ID));
@@ -948,6 +999,7 @@ mount(() => (
     id="main"
     defaultSize={{ width: 900, height: 760 }}
     ref={(windowRef) => {
+      previewDisposed = false;
       controller = new WindowController(windowRef, { windowId: WINDOW_ID });
       controllerReady.set(true);
       controller.setWindowSessions(ownedSessions);
@@ -956,11 +1008,11 @@ mount(() => (
       refreshRender();
     }}
     onFocusChange={(event) => {
-      void controller?.onFocusChange(event.focused).then(refresh);
+      if (previewDisposed || controller === null) return;
+      void controller.onFocusChange(event.focused).then(refresh);
     }}
     onModeChange={(event) => {
-      controller?.onModeChange(event);
-      refresh();
+      handleWindowModeChange(event);
     }}
   >
     <Scroll class="flex-1" contentClass="bg-background" testID="preview-scroll">

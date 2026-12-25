@@ -138,8 +138,8 @@ async function withPreview(body: (app: Preview) => Promise<void>): Promise<void>
 function cursorCounters(app: Preview): { hides: number; unhides: number } {
   const text = app.texts().find((entry) => entry.startsWith("Cursor:"));
   expect(text).toBeDefined();
-  const hides = /hide (\d+)/.exec(text ?? "");
-  const unhides = /unhide (\d+)/.exec(text ?? "");
+  const hides = /\bhide (\d+)/.exec(text ?? "");
+  const unhides = /\bunhide (\d+)/.exec(text ?? "");
   expect(hides).not.toBe(null);
   expect(unhides).not.toBe(null);
   return { hides: Number(hides?.[1] ?? 0), unhides: Number(unhides?.[1] ?? 0) };
@@ -288,6 +288,19 @@ test("closing the preview's sessions then normalizing keeps the proof they are g
       { timeout: 15_000 },
     );
     await press(app, "Normalize the window and the app");
+    await app.waitFor(
+      "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked 2 · in roster 0 · window in bridge no · power none/",
+      { timeout: 15_000 },
+    );
+
+    // Repeated cleanup and late window events after disposal must never
+    // re-register the window in live bridge windowIds() (review round 4 R3-M1).
+    await press(app, "Re-check window in bridge");
+    await press(app, "Simulate late window mode event");
+    await press(app, "Re-check window in bridge");
+    await press(app, "Normalize the window and the app");
+    await press(app, "Re-check window in bridge");
+    await app.waitFor("text:/window in bridge: no/", { timeout: 15_000 });
     await app.waitFor(
       "text:/cleanup: cursor visible · appkit visible · minimized no · owned sessions 0 · tracked 2 · in roster 0 · window in bridge no · power none/",
       { timeout: 15_000 },

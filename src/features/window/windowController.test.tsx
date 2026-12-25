@@ -654,3 +654,39 @@ test("a manual pause is recorded for the controller's window, not the cell", () 
   expect(controller.autoPausedSessions()).toEqual([]);
   controller.dispose();
 });
+
+test("a disposed controller never re-registers its window in the bridge", () => {
+  if (!moduleReachableFromTestFile()) {
+    return;
+  }
+  const windowId = "headless-dispose-no-resurrect";
+  Windowing.forgetWindow(windowId);
+  const fake = new FakeWindow("main");
+  const controller = new WindowController(fake, { windowId });
+  try {
+    controller.setWindowSessions(["s-owned"]);
+    controller.setPauseMinimized(true);
+    expect(Windowing.windowIds()).toContain(windowId);
+
+    controller.dispose();
+    expect(controller.isDisposed()).toBe(true);
+    expect(Windowing.windowIds()).not.toContain(windowId);
+
+    controller.setWindowSessions([]);
+    controller.setWindowSessions(["s-other"]);
+    controller.setPauseMinimized(false);
+    controller.setVideoTitleEnabled(false);
+    controller.syncTitle({ cells: [], singleMode: false, singleModeCellId: null, playlistPath: null, isModified: false });
+    controller.setAway(true);
+    controller.onModeChange({ mode: "normal", minimized: true });
+    controller.noteManualPause("cell-1");
+    controller.forgetMinimizePause();
+    controller.setCellVisible("cell-1", true);
+
+    controller.dispose();
+    expect(Windowing.windowIds()).not.toContain(windowId);
+    expect(Windowing.windowIds().filter((id) => id === windowId).length).toBe(0);
+  } finally {
+    Windowing.forgetWindow(windowId);
+  }
+});
