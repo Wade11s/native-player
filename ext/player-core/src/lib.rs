@@ -59,6 +59,12 @@ pub mod overlay;
 /// seek/rate/volume steps — pure Rust, behind the `ActionCommands` nshm.
 pub mod actions;
 
+/// Settings (P1.9, issue #15): the persisted app settings with atomic writes
+/// and corrupt-file recovery, the three-tier default precedence
+/// (`_PlaylistSettings` semantics), the recent lists and the `.gpls` document
+/// session — behind the `SettingsStore` and `PlaylistSettings` nshm modules.
+pub mod settings;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -90,6 +96,12 @@ fn native(registry: &mut Registry) {
     // The action registry (P1.7, issue #13): `ActionCommands` — the pure
     // predicates, active cell, keystroke classification and step helpers.
     registry.module::<actions::ActionCommands>();
+    // Settings (P1.9, issue #15): `SettingsStore` — one handle per data
+    // directory, atomic `settings.json` writes, recent lists, keymap
+    // overrides — and `PlaylistSettings` — opening/saving a `.gpls` with its
+    // playlist overrides and the three-tier resolution.
+    registry.module::<settings::SettingsStore>();
+    registry.module::<settings::PlaylistSettings>();
 }
 
 /// The crate's version, as the shell shows it.
