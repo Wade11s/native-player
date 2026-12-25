@@ -1,28 +1,43 @@
-// The tile drag-and-drop state machine (P1.4, issue #10), pure and testable.
+// The tile drag-and-drop rules (P1.4, issue #10), pure and testable.
 //
-// Upstream GridPlayer's rule, ported exactly (`drag_n_drop.py:188-203`): a
-// left press on a video is a drag candidate, nothing more; the drag starts
-// only once the pointer has moved **`QApplication.startDragDistance()`** —
-// Qt's default is 10 points — measured as a **Manhattan** length from the
-// press. Single Mode has no grid to rearrange, so a drag never starts there
-// (`drag_n_drop.py:186-187`). Holding Shift while dropping switches the drop
-// action (`gridplayer/utils/drag_n_drop.py:24-33`: with Insert the default,
-// Shift replaces; with Replace the default, Shift inserts) — Shift is the
-// upstream default `gesture:drop_switch` (`params/gestures.py:44`).
-//
-// The zones are the pure `utils/drop_zone.py` rule:
+// **What the shipped UI uses** (`GridSurface.tsx`): `hoverFor` (which zone the
+// pointer is on and what the drop would do), `commitOf` (the action JSON's
+// content), `resolvedReplace` (the insert/replace decision from the playlist
+// setting), `indicatorFor` (the overlay's mark), and `idleDragState` (the
+// overlay's resting state). The zones come from `zoneAt`, a documented port of
+// upstream's `utils/drop_zone.py` rule:
 //
 // - a Fixed grid splits the target into a middle (a quarter in from every
 //   edge) and four bands, the nearest edge winning;
 // - every Auto mode splits one axis into thirds, before / on / after;
-//   Rows First across the width, Columns First down the height.
+//   Rows First across the width, Columns First down the height;
+// - a target with no size, or a point outside it, is `"none"` — exactly what
+//   Rust's `zone_at` answers.
 //
-// `zoneAt` is a small, documented port; `GridLayout.test.tsx` compares it to
-// the Rust `GridEngine.zoneAt` for a table of points so the two cannot drift.
+// `GridLayout.test.tsx` compares `zoneAt` to the Rust `GridEngine.zoneAt` for a
+// table of points (including degenerate sizes) so the two cannot drift.
 //
-// Nothing here reads a signal or touches the host: the controller takes
-// points, a hit-test result and modifiers in, and returns state and the
-// action to commit out.
+// **`press`/`move`/`release`/`cancel` are a reference state machine, not the
+// shipped gesture.** They port upstream GridPlayer's own pointer rule
+// (`drag_n_drop.py:188-203`): a left press is a candidate, and the drag starts
+// once the pointer has moved `QApplication.startDragDistance()` — Qt's default
+// 10 points, Manhattan. The app cannot run that rule: NSH 0.10.1 delivers no
+// `onMouseMove` while a mouse button is held, so the shipped gesture is NSH's
+// own platform drag, which starts at **4 points** (recorded in ADR 0007). The
+// reference machine is kept because it documents upstream's threshold and the
+// reducer's contract (press → dragging → commit/cancel), and it is tested for
+// parity with that rule; the UI never calls it.
+//
+// Shift (`gridplayer/utils/drag_n_drop.py:24-33`: with Insert the default,
+// Shift replaces; with Replace the default, Shift inserts — the upstream
+// `gesture:drop_switch` at `params/gestures.py:44`) is likewise the reference
+// machine's modifier; NSH drag events carry no modifiers, so the shipped path
+// takes the playlist's `drop_action_internal` and `resolvedReplace` is called
+// without Shift held.
+//
+// Nothing here reads a signal or touches the host: the functions take points,
+// a hit-test result, keys and options in, and return state and the action to
+// commit out.
 
 /** Qt's default `startDragDistance`, in points (the drag start threshold). */
 export const DRAG_START_DISTANCE = 10;
@@ -232,13 +247,16 @@ export function cancel(): DragState {
   return idleDragState();
 }
 
-/** What a drop on `hit` would do (upstream `zone_at` + `drop_is_replace`). */
+/** What a drop on `hit` would do (upstream `zone_at` + `drop_is_replace`), or
+ * `null` when the target cannot take it (no size, or the point outside it:
+ * `zoneAt`'s `"none"`), which the overlay draws as no hover and a release
+ * commits as nothing. */
 export function hoverFor(
   hit: DragHit,
   srcId: string,
   options: DragOptions,
   modifiers: DropModifiers,
-): DropHover {
+): DropHover | null {
   const zone = zoneAt(
     hit.local.x,
     hit.local.y,
@@ -246,6 +264,7 @@ export function hoverFor(
     hit.height,
     options.gridMode,
   );
+  if (zone === "none") return null;
   const isReplace = resolvedReplace(zone, modifiers, options.dropAction);
   return {
     slotKey: hit.slotKey,
@@ -273,15 +292,27 @@ export function resolvedReplace(
 }
 
 /** The drop zone of a point inside a block, ported from upstream
- * `utils/drop_zone.py`. */
+ * `utils/drop_zone.py` — and from our Rust `zone_at`, which adds the
+ * degenerate cases: a block with no size, or a point outside it, is `"none"`
+ * (a target that cannot take a drop), exactly as `GridEngine.zoneAt` reports
+ * it. Both bounds are inclusive, as Rust's `0.0..=width` is. */
 export function zoneAt(
   x: number,
   y: number,
   width: number,
   height: number,
   gridMode: string,
-): DropZoneName {
-  if (width <= 0 || height <= 0) return "center";
+): DropZoneName | "none" {
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height)
+  ) {
+    return "none";
+  }
+  if (width <= 0 || height <= 0) return "none";
+  if (x < 0 || x > width || y < 0 || y > height) return "none";
   if (gridMode === "fixed") {
     return zoneAtFixed(x, y, width, height);
   }

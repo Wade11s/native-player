@@ -43,9 +43,10 @@
    **not** deliver `onMouseMove` while a mouse button is held (verified with a
    probe on the native host: the surface hears nothing between a press and its
    release), so a hand-written pointer state machine cannot see a drag. The
-   pure state machine in `src/features/grid/dragController.ts` documents
-   upstream's rule and is used for the click/double-click path, hover zones and
-   the insert/replace decision.
+   pure rules in `src/features/grid/dragController.ts` supply the hover zones,
+   the insert/replace decision and the drop indicator (and keep a reference
+   state machine that ports upstream's 10 pt press/move threshold, tested for
+   parity but not driven by the UI: the shipped drag is the platform's).
 6. **Dividers are focusable adjusters.** Their hit target is 8 pt thick,
    centred on the line (`DIVIDER_HIT_THICKNESS`), the pointer takes a line
    within 4 pt of it (upstream `LINE_REACH`), and a focused divider moves with
@@ -68,6 +69,42 @@
    stay in `video_order` with a `fixed_grid_overflow` notice, instead of being
    closed as upstream does after a confirmation dialog there is no place for
    yet. Going back to an Auto mode shows them again.
+11. **External input is clamped and refused, never trusted.** A `.gpls` grid
+   state is a file the user (or anything that can write one) controls, and
+   `GridEngine.create`/`apply` are public boundaries whose contract is "an
+   answer, not a throw":
+   - **Dimensions and spans** are clamped at the parse boundary: `rows`/`cols`
+     to `1..=64` (`MAX_GRID_DIMENSION`; the Fixed grid's passes iterate
+     `rows × cols` places), the Auto `size` to `0..=1000` (upstream's spinbox
+     bound), and each cell's start to the grid with its span cut to the places
+     left — the same rule `GridLayout::resize` uses, so
+     `row + rowspan <= rows` and `col + colspan <= cols` hold for every cell
+     the layout ever sees. A `1e30`, a negative or a fractional number is
+     clamped rather than cast (`1e30 as usize` would saturate), and a cell whose
+     start lands outside the grid is dropped. A hostile
+     `{"rows":100000,"cols":100000}` with a `rowspan` of `1000000` therefore
+     answers its first snapshot in microseconds, not minutes
+     (`tests/layout_state.rs::a_hostile_grid_state_is_clamped_at_the_parse_boundary`).
+   - **Known fields are type-checked.** A `grid_state` whose `mode` is not a
+     string, whose `rows` is not a number, or whose `cells` is not an array of
+     objects is a malformed file (upstream's pydantic model rejects it too), not
+     a value to ignore.
+   - **Action indices are bounded.** A divider drag names a line of the grid's
+     own sets (an internal `index`, an `own` row that has a line set;
+     `GridLines` keeps its own lookups defensive too) and `setLineWeights`
+     names a row `< 64`; a drop's exact slot must be inside the largest grid.
+     Anything outside answers `{"error": …}` and leaves the layout exactly as it
+     was — the same for `usize::MAX`, which must not reach `line + 1` or
+     `row + 1`.
+   - **An unreadable grid state is preserved, not replaced.** When the JSON is
+     malformed or the schema is wrong, the layout opens on the defaults **and
+     keeps the original text**: the snapshot carries a `grid_state_parse_error`
+     notice, and `stateJson`/`gridStateJson` hand the text back byte for byte,
+     so a save never writes this build's defaults over the user's file. The
+     first explicit layout edit that succeeds (a mode, a fixed size, a weight, a
+     drop, Single Mode — but not the container/shape/video-set calls the app
+     sends while mounting) clears it and serializes the edited layout. A refused
+     action clears nothing.
 
 ## Upstream constants and defaults captured
 
@@ -86,7 +123,7 @@
 | Strip share limits, tiles per line | `strip.py` `STRIP_MOST = 0.4`, `STRIP_LEAST = 0.05`, `STRIP_PER_LINE = 4` | `strip::STRIP_MOST`, `STRIP_LEAST`, `STRIP_PER_LINE` |
 | Default picture shape | `flow_layout.py` `DEFAULT_SHAPE = 16 / 9` | `flow::DEFAULT_SHAPE` |
 | Auto line-size switch margin | `SWITCH_GAIN = 1.08` | `flow::SWITCH_GAIN` |
-| Drag start distance | `drag_n_drop.py:197-203` `QApplication.startDragDistance()` (Qt default 10 pt, Manhattan) | `dragController::DRAG_START_DISTANCE` (the platform drag NSH provides starts at 4 pt — see below) |
+| Drag start distance | `drag_n_drop.py:197-203` `QApplication.startDragDistance()` (Qt default 10 pt, Manhattan) | `dragController::DRAG_START_DISTANCE` — the reference machine's threshold; the shipped platform drag NSH provides starts at 4 pt (see decision 5) |
 | Drop switch modifier | `params/gestures.py:44` Hold Shift | `dragController::resolvedReplace` (pointer path); NSH drag events carry no modifiers, so the shipped path uses `drop_action_internal` |
 | Grid size step | `grid.py:1100-1117` spinbox `0..1000`, `0` is Auto | `increaseGridSize`/`decreaseGridSize` step by one, from Auto starting at the chosen line size, back to Auto below one |
 | Strip geometry | `strip.py` `strip_layout`, `_share`, `_line_count`, `_box` | `strip::strip_layout` (all 60 oracle cases) |

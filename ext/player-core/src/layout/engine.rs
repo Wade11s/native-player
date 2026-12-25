@@ -51,9 +51,20 @@ impl GridEngine {
     /// Create a layout, from a `.gpls` `grid_state` JSON object when given
     /// (`null` for a fresh one), with settings overrides as JSON
     /// (`{"gridLineSnap":true,…}`). Returns the handle.
+    ///
+    /// A grid state that cannot be read does not silently become the defaults:
+    /// the layout opens on them **and remembers the original text**, so the
+    /// snapshot carries a `gridStateParseError` notice and `stateJson` hands the
+    /// text back byte for byte until the user edits the layout (see
+    /// [`LayoutState::with_load_error`]).
     pub fn create(grid_state_json: Option<String>, settings_json: Option<String>) -> String {
-        let mut state =
-            LayoutState::from_grid_state_json(grid_state_json.as_deref()).unwrap_or_default();
+        let mut state = match LayoutState::from_grid_state_json(grid_state_json.as_deref()) {
+            Ok(state) => state,
+            Err(error) => {
+                let raw = grid_state_json.unwrap_or_default();
+                LayoutState::with_load_error(raw, error)
+            }
+        };
         if let Some(settings) = settings_json.as_deref() {
             let action = LayoutAction::SetSettings {
                 settings_json: settings.to_owned(),
@@ -234,5 +245,183 @@ mod tests {
         assert_eq!(defaults["gridLineSnap"], true);
         assert_eq!(defaults["dropActionInternal"], "insert");
         assert_eq!(defaults["singleModeStrip"], "off");
+    }
+
+    /// A malformed grid state must not be overwritten by this build's
+    /// defaults: it is preserved byte for byte, announced, and only dropped by
+    /// an explicit layout edit that succeeds.
+    #[test]
+    fn a_grid_state_that_cannot_be_read_is_preserved_and_announced() {
+        for (raw, expected) in [
+            ("{{{ not json".to_owned(), "grid state:"),
+            ("[]".to_owned(), "not an object"),
+            (r#"{"mode":5}"#.to_owned(), "'mode' is not a string"),
+            (r#"{"rows":"many"}"#.to_owned(), "'rows' is not a number"),
+        ] {
+            let handle = GridEngine::create(Some(raw.clone()), None);
+            let snapshot: serde_json::Value =
+                serde_json::from_str(&GridEngine::snapshot(handle.clone())).unwrap();
+            assert_eq!(snapshot["mode"], "auto_rows");
+            let notices = snapshot["notices"].as_array().unwrap();
+            let notice = notices
+                .iter()
+                .find(|notice| notice["code"] == "grid_state_parse_error")
+                .unwrap_or_else(|| panic!("{raw}: no parse-error notice"));
+            assert!(
+                notice["message"].as_str().unwrap().contains(expected),
+                "{raw}: notice {:?} does not say {expected}",
+                notice["message"]
+            );
+
+            // Saved back byte for byte, however often the snapshot is read.
+            GridEngine::snapshot(handle.clone());
+            assert_eq!(GridEngine::state_json(handle.clone()), raw);
+
+            // A refused action keeps it...
+            let refused: serde_json::Value = serde_json::from_str(&GridEngine::apply(
+                handle.clone(),
+                r#"{"type":"setStripMode","mode":"nonsense"}"#.to_owned(),
+            ))
+            .unwrap();
+            assert!(refused["error"].is_string());
+            assert_eq!(GridEngine::state_json(handle.clone()), raw);
+
+            // ...and the first layout edit that succeeds drops it.
+            let applied: serde_json::Value = serde_json::from_str(&GridEngine::apply(
+                handle.clone(),
+                r#"{"type":"setMode","mode":"auto_cols"}"#.to_owned(),
+            ))
+            .unwrap();
+            assert_eq!(applied["changed"], true);
+            assert!(applied["snapshot"]["notices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|notice| notice["code"] != "grid_state_parse_error"));
+            let saved: serde_json::Value =
+                serde_json::from_str(&GridEngine::state_json(handle.clone())).unwrap();
+            assert_eq!(saved["mode"], "auto_cols");
+            GridEngine::destroy(handle);
+        }
+    }
+
+    /// A fresh layout reads and writes its grid state; nothing is preserved.
+    #[test]
+    fn a_fresh_layout_is_not_a_preserved_one() {
+        let handle = GridEngine::create(None, None);
+        let state: serde_json::Value =
+            serde_json::from_str(&GridEngine::state_json(handle.clone())).unwrap();
+        assert_eq!(state["mode"], "auto_rows");
+        assert_eq!(state["rows"], 3);
+        GridEngine::destroy(handle);
+    }
+
+    /// An out-of-range divider index (or an own row that has no line set) is a
+    /// typed refusal, not a panic, and leaves the layout as it was.
+    #[test]
+    fn an_out_of_range_divider_index_answers_an_error() {
+        let handle = GridEngine::create(None, None);
+        let set_up: serde_json::Value = serde_json::from_str(&GridEngine::apply(
+            handle.clone(),
+            r#"{"type":"setVideos","videoIds":["a","b","c","d"]}"#.to_owned(),
+        ))
+        .unwrap();
+        let before = serde_json::to_string(&set_up["snapshot"]).unwrap();
+
+        for action in [
+            r#"{"type":"startDividerDrag","isColumn":true,"index":999,"own":null}"#,
+            r#"{"type":"startDividerDrag","isColumn":true,"index":1,"own":null}"#,
+            r#"{"type":"startDividerDrag","isColumn":false,"index":1,"own":999}"#,
+            r#"{"type":"startDividerDrag","isColumn":true,"index":0,"own":0}"#,
+        ] {
+            let answer: serde_json::Value =
+                serde_json::from_str(&GridEngine::apply(handle.clone(), action.to_owned()))
+                    .unwrap();
+            assert!(
+                answer["error"].as_str().unwrap().contains("no such divider line"),
+                "{action}: {answer}"
+            );
+            let snapshot: serde_json::Value =
+                serde_json::from_str(&GridEngine::snapshot(handle.clone())).unwrap();
+            assert_eq!(
+                serde_json::to_string(&snapshot).unwrap(),
+                before,
+                "{action}: a refused action changes nothing"
+            );
+        }
+        // The grid's own divider still starts a drag.
+        let valid: serde_json::Value = serde_json::from_str(&GridEngine::apply(
+            handle.clone(),
+            r#"{"type":"startDividerDrag","isColumn":true,"index":0,"own":null}"#.to_owned(),
+        ))
+        .unwrap();
+        assert!(valid["error"].is_null(), "{valid}");
+        let moved: serde_json::Value = serde_json::from_str(&GridEngine::apply(
+            handle.clone(),
+            r#"{"type":"moveDivider","positionPx":200.0,"isSnapping":false}"#.to_owned(),
+        ))
+        .unwrap();
+        assert_eq!(moved["changed"], true, "{moved}");
+        GridEngine::destroy(handle);
+    }
+
+    /// A line index past the largest grid is a typed refusal before
+    /// `Weights::with_line` can allocate anything.
+    #[test]
+    fn an_enormous_line_weight_index_answers_an_error() {
+        let handle = GridEngine::create(None, None);
+        for line in [
+            "-1",
+            "1000000000",
+            "18446744073709551615",
+        ] {
+            let action =
+                format!(r#"{{"type":"setLineWeights","line":{line},"weights":[1.0]}}"#);
+            let answer: serde_json::Value =
+                serde_json::from_str(&GridEngine::apply(handle.clone(), action.clone())).unwrap();
+            assert!(answer["error"].is_string(), "{action}: {answer}");
+            assert!(
+                answer["snapshot"].is_null(),
+                "{action}: a refused action writes no snapshot"
+            );
+        }
+        // A line the layout can draw still works.
+        let applied: serde_json::Value = serde_json::from_str(&GridEngine::apply(
+            handle.clone(),
+            r#"{"type":"setLineWeights","line":0,"weights":[1.0,3.0]}"#.to_owned(),
+        ))
+        .unwrap();
+        assert!(applied["error"].is_null(), "{applied}");
+        let state: serde_json::Value =
+            serde_json::from_str(&GridEngine::state_json(handle.clone())).unwrap();
+        assert_eq!(state["line_weights"], serde_json::json!([[1.0, 3.0]]));
+        GridEngine::destroy(handle);
+    }
+
+    /// An exact slot outside the largest grid is a typed refusal: no drop, no
+    /// panic, no state change.
+    #[test]
+    fn an_out_of_grid_slot_drop_answers_an_error() {
+        let handle = GridEngine::create(None, None);
+        let _ = GridEngine::apply(
+            handle.clone(),
+            r#"{"type":"setVideos","videoIds":["a","b"]}"#.to_owned(),
+        );
+        let before = GridEngine::state_json(handle.clone());
+        for action in [
+            r#"{"type":"dropTile","srcId":"a","dstId":null,"row":999,"col":0,"zone":"center"}"#,
+            r#"{"type":"dropTile","srcId":"a","dstId":null,"row":0,"col":18446744073709551615,"zone":"center"}"#,
+            r#"{"type":"dropFiles","videoIds":["c"],"row":999,"col":999,"zone":"center"}"#,
+        ] {
+            let answer: serde_json::Value =
+                serde_json::from_str(&GridEngine::apply(handle.clone(), action.to_owned()))
+                    .unwrap();
+            assert!(
+                answer["error"].as_str().unwrap().contains("no such grid cell"),
+                "{action}: {answer}"
+            );
+            assert_eq!(GridEngine::state_json(handle.clone()), before, "{action}");
+        }
+        GridEngine::destroy(handle);
     }
 }

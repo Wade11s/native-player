@@ -98,8 +98,14 @@ export const gridDragView = drag;
 /** Which divider the pointer is over (for the hover highlight). */
 const hoveredDivider = signal<string | null>(null);
 
-/** The divider being dragged, if any: its geometry stays in Rust. */
-let dividerDrag: { label: string; isStrip: boolean; isColumn: boolean } | null = null;
+/** The divider being dragged, if any: its geometry stays in Rust. A signal,
+ * not a plain module variable, so the active highlight re-renders when a drag
+ * starts or ends even if Rust refused the action (and wrote no snapshot). */
+const dividerDrag = signal<{
+  label: string;
+  isStrip: boolean;
+  isColumn: boolean;
+} | null>(null);
 
 function isGridDragValue(value: unknown): value is GridDragValue {
   if (typeof value !== "object" || value === null) return false;
@@ -197,8 +203,9 @@ function onTileDrop(x: number, y: number): void {
 
 function startDividerDrag(divider: GridDividerView): void {
   const isStrip = divider.label.startsWith("strip-divider");
-  if (dividerDrag !== null && dividerDrag.label === divider.label) return;
-  if (dividerDrag !== null) {
+  const current = dividerDrag();
+  if (current !== null && current.label === divider.label) return;
+  if (current !== null) {
     cancelDividerDrag();
   }
   applyGridAction(
@@ -211,29 +218,32 @@ function startDividerDrag(divider: GridDividerView): void {
           own: divider.own,
         },
   );
-  dividerDrag = { label: divider.label, isStrip, isColumn: divider.isColumn };
+  dividerDrag.set({ label: divider.label, isStrip, isColumn: divider.isColumn });
 }
 
 function moveDividerTo(position: number): void {
-  if (dividerDrag === null) return;
+  const current = dividerDrag();
+  if (current === null) return;
   applyGridAction(
-    dividerDrag.isStrip
+    current.isStrip
       ? { type: "moveStripDivider", positionPx: position, isSnapping: true }
       : { type: "moveDivider", positionPx: position, isSnapping: true },
   );
 }
 
 function endDividerDrag(): void {
-  if (dividerDrag === null) return;
-  applyGridAction(dividerDrag.isStrip ? { type: "endStripDrag" } : { type: "endDividerDrag" });
-  dividerDrag = null;
+  const current = dividerDrag();
+  if (current === null) return;
+  applyGridAction(current.isStrip ? { type: "endStripDrag" } : { type: "endDividerDrag" });
+  dividerDrag.set(null);
 }
 
 /** Escape, or a drag that left: the weights go back to what they were. */
 export function cancelDividerDrag(): void {
-  if (dividerDrag === null) return;
-  applyGridAction(dividerDrag.isStrip ? { type: "cancelStripDrag" } : { type: "cancelDividerDrag" });
-  dividerDrag = null;
+  const current = dividerDrag();
+  if (current === null) return;
+  applyGridAction(current.isStrip ? { type: "cancelStripDrag" } : { type: "cancelDividerDrag" });
+  dividerDrag.set(null);
 }
 
 /** Anything still being dragged goes back where it was. */
@@ -295,7 +305,7 @@ function onSurfaceDrop(value: unknown, x: number, y: number): void {
     onTileDrop(x, y);
     return;
   }
-  if (dividerDrag !== null && dividerFromValue(value) !== null) {
+  if (dividerDrag() !== null && dividerFromValue(value) !== null) {
     moveDividerTo(value.isColumn ? x : y);
     endDividerDrag();
   }
@@ -526,7 +536,7 @@ export function GridSurface(props: GridSurfaceProps) {
             style={dividerStyle(
               divider(),
               hoveredDivider() === divider().label ||
-                dividerDrag?.label === divider().label,
+                dividerDrag()?.label === divider().label,
             )}
             dragValue={dividerDragValue(divider())}
             onMouseEnter={() => hoveredDivider.set(divider().label)}

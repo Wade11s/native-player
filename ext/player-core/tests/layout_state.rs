@@ -8,10 +8,13 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Instant;
 
 use player_core::layout::boxes::{Box, Weights, box_rect, grid_box};
 use player_core::layout::grid::GridCell;
-use player_core::layout::state::{LayoutAction, LayoutState};
+use player_core::layout::state::{
+    LayoutAction, LayoutState, MAX_GRID_DIMENSION, MAX_GRID_SIZE,
+};
 use player_core::playlist::parse_playlist_text;
 
 /// Tiny files the codec's `FilePath` validation finds (as on CI, where no
@@ -182,4 +185,192 @@ fn single_mode_with_a_fixed_strip_holds_the_big_videos_place() {
     state.apply(&LayoutAction::ExitSingleMode).unwrap();
     assert!(!state.snapshot().single_mode.active);
     assert_eq!(state.snapshot().cells.len(), 3);
+}
+
+/// A hand-edited or hostile `.gpls` must not be able to make the layout iterate
+/// an enormous grid: the parse boundary clamps dimensions, spans and cell
+/// starts, so every cell keeps `row + rowspan <= rows` and
+/// `col + colspan <= cols` and a snapshot answers at once.
+#[test]
+fn a_hostile_grid_state_is_clamped_at_the_parse_boundary() {
+    // `1e30` for a span/dimension, `-5` for a start, `100000` for the grid:
+    // each is a value a file can carry and the layout must not act on.
+    let hostile = r#"{
+        "mode": "fixed",
+        "rows": 100000,
+        "cols": 100000,
+        "preallocate": true,
+        "cells": [
+            {"video_id": "a", "row": 0, "col": 0, "rowspan": 1000000, "colspan": 1000000},
+            {"video_id": "b", "row": -5, "col": -5, "rowspan": -5, "colspan": 0},
+            {"video_id": "c", "row": 1e30, "col": 1e30, "rowspan": 1e30, "colspan": 1e30},
+            {"video_id": "d", "row": 63, "col": 63, "rowspan": 2, "colspan": 2}
+        ],
+        "video_order": ["a", "b", "c", "d"]
+    }"#;
+
+    let state = LayoutState::from_grid_state_json(Some(hostile)).expect("the file still opens");
+    assert_eq!(state.rows, MAX_GRID_DIMENSION);
+    assert_eq!(state.cols, MAX_GRID_DIMENSION);
+
+    let start = Instant::now();
+    let snapshot = state.snapshot();
+    // A 100 000 x 100 000 grid takes minutes; a clamped one is microseconds.
+    // The bound is generous so a loaded CI machine cannot make this flap.
+    assert!(
+        start.elapsed().as_secs() < 2,
+        "the snapshot took {:?}",
+        start.elapsed()
+    );
+    assert_eq!(state.rows, snapshot.rows);
+    assert!(snapshot.rows <= MAX_GRID_DIMENSION);
+    assert!(snapshot.cols <= MAX_GRID_DIMENSION);
+    for cell in &snapshot.cells {
+        assert!(cell.row < MAX_GRID_DIMENSION, "{cell:?}");
+        assert!(cell.col < MAX_GRID_DIMENSION, "{cell:?}");
+        assert!(cell.rowspan >= 1 && cell.colspan >= 1, "{cell:?}");
+        assert!(cell.row + cell.rowspan <= MAX_GRID_DIMENSION, "{cell:?}");
+        assert!(cell.col + cell.colspan <= MAX_GRID_DIMENSION, "{cell:?}");
+        assert!(cell.rect.w >= 0 && cell.rect.h >= 0, "{cell:?}");
+    }
+    // The four videos are still there, cut to the grid as `resize` would cut
+    // them: the huge span takes the rest of the grid from its start.
+    let a = snapshot
+        .cells
+        .iter()
+        .find(|cell| cell.video_id.as_deref() == Some("a"))
+        .expect("the first cell survives");
+    assert_eq!((a.rowspan, a.colspan), (64, 64));
+    let d = snapshot
+        .cells
+        .iter()
+        .find(|cell| cell.video_id.as_deref() == Some("d"))
+        .expect("the last cell survives");
+    assert_eq!((d.row, d.col, d.rowspan, d.colspan), (63, 63, 1, 1));
+
+    // The same file re-saves inside the bounds, never with the hostile values.
+    let saved: serde_json::Value =
+        serde_json::from_str(&state.to_grid_state_json()).expect("valid JSON");
+    assert_eq!(saved["rows"], 64);
+    assert_eq!(saved["cols"], 64);
+}
+
+/// A `.gpls` span bigger than the grid is cut exactly as `GridLayout::resize`
+/// cuts it, so the invariant holds for every cell the layout sees.
+#[test]
+fn an_oversized_cell_span_is_cut_to_the_grid() {
+    let state = LayoutState::from_grid_state_json(Some(
+        r#"{"mode":"fixed","rows":2,"cols":2,"cells":[{"video_id":"a","row":1,"col":1,"rowspan":9,"colspan":9}]}"#,
+    ))
+    .unwrap();
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.cells.len(), 1);
+    let cell = &snapshot.cells[0];
+    assert_eq!((cell.row, cell.col, cell.rowspan, cell.colspan), (1, 1, 1, 1));
+}
+
+/// An action carrying an index that is not a divider, a row or a cell answers a
+/// typed error and leaves the state exactly as it was: `apply` is a public
+/// boundary, so a stale or hostile action must never panic.
+#[test]
+fn out_of_range_action_indices_are_refused_without_panicking() {
+    let mut state = LayoutState::new();
+    state.apply(&LayoutAction::SetVideos {
+        video_ids: vec!["a".into(), "b".into(), "c".into(), "d".into()],
+    })
+    .unwrap();
+    let before = state.to_grid_state_json();
+
+    for action in [
+        LayoutAction::StartDividerDrag {
+            is_column: true,
+            index: 999,
+            own: None,
+        },
+        LayoutAction::StartDividerDrag {
+            is_column: true,
+            index: usize::MAX,
+            own: None,
+        },
+        LayoutAction::StartDividerDrag {
+            is_column: false,
+            index: 1,
+            own: Some(999),
+        },
+        LayoutAction::SetLineWeights {
+            line: 1_000_000_000,
+            weights: vec![1.0],
+        },
+        LayoutAction::SetLineWeights {
+            line: usize::MAX,
+            weights: vec![1.0],
+        },
+        LayoutAction::DropTile {
+            src_id: "a".into(),
+            dst_id: None,
+            row: Some(999),
+            col: Some(0),
+            zone: Some("center".into()),
+            is_replace: None,
+        },
+        LayoutAction::DropFiles {
+            video_ids: vec!["new".into()],
+            dst_id: None,
+            row: Some(0),
+            col: Some(999),
+            zone: Some("center".into()),
+        },
+    ] {
+        let answer = state.apply(&action);
+        assert!(answer.is_err(), "{action:?} must be refused");
+        assert_eq!(
+            state.to_grid_state_json(),
+            before,
+            "{action:?}: a refused action changes nothing"
+        );
+    }
+
+    // A line the layout can draw still sets its weights.
+    state
+        .apply(&LayoutAction::SetLineWeights {
+            line: 0,
+            weights: vec![1.0, 3.0],
+        })
+        .unwrap();
+    assert_eq!(state.line_weights, vec![vec![1.0, 3.0]]);
+}
+
+/// A hand-set Fixed size is clamped to the largest grid as well, so an action
+/// can never make the layout draw an enormous canvas.
+#[test]
+fn a_hand_set_fixed_size_is_clamped() {
+    let mut state = LayoutState::new();
+    state
+        .apply(&LayoutAction::SetFixedRowsCols {
+            rows: 100_000,
+            cols: 100_000,
+        })
+        .unwrap();
+    assert_eq!(state.rows, MAX_GRID_DIMENSION);
+    assert_eq!(state.cols, MAX_GRID_DIMENSION);
+    let snapshot = state.snapshot();
+    assert_eq!(snapshot.rows, MAX_GRID_DIMENSION);
+}
+
+/// The Auto line size keeps its special `0` (Auto) and is bounded like every
+/// other count: a file cannot ask the flow layout to consider a huge line.
+#[test]
+fn the_auto_line_size_keeps_its_zero_and_is_bounded() {
+    let auto =
+        LayoutState::from_grid_state_json(Some(r#"{"mode":"auto_rows","size":0}"#)).unwrap();
+    assert_eq!(auto.size, 0, "zero is Auto, not one video per line");
+    assert!(auto.to_grid_state_json().contains("\"size\":0"));
+
+    let huge =
+        LayoutState::from_grid_state_json(Some(r#"{"mode":"auto_rows","size":1e9}"#)).unwrap();
+    assert_eq!(huge.size, MAX_GRID_SIZE);
+    // ...and a negative size is Auto rather than a wrapped count.
+    let negative =
+        LayoutState::from_grid_state_json(Some(r#"{"mode":"auto_rows","size":-5}"#)).unwrap();
+    assert_eq!(negative.size, 0);
 }

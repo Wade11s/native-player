@@ -24,9 +24,10 @@ use std::collections::BTreeMap;
 use player_core::layout::boxes::{Box, Weights, box_rect, grid_box, line_edges};
 use player_core::layout::drop_zone::DropZone;
 use player_core::layout::flow::{FlowLayout, FlowMode};
-use player_core::layout::grid::{GridCell, GridLayout};
-use player_core::layout::lines::{GridLines, Line, LineDrag, LinesCell};
+use player_core::layout::grid::{Direction, GridCell, GridLayout};
+use player_core::layout::lines::{GridLines, Line, LineDrag, LinesCell, SnapKind};
 use player_core::layout::strip::strip_layout;
+use player_core::layout::state::{LayoutAction, LayoutState};
 use player_core::playlist::enums::StripSide;
 use serde_json::Value;
 
@@ -262,6 +263,13 @@ fn flow_section_matches_upstream() {
         );
 
         let actual = flow.boxes(&Weights::even());
+        // Every expected entry must be produced: a layout that silently
+        // returned fewer boxes would otherwise pass the id lookup below.
+        assert_eq!(
+            actual.len(),
+            case["boxes"].as_array().unwrap().len(),
+            "case {index}: box count"
+        );
         for (id, box_) in &actual {
             let entry = case["boxes"]
                 .as_array()
@@ -307,7 +315,13 @@ fn flow_weights_cases_apply_the_given_weights() {
         );
         let weights = weights_of(&case["weights"]);
         let (dw, dh) = flow.displayed_size();
-        for (id, box_) in flow.boxes(&weights) {
+        let actual = flow.boxes(&weights);
+        assert_eq!(
+            actual.len(),
+            case["boxes"].as_array().unwrap().len(),
+            "weight case {index}: box count"
+        );
+        for (id, box_) in actual {
             let entry = case["boxes"]
                 .as_array()
                 .unwrap()
@@ -372,7 +386,13 @@ fn auto_shapes_reference_cases_match_upstream() {
             ],
             "shapes case {index}: displayed size"
         );
-        for (id, box_) in flow.boxes(&Weights::even()) {
+        let actual = flow.boxes(&Weights::even());
+        assert_eq!(
+            actual.len(),
+            case["boxes"].as_array().unwrap().len(),
+            "shapes case {index}: box count"
+        );
+        for (id, box_) in actual {
             let entry = case["boxes"]
                 .as_array()
                 .unwrap()
@@ -493,7 +513,13 @@ fn fixed_grid_cases_match_upstream() {
             cells_of(&case["input_cells"]),
         );
         grid.preallocate = case["preallocate"].as_bool().unwrap();
-        for (cell, box_) in grid.boxes(&weights_of(&case["weights"])) {
+        let actual = grid.boxes(&weights_of(&case["weights"]));
+        assert_eq!(
+            actual.len(),
+            case["boxes"].as_array().unwrap().len(),
+            "case {index}: box count"
+        );
+        for (cell, box_) in actual {
             let entry = case["boxes"]
                 .as_array()
                 .unwrap()
@@ -576,20 +602,42 @@ fn drop_into_an_exact_slot_matches_upstream() {
     expect_count(cases, 3, "slot_drop_cases");
 
     for (index, case) in cases.iter().enumerate() {
-        // A case with an `error` is an input upstream refuses: our API must
-        // refuse it cleanly (a typed `Err`), never panic.
+        // A case with an `error` is an input upstream refuses: the action
+        // layer must answer a typed `Err` for it (which the engine turns into
+        // `{"error": …}`), leave the layout exactly as it was, and never
+        // panic. The check runs the same path the UI's drop takes, so a future
+        // refusal case exercises the real reducer instead of a helper.
         if let Some(error) = case.get("error") {
-            let grid = GridLayout::new(
-                as_usize(&case["max_rows"]),
-                as_usize(&case["max_cols"]),
-                case["preallocate"].as_bool().unwrap(),
-                Vec::new(),
-            );
-            let row = as_usize(&case["drop_row"]);
-            let col = as_usize(&case["drop_col"]);
+            let grid_state = serde_json::json!({
+                "mode": "fixed",
+                "rows": as_usize(&case["max_rows"]),
+                "cols": as_usize(&case["max_cols"]),
+                "preallocate": case["preallocate"].as_bool().unwrap(),
+            })
+            .to_string();
+            let mut state = LayoutState::from_grid_state_json(Some(&grid_state)).unwrap();
+            let before = state.to_grid_state_json();
+            let vids: Vec<String> = case["vids"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_str().unwrap().to_owned())
+                .collect();
+            let applied = state.apply(&LayoutAction::DropFiles {
+                video_ids: vids,
+                dst_id: None,
+                row: Some(as_usize(&case["drop_row"])),
+                col: Some(as_usize(&case["drop_col"])),
+                zone: None,
+            });
             assert!(
-                !grid.can_place("x", row, col, 1, 1) || row >= grid.max_rows || col >= grid.max_cols,
+                applied.is_err(),
                 "slot case {index}: upstream error {error} must be refused, not panicked"
+            );
+            assert_eq!(
+                state.to_grid_state_json(),
+                before,
+                "slot case {index}: a refused drop must change nothing"
             );
             continue;
         }
@@ -794,4 +842,87 @@ fn every_section_of_the_oracle_runs() {
         oracle["upstream_commit"].as_str().unwrap(),
         "0d395209d6a59a98c64019ab0fbe92d147602f83"
     );
+
+    // The oracle's identity metadata: its enum member tables name Python enum
+    // members and give their 1-based declaration order. The tests above map
+    // the names to our Rust variants and match cases by name, so nothing is
+    // load-bearing on the numbers -- checking them here, once, proves the
+    // generated tables agree with the enums they name (and with the name
+    // mapping the tests use), instead of sitting unverified.
+    assert_member_table(
+        &oracle["flow_mode_members"],
+        &[
+            ("ROWS", FlowMode::Rows as usize + 1),
+            ("COLS", FlowMode::Cols as usize + 1),
+            ("SHAPES", FlowMode::Shapes as usize + 1),
+        ],
+    );
+    assert_member_table(
+        &oracle["drop_zone_members"],
+        &[
+            ("BEFORE", DropZone::Before as usize + 1),
+            ("CENTER", DropZone::Center as usize + 1),
+            ("AFTER", DropZone::After as usize + 1),
+            ("ABOVE", DropZone::Above as usize + 1),
+            ("BELOW", DropZone::Below as usize + 1),
+        ],
+    );
+    assert_member_table(
+        &oracle["direction_members"],
+        &[
+            ("LEFT", Direction::Left as usize + 1),
+            ("RIGHT", Direction::Right as usize + 1),
+            ("UP", Direction::Up as usize + 1),
+            ("DOWN", Direction::Down as usize + 1),
+        ],
+    );
+    assert_member_table(
+        &oracle["snap_kind_members"],
+        &[
+            ("FITS", SnapKind::Fits as usize + 1),
+            ("ALIGNED", SnapKind::Aligned as usize + 1),
+            ("EVEN", SnapKind::Even as usize + 1),
+        ],
+    );
+    // The strip sides are named by their `.gpls` strings, not by a number.
+    let sides = sections
+        .get("strip_side_members")
+        .and_then(serde_json::Value::as_object)
+        .expect("strip_side_members");
+    for (member, side) in [
+        ("AUTO", StripSide::Auto),
+        ("RIGHT", StripSide::Right),
+        ("LEFT", StripSide::Left),
+        ("BOTTOM", StripSide::Bottom),
+        ("TOP", StripSide::Top),
+    ] {
+        assert_eq!(
+            sides.get(member).and_then(serde_json::Value::as_str),
+            Some(side.as_str()),
+            "strip side {member}"
+        );
+    }
+    assert_eq!(sides.len(), 5, "strip side member count");
+    let note = oracle["convention_note"].as_str().unwrap();
+    assert!(note.contains("FlowMode.ROWS (1)"), "the convention note names Rows");
+    assert!(note.contains("FlowMode.COLS (2)"), "the convention note names Cols");
+    assert!(
+        note.contains("[left, top, right, bottom]"),
+        "the convention note names the box order"
+    );
+}
+
+/// Every member of a generated enum table, with the oracle's 1-based number
+/// (the Python enum's declaration order): the table must hold exactly these
+/// and no others.
+fn assert_member_table(value: &serde_json::Value, expected: &[(&str, usize)]) {
+    let table = value.as_object().expect("a member table");
+    assert_eq!(table.len(), expected.len(), "member count");
+    for (member, number) in expected {
+        assert_eq!(
+            table.get(*member).and_then(serde_json::Value::as_u64),
+            Some(*number as u64),
+            "member {member}"
+        );
+    }
 }

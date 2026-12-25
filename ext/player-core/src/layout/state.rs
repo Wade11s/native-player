@@ -54,6 +54,22 @@ use crate::playlist::enums::{DropAction, GridMode, StripMode, StripSide};
 /// line (issue #10: at least 8 pt, a pointer within `LINE_REACH` of it).
 pub const DIVIDER_HIT_THICKNESS: f64 = 8.0;
 
+/// The largest row or column count a layout may have, in either direction.
+///
+/// A `.gpls` grid state is external input: a hand-edited or hostile file can
+/// say `"rows": 100000`, and the Fixed grid's passes iterate `rows × cols`
+/// places (`order()`, `empty_positions()`), so an unclamped count would freeze
+/// the app on the first snapshot. 64 × 64 is far more than any window can
+/// address and is the same bound a hand-set size is kept to
+/// ([`LayoutState::set_fixed_rows_cols`]), so every cell's `row + rowspan` and
+/// `col + colspan` stays inside the grid.
+pub const MAX_GRID_DIMENSION: usize = 64;
+
+/// The largest Auto line size a `.gpls` grid state may carry (upstream's
+/// spinbox ends at 1000, `grid.py:1100-1117`), so a file cannot ask the flow
+/// layout to consider an enormous line.
+pub const MAX_GRID_SIZE: usize = 1000;
+
 /// A pixel rectangle in the layout's container (serialized as
 /// `{ x, y, w, h }`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,11 +151,12 @@ pub struct DividerView {
 }
 
 /// A message the layout needs the user to see (an unsupported mode, videos
-/// that do not fit a Fixed grid).
+/// that do not fit a Fixed grid, a grid state this build could not read).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GridNotice {
-    /// A stable code: `unsupported_mode`, `fixed_grid_overflow`.
+    /// A stable code: `unsupported_mode`, `fixed_grid_overflow`,
+    /// `grid_state_parse_error`.
     pub code: String,
     /// What to show.
     pub message: String,
@@ -522,6 +539,14 @@ pub struct LayoutState {
     /// Keys of the grid state this build does not model, kept for the
     /// round-trip.
     extra: serde_json::Map<String, serde_json::Value>,
+    /// The `.gpls` grid state exactly as it was read, when this build could
+    /// not parse it: [`Self::to_grid_state_json`] hands it back byte for byte,
+    /// so saving never overwrites a file this build does not understand.
+    /// Cleared by the first explicit layout edit that succeeds.
+    original_raw_json: Option<String>,
+    /// Why the raw grid state could not be read, shown as a snapshot notice
+    /// while `original_raw_json` is kept.
+    load_error: Option<String>,
     single: Option<SingleState>,
     divider_drag: Option<DividerDrag>,
     strip_drag: Option<StripDrag>,
@@ -565,6 +590,8 @@ impl LayoutState {
             strip_share: None,
             show_grid_lines: true,
             extra: serde_json::Map::new(),
+            original_raw_json: None,
+            load_error: None,
             single: None,
             divider_drag: None,
             strip_drag: None,
@@ -574,6 +601,12 @@ impl LayoutState {
 
     /// A state loaded from a `.gpls` `grid_state` JSON object (any missing
     /// key takes its upstream default; unknown keys are kept).
+    ///
+    /// Every value read is type-checked and bounded: a wrong type, a
+    /// dimension past [`MAX_GRID_DIMENSION`], a cell outside the grid or an
+    /// enormous span is a malformed file, not something the layout should try
+    /// to draw. Errors are the caller's to preserve (see
+    /// [`Self::with_load_error`]).
     pub fn from_grid_state_json(text: Option<&str>) -> Result<Self, String> {
         let mut state = Self::new();
         let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else {
@@ -587,46 +620,46 @@ impl LayoutState {
 
         for (key, value) in object {
             match key.as_str() {
-                "mode" => {
-                    if let Some(mode) = value.as_str() {
-                        state.mode = mode.to_owned();
-                    }
-                }
-                "is_fit" => state.is_fit = value.as_bool().unwrap_or(state.is_fit),
-                "is_match_shapes" => {
-                    state.is_match_shapes = value.as_bool().unwrap_or(state.is_match_shapes)
-                }
-                "is_linked" => state.is_linked = value.as_bool().unwrap_or(state.is_linked),
+                "mode" => state.mode = string_of(&key, &value)?.to_owned(),
+                "is_fit" => state.is_fit = bool_of(&key, &value)?,
+                "is_match_shapes" => state.is_match_shapes = bool_of(&key, &value)?,
+                "is_linked" => state.is_linked = bool_of(&key, &value)?,
                 "is_reordered" => {
-                    state
-                        .extra
-                        .insert(key.clone(), value);
+                    state.extra.insert(key.clone(), value);
                     continue;
                 }
-                "size" => state.size = value.as_u64().unwrap_or(0) as usize,
-                "rows" => state.rows = (value.as_u64().unwrap_or(3) as usize).max(1),
-                "cols" => state.cols = (value.as_u64().unwrap_or(3) as usize).max(1),
-                "preallocate" => {
-                    state.preallocate = value.as_bool().unwrap_or(state.preallocate)
+                "size" => {
+                    // `0` is Auto, so this count's floor is zero, not one.
+                    state.size = bounded_of(&key, &value, 0, MAX_GRID_SIZE)?;
                 }
-                "video_order" => {
-                    state.video_order = strings(&value);
-                }
+                "rows" => state.rows = dimension_of(&key, &value, MAX_GRID_DIMENSION)?,
+                "cols" => state.cols = dimension_of(&key, &value, MAX_GRID_DIMENSION)?,
+                "preallocate" => state.preallocate = bool_of(&key, &value)?,
+                "video_order" => state.video_order = strings_of(&key, &value)?,
                 "cells" => {
-                    state.cells = value
-                        .as_array()
-                        .map(|cells| cells.iter().filter_map(cell_from_json).collect())
-                        .unwrap_or_default();
+                    state.cells = array_of(&key, &value)?
+                        .iter()
+                        .map(cell_from_json)
+                        .collect::<Result<Vec<_>, _>>()?;
                 }
                 "col_weights" => state.col_weights = numbers(&value),
                 "row_weights" => state.row_weights = numbers(&value),
                 "line_weights" => {
-                    state.line_weights = value
-                        .as_array()
-                        .map(|lines| lines.iter().map(numbers).collect())
-                        .unwrap_or_default();
+                    state.line_weights = array_of(&key, &value)?
+                        .iter()
+                        .map(|line| {
+                            line.as_array()
+                                .map(|line| numbers(&serde_json::Value::Array(line.clone())))
+                                .ok_or_else(|| format!("grid state: a '{key}' line is not an array"))
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
                 }
-                "strip_share" => state.strip_share = value.as_f64().filter(|v| v.is_finite()),
+                "strip_share" => {
+                    state.strip_share = match value {
+                        serde_json::Value::Null => None,
+                        value => Some(number_of(&key, &value)?).filter(|v| v.is_finite()),
+                    }
+                }
                 _ => {
                     // `crop`, `tile_resize`, `tile_crop`, `sizes`, `tiles`,
                     // `page_shape` and anything a newer GridPlayer wrote.
@@ -636,15 +669,63 @@ impl LayoutState {
         }
 
         state.resolved_mode = resolve_mode(&state.mode);
+        state.clamp_cells();
         if state.video_order.is_empty() {
             state.video_order = state.cells.iter().map(|cell| cell.video_id.clone()).collect();
         }
         Ok(state)
     }
 
+    /// A default layout that remembers a `.gpls` grid state it could not
+    /// parse.
+    ///
+    /// The raw text is kept so [`Self::to_grid_state_json`] can answer it back
+    /// byte for byte (a save must never write this build's defaults over a file
+    /// it did not understand), and the snapshot carries a
+    /// `grid_state_parse_error` notice so the user knows the layout fell back.
+    /// The first explicit layout edit that succeeds drops both.
+    pub fn with_load_error(raw: String, error: String) -> Self {
+        let mut state = Self::new();
+        state.original_raw_json = Some(raw);
+        state.load_error = Some(error);
+        state
+    }
+
+    /// The parse error a preserved grid state had, if one is still preserved.
+    pub fn load_error(&self) -> Option<&str> {
+        self.load_error.as_deref()
+    }
+
+    /// Cut every cell to the grid, exactly as [`GridLayout::resize`] does: a
+    /// cell that starts outside is dropped, and a span is cut to the places
+    /// left after its start. This makes `row + rowspan <= rows` and
+    /// `col + colspan <= cols` true for every cell that reaches the layout,
+    /// so no pass can be made to iterate a span from a hostile file.
+    fn clamp_cells(&mut self) {
+        let (rows, cols) = (self.rows, self.cols);
+        self.cells = self
+            .cells
+            .iter()
+            .filter(|cell| cell.row < rows && cell.col < cols)
+            .map(|cell| {
+                let mut cell = cell.clone();
+                cell.rowspan = cell.rowspan.clamp(1, rows - cell.row);
+                cell.colspan = cell.colspan.clamp(1, cols - cell.col);
+                cell
+            })
+            .collect();
+    }
+
     /// The state as a `.gpls` `grid_state` JSON object, unknown fields and the
     /// original mode string included.
+    ///
+    /// When a grid state could not be parsed, this is the original text exactly
+    /// as it was read (see [`Self::with_load_error`]): a save must not replace
+    /// a file this build did not understand with its own defaults.
     pub fn to_grid_state_json(&self) -> String {
+        if let Some(raw) = &self.original_raw_json {
+            return raw.clone();
+        }
         let mut object = serde_json::Map::new();
         if let Some(extra) = self.extra.get("crop").cloned() {
             object.insert("crop".to_owned(), extra);
@@ -787,6 +868,14 @@ impl LayoutState {
     /// The notices the layout needs the user to see.
     pub fn notices(&self) -> Vec<GridNotice> {
         let mut notices = Vec::new();
+        if let Some(error) = &self.load_error {
+            notices.push(GridNotice {
+                code: "grid_state_parse_error".to_owned(),
+                message: format!(
+                    "The saved grid layout could not be read ({error}); it is kept as it is when saved"
+                ),
+            });
+        }
         match GridMode::parse(&self.mode) {
             Some(GridMode::Free | GridMode::Mosaic) => notices.push(GridNotice {
                 code: "unsupported_mode".to_owned(),
@@ -1229,9 +1318,18 @@ impl LayoutState {
     }
 
     /// Apply an action, and say whether the snapshot changed.
+    ///
+    /// A layout edit that succeeds clears any grid state this build could not
+    /// parse (see [`Self::with_load_error`]): from that point the intent is
+    /// this build's layout, so `stateJson` writes that. An action that answers
+    /// an error changes nothing, the preserved text included.
     pub fn apply(&mut self, action: &LayoutAction) -> Result<ActionOutcome, String> {
         let before = self.snapshot();
         self.apply_inner(action)?;
+        if self.original_raw_json.is_some() && is_layout_edit(action) {
+            self.original_raw_json = None;
+            self.load_error = None;
+        }
         let after = self.snapshot();
         Ok(ActionOutcome {
             changed: changed(&before, &after),
@@ -1268,8 +1366,7 @@ impl LayoutState {
                 Ok(())
             }
             LayoutAction::SetLineWeights { line, weights } => {
-                self.set_line_weights(*line, weights);
-                Ok(())
+                self.set_line_weights(*line, weights)
             }
             LayoutAction::TogglePreallocate => {
                 if self.resolved_mode != GridMode::Fixed {
@@ -1286,17 +1383,26 @@ impl LayoutState {
                 index,
                 own,
             } => {
-                if let Some(lines) = self.grid_lines() {
-                    let line = Line {
-                        is_column: *is_column,
-                        index: *index,
-                        own: *own,
-                    };
-                    self.divider_drag = Some(DividerDrag {
-                        before: lines.weights(),
-                        drag: LineDrag::new(line, &lines),
-                    });
+                // The line must be one of the grid's dividers: `GridLines`
+                // indexes `edges[index + 1]` and `edges[index + 2]`, and the
+                // action may come from anywhere (`apply` is a public
+                // boundary), so an index that is not a line answers an error
+                // instead of panicking.
+                let Some(lines) = self.grid_lines() else {
+                    return Err("there are no divider lines to drag".to_owned());
+                };
+                let line = Line {
+                    is_column: *is_column,
+                    index: *index,
+                    own: *own,
+                };
+                if !lines.has_line(line) {
+                    return Err(format!("no such divider line: {}", line.key()));
                 }
+                self.divider_drag = Some(DividerDrag {
+                    before: lines.weights(),
+                    drag: LineDrag::new(line, &lines),
+                });
                 Ok(())
             }
             LayoutAction::MoveDivider {
@@ -1450,9 +1556,14 @@ impl LayoutState {
     }
 
     /// Set the Fixed grid's size, keeping the cells that still fit.
+    ///
+    /// The size is clamped to `1..=`[`MAX_GRID_DIMENSION`]: the same bound
+    /// [`Self::from_grid_state_json`] keeps a file's `rows`/`cols` to, so a
+    /// number from an action can never make the grid's passes iterate an
+    /// enormous canvas.
     pub fn set_fixed_rows_cols(&mut self, rows: usize, cols: usize) -> Result<(), String> {
-        let rows = rows.max(1);
-        let cols = cols.max(1);
+        let rows = rows.clamp(1, MAX_GRID_DIMENSION);
+        let cols = cols.clamp(1, MAX_GRID_DIMENSION);
         if self.resolved_mode != GridMode::Fixed {
             self.rows = rows;
             self.cols = cols;
@@ -1480,10 +1591,19 @@ impl LayoutState {
     }
 
     /// Set a row's own weights (its videos' shares).
-    pub fn set_line_weights(&mut self, line: usize, weights: &[f64]) {
+    ///
+    /// `line` must be a row the layout can draw: it is bounded by
+    /// [`MAX_GRID_DIMENSION`], because a bigger index would make
+    /// [`Weights::with_line`] pad that many empty lists (`usize::MAX` would
+    /// even overflow `line + 1`).
+    pub fn set_line_weights(&mut self, line: usize, weights: &[f64]) -> Result<(), String> {
+        if line >= MAX_GRID_DIMENSION {
+            return Err(format!("no such row: {line}"));
+        }
         let mut our_weights = self.weights();
         our_weights = our_weights.with_line(line, sanitize(weights.to_vec()));
         self.set_weights(our_weights);
+        Ok(())
     }
 
     /// Where a video's Fixed cell starts.
@@ -1581,6 +1701,7 @@ impl LayoutState {
             Some(name) => Some(DropZone::parse(name).ok_or_else(|| format!("unknown zone {name}"))?),
             None => None,
         };
+        let (row, col) = drop_slot(row, col)?;
         let is_replace = is_replace.unwrap_or(self.drop_action_internal == DropAction::Replace);
         match self.resolved_mode {
             GridMode::Fixed => {
@@ -1633,6 +1754,7 @@ impl LayoutState {
         };
         let is_replace = self.drop_action_internal == DropAction::Replace;
         let ids: Vec<String> = video_ids.to_vec();
+        let (row, col) = drop_slot(row, col)?;
 
         match self.resolved_mode {
             GridMode::Fixed => {
@@ -2106,16 +2228,93 @@ fn changed(before: &GridLayoutSnapshot, after: &GridLayoutSnapshot) -> bool {
     before != after
 }
 
-fn strings(value: &serde_json::Value) -> Vec<String> {
+/// A named string field, or the error a `.gpls` reader reports (a wrong type
+/// is a malformed file, not a value to ignore silently).
+fn string_of<'a>(key: &str, value: &'a serde_json::Value) -> Result<&'a str, String> {
+    value
+        .as_str()
+        .ok_or_else(|| format!("grid state: '{key}' is not a string"))
+}
+
+/// A named boolean field, or the error a wrong type is.
+fn bool_of(key: &str, value: &serde_json::Value) -> Result<bool, String> {
+    value
+        .as_bool()
+        .ok_or_else(|| format!("grid state: '{key}' is not a boolean"))
+}
+
+/// A named array field, or the error a wrong type is.
+fn array_of<'a>(
+    key: &str,
+    value: &'a serde_json::Value,
+) -> Result<&'a Vec<serde_json::Value>, String> {
     value
         .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
+        .ok_or_else(|| format!("grid state: '{key}' is not an array"))
+}
+
+/// A named number field, or the error a wrong type is.
+fn number_of(key: &str, value: &serde_json::Value) -> Result<f64, String> {
+    value
+        .as_f64()
+        .ok_or_else(|| format!("grid state: '{key}' is not a number"))
+}
+
+/// A count from JSON, clamped to `lowest..=highest`.
+///
+/// Read as a float first: `"rows": 1e30` is a JSON float, and casting it
+/// straight to `usize` would saturate; the clamp makes the rule explicit, so a
+/// hostile file can never make the layout iterate an unbounded grid.
+fn bounded_of(
+    key: &str,
+    value: &serde_json::Value,
+    lowest: usize,
+    highest: usize,
+) -> Result<usize, String> {
+    let number = number_of(key, value)?;
+    if !number.is_finite() {
+        return Err(format!("grid state: '{key}' is not a finite number"));
+    }
+    Ok(number.max(lowest as f64).min(highest as f64) as usize)
+}
+
+/// A grid dimension from JSON, clamped to `1..=highest` (a grid always has at
+/// least one row and one column).
+fn dimension_of(key: &str, value: &serde_json::Value, highest: usize) -> Result<usize, String> {
+    bounded_of(key, value, 1, highest)
+}
+
+/// A cell's start or span from JSON, clamped to `0..=highest` (a negative, a
+/// fractional or an enormous number lands at the nearest end of the range).
+fn index_of(key: &str, value: &serde_json::Value, highest: usize) -> Result<usize, String> {
+    let number = number_of(key, value)?;
+    if !number.is_finite() {
+        return Err(format!("grid state: '{key}' is not a finite number"));
+    }
+    Ok(number.max(0.0).min(highest as f64) as usize)
+}
+
+/// An optional index field: missing or `null` takes `default`, else
+/// [`index_of`]'s clamp.
+fn index_or(
+    key: &str,
+    value: Option<&serde_json::Value>,
+    default: usize,
+    highest: usize,
+) -> Result<usize, String> {
+    match value {
+        None | Some(serde_json::Value::Null) => Ok(default),
+        Some(value) => index_of(key, value, highest),
+    }
+}
+
+/// The ids of a JSON array, its non-string entries ignored (a file with a
+/// number among the ids still opens; the ids it has are the videos).
+fn strings_of(key: &str, value: &serde_json::Value) -> Result<Vec<String>, String> {
+    Ok(array_of(key, value)?
+        .iter()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect())
 }
 
 fn numbers(value: &serde_json::Value) -> Vec<f64> {
@@ -2131,22 +2330,70 @@ fn numbers(value: &serde_json::Value) -> Vec<f64> {
         .unwrap_or_default()
 }
 
-fn cell_from_json(value: &serde_json::Value) -> Option<GridCell> {
-    let object = value.as_object()?;
-    let video_id = object.get("video_id")?.as_str()?.to_owned();
-    Some(GridCell::spanning(
+/// A cell from a `.gpls` grid state.
+///
+/// Each index is clamped to the largest grid this build draws, then
+/// [`LayoutState::clamp_cells`] cuts the cell to the file's own rows and
+/// columns with the rule [`GridLayout::resize`] uses, so `row + rowspan <=
+/// rows` and `col + colspan <= cols` hold for every cell the layout sees.
+fn cell_from_json(value: &serde_json::Value) -> Result<GridCell, String> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| "grid state: a cell is not an object".to_owned())?;
+    let video_id = object
+        .get("video_id")
+        .ok_or_else(|| "grid state: a cell has no video_id".to_owned())
+        .and_then(|value| {
+            value
+                .as_str()
+                .ok_or_else(|| "grid state: a cell's video_id is not a string".to_owned())
+        })?
+        .to_owned();
+    let last = MAX_GRID_DIMENSION - 1;
+    Ok(GridCell::spanning(
         video_id,
-        object.get("row").and_then(|row| row.as_u64()).unwrap_or(0) as usize,
-        object.get("col").and_then(|col| col.as_u64()).unwrap_or(0) as usize,
-        object
-            .get("rowspan")
-            .and_then(|span| span.as_u64())
-            .unwrap_or(1) as usize,
-        object
-            .get("colspan")
-            .and_then(|span| span.as_u64())
-            .unwrap_or(1) as usize,
+        index_or("row", object.get("row"), 0, last)?,
+        index_or("col", object.get("col"), 0, last)?,
+        index_or("rowspan", object.get("rowspan"), 1, MAX_GRID_DIMENSION)?.max(1),
+        index_or("colspan", object.get("colspan"), 1, MAX_GRID_DIMENSION)?.max(1),
     ))
+}
+
+/// A drop's exact slot, refused when it is not a cell of the largest grid this
+/// build draws.
+///
+/// A slot drop names a cell that has to exist; an index past
+/// [`MAX_GRID_DIMENSION`] can only come from a hostile or stale action (the
+/// snapshot's own slots are always inside), so it is a typed refusal the
+/// engine answers as `{ "error": … }` rather than arithmetic on a number that
+/// is not a place. A slot inside the bound but empty in the current grid falls
+/// back to the drop's zone, so a hint from a shrinking grid never loses a drop.
+fn drop_slot(
+    row: Option<usize>,
+    col: Option<usize>,
+) -> Result<(Option<usize>, Option<usize>), String> {
+    for index in [row, col].into_iter().flatten() {
+        if index >= MAX_GRID_DIMENSION {
+            return Err(format!("no such grid cell: {index}"));
+        }
+    }
+    Ok((row, col))
+}
+
+/// Whether an action is an explicit layout edit: one that makes a preserved,
+/// unreadable grid state stale (a mode, a fixed size, a weight, a drop, Single
+/// Mode). The actions the app sends by itself on load (the container's bounds,
+/// a video's picture shape, the playlist's ids) and the settings overrides are
+/// not edits, so a file this build could not read keeps its text until the
+/// user really changes the layout.
+fn is_layout_edit(action: &LayoutAction) -> bool {
+    !matches!(
+        action,
+        LayoutAction::SetContainerSize { .. }
+            | LayoutAction::SetShape { .. }
+            | LayoutAction::SetVideos { .. }
+            | LayoutAction::SetSettings { .. }
+    )
 }
 
 #[cfg(test)]
@@ -2414,8 +2661,8 @@ mod tests {
         let mut state = state_with(4);
         state.size = 2;
         state.is_linked = false;
-        state.set_line_weights(0, &[1.0, 3.0]);
-        state.set_line_weights(1, &[3.0, 1.0]);
+        state.set_line_weights(0, &[1.0, 3.0]).unwrap();
+        state.set_line_weights(1, &[3.0, 1.0]).unwrap();
         state.set_linked(true).unwrap();
         assert_eq!(state.col_weights, vec![0.5, 0.5]);
         assert!(state.line_weights.is_empty());

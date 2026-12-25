@@ -1080,13 +1080,11 @@ impl GridLayout {
         }
 
         if is_replace {
-            if let Some(existing) = &existing {
-                let _ = existing;
-                self.occupy(row, col, &video_ids[0]);
-                let leftover = self.place_in_empties(&video_ids[1..], true, None);
-                self.compact_edges();
-                return leftover;
-            }
+            // Filling an existing cell's place: the `None` case returned above.
+            self.occupy(row, col, &video_ids[0]);
+            let leftover = self.place_in_empties(&video_ids[1..], true, None);
+            self.compact_edges();
+            return leftover;
         }
 
         let (leftover, rejected) = self.drop_on_edge(row, col, Direction::Left, video_ids);
@@ -1178,11 +1176,14 @@ impl GridLayout {
         };
         let bottom = match &cell {
             Some(cell) => top + cell.rowspan,
-            None => row + 1,
+            // `saturating_add`: an index from an action may be `usize::MAX`,
+            // and this arithmetic must not overflow (a value that large is not
+            // a cell, so only the bounds checks below matter).
+            None => row.saturating_add(1),
         };
         let right = match &cell {
             Some(cell) => left + cell.colspan,
-            None => col + 1,
+            None => col.saturating_add(1),
         };
 
         let (n_r, n_c) = match direction {

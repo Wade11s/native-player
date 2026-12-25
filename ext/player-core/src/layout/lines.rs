@@ -285,6 +285,28 @@ impl GridLines {
         weights
     }
 
+    /// Whether this line is one of the grid's dividers: its set exists, the
+    /// axis matches that set, and the line is internal to it (there is an edge
+    /// on either side). The action layer checks this before taking a line for
+    /// a drag, so an index that came from JSON can never reach the lookups
+    /// below out of range.
+    pub fn has_line(&self, line: Line) -> bool {
+        let name = self.set_of(line);
+        if !self.counts.contains_key(&name) || line.is_column != self.is_column(name) {
+            return false;
+        }
+        self.line_edges(line).is_some()
+    }
+
+    /// The edge list of this line's set when it really holds an *internal*
+    /// line: `edges[index]`, `edges[index + 1]` and `edges[index + 2]` all
+    /// exist. `None` for an index the set does not have, so a direct call with
+    /// a wrong index falls back safely instead of panicking.
+    fn line_edges(&self, line: Line) -> Option<&[f64]> {
+        let edges = self.edges.get(&self.set_of(line))?;
+        (line.index.checked_add(2)? < edges.len()).then_some(edges.as_slice())
+    }
+
     /// Whether every line is even.
     pub fn is_even(&self) -> bool {
         self.edges
@@ -315,34 +337,52 @@ impl GridLines {
     /// the row whose own it is.
     pub fn evened(&self, line: Line) -> Weights {
         let name = self.set_of(line);
-        if let LineSet::Own(row) = name {
-            let count = self.counts[&name];
-            return self
-                .weights()
-                .with_line(row, vec![1.0 / count as f64; count]);
-        }
         let mut weights = self.weights();
         match name {
-            LineSet::Cols => weights.cols = Vec::new(),
-            LineSet::Rows => weights.rows = Vec::new(),
-            LineSet::Own(_) => unreachable!("handled above"),
+            LineSet::Own(row) => {
+                // A row whose lines are not its own has no own set: leave the
+                // weights as they are rather than indexing a missing key.
+                let Some(count) = self.counts.get(&name).copied() else {
+                    return weights;
+                };
+                weights.with_line(row, vec![1.0 / count as f64; count])
+            }
+            LineSet::Cols => {
+                weights.cols = Vec::new();
+                weights
+            }
+            LineSet::Rows => {
+                weights.rows = Vec::new();
+                weights
+            }
         }
-        weights
     }
 
     /// Where the line is, in pixels from the area's left (top), as the
     /// cells' edges are; or where it is with the lines as `weights` has
-    /// them.
+    /// them. `0` for an index the line's set does not have (the action layer
+    /// validates first; a direct call must not panic).
     pub fn position(&self, line: Line, weights: Option<&Weights>) -> i64 {
+        let computed;
         let edges = match weights {
             None => &self.edges,
-            Some(weights) => &self.edges_for(weights),
+            Some(weights) => {
+                computed = self.edges_for(weights);
+                &computed
+            }
         };
-        let position = edges[&self.set_of(line)][line.index + 1];
+        let Some(edges) = edges.get(&self.set_of(line)) else {
+            return 0;
+        };
+        let Some(&position) = edges.get(line.index.saturating_add(1)) else {
+            return 0;
+        };
         python_round_to_int(position * f64::from(self.size(line)))
     }
 
-    /// Where the line goes from and to, across its cells, in pixels.
+    /// Where the line goes from and to, across its cells, in pixels. `(0, 0)`
+    /// when no cell is on it (an index its set does not have: see
+    /// [`Self::position`]).
     pub fn span(&self, line: Line) -> (i64, i64) {
         let mut starts: Vec<f64> = Vec::new();
         let mut ends: Vec<f64> = Vec::new();
@@ -360,6 +400,11 @@ impl GridLines {
         } else {
             f64::from(self.width)
         };
+        if starts.is_empty() {
+            // No cell on the line (an index its set does not have): a
+            // zero-length span at the area's start, never a cast of infinity.
+            return (0, 0);
+        }
         let start = starts.iter().fold(f64::INFINITY, |a, &b| a.min(b));
         let end = ends.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
         (
@@ -424,14 +469,18 @@ impl GridLines {
     }
 
     /// The lines with this one moved to a position, in pixels, as far as the
-    /// cells on either side of it can give.
+    /// cells on either side of it can give. The weights unchanged for an index
+    /// its set does not have (see [`Self::position`]).
     pub fn moved(&self, line: Line, position: f64) -> Weights {
-        let name = self.set_of(line);
-        let mut edges = self.edges[&name].clone();
+        let Some(current) = self.line_edges(line) else {
+            return self.weights();
+        };
+        let mut edges = current.to_vec();
         let (low, high) = self.room(line);
         let size = f64::from(self.size(line));
         edges[line.index + 1] = (position / size).clamp(low, high);
 
+        let name = self.set_of(line);
         if let LineSet::Own(row) = name {
             return self.weights().with_line(row, shares(&edges));
         }
@@ -447,10 +496,12 @@ impl GridLines {
     /// Where the line snaps to: where a video next to it just fits its cell;
     /// for one of a row whose lines are its own, in line with one of the row
     /// before or after; and where the cells on either side are the same size.
+    /// No targets for an index its set does not have (see [`Self::position`]).
     pub fn snaps(&self, line: Line) -> Vec<Target> {
         let size = f64::from(self.size(line));
-        let name = self.set_of(line);
-        let edges = &self.edges[&name];
+        let Some(edges) = self.line_edges(line) else {
+            return Vec::new();
+        };
         let edge = edges[line.index + 1];
 
         let mut fits: Vec<(f64, i32)> = Vec::new();
@@ -560,7 +611,13 @@ impl GridLines {
 
     fn next_to(&self, line: Line) -> Vec<LinesCell> {
         let name = self.set_of(line);
-        let edge = self.edges[&name][line.index + 1];
+        let Some(&edge) = self
+            .edges
+            .get(&name)
+            .and_then(|edges| edges.get(line.index.saturating_add(1)))
+        else {
+            return Vec::new();
+        };
 
         let empty: Vec<LinesCell> = Vec::new();
         let cells: &[LinesCell] = match line.own {
@@ -595,7 +652,10 @@ impl GridLines {
     }
 
     fn room(&self, line: Line) -> (f64, f64) {
-        let edges = &self.edges[&self.set_of(line)];
+        let Some(edges) = self.line_edges(line) else {
+            // No such line: it may move anywhere in the area.
+            return (0.0, 1.0);
+        };
         let low = edges[line.index];
         let high = edges[line.index + 2];
         let size = self.size(line).max(1) as f64;

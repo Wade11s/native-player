@@ -166,16 +166,25 @@ test("the zone rule splits Auto modes in thirds and Fixed grids at a quarter", (
   expect(zoneAt(50, 95, 100, 100, "fixed")).toBe("below");
   // A tile dropped on in Free Tiles takes it wherever.
   expect(zoneAt(1, 1, 100, 100, "free")).toBe("center");
+  // Rust's `zone_at` has no zone for a block with no size or a point outside
+  // it, and neither does this port: the same `"none"` `GridEngine.zoneAt`
+  // answers, so `hoverFor` never invents a drop.
+  expect(zoneAt(0, 0, 0, 100, "auto_rows")).toBe("none");
+  expect(zoneAt(0, 0, 100, 0, "auto_rows")).toBe("none");
+  expect(zoneAt(0, 0, -100, -100, "fixed")).toBe("none");
+  expect(zoneAt(-1, 10, 300, 100, "auto_rows")).toBe("none");
+  expect(zoneAt(10, 101, 300, 100, "auto_rows")).toBe("none");
+  expect(hoverFor({ ...hit("b", "b"), width: 0, height: 0 }, "a", OPTIONS, NO_KEYS)).toBe(null);
 });
 
 test("the hover indicator names the drop, as the overlay draws it", () => {
   const options: DragOptions = { ...OPTIONS, gridMode: "fixed" };
-  expect(hoverFor(hit("b", "b"), "a", options, NO_KEYS).indicator).toBe("swap");
-  expect(hoverFor(hit("slot-1-1", null), "a", OPTIONS, NO_KEYS).indicator).toBe("dot");
-  expect(hoverFor(hit("b", "b"), "a", OPTIONS, SHIFT).indicator).toBe("replace");
+  expect(hoverFor(hit("b", "b"), "a", options, NO_KEYS)?.indicator).toBe("swap");
+  expect(hoverFor(hit("slot-1-1", null), "a", OPTIONS, NO_KEYS)?.indicator).toBe("dot");
+  expect(hoverFor(hit("b", "b"), "a", OPTIONS, SHIFT)?.indicator).toBe("replace");
   // Dropping a video on itself is no drop at all.
-  expect(hoverFor(hit("a", "a"), "a", OPTIONS, NO_KEYS).indicator).toBe("none");
-  expect(hoverFor(hit("b", "b"), "a", OPTIONS, NO_KEYS).preview).toEqual({
+  expect(hoverFor(hit("a", "a"), "a", OPTIONS, NO_KEYS)?.indicator).toBe("none");
+  expect(hoverFor(hit("b", "b"), "a", OPTIONS, NO_KEYS)?.preview).toEqual({
     x: 0,
     y: 0,
     w: 100,
@@ -200,13 +209,27 @@ function headlessModuleAccess(): boolean {
 test("the TypeScript zone rule and the Rust one agree", () => {
   if (!headlessModuleAccess()) return;
   const modes = ["auto_rows", "auto_cols", "fixed", "free"];
+  // The blocks the table samples: a normal one, and the degenerate sizes and
+  // outside points the rule has to answer identically (both say `"none"`).
+  const blocks: [number, number, number, number][] = [
+    // width, height, first x, first y
+    [300, 100, 0, 0],
+    [300, 100, -10, -10],
+    [0, 100, 0, 0],
+    [100, 0, 0, 0],
+    [-100, -100, 0, 0],
+  ];
   for (const mode of modes) {
-    for (let x = 0; x <= 300; x += 30) {
-      for (let y = 0; y <= 100; y += 10) {
-        const rust = GridEngine.zoneAt(x, y, 300, 100, mode);
-        expect(`${mode} ${x} ${y} ${rust}`).toBe(
-          `${mode} ${x} ${y} ${zoneAt(x, y, 300, 100, mode)}`,
-        );
+    for (const [width, height, startX, startY] of blocks) {
+      const endX = startX + Math.max(0, width);
+      const endY = startY + Math.max(0, height);
+      for (let x = startX; x <= endX + 10; x += 30) {
+        for (let y = startY; y <= endY + 10; y += 25) {
+          const rust = GridEngine.zoneAt(x, y, width, height, mode);
+          expect(`${mode} ${width}x${height} ${x} ${y} ${rust}`).toBe(
+            `${mode} ${width}x${height} ${x} ${y} ${zoneAt(x, y, width, height, mode)}`,
+          );
+        }
       }
     }
   }

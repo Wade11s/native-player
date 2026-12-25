@@ -59,6 +59,18 @@ pub struct Rect {
     pub h: i64,
 }
 
+/// How many row lists [`Weights::with_line`] will grow to before it leaves the
+/// weights alone.
+///
+/// This is a hard bound on the *allocation* a line index can ask for, not a
+/// grid rule: a `.gpls` file carries at most
+/// [`MAX_GRID_DIMENSION`](crate::layout::state::MAX_GRID_DIMENSION) (64) rows,
+/// and the state layer refuses a `line` past that, so only a direct caller
+/// could ever reach this guard — where an absurd index (`1e9`, `usize::MAX`)
+/// would otherwise pad a billion empty vectors, or overflow `line + 1`.
+/// 1024 is far more rows than any grid this app draws.
+pub const MAX_LINE_SLOTS: usize = 1024;
+
 /// How much of the area's width each column takes, of its height each row,
 /// and the lines between the videos of a row whose lines are its own.
 ///
@@ -91,7 +103,14 @@ impl Weights {
     }
 
     /// These weights with a row's own weights set.
+    ///
+    /// A `line` past [`MAX_LINE_SLOTS`] leaves the weights as they are instead
+    /// of growing an unbounded list (see the constant: the state layer bounds
+    /// the index at its JSON boundary first).
     pub fn with_line(&self, line: usize, weights: Vec<f64>) -> Self {
+        if line >= MAX_LINE_SLOTS {
+            return self.clone();
+        }
         let mut lines = self.lines.clone();
         while lines.len() < line + 1 {
             lines.push(Vec::new());
