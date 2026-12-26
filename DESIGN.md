@@ -878,3 +878,49 @@ settings rules; `fetcher.test.ts` covers the 15 s abort. Native light/dark
 screenshots of the section, banner and dialog, and the dialog over playing
 videos, are **N** (native-cloud only) under the owner's headless-only policy;
 their checklist is deferred with the release dry run, not fabricated here.
+
+## Grid templates and structure editing (P3.2, issue #26)
+
+The manager and the editing bar are dialogs and controls, not new surfaces: the
+template dialog is `src/ui`'s `Dialog` with a `List` of the user's templates and
+a `Field` for the name, and the bar is a bordered `bg-popover` panel of `Button`s,
+`Switch`es and two `Slider`s. Every colour, radius, spacing, focus ring and
+transition comes from the tokens and the `motion` helper; no raw colour and no
+emoji or text glyph icon is introduced (the preset icons are the shell's own
+SVG names, `grid-template-1-5` and friends).
+
+Semantic controls only: `Button` for every command, `Switch` for the three
+toggles (each with an `accessibilityLabel`), `Field` for the two name fields
+(visible label = accessibility label, error line linked through
+`accessibilityDescribedBy`), and `Slider` for the two crop percentages. Every
+button works by keyboard with a visible focus ring; the dialog's Escape and its
+`Done`/`Cancel` buttons both close it, and the confirmations are the app's own
+system alert (`showAlert`), which the platform draws.
+
+Motion inventory (each verified against the code):
+
+| motion | token | where |
+|---|---|---|
+| dialog fade in/out | `motion.fast` (160 ms), `ease-out` | `src/ui`'s `Dialog` (unchanged) |
+| button press scale | `motion.pressScale` / `pressScaleIcon` | `src/ui`'s `Button` (unchanged) |
+| the name form appearing | layout only, no transition | `GridTemplateManagerDialog`'s `If` |
+| the cells rearranging after a template | `TEMPLATE_MOVE_MS` = 240 ms (`base`), and **0** when `reduceMotion()` says so | `templateAnimation()`, read at call time |
+| a disabled step / merge | no motion at all | `Button`'s `disabled:opacity-50` |
+
+The cells' rearrangement is the grid surface's own animation (issue #10's
+`LayoutAnimation` on the grid's boxes); `templateAnimation()` is what the surface
+passes as its duration, so reduce-motion makes a template application land
+instantly rather than sliding. Nothing animates in the manager itself.
+
+States: a template row shows its name and its summary (`3×3, 1 big (9 videos)`);
+the grid that is a preset gets a checkmark in the menu builder, and only then;
+every step button is disabled exactly when the grid's own search says there is
+no room, so a disabled button is "nothing would happen" and never a dead press;
+`Save Current Grid…` is disabled when the grid is no template at all, and the
+name field's `Save` is disabled while the name is blank or too long, with the
+reason under the field.
+
+Cloud screenshot checklist (deferred to `native-cloud`, nothing captured here):
+the manager light and dark with two saved templates, a preset applied to four
+videos, the overflow alert with `Close Videos`, the editing bar with a merged
+cell selected, and the same bar with every step disabled in a 1×1 grid.

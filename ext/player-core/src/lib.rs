@@ -129,6 +129,13 @@ pub mod hwdec;
 /// module is pure and testable headless.
 pub mod updates;
 
+/// Grid templates and grid structure editing (P3.2, issue #26): upstream's six
+/// built-in `GridTemplate` presets, the user's own templates in the global
+/// `player/grid_templates` setting, and the merge/split/move/resize commands
+/// over issue #10's `layout::grid::GridLayout` — pure Rust, proved against the
+/// committed upstream oracle, behind the `GridTemplates` nshm.
+pub mod grid_templates;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -211,6 +218,12 @@ fn native(registry: &mut Registry) {
     // stateless: settings go through `SettingsStore`, the fetch and the
     // browser open are TSX ports.
     registry.module::<updates::Updates>();
+    // Grid templates and structure editing (P3.2, issue #26): `GridTemplates`
+    // — the six built-in presets, the user's own templates, and the
+    // merge/split/move/resize commands, as JSON in and JSON out (one request
+    // object each, no handle), so the shell and a headless test drive the same
+    // code.
+    registry.module::<grid_templates::bridge::GridTemplates>();
 }
 
 /// The crate's version, as the shell shows it.
