@@ -798,3 +798,29 @@ Cloud screenshot checklist (deferred): the section in light and dark with
 `decode_mode = software` and the row showing `no`, and one frame with the
 reload status line mid-reload (`… still loading`). Copy-back flicker during a
 divider drag is a deferred visual check.
+
+## Release packaging icon (P3.7, issue #31)
+
+The app icon is an original NativePlayer mark, not GridPlayer's logo: a
+full-bleed `#1e293b` square (slate-800) holds an inset `#233046` rounded panel
+(radius 184 at 1024 px), a 2×2 video grid of `#334155` tiles (radius 64, gap
+48) and a mint `#5eead4` play triangle on the first tile with a rounded join.
+The fourth tile carries three `#94a3b8` progress bars. The palette is the same
+slate/mint family the shell uses, applied as fixed icon artwork rather than as
+theme tokens, because a Finder/Dock icon is rendered outside the app's theme
+context and must look identical in light and dark.
+
+Source art is `packaging/icon.svg` (1024×1024 viewBox, pure geometry, no text,
+no gradients, no external assets). `packaging/icon.png` is the 1024×1024 PNG
+rendered from it and referenced by `nsh.json` `"icon"`; NSH converts it into
+`Contents/Resources/AppIcon.icns`, and `scripts/package_macos.sh` regenerates
+the `.icns` with an `sips` iconset + `iconutil` if a bundle ever lacks it. The
+icon has no motion and no appearance variants: reduced motion, light/dark and
+accent-color settings do not change it.
+
+Checks run locally: PNG is exactly 1024×1024 with an opaque full-bleed
+background (no white corners from rasterisation), the generated `.icns` is a
+valid `Mac OS X icon`, the packaged bundle's `CFBundleIconFile` names an
+`.icns` that exists, and the DMG-installed copy keeps it. Dock/Dock-magnification
+rendering and the Finder Get Info preview are **N** (native-cloud only) because
+this policy does not launch apps or show windows.

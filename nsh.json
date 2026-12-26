@@ -3,6 +3,7 @@
   "id": "com.wade11s.nativeplayer",
   "version": "0.1.0",
   "build": 1,
+  "icon": "packaging/icon.png",
   "dependencies": {
     "player-core": {
       "path": "ext/player-core"
