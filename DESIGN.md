@@ -463,3 +463,57 @@ valid `Mac OS X icon`, the packaged bundle's `CFBundleIconFile` names an
 `.icns` that exists, and the DMG-installed copy keeps it. Dock/Dock-magnification
 rendering and the Finder Get Info preview are **N** (native-cloud only) because
 this policy does not launch apps or show windows.
+
+## Update check (P3.8, issue #32)
+
+The update UI has three surfaces, all built from the existing `src/ui` layer
+and the semantic theme tokens (no raw colors, no native alert):
+
+- **The settings section** (`UpdateSettingsSection`): a `Switch` labelled
+  "Check for updates automatically", an interval `Select` (Daily / Weekly /
+  Monthly), a `Current version: X.Y.Z` line in `text-xs
+text-muted-foreground`, and a `Check for Updates…` outline `Button` that is
+disabled and reads "Checking..." while a check runs. Layout: `gap-3 p-4`, the
+same rhythm as the Decoding section; the label column is `w-28` so the select
+aligns with the other settings rows.
+- **The automatic notice** (`UpdateAvailableBanner`): a `role="status"` row in
+  `bg-card` with `border-border`, `shadow-sm`, `px-3 py-2` and `gap-3`; text
+  `"NativePlayer <version> is available"` in `text-sm text-foreground`, then
+  three small buttons (primary "View Update", ghost "Skip This Version", ghost
+  "Dismiss"). It is deliberately **not** a dialog: an automatic check never
+  covers the videos, never steals focus and never blocks playback.
+- **The details dialog** (`UpdateNoticeDialog`): the shared `Dialog` (fade,
+  `bg-popover`, `border-border`, `rounded-(--radius)`, `shadow-lg`), title in
+  `text-base font-semibold text-popover-foreground`, body lines in `text-sm`
+  and `text-xs text-muted-foreground`, and the three actions in one row:
+  ghost "Later", outline "Skip This Version", primary "Open Download Page"
+  (Cancel first, primary last, as the dialog rules ask). The notes excerpt is
+  plain text (no markdown renderer): the release page has the formatted notes.
+
+**Motion inventory:** no new animation is introduced. The banner appears and
+disappears instantly (a notice must not slide into the video area), the dialog
+uses the shared `Dialog` fade (`motion.fast`), the `Select` popup and the
+button press scale are the existing shared motions, and every transition is
+disabled under reduced motion by the shared controls. Nothing pulses, spins or
+auto-dismisses.
+
+**Accessibility and keyboard:** the switch has an `accessibilityLabel`
+("Check for updates automatically"), the interval select one ("Check
+interval"), the banner is announced as a status region, and all buttons carry
+their visible labels (no icon-only control here). Tab order follows the DOM
+order of the section, and the dialog's buttons are reachable and operable by
+keyboard with the layer's `focus-visible` ring; Escape and the backdrop close
+it through the shared `Dialog`.
+
+**Copy:** "Check for Updates…" uses the U+2026 ellipsis; failures are one
+polite line plus a sanitized reason (≤ 300 characters, single line); the
+"Skip This Version" wording matches upstream GridPlayer.
+
+**Verification (headless):** `src/features/updates/Updates.test.tsx` asserts the
+section's texts, the non-modal banner (dialog closed), the dialog's notes and
+buttons, the skip/later/open routing, the silent automatic failure and the
+stale-response guard; `updateController.test.ts` covers the timer, due and
+settings rules; `fetcher.test.ts` covers the 15 s abort. Native light/dark
+screenshots of the section, banner and dialog, and the dialog over playing
+videos, are **N** (native-cloud only) under the owner's headless-only policy;
+their checklist is deferred with the release dry run, not fabricated here.
