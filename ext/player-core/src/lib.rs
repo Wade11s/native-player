@@ -83,6 +83,12 @@ pub mod looping;
 /// Rust behind the `ViewPlaybackParams` nshm.
 pub mod view_playback;
 
+/// Multi-video synchronization (P2.4, issue #19): the offset/hold machine,
+/// upstream's seek-sync rules across cells, the one `SyncCoordinator` with its
+/// broadcast-token anti-feedback guard, and the `Sync` nshm module — pure Rust,
+/// proved against the committed upstream oracle.
+pub mod sync;
+
 /// Bookmarks, chapters and seek-bar marks (P2.5, issue #20): upstream's
 /// bookmark rules and playlist scoping, the global per-file `bookmarks.json`
 /// library, mpv's `chapter-list`, and the `Bookmarks` nshm behind the
@@ -139,6 +145,10 @@ fn native(registry: &mut Registry) {
     // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
     // playback/loop calls, the crop ratio math and the copy groups.
     registry.module::<view_playback::ViewPlaybackParams>();
+    // Multi-video synchronization (P2.4, issue #19): `Sync` — one coordinator
+    // per handle, its cells, the viewer's actions as planned session commands,
+    // and the offset helpers.
+    registry.module::<sync::Sync>();
     // Bookmarks, chapters and the seek bar's marks (P2.5, issue #20):
     // `Bookmarks` — one handle per data directory, the playlist registry, the
     // confirmation query, and a session's chapters.
