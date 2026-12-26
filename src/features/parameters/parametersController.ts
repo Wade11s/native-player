@@ -21,6 +21,7 @@
 
 import { signal, type Accessor } from "nsh";
 import { PARAMETERS_LABELS } from "./labels";
+import type { ViewPlaybackController } from "./viewPlaybackController";
 import type {
   ApplyPlanResult,
   AvAction,
@@ -54,6 +55,8 @@ export interface ParametersDeps {
   pickExternalSubtitle?(): Promise<string | null> | string | null;
   /** A clock for the coalesced slider updates; tests pass a counter. */
   now?(): number;
+  /** The View & Playback half (P2.3): absent in tests that do not mount it. */
+  viewPlayback?: ViewPlaybackController;
 }
 
 /** The audio subset Copy/Paste carries (`video_parameters_copy.py`:
@@ -90,6 +93,8 @@ interface Surface {
 export interface ParametersController {
   /** The one value the view renders. */
   readonly view: Accessor<ParametersViewState>;
+  /** The View & Playback half (P2.3), when the shell wires it. */
+  readonly viewPlayback: ViewPlaybackController | null;
   /** The current value, for a handler or a test. */
   snapshot(): ParametersViewState;
   openParameters(cellId: string | null, tab?: TabId): void;
@@ -98,6 +103,8 @@ export interface ParametersController {
   setScope(scope: ScopeMode): void;
   copyAudio(): void;
   copySubtitles(): void;
+  /** Copy the View & Playback groups selected in the header (P2.3). */
+  copyViewPlayback(): void;
   paste(): void;
   stepAudioDelay(deltaMs: number): void;
   resetAudioDelay(): void;
@@ -376,6 +383,9 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
   function openFor(cellId: string | null, tab: TabId): void {
     const view = state();
     state.set({ ...view, isOpen: true, cellId, tab, notice: null });
+    // The View & Playback half builds its own per-session value from the same
+    // cell, after the state names it (its scope accessors read that state).
+    deps.viewPlayback?.open();
     const primary = deps.targets.primary(cellId);
     if (primary !== null) {
       surfaceFor(primary);
@@ -399,6 +409,7 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
 
   const controller: ParametersController = {
     view: state,
+    viewPlayback: deps.viewPlayback ?? null,
     snapshot: () => state(),
 
     openParameters(cellId, tab = "audio") {
@@ -435,11 +446,17 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
       state.set({ ...state(), copied: { audio: copiedAudio !== null, subtitles: true }, notice: PARAMETERS_LABELS.copiedSubtitles });
     },
 
+    copyViewPlayback() {
+      deps.viewPlayback?.copySelected();
+    },
+
     paste() {
-      if (copiedAudio === null && copiedSubtitles === null) {
+      const viewCopied = deps.viewPlayback?.view().copied === true;
+      if (copiedAudio === null && copiedSubtitles === null && !viewCopied) {
         state.set({ ...state(), notice: PARAMETERS_LABELS.nothingCopied });
         return;
       }
+      if (viewCopied) deps.viewPlayback?.paste();
       if (copiedAudio !== null) {
         dispatch({ type: "audioChannelMode", mode: copiedAudio.channelMode });
         dispatch({ type: "replaceEffects", effects: copiedAudio.effects });
@@ -668,6 +685,7 @@ export function createParametersController(deps: ParametersDeps): ParametersCont
     },
 
     forget(sessionId) {
+      deps.viewPlayback?.forget(sessionId);
       const surface = surfaces.get(sessionId);
       if (surface === undefined) return;
       deps.bridge.destroy(surface.handle);

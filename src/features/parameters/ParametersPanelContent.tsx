@@ -1,6 +1,6 @@
-// The Parameters window's content (P2.2, issue #17): the scope bar, the
-// Copy/Paste pair and the four tabs, with Audio and Subtitles complete and
-// Playback/View labelled for P2.3.
+// The Parameters window's content (P2.2 #17, P2.3 #18): the scope bar, the
+// Copy/Paste pair with the copy groups, and the four tabs — Audio and
+// Subtitles from #17, Playback and View from #18.
 //
 // It takes the controller and reads its one view signal, so a test mounts it
 // directly inside the app's root window — no second native `Window`, no panel,
@@ -11,8 +11,12 @@ import { Button } from "../../ui";
 import { AudioTab } from "./AudioTab";
 import { PARAMETERS_LABELS as L } from "./labels";
 import type { ParametersController } from "./parametersController";
+import { PlaybackTab } from "./PlaybackTab";
 import { SubtitlesTab } from "./SubtitlesTab";
 import type { ParametersViewState, TabId } from "./types";
+import { ViewTab } from "./ViewTab";
+import { Switch } from "../../ui";
+import type { ViewPlaybackController } from "./viewPlaybackController";
 
 /** The four tabs, in the order the window shows them. */
 const TABS: { id: TabId; label: string }[] = [
@@ -87,14 +91,28 @@ function Header(props: { controller: ParametersController; view: Accessor<Parame
           <Text>{L.copySubtitles}</Text>
         </Button>
         <Button
+          testID="parameters-copy-view"
+          accessibilityLabel={L.copyViewPlayback}
+          onPress={() => props.controller.copyViewPlayback()}
+        >
+          <Text>{L.copyViewPlayback}</Text>
+        </Button>
+        <Button
           testID="parameters-paste"
           accessibilityLabel={L.paste}
-          disabled={!props.view().copied.audio && !props.view().copied.subtitles}
+          disabled={
+            !props.view().copied.audio &&
+            !props.view().copied.subtitles &&
+            !(props.controller.viewPlayback?.view().copied ?? false)
+          }
           onPress={() => props.controller.paste()}
         >
           <Text>{L.paste}</Text>
         </Button>
       </View>
+      <If when={props.controller.viewPlayback !== null}>
+        <CopyGroupRow vp={props.controller.viewPlayback} />
+      </If>
       <If when={props.view().notice !== null}>
         <Text testID="parameters-notice" class="text-xs text-muted-foreground">
           {props.view().notice ?? ""}
@@ -102,6 +120,54 @@ function Header(props: { controller: ParametersController; view: Accessor<Parame
       </If>
     </View>
   );
+}
+
+/** The copy groups Paste carries: one switch each (`Copy groups`). */
+function CopyGroupRow(props: { vp: ViewPlaybackController | null }) {
+  const vp = () => props.vp;
+  return (
+    <View class="flex-row flex-wrap items-center gap-2">
+      <Text class="text-xs text-muted-foreground">{L.copyGroups}</Text>
+      <Each of={vp()?.view().catalog?.copy_groups ?? []} key={(group) => group.key}>
+        {(group) => (
+          <Switch
+            checked={vp()?.view().copyGroups.includes(group().key) ?? false}
+            accessibilityLabel={group().label}
+            testID={`parameters-copy-group-${group().key}`}
+            onChange={({ checked }) => vp()?.setCopyGroup(group().key, checked)}
+          >
+            <Text class="text-xs text-foreground">{group().label}</Text>
+          </Switch>
+        )}
+      </Each>
+    </View>
+  );
+}
+
+/** The Playback tab, or the note when the shell did not wire the module. */
+function playbackTab(controller: ParametersController) {
+  const vp = controller.viewPlayback;
+  if (vp === null) {
+    return (
+      <Text testID="parameters-playback-placeholder" class="text-sm text-muted-foreground">
+        {L.viewPlaybackUnavailable}
+      </Text>
+    );
+  }
+  return <PlaybackTab controller={vp} view={vp.view} />;
+}
+
+/** The View tab, or the note when the shell did not wire the module. */
+function viewTab(controller: ParametersController) {
+  const vp = controller.viewPlayback;
+  if (vp === null) {
+    return (
+      <Text testID="parameters-view-placeholder" class="text-sm text-muted-foreground">
+        {L.viewPlaybackUnavailable}
+      </Text>
+    );
+  }
+  return <ViewTab controller={vp} view={vp.view} />;
 }
 
 /** The Parameters panel's content. */
@@ -118,20 +184,8 @@ export function ParametersPanelContent(props: { controller: ParametersController
         <If when={view().tab === "subtitles"}>
           <SubtitlesTab controller={props.controller} view={view} />
         </If>
-        <If when={view().tab === "playback"}>
-          <View class="gap-2 p-2">
-            <Text testID="parameters-playback-placeholder" class="text-sm text-muted-foreground">
-              {L.placeholders.playback}
-            </Text>
-          </View>
-        </If>
-        <If when={view().tab === "view"}>
-          <View class="gap-2 p-2">
-            <Text testID="parameters-view-placeholder" class="text-sm text-muted-foreground">
-              {L.placeholders.view}
-            </Text>
-          </View>
-        </If>
+        <If when={view().tab === "playback"}>{playbackTab(props.controller)}</If>
+        <If when={view().tab === "view"}>{viewTab(props.controller)}</If>
       </Scroll>
     </View>
   );
