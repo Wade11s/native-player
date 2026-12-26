@@ -106,6 +106,17 @@ pub mod bookmarks;
 /// and the manual import's backup — pure Rust behind the `LegacyImport` nshm.
 pub mod settings_import;
 
+/// Now Playing and media keys (P2.7, issue #22): upstream's `MediaState` and
+/// `NowPlayingSession`, the `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`
+/// adapter, and the `MediaSession` nshm TSX drives — pure Rust core, every
+/// system call behind a host seam the tests replace.
+pub mod media_session;
+
+/// Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): upstream's
+/// `free_tiles.py`, `arrange.py` and the Mosaic arranger as pure Rust, the
+/// `.gpls` `GridState` conversion both ways, and the `FreeTilesEngine` nshm.
+pub mod freetiles;
+
 /// Hardware decoding on the software renderer (P2.8, issue #23): the decoder /
 /// deinterlace coupling from upstream, the `decode_mode` setting, the fallback
 /// monitors, Reload All's state preservation and the `Decoding` nshm.
@@ -174,6 +185,14 @@ fn native(registry: &mut Registry) {
     // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
     // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
     registry.module::<settings_import::bridge::LegacyImport>();
+    // Now Playing and media keys (P2.7, issue #22): `MediaSession` — a handle
+    // per session, the in-memory host for tests, and `createNative` for the
+    // real macOS Now Playing center (`poll` drains the keys it forwards).
+    registry.module::<media_session::MediaSession>();
+    // Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): `FreeTilesEngine` —
+    // the six modes' layouts, tile drags with their guides, the arrange loop
+    // and the `.gpls` grid state.
+    registry.module::<freetiles::bridge::FreeTilesEngine>();
     // Hardware decoding (P2.8, issue #23): `Decoding` — the `decode_mode`
     // policy, `hwdec-current` classification, the 4K copy-back budget, the
     // Reload All plan and the recovery order. Pure and stateless: the mode is
