@@ -27,6 +27,8 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::ffi::MpvHandle;
+
 use super::backend::{BackendEvent, BackendEventKind, EndFileReason, EventSink, MpvBackend};
 use super::model::{
     clamp_rate, is_valid_volume_max, volume_multiplier_to_percent, MediaSource, PlaybackState,
@@ -592,6 +594,21 @@ impl PlayerSession {
         slot.unwrap_or(Ok("[]".to_owned()))
     }
 
+    /// The current `chapter-list` as JSON, read under the same lock (issue
+    /// #20): the chapters feature reads it on file load and on a poll tick, so
+    /// the engine never has to observe a property for it.
+    ///
+    /// `None` where the backend cannot read the property at all; an empty
+    /// array for a file without chapters.
+    pub fn chapter_list_json(&self) -> Result<Option<String>, SessionError> {
+        let mut slot: Option<Result<Option<String>, SessionError>> = None;
+        self.command(|_core, backend| {
+            slot = Some(backend.chapter_list_json().map_err(SessionError::Backend));
+            Ok(false)
+        })?;
+        slot.unwrap_or(Ok(None))
+    }
+
     /// Read one mpv property as a string, under the lock (`track-list` is
     /// available as JSON above; this is for capability probes such as an
     /// option's metadata).
@@ -929,6 +946,65 @@ impl PlayerSession {
         }
         result
     }
+}
+
+// -- the snapshot seam (P2.6, issue #21) -----------------------------
+//
+// Strictly additional: no existing line, field, lock order or test above
+// changed. It exists so a screenshot of a **live** session can be taken
+// without any pixel ever crossing into TSX.
+
+/// Reaching a live session's libmpv handle for a frame capture.
+///
+/// [`PlayerSession::capture_handle`] takes the session's one command lock and
+/// checks `is_closing` **inside** it, exactly like every other command
+/// (SPEC §7.3.1, `ffi/handle.rs:41-48`), and only then clones the
+/// `Arc<MpvHandle>` the backend owns. That gives a capture two invariants:
+///
+/// - a close that won the lock first makes the accessor answer `Err`, so the
+///   capture never issues `screenshot-raw` on a closing session; and
+/// - the clone keeps the core alive for the capture's duration:
+///   `MpvHandle::terminate_destroy(mut self)` (`ffi/handle.rs:476`) consumes
+///   the handle, so the teardown's `Arc::try_unwrap` cannot succeed while a
+///   capture holds a clone — the worker's `mpv_command_ret` therefore never
+///   races `mpv_terminate_destroy`.
+///
+/// The lock is released before the capture runs: `mpv_command_ret` is
+/// thread-safe on one handle (libmpv serializes it; see `ffi/handle.rs`'s
+/// `unsafe impl Send`/`Sync` note), and holding the session lock for a whole
+/// capture would also block `close`.
+impl PlayerSession {
+    /// The live libmpv handle behind this session, for a capture.
+    ///
+    /// A clean `Err` (never a panic) when the session is closing, when the
+    /// backend has released its handle, or when the backend has none at all.
+    pub fn capture_handle(&self) -> Result<Arc<MpvHandle>, String> {
+        let core = self.lock();
+        if core.is_closing {
+            return Err(SessionError::Closed { id: self.id.clone() }.to_string());
+        }
+        match self.backend.capture_handle() {
+            Some(handle) => Ok(handle),
+            None => Err(format!("session `{}` has no live libmpv handle", self.id)),
+        }
+    }
+}
+
+impl super::engine::Engine {
+    /// The live handle of this engine's session `session_id`: an unknown,
+    /// closed or handle-less session is a clean `Err`.
+    pub fn session_handle(&self, session_id: &str) -> Result<Arc<MpvHandle>, String> {
+        let session = self
+            .session(session_id)
+            .map_err(|error| error.to_string())?;
+        session.capture_handle()
+    }
+}
+
+/// The app engine's live handle for `session_id` — what the `Snapshot`
+/// bridge calls, and what makes a capture of the session on screen possible.
+pub fn session_mpv_handle(session_id: &str) -> Result<Arc<MpvHandle>, String> {
+    super::engine::engine_handle().session_handle(session_id)
 }
 
 #[cfg(test)]
