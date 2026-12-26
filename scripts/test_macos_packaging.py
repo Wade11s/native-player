@@ -199,21 +199,35 @@ def loopback_server(directory):
 
 
 def synthetic_component_zip(root, component_name, framework_name, archive, layout="framework"):
+    # Deterministic zip container: fixed ZipInfo date_time and Unix mode for
+    # every entry and bytes via writestr (ZipFile.write would copy filesystem
+    # mtime and writestr would stamp wall-clock time, making identical
+    # component payloads hash differently across seconds).
     zip_path = Path(root) / f"{component_name}.zip"
     slice_dir = f"{framework_name}.xcframework/macos-arm64_x86_64"
+
+    def write_entry(zf, name, payload):
+        info = zipfile.ZipInfo(name, date_time=(2024, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.create_system = 3  # Unix, fixed
+        info.external_attr = 0o100644 << 16
+        zf.writestr(info, payload)
+
+    member_name = (
+        f"{slice_dir}/{framework_name}.framework/Versions/A/{framework_name}"
+        if layout == "framework"
+        else f"{slice_dir}/{framework_name}.a"
+    )
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive_zip:
-        archive_zip.writestr(f"{slice_dir}/{framework_name}.framework/Info.plist", "<plist/>")
-        archive_zip.writestr(
-            f"{slice_dir}/{framework_name}.framework/Headers/module.modulemap", "// module"
+        write_entry(archive_zip, f"{slice_dir}/{framework_name}.framework/Info.plist", b"<plist/>")
+        write_entry(
+            archive_zip,
+            f"{slice_dir}/{framework_name}.framework/Headers/module.modulemap",
+            b"// module",
         )
-        if layout == "framework":
-            archive_zip.write(
-                archive,
-                f"{slice_dir}/{framework_name}.framework/Versions/A/{framework_name}",
-            )
-        else:
-            archive_zip.write(archive, f"{slice_dir}/{framework_name}.a")
-        archive_zip.writestr(
+        write_entry(archive_zip, member_name, Path(archive).read_bytes())
+        write_entry(
+            archive_zip,
             f"{framework_name}.xcframework/ios-arm64/{framework_name}.framework/{framework_name}",
             b"this is not a Mach-O file and must be ignored",
         )
@@ -327,12 +341,17 @@ class FetchPipelineTests(TempDirTest):
     def _two_component_zips(self, *, helper_source=None):
         """Build the two synthetic component zips; returns (zips, helper archive)."""
         arch = mp.default_arch()
-        libmpv_archive = build_static_archive(
-            self.tmp,
-            "Libmpv-GPL",
-            "int internal_helper(void);\nint mpv_create(void){return internal_helper()+1;}\n",
-            arch,
-        )
+        # Reuse the unchanged Libmpv-GPL archive bytes across calls in one test
+        # so component-level equality checks isolate only what the test changes.
+        libmpv_archive = getattr(self, "_libmpv_archive_cache", None)
+        if libmpv_archive is None or not Path(libmpv_archive).is_file():
+            libmpv_archive = build_static_archive(
+                self.tmp,
+                "Libmpv-GPL",
+                "int internal_helper(void);\nint mpv_create(void){return internal_helper()+1;}\n",
+                arch,
+            )
+            self._libmpv_archive_cache = libmpv_archive
         helper_archive = build_static_archive(
             self.tmp,
             "Libhelper",
@@ -439,6 +458,29 @@ class FetchPipelineTests(TempDirTest):
             libmpv_v1 = next(e for e in lock_v1["components"] if e["name"] == "Libmpv-GPL")
             libmpv_v2 = next(e for e in lock_v2["components"] if e["name"] == "Libmpv-GPL")
             self.assertEqual(libmpv_v1["sha256"], libmpv_v2["sha256"], "the v1/v2 zips are byte-identical")
+
+            # Deterministic container proof: identical payload bytes produce
+            # identical zip bytes even if the source archive's filesystem mtime
+            # is changed between writes.
+            libmpv_src = Path(self._libmpv_archive_cache)
+            self.assertTrue(libmpv_src.is_file())
+            src_stat = libmpv_src.stat()
+            det_a = self.tmp / "zip-det-a"
+            det_b = self.tmp / "zip-det-b"
+            det_a.mkdir()
+            det_b.mkdir()
+            zip_a = synthetic_component_zip(det_a, "LibDet", "LibDet", libmpv_src, layout="archive")
+            try:
+                future = src_stat.st_mtime + 500.0
+                os.utime(libmpv_src, (future, future))
+                zip_b = synthetic_component_zip(det_b, "LibDet", "LibDet", libmpv_src, layout="archive")
+            finally:
+                os.utime(libmpv_src, ns=(src_stat.st_atime_ns, src_stat.st_mtime_ns))
+            self.assertEqual(sha256(zip_a), sha256(zip_b), "zip bytes must not depend on file mtime")
+            with zipfile.ZipFile(zip_a) as zf_a, zipfile.ZipFile(zip_b) as zf_b:
+                for info in zf_a.infolist():
+                    self.assertEqual(info.date_time, (2024, 1, 1, 0, 0, 0))
+                    self.assertEqual(info.CRC, zf_b.getinfo(info.filename).CRC)
             self.assertEqual(
                 (cache / "x" / "Libmpv-GPL" / ".np-extracted").read_text(encoding="utf-8"),
                 mp.extraction_marker_text("synthetic-v2", libmpv_v2),
