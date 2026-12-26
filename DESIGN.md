@@ -400,6 +400,48 @@ zoom, anchor grid, picture and deinterlace cards), Playback tab light/dark
 (speed, loop, source and seek cards), and the Crop Ratio dialog open over the
 View tab with a 2.35:1 preview.
 
+## Motion inventory — Sync offset & sync controls (P2.4)
+
+Written before the screen code (`src/features/sync/SyncOffsetDialog.tsx`,
+`src/features/sync/SyncModeControls.tsx`). Both surfaces are `src/ui` controls
+inside the `ui` `Dialog`; **no new motion token or curve is introduced**, and the
+only motion is what those controls already carry. Every row names the token or
+says there is none by design.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Sync Offset dialog opens / closes | `ui` `Dialog`'s existing `animation="fade"` with its own base duration (240 ms) and easing; the dialog is the platform's overlay | `motion-reduce:transition-none` on the dialog's own transition | `SyncOffsetDialog.test.tsx`: opens for a cell, Escape closes it, it reopens (the `open` signal stayed in sync) |
+| Offset value changes (typed, ±frame, ±0.1 s, ±1 s, Reset) | None: the readout is text set from the coordinator's answer in the same frame; an eased number would hide the frame's real value, which is what the user is aligning | No motion to reduce | `SyncOffsetDialog.test.tsx`: ±1 frame is 20 ms at 50 fps, ±0.1 s/±1 s are exact, Reset is `0:00` |
+| A timecode offset step moves the cell (the immediate `go_to`) | None on the dialog: the "Moved to 0:07.020" line and the "This cell" readout update from the coordinator's command; the **picture's** jump is the engine's seek (issue #16's precision seek), not an animation | Same | `SyncOffsetDialog.test.tsx` "in timecode mode an offset step moves the cell at once": the seek command and the readout |
+| Frame comparison readout | None: two text lines ("Shared moment" / "This cell") to the millisecond | Same | `SyncOffsetDialog.test.tsx`: `0:10.000` / `0:07.000` |
+| Seek-sync Select open / choose | `ui` `Select`'s popup `base` (240 ms) grow/fade out of its trigger, `motion-reduce:transition-none` | Instant | `SyncOffsetDialog.test.tsx`: the three upstream modes are offered and one is set |
+| Switches (Play/pause, Speed, Zoom and position) | `ui` `Switch`: thumb transform `fast` (180 ms) ease-in-out, track colour `fast` ease-out | `motion-reduce:transition-none` on both | `SyncOffsetDialog.test.tsx`: each switch toggles and the state follows |
+| Quick-step buttons and Apply/Close | `ui` `Button`: hover colour wash `fast`, press scale `pressScale` (0.97) with `settle`, focus ring | `motion-reduce:transition-none` | Every button is pressed by `testID` in the headless suite |
+
+Finishing checklist (P2.4 surfaces): radius (`--radius` on the dialog, fields,
+buttons and the comparison panel; `rounded-full` only on nothing here) ✓,
+typography (`text-base` dialog title from `ui` `Dialog`, `text-sm` for controls
+and values, `text-xs` for the readout and help lines) ✓, spacing (Tailwind scale
+only: `gap-3` between sections, `gap-2` in the button row, `p-2` on the
+comparison panel) ✓, alignment (the offset value is right-aligned against the
+cell name, the steps are one wrapped row, the comparison's two lines are left
+aligned) ✓, colour (semantic tokens only: `text-foreground`,
+`text-muted-foreground`, `border-border`, `bg-muted`, `text-popover-foreground`
+from the dialog; **no raw hex or palette class**) ✓, hover / pressed /
+focus-visible (the `ui` controls carry them; every icon-free control still has a
+visible label and an `accessibilityLabel`) ✓, states (dialog closed/open, offset
+`0:00`/positive/negative, invalid typed value, held `WAITING`/`ENDED` in the
+state snapshot, each mode, each switch on/off) ✓, motion (this inventory; none
+added) ✓, reduced motion (`motion-reduce:transition-none` on the dialog, select,
+switch and buttons) ✓.
+
+Light and dark screenshots of the Sync Offset dialog, and the windowed
+four-clip alignment scenario, are **deferred to the cloud `native-cloud` runs**
+under the temporary local headless-only rule (`AGENTS.md` §4, owner policy); no
+image or measurement is fabricated locally. The deferral and the checklist items
+it covers are recorded in `docs/spike/p2.4-sync-verification.md` and
+`tests/scenarios/sync.md`.
+
 ## Motion inventory — Snapshot toast (P2.6)
 
 Written before the screen code (`src/features/snapshot/SnapshotToasts.tsx`).
