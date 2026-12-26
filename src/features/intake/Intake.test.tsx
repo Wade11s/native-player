@@ -183,63 +183,101 @@ test("a folder scan shows how many files it found", async () => {
   expect(app.shows("id:intake-status")).toBe(true);
 });
 
-// These deferred-race tests drive two overlapping native-bridge presses on a
-// real clock; under parallel CI CPU contention NSH step settling can exceed
-// the 30 s default test cap (seen on macos-15 CI run 51822864335). Give them
-// explicit headroom while keeping every assertion unchanged.
+// These deferred-race tests drive overlapping native-bridge calls and assert
+// exact state-store semantics. `app.press` and `app.waitUntil` resolve on the
+// app's step/quiescence cadence, so stacking `await app.press` calls while
+// earlier press promises are still open serialises on the host's ~2 s poll
+// and stalls past 60 s when many headless engines finish together (observed
+// on CI run 51929414588 and reproduced locally under parallel test processes).
+// Instead, start the presses without awaiting them, settle the stand-ins
+// from here, and poll the synchronous `app.texts()`/`app.shows()` reads on a
+// local timer whose deadline never depends on the busy host's poll. Every
+// state assertion is unchanged.
+async function untilLocal(
+  app: App,
+  cond: () => boolean,
+  ms: number,
+  label: string,
+): Promise<void> {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > ms) {
+      throw new Error(
+        `timed out after ${ms}ms waiting for ${label} (on screen: ${JSON.stringify(app.texts())})`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+const localPause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const settlePresses = (presses: readonly Promise<unknown>[]) =>
+  Promise.race([
+    Promise.allSettled(presses),
+    localPause(2_000),
+  ]);
+
 test("a slower scan cannot overwrite a newer one", async () => {
   const app = await openPreview(true);
   if (app === null) return;
 
-  await app.press("label:Clear intake");
-  // A press waits for the app to be quiet, and a stand-in that holds its
-  // answer open keeps it busy: the two calls are started without awaiting
-  // their steps, and the test waits on the calls themselves.
-  void app.press("label:Scan fixture folder").catch(() => {});
-  await app.waitUntil(() => pendingCalls.length === 1, { timeout: 10_000 });
-  void app.press("label:Scan fixture folder recursively").catch(() => {});
-  await app.waitUntil(() => pendingCalls.length === 2, { timeout: 10_000 });
+  // A freshly opened store is already idle.
+  expect(app.shows("text:Nothing to add yet")).toBe(true);
+
+  const scan1 = app.press("label:Scan fixture folder").catch(() => {});
+  await untilLocal(app, () => pendingCalls.length === 1, 15_000, "first scan call");
+  const scan2 = app.press("label:Scan fixture folder recursively").catch(() => {});
+  await untilLocal(app, () => pendingCalls.length === 2, 15_000, "second scan call");
   expect(pendingCalls.map((call) => call.isRecursive)).toEqual([false, true]);
 
   // The newer scan answers first: three files.
   pendingCalls[1].resolve(scanJson(3));
-  await app.waitFor("text:3 files");
+  await untilLocal(app, () => app.texts().includes("3 files"), 15_000, "newer scan (3 files)");
 
   // The older one answers afterwards. Its answer belongs to its own caller;
   // the store must not go back to it, so the panel keeps the newer count.
   pendingCalls[0].resolve(scanJson(1));
-  await app.press("label:Dismiss notices");
+  await localPause(100);
 
   expect(app.texts()).toContain("3 files");
   expect(app.shows("text:1 file")).toBe(false);
+  expect(app.shows("text:The intake could not finish")).toBe(false);
+  await settlePresses([scan1, scan2]);
 }, 60_000);
 
 test("a slower failure cannot overwrite a newer plan or undo a dismissal", async () => {
   const app = await openPreview(true);
   if (app === null) return;
 
-  await app.press("label:Clear intake");
+  // A freshly opened store is already idle.
+  expect(app.shows("text:Nothing to add yet")).toBe(true);
+
   const label = "label:Intake demo with a link";
-  void app.press(label).catch(() => {});
-  await app.waitUntil(() => pendingCalls.length === 1, { timeout: 10_000 });
-  void app.press(label).catch(() => {});
-  await app.waitUntil(() => pendingCalls.length === 2, { timeout: 10_000 });
+  const press1 = app.press(label).catch(() => {});
+  await untilLocal(app, () => pendingCalls.length === 1, 15_000, "first intake call");
+  const press2 = app.press(label).catch(() => {});
+  await untilLocal(app, () => pendingCalls.length === 2, 15_000, "second intake call");
   expect(pendingCalls.map((call) => call.kind)).toEqual(["intake", "intake"]);
 
   pendingCalls[1].resolve(JSON.stringify(PLAN));
-  await app.waitFor("text:1 cell ready");
-  await app.press("label:Dismiss notices");
-  await app.waitUntil(
+  await untilLocal(app, () => app.texts().includes("1 cell ready"), 15_000, "newer plan on screen");
+
+  const dismissPress = app.press("label:Dismiss notices").catch(() => {});
+  await untilLocal(
+    app,
     () => !app.shows(`text:Warning: ${STREAMING_MESSAGE}`),
-    { timeout: 5_000 },
+    15_000,
+    "notice dismissed",
   );
 
   // The older call fails after the newer one succeeded and the notice was
   // dismissed: no failure state, and the notice stays dismissed.
   pendingCalls[0].reject(new Error("the older intake failed"));
-  await app.press("label:Dismiss notices");
+  await localPause(100);
 
   expect(app.texts()).toContain("1 cell ready");
   expect(app.shows("text:The intake could not finish")).toBe(false);
   expect(app.shows("id:intake-notice")).toBe(false);
+  await settlePresses([press1, press2, dismissPress]);
 }, 60_000);
