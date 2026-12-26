@@ -1,0 +1,9 @@
+# Release builds load libmpv from NativePlayer.app/Contents/Frameworks.
+# A crate's `rustc-link-arg` does not reach `nsh run`, `nsh check` or
+# `nsh test`, so the run path is set here for every binary built in this
+# workspace (AGENTS.md, SPEC §12.3, NSH `nshm.md` "Wrapping a native SDK").
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-rpath,@executable_path/../Frameworks"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-rpath,@executable_path/../Frameworks"]
