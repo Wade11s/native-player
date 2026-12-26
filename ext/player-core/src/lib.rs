@@ -89,6 +89,11 @@ pub mod view_playback;
 /// proved against the committed upstream oracle.
 pub mod sync;
 
+/// Local list files and safe file deletion (P3.5, issue #29): the `.m3u`
+/// reader/writer, upstream's list order, bookmark backups, and Move to Trash
+/// through macOS's own `NSFileManager` — never a permanent delete.
+pub mod media_lists;
+
 /// Bookmarks, chapters and seek-bar marks (P2.5, issue #20): upstream's
 /// bookmark rules and playlist scoping, the global per-file `bookmarks.json`
 /// library, mpv's `chapter-list`, and the `Bookmarks` nshm behind the
@@ -153,6 +158,10 @@ fn native(registry: &mut Registry) {
     // `Bookmarks` — one handle per data directory, the playlist registry, the
     // confirmation query, and a session's chapters.
     registry.module::<bookmarks::Bookmarks>();
+    // Local lists, list order, bookmark backups and Move to Trash (P3.5,
+    // issue #29): `MediaLists.parse_m3u_local`, `.export_m3u`,
+    // `.sort_list_items`, `.move_to_trash` and the bookmark backup pair.
+    registry.module::<media_lists::MediaLists>();
 }
 
 /// The crate's version, as the shell shows it.
