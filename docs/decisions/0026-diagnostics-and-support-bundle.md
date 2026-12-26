@@ -7,7 +7,7 @@ search order the library row reports)*, ADR
 [`0006`](0006-macos-video-pipeline.md) (the software renderer whose pixel format
 the filters row must agree with), ADR
 [`0012`](0012-settings-overrides-and-persistence.md) (the settings store the
-storage row and the `logging/log_level` key use), ADR
+storage row uses), ADR
 [`0016`](0016-snapshot-capture-and-naming.md) (the private-pasteboard rule this
 screen reuses) and ADR [`0023`](0023-hardware-decoding-path.md) (the decoder
 whose engaged mode the VideoToolbox row reports).
@@ -88,19 +88,50 @@ The `Abilities` pure methods are still replayed against the oracle (54 cases),
 and the live set feeds `view_playback::deinterlace::unavailable_modes`, so the
 Filters row can name the deinterlace modes this build cannot serve.
 
-### 2.3 The debug-log setting is upstream's own key
+### 2.3 The debug-log setting is a dedicated boolean key, persisted through the store
 
 Upstream has `logging/log_level` — a `ComboField` over an **int** choice
 (`None`, Critical, Error, Warning, Info, Debug → 51, 50, 40, 30, 20, 10, default
-**30**/Warning) — plus `logging/log_limit*` for the file handler. Rather than
-inventing a `player/debug_logging`, this ADR reuses the upstream key, added to
-`schema.rs` as **two lines**: one `APP_DEFAULTS` entry (`30`) and one
-`constrained_kind` entry (`Kind::IntChoice(vec![51, 50, 40, 30, 20, 10])`).
-Nothing else in the schema changed (0 deletions), and the existing importer and
-`.gpls` precedence see it for free.
+**30**/Warning). This ADR does **not** reuse that key. The Issue asks for an
+Info default where upstream's is Warning, and the toggle's own type is a
+boolean; overriding the upstream numeric default would also force an exception
+into the settings parity oracle (`tests/settings_playlist_oracle.rs` compares
+every **upstream** key's default and never rejects extra app keys, so a new app
+key is invisible to it and that file stays byte-identical to the base).
 
-The checkbox-shaped surface the first phase needs is `Diagnostics.setDebugLogging
-(bool)` → `log::set_max_level(Debug | Info)`; the full combo is issue #28's.
+So `schema.rs` gains exactly **two lines** for a new app key,
+`player/debug_logging`: an `APP_DEFAULTS` entry (`false`, i.e. **Info**, the
+Issue's default) and a `constrained_kind` entry (`Kind::Bool`). Upstream has no
+such key, so nothing upstream-parity ever sees it; the importer and `.gpls`
+precedence pick it up like any other app key. `logging/log_level` is not in
+this build's schema at all (a test asserts that), so no upstream numeric
+default is overridden and no integer mapping is needed: `set_debug_logging(true)`
+sets `Debug`, `false` sets `Info` — the single mapping in `logging.rs`.
+
+The Checkup dialog's **`Debug logging`** switch is the Issue's "debug toggle
+persisted in settings":
+
+- the controller reads `player/debug_logging` synchronously when it is built
+  (`LogSettingsPort.get`), so the first paint already shows the stored flag, and
+  applies it to the live logger through `Diagnostics.setDebugLogging`; the shell
+  builds the controller at startup (and the dialog reuses it), so that read is
+  also the app's startup restore;
+- a press writes the **boolean** `true`/`false` through `LogSettingsPort.set`
+  **before** the logger is touched, so a failed write leaves the switch on the
+  value the file still holds and shows an inline reason; a rapid second press
+  owns the last word (a generation counter drops the older answer);
+- `isDebugFlag` accepts only boolean `true`: a hostile `1`, `10`, `"true"` or
+  `"10"` in a hand-edited file never enables debug (`Kind::Bool` rejects them on
+  the Rust side too);
+- persistence is proved against the **real** store: `tests/diagnostics_settings.rs`
+  writes `true`, drops the store, reopens it and reads `true` (then `false` back
+  the same way), asserts a rejected `"bad"` write changes nothing, and asserts
+  the default is `false` while non-boolean values (`1`, `0`, `"true"`, `10`,
+  `null`) are rejected.
+
+The full combo UI is issue #28's; if it wants upstream's numeric key, that is a
+migration with its own parity decision. This phase's surface is the boolean
+switch and its restore.
 
 ### 2.4 The log: one line per record, rotated at 10 MB, redacted, never fatal
 
@@ -131,13 +162,21 @@ The checkbox-shaped surface the first phase needs is `Diagnostics.setDebugLoggin
   `Initialized` the first time, `AlreadyInitialized` afterwards (a hot reload or
   a second window must not fail). Proved in a dedicated test binary, because the
   logger is process-global.
-- **panic hook**: `install_panic_hook(logs_dir)` returns a guard; the hook
-  appends one line to `${logsDir}/panic.log` (`timestamp [PANIC] [thread]
-  payload (at file:line)`, redacted) and then calls the hook that was installed
-  before it — the default stderr output and `cargo test`'s panic message still
-  happen. Dropping the guard takes *our* hook out and puts the previous one back;
-  a test proves a later panic reaches the restored hook and writes no second
-  record.
+- **panic hook**: two forms. `install_panic_hook(logs_dir)` returns a guard for
+  tests: it chains to the previous hook and puts it back when dropped. Production
+  uses `ensure_panic_hook_installed(data_dir)` — a process-lifetime `Once` that
+  `Diagnostics.install_logging` calls — so the app really keeps one chained hook:
+  it appends one redacted line per panic (`timestamp [PANIC] [thread] payload (at
+  file:line)`) to `panicFile` (`${dataDir}/logs/panic.log`, exactly
+  `panic_file_path(data_dir)`) and never doubles the writer (a second install
+  answers `panicHook: already_installed`), while the default stderr output and
+  `cargo test`'s panic message still happen. The writer ignores its own I/O
+  errors, so a panic while logging a panic cannot abort the process.
+  `tests/diagnostics_logging_bridge.rs` proves it end to end: a child process
+  calls the real `install_logging` twice, logs a token, panics on a named thread,
+  and the parent asserts the record is at the reported `panicFile`, the payload
+  appears **once** (no double hook), the token was redacted, and the support
+  bundle's `panic.log` entry equals the file's bytes.
 
 ### 2.5 The support bundle: three logs, redacted settings, opt-in playlist
 
@@ -179,7 +218,7 @@ fixture's `SELF-CHECK-CLIP.md` for the exact command and its CC0/self-generated
 origin), so Checkup works on a Mac **without ffmpeg**, and no test generates
 media at run time. The verdict reuses upstream's `_decoded` rule (frames and
 `audio-params`), and the summary adds the numbers the issue asks for:
-`picture and sound decoded (position 0.03s of 1.00s, 1 frames, 107 ms)`.
+`picture and sound decoded (position 0.03s of 1.00s, 1 frames, 78 ms)`.
 
 The run is bounded by `SELF_CHECK_TIMEOUT = 10 s` (not upstream's 30: a
 one-second clip needs a fraction of it) and polls every 25 ms; `eof-reached`
@@ -214,9 +253,25 @@ Shell wiring (the shell owns these; this branch does not edit `App.tsx`):
 import { Clipboard } from "nsh";
 import { displays } from "nsh/desktop";
 import { Diagnostics, Panel, Snapshot } from "player-core";
-import { CheckupDialog, createCheckupController } from "./src/features/diagnostics";
+import { CheckupDialog, DEBUG_LOGGING_SETTING_KEY, createCheckupController } from "./src/features/diagnostics";
+import { rustSettingsPort } from "./src/features/settings";
 
 const dataDir = process.dataDir ?? "";
+
+// The settings store the shell already owns (issue #15), narrowed to the one
+// port the debug toggle needs: its choice is written to `settings.json`, not to
+// memory. `set` throws on a rejected write, which the dialog shows inline.
+const settings = rustSettingsPort();
+const settingsHandle = settings.create(dataDir);
+const logSettings = {
+  // `player/debug_logging` is a `Kind::Bool`; the settings bridge parses the
+  // stored JSON value for `get` and serializes this boolean for `set`.
+  get: (key: string) => settings.get(settingsHandle, key),
+  set: (key: string, value: boolean) => {
+    const answer = settings.set(settingsHandle, key, value);
+    if (!answer.ok) throw new Error(answer.error ?? "the setting was rejected");
+  },
+};
 
 const checkup = createCheckupController({
   diagnostics: Diagnostics,                       // the nshm, unchanged
@@ -233,16 +288,23 @@ const checkup = createCheckupController({
   displays: () => displays().map(({ name, scaleFactor }) => ({ name, scaleFactor })),
   playlistPath: () => currentPlaylistPath(),
   playlistName: () => currentPlaylistName(),
+  logSettings,                                    // DEBUG_LOGGING_SETTING_KEY
 });
 
 // At startup, once (idempotent: a hot reload's second call answers
-// `already_initialized`): the log and the panic hook.
+// `already_initialized` / `already_installed`): the rotating log and the one
+// process-lifetime panic hook that writes `panic.log`.
 Diagnostics.installLogging(dataDir);
 Diagnostics.logStartup(appVersion, "0.10.1", decodeMode, dataDir);
 
 // Wherever the shell puts the menu item:
 <CheckupDialog open={checkupOpen()} onOpenChange={({ open }) => checkupOpen.set(open)} controller={checkup} />;
 ```
+
+Building the controller also restores the stored flag: `logSettings.get(
+DEBUG_LOGGING_SETTING_KEY)` is read synchronously and applied through
+`Diagnostics.setDebugLogging`, so a shell that constructs it at startup gets the
+saved choice before the dialog is first opened.
 
 Two consequences worth stating:
 
@@ -277,28 +339,38 @@ The dialog is a controlled `Dialog` with a `Switch` whose children are a
 `<Text>` (an unlabelled switch inside a `Switch` warns), the privacy note above
 it, and three buttons: Run Checks/Run Again, Copy Report to Clipboard, and
 Export Support Bundle…. `Reveal in Finder` appears only after a bundle is
-written. Theme tokens only (`text-foreground`, `text-muted-foreground`,
-`text-destructive`, `border-border`) — no hex, and the failure tone is readable
-in both themes.
+written. A second row holds the **`Debug logging`** switch and the line saying
+which level the saved setting selects (`Debug details are on…` / `Info is
+recorded…`), with an inline `text-destructive` reason when a save fails; the row
+and the buttons share one line of height, so the row list's scroll area is
+`max-h-64` and the dialog still fits a 760 px window. Theme tokens only
+(`text-foreground`, `text-muted-foreground`, `text-destructive`, `border-border`)
+— no hex, and the failure tone is readable in both themes.
 
 ## 3. Testing: what runs where
 
 | layer | files | notes |
 |---|---|---|
 | upstream parity | `tests/diagnostics_oracle.rs` | 640 cases, `non_vacuity` recomputed, `panic!` on unknown status/op/label |
-| pure units | `src/diagnostics/*.rs` `mod tests` | formats, rotation, redaction, bundle contents, plan, storage rows |
-| process-global | `tests/diagnostics_logging.rs` | `Once` install, level toggle, panic hook + restoration (own binary) |
+| pure units | `src/diagnostics/*.rs` `mod tests` | formats, rotation, redaction, bundle contents, plan, storage rows, the six log levels, the full Python `splitlines` separator set |
+| process-global | `tests/diagnostics_logging.rs` | `Once` install, level toggle, guard panic hook + restoration (own binary) |
+| production install | `tests/diagnostics_logging_bridge.rs` | child process: `install_logging` twice → one hook, one panic at `panicFile`, redacted token, bundle's `panic.log` equal (no libmpv) |
+| settings persistence | `tests/diagnostics_settings.rs` | default `false`, `true`/`false` across a real store close/reopen, rejected non-booleans, `logging/log_level` not in the schema (no libmpv) |
 | real libmpv | `tests/diagnostics_probe.rs` | versions, zimg/format, filters, VideoToolbox, library rule, a real decode — canonical self-skip |
 | broken library | `tests/diagnostics_selfcheck.rs` | subprocess with `NATIVEPLAYER_LIBMPV=/nonexistent/…`, 15 s `try_wait` + `kill` |
 | archive readers | `tests/diagnostics_bundle.rs` | Rust + Python `zipfile` + `/usr/bin/unzip -t`, playlist marker absent/present |
 | privacy audit | `tests/diagnostics_privacy.rs` | source scan for pasteboard/`open`/`NSWorkspace`/network, `chmod 0o500` write denial |
-| screen | `src/features/diagnostics/*.test.ts(x)` | controller over fakes (13), bridge against the real module (5), the mounted dialog (6) |
+| screen | `src/features/diagnostics/*.test.ts(x)` | controller over fakes (16), bridge against the real module (5), the mounted dialog (7) |
 
 CI has neither libmpv nor ffmpeg: the real-libmpv tests use the repo's canonical
 `libmpv_available` guard (a default install that will not load **panics**; an
 explicit override that will not load **panics**; only a genuinely missing
-library prints `SKIP`), and the TS tests never call a real libmpv probe. Locally
-every one of them ran: `0` `SKIP` lines in the full `cargo test --locked` run.
+library prints `SKIP`), and the TS tests never call a real libmpv probe. The two
+tests added by this fix (`diagnostics_settings`, `diagnostics_logging_bridge`)
+load no libmpv at all, so they run unskipped on CI; only the three guarded real
+probes still print `SKIP` there. Locally every one of them ran: `0` `SKIP` lines,
+**1545 passed / 0 failed / 0 ignored across 60 suites**, and **2149/2149**
+headless tests in two consecutive runs.
 
 ## 4. Consequences
 
@@ -306,7 +378,11 @@ every one of them ran: `0` `SKIP` lines in the full `cargo test --locked` run.
   produced without a single network call or process launch; the log cannot leak
   a token and cannot kill the app; the Checkup cannot freeze a frame.
 - **Costs**: `zip` (+3 transitive crates) is a new dependency, pinned to deflate
-  only. `Abilities` is measured through `option-info`, which lists the option's
+  only. The debug toggle uses a new app key (`player/debug_logging`, boolean)
+  instead of upstream's numeric `logging/log_level`, because the Issue's Info
+  default would otherwise override an upstream default; the trade is that a
+  future full log-level combo (#28) needs its own migration if it wants the
+  upstream key, and that is recorded rather than hidden. `Abilities` is measured through `option-info`, which lists the option's
   own choice names — if a future libmpv stops exposing filter names there, the
   Filters row degrades to "not known" (everything offered), never to a wrong
   "missing".

@@ -61,7 +61,8 @@ the developer's real settings), and at least four local video files.
 | step | expected | local | native-cloud |
 | --- | --- | --- | --- |
 | Launch with debug logging on | `<dataDir>/logs/nativeplayer.log` gets `2026-…T…Z [INFO] [diagnostics] …` lines | `cargo test --test diagnostics_logging` | **N** |
+| Tick **Debug logging** in the Checkup, then restart | `settings.json` holds `"player/debug_logging": true`, the log gains `[DEBUG]` lines, and the switch is still on after the restart (unticking writes `false`) | headless (`checkupController.test.ts`, `CheckupDialog.test.tsx`) + `cargo test --test diagnostics_settings` | — |
 | Log a token | the file holds `token=<redacted>`, never the value | same | — |
 | Grow past 10 MB | `.1`, `.2`, `.3` appear, oldest dropped, the current file keeps the newest lines | `cargo test --lib diagnostics::logging` (small thresholds) | — |
-| Crash on purpose in a build with the hook installed | `<dataDir>/logs/panic.log` names the thread, the message and the location; the app still prints the crash | `cargo test --test diagnostics_logging a_panicking_named_thread_*` | **N** |
+| Crash on purpose after the first `Diagnostics.installLogging(dataDir)` | `<dataDir>/logs/panic.log` names the thread, the message and the location; the app still prints the crash; the file is also in the next support bundle | `cargo test --test diagnostics_logging_bridge` (real install, twice, one record) | **N** |
 | Attach the bundle to a bug report | it opens on another machine | `unzip -t`, Python `zipfile`, Rust `ZipArchive` | — |

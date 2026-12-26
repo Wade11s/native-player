@@ -33,7 +33,7 @@ test generates media at run time.
   resolved from `CARGO_MANIFEST_DIR`) and
   `tests/diagnostics_probe.rs::the_real_self_check_decodes_the_committed_clip`,
   which asserts the clip decodes with a picture **and** a sound on this Mac and
-  prints the numbers (`position 0.03s of 1.00s, 1 frames, 107 ms` at last run).
+  prints the numbers (`position 0.03s of 1.00s, 1 frames, 78 ms` at last run).
 
 The sibling `checkup_oracle.json` and `README.md` are a different thing: they are
 copied byte-for-byte from the pinned upstream commit (SHA-256
