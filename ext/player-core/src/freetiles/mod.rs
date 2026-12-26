@@ -15,9 +15,11 @@
 //!   locks and their homes, `add`/`remove`/`arrange`/`make_room`.
 //! - [`tile_drag`] — [`tile_drag::TileDrag`]: a tile moved or sized by the
 //!   pointer, as a pure query from the state at the press.
-//! - [`fit_shapes`] — Fit Shapes' lines and justified boxes, over floats (the
-//!   whole-window version with integer cells is P1.4's
-//!   [`crate::layout::flow::FlowLayout`]).
+//! - [`fit_shapes`] — Fit Shapes' lines and justified boxes for Arrange, over
+//!   floats (the whole-window version with integer cells is P1.4's
+//!   [`crate::layout::flow::FlowLayout`]), and [`fit_shapes::ShapesFitter`]:
+//!   the same fit carrying the real worth of a video's `sizes` step and
+//!   upstream's `size_step` search over P1.4's public split search.
 //! - [`arrange`] — [`arrange::arrange_around`], [`arrange::arrange_giving`],
 //!   [`arrange::open_pieces`] and [`arrange::given_rect`].
 //! - [`engine`] — [`engine::FreeLayoutSession`]: one layout's whole state, the

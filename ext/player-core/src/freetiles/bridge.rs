@@ -313,6 +313,25 @@ impl FreeTilesEngine {
         .unwrap_or_else(|| envelope_error("no such layout handle"))
     }
 
+    /// Whether a Fit Shapes step would change a video's tile: `{"id",
+    /// "way"}` in, `true`/`false` out. A query: it changes nothing, so a UI
+    /// can disable a step button before it is pressed (upstream
+    /// `is_grid_cell_steppable`).
+    pub fn shapes_size_steppable(handle: String, request_json: String) -> String {
+        let request = match parse_json(&request_json) {
+            Ok(request) => request,
+            Err(error) => return envelope_error(&error),
+        };
+        let Some(video_id) = request.get("id").and_then(Value::as_str) else {
+            return envelope_error("id: not a string");
+        };
+        let way = request.get("way").and_then(Value::as_i64).unwrap_or(1);
+        with_session(&handle, |session| {
+            envelope(Value::Bool(session.can_step_cell_size(video_id, way)))
+        })
+        .unwrap_or_else(|| envelope_error("no such layout handle"))
+    }
+
     /// Forget a layout. `true` when it was there.
     pub fn destroy(handle: String) -> bool {
         let mut guard = layouts().lock().unwrap_or_else(|poison| poison.into_inner());
@@ -526,7 +545,9 @@ fn apply_action(session: &mut FreeLayoutSession, action: &Value) -> Result<(), F
             Ok(())
         }
         "setMode" => {
-            session.mode = mode_of(action);
+            // A drag under way is cancelled before the mode changes: its drop
+            // must never land on the new mode's page.
+            session.set_mode(mode_of(action));
             Ok(())
         }
         "setOptions" => {
@@ -630,8 +651,11 @@ fn apply_action(session: &mut FreeLayoutSession, action: &Value) -> Result<(), F
                 .get("id")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "stepCellSize: no id".to_owned())?;
-            let delta = action.get("delta").and_then(Value::as_i64).unwrap_or(1);
-            session.step_cell_size(id, delta);
+            let way = action.get("way").and_then(Value::as_i64).unwrap_or(1);
+            // `None` is not an error: the step is unavailable (not Fit Shapes,
+            // no gain, at the cap) and nothing changes, exactly as upstream's
+            // disabled command does.
+            session.step_cell_size(id, way);
             Ok(())
         }
         "loadGridState" => {

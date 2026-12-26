@@ -21,6 +21,7 @@ use crate::playlist::enums::{GridMode, TileOverlap, TileResize, TileSnap};
 use crate::playlist::model::{Extra, GridState, GridTile, LockedHome};
 
 use super::arrange::{ArrangeCache, arrange_around, arrange_giving};
+use super::fit_shapes::{ShapesFitter, sized};
 use super::free_tiles::{FreeTiles, get_rect};
 use super::tile_drag::TileDrag;
 use super::types::{Handle, Rect};
@@ -211,8 +212,6 @@ pub struct FreeLayoutSession {
     pub shapes: BTreeMap<String, f64>,
     /// The area the tiles are shown in.
     pub area: (f64, f64),
-    /// What Undo goes back to, oldest first.
-    pub undo: Vec<FreeTiles>,
     /// What Arrange keeps between calls.
     pub cache: ArrangeCache,
     /// How much each locked tile gave, the last time (Mosaic).
@@ -223,10 +222,22 @@ pub struct FreeLayoutSession {
     pub drag_before: Option<FreeTiles>,
     /// In Fit Shapes, how many steps bigger each video's tile is made.
     pub sizes: BTreeMap<String, i64>,
+    /// What Undo goes back to, oldest first.
+    pub undo: Vec<UndoState>,
 }
 
-/// How many Undo steps are kept (upstream `UNDO_LIMIT`).
-pub const UNDO_LIMIT: usize = 64;
+/// What Undo goes back to: the tiles (with their locks, homes and page) and
+/// the Fit Shapes size steps, as they were before one change.
+#[derive(Debug, Clone)]
+pub struct UndoState {
+    /// The page and its tiles.
+    pub free: FreeTiles,
+    /// The size steps, by video.
+    pub sizes: BTreeMap<String, i64>,
+}
+
+/// How many Undo steps are kept (upstream `UNDO_LIMIT`, `grid.py:71`).
+pub const UNDO_LIMIT: usize = 50;
 
 impl FreeLayoutSession {
     /// An empty layout of this mode in an area of this size.
@@ -269,10 +280,10 @@ impl FreeLayoutSession {
 
     /// An area of this size now.
     pub fn set_area(&mut self, width: f64, height: f64) {
-        let before = self.free.clone();
+        let before = self.mark();
         self.area = (width, height);
         self.free.resized_to(width, height);
-        if before.page_height != self.free.page_height || self.mode == GridMode::Mosaic {
+        if before.free.page_height != self.free.page_height || self.mode == GridMode::Mosaic {
             self.remember(before);
         }
     }
@@ -437,7 +448,7 @@ impl FreeLayoutSession {
 
     /// Arrange: the tiles not locked laid out anew around those that are.
     pub fn arrange(&mut self) -> bool {
-        let before = self.free.clone();
+        let before = self.mark();
         let Some(boxes) = self.arranged() else {
             return false;
         };
@@ -448,56 +459,119 @@ impl FreeLayoutSession {
 
     /// A tile locked, and put in front of the others, or let go of.
     pub fn set_locked(&mut self, video_id: &str, is_locked: bool) {
-        let before = self.free.clone();
+        let before = self.mark();
         self.free.set_locked(video_id, is_locked);
         self.remember(before);
     }
 
     /// Every tile let go of.
     pub fn unlock_all(&mut self) {
-        let before = self.free.clone();
+        let before = self.mark();
         self.free.unlock_all();
         self.remember(before);
     }
 
     /// A tile moved to a rect on the page as it is.
     pub fn set_rect(&mut self, video_id: &str, rect: Rect) {
-        let before = self.free.clone();
+        let before = self.mark();
         let (width, height) = self.area;
         self.free.set_rect(video_id, rect, width, height);
         self.remember(before);
     }
 
-    /// A tile made a step bigger or smaller in Fit Shapes: its size in the
-    /// `sizes` map, which the `.gpls` file keeps.
-    pub fn step_cell_size(&mut self, video_id: &str, delta: i64) -> i64 {
-        let size = self.sizes.get(video_id).copied().unwrap_or(0) + delta;
-        if size == 0 {
-            self.sizes.remove(video_id);
-        } else {
-            self.sizes.insert(video_id.to_owned(), size);
+    /// The mode switched. A drag under way is cancelled first: it moved the
+    /// old mode's page, and its drop must never land on the new one.
+    ///
+    /// Upstream's mode command rebuilds the page instead of switching under a
+    /// drag; cancelling is this port's equivalent, and leaves the tiles where
+    /// the drag began.
+    pub fn set_mode(&mut self, mode: GridMode) {
+        if self.mode == mode {
+            return;
         }
-        size
+        self.cancel_drag();
+        self.mode = mode;
+    }
+
+    /// A tile made a step bigger (`way` 1) or smaller (`way` -1) in Fit
+    /// Shapes: the size step the `.gpls` file keeps, chosen by upstream's
+    /// search (the nearest that changes the tile's size). `None` where the
+    /// step is unavailable (not Fit Shapes, no such video, no room, or no
+    /// gain): nothing changes then, and Undo keeps nothing.
+    pub fn step_cell_size(&mut self, video_id: &str, way: i64) -> Option<i64> {
+        let size = self.size_step_for(video_id, way)?;
+        let before = self.mark();
+        let mut sizes = self.sized_sizes();
+        sizes.remove(video_id);
+        if size != 0 {
+            sizes.insert(video_id.to_owned(), size);
+        }
+        self.sizes = sizes;
+        self.remember(before);
+        Some(size)
+    }
+
+    /// The size a step would make a video's tile, without changing anything:
+    /// `None` where the step is unavailable.
+    pub fn size_step_for(&self, video_id: &str, way: i64) -> Option<i64> {
+        if self.mode != GridMode::AutoShapes {
+            return None;
+        }
+        if !self.free.contains(video_id) {
+            return None;
+        }
+        self.shapes_fitter().size_step(video_id, way)
+    }
+
+    /// Whether a step is available at all (upstream `is_grid_cell_steppable`:
+    /// in Fit Shapes, whether a step changes the tile).
+    pub fn can_step_cell_size(&self, video_id: &str, way: i64) -> bool {
+        self.size_step_for(video_id, way).is_some()
+    }
+
+    /// The videos made bigger or smaller, and on the page: what the file
+    /// keeps (upstream `FlowLayout.sized`).
+    pub fn sized_sizes(&self) -> BTreeMap<String, i64> {
+        sized(&self.sizes, &self.video_ids())
+    }
+
+    /// The videos on the page, in stacking order.
+    fn video_ids(&self) -> Vec<String> {
+        self.free.tiles.iter().map(|(id, _)| id.clone()).collect()
+    }
+
+    /// Fit Shapes over the page: the real worth of each video's size step,
+    /// handed to P1.4's justified split search (`crate::layout` untouched).
+    pub fn shapes_fitter(&self) -> ShapesFitter {
+        let (width, height) = self.area;
+        let mut fitter = ShapesFitter::new(
+            &self.video_ids(),
+            &self.shapes,
+            width,
+            height,
+            self.tile_crop,
+            self.is_reordered,
+            &self.sizes,
+        );
+        fitter.fit();
+        fitter
     }
 
     /// What a video's tile looks like in Fit Shapes, as shares of the area:
-    /// its size step makes it bigger or smaller.
+    /// its size step makes it bigger or smaller, and changing a step moves
+    /// the lines.
     pub fn shapes_boxes(&self, width: f64, height: f64) -> Vec<(String, Box)> {
-        let ids: Vec<String> = self.free.tiles.iter().map(|(id, _)| id.clone()).collect();
-        let mut flow = FlowLayout::with_ids(FlowMode::Shapes, ids);
-        flow.is_match_shapes = true;
-        flow.sizes = self.sizes.clone();
-        flow.fit_to(
-            width.max(1.0) as u32,
-            height.max(1.0) as u32,
-            &self
-                .free
-                .tiles
-                .iter()
-                .map(|(id, _)| (id.clone(), self.shape_of(id)))
-                .collect(),
+        let mut fitter = ShapesFitter::new(
+            &self.video_ids(),
+            &self.shapes,
+            width,
+            height,
+            self.tile_crop,
+            self.is_reordered,
+            &self.sizes,
         );
-        flow.boxes(&Weights::even())
+        fitter.fit();
+        fitter.boxes()
     }
 
     /// The drag under way, begun from these inputs. The state at the press is
@@ -617,7 +691,11 @@ impl FreeLayoutSession {
                 }
             }
         }
-        self.remember(before);
+        let undo = UndoState {
+            free: before,
+            sizes: self.sizes.clone(),
+        };
+        self.remember(undo);
         if self.mode == GridMode::Mosaic {
             self.arrange();
         }
@@ -640,16 +718,25 @@ impl FreeLayoutSession {
     pub fn undo(&mut self) -> bool {
         match self.undo.pop() {
             Some(before) => {
-                self.free = before;
+                self.free = before.free;
+                self.sizes = before.sizes;
                 true
             }
             None => false,
         }
     }
 
+    /// The state as it is now, for Undo to come back to.
+    fn mark(&self) -> UndoState {
+        UndoState {
+            free: self.free.clone(),
+            sizes: self.sizes.clone(),
+        }
+    }
+
     /// A layout snapshot remembered, for Undo, if it is a change.
-    fn remember(&mut self, before: FreeTiles) {
-        if same_layout(&before, &self.free) {
+    fn remember(&mut self, before: UndoState) {
+        if same_layout(&before.free, &self.free) && before.sizes == self.sizes {
             return;
         }
         self.undo.push(before);
@@ -704,7 +791,9 @@ impl FreeLayoutSession {
             is_tiles_as_placed: self.free.is_as_placed,
             locked_tiles,
             locked_homes,
-            sizes: self.sizes.clone(),
+            // Upstream writes `sizes=self._flow.sized()` (`grid.py:443`):
+            // nonzero steps of videos the layout holds only.
+            sizes: self.sized_sizes(),
             is_reordered: Some(self.is_reordered),
             tile_crop: Some(self.tile_crop),
             ..GridState::default()
@@ -806,6 +895,7 @@ fn same_layout(a: &FreeTiles, b: &FreeTiles) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::freetiles::types::MOVE;
 
     fn boxes_at(width: f64, height: f64) -> FreeLayoutSession {
         let mut session = FreeLayoutSession::new(GridMode::Free, width, height);
@@ -874,14 +964,19 @@ mod tests {
     #[test]
     fn the_grid_state_round_trips_through_the_session() {
         let mut session = boxes_at(1280.0, 720.0);
+        session.set_mode(GridMode::AutoShapes);
+        assert_eq!(
+            session.step_cell_size("c", 1),
+            Some(1),
+            "the nearest step that makes the tile bigger"
+        );
         session.free.fill(1280.0, 720.0);
         session.set_locked("b", true);
-        session.step_cell_size("a", 1);
         let state = session.grid_state();
         assert_eq!(state.tiles.len(), 3);
         assert_eq!(state.locked_tiles, vec!["b".to_owned()]);
         assert_eq!(state.locked_homes.len(), 1);
-        assert_eq!(state.sizes.get("a"), Some(&1));
+        assert_eq!(state.sizes.get("c"), Some(&1));
 
         let mut other = FreeLayoutSession::new(GridMode::Free, 1280.0, 720.0);
         other.load_grid_state(&state);
@@ -893,5 +988,83 @@ mod tests {
         assert_eq!(again.page_shape, state.page_shape);
         assert_eq!(again.page_height, state.page_height);
         assert!(again.is_tiles_as_placed);
+    }
+
+    #[test]
+    fn a_size_step_is_searched_and_undo_brings_the_sizes_back() {
+        let mut session = boxes_at(1280.0, 720.0);
+        session.set_mode(GridMode::AutoShapes);
+        assert_eq!(session.step_cell_size("c", 1), Some(1));
+        assert_eq!(session.sizes.get("c"), Some(&1));
+        let with_size = session.shapes_boxes(1280.0, 720.0);
+        assert_eq!(with_size.len(), 3);
+        // Upstream's search, not a raw increment: the step is the nearest size
+        // that really changes the tile.
+        assert!(session.undo());
+        assert_eq!(session.sizes.get("c"), None, "Undo takes the step back");
+    }
+
+    #[test]
+    fn a_step_is_unavailable_outside_fit_shapes_and_changes_nothing() {
+        let mut session = boxes_at(1280.0, 720.0);
+        let undo_before = session.undo.len();
+        assert_eq!(session.step_cell_size("a", 1), None, "Free Tiles has no sizes");
+        assert!(!session.can_step_cell_size("a", 1));
+        assert!(session.sizes.is_empty());
+        assert_eq!(session.undo.len(), undo_before, "nothing was remembered");
+
+        session.set_mode(GridMode::AutoShapes);
+        assert_eq!(session.step_cell_size("gone", 1), None, "no such video");
+        assert!(!session.can_step_cell_size("a", 2), "a step is one way only");
+        assert!(session.sizes.is_empty());
+    }
+
+    #[test]
+    fn the_saved_sizes_are_the_nonzero_steps_of_videos_on_the_page() {
+        let mut session = boxes_at(1280.0, 720.0);
+        session.set_mode(GridMode::AutoShapes);
+        session.sizes.insert("a".to_owned(), 2);
+        session.sizes.insert("b".to_owned(), 0);
+        session.sizes.insert("gone".to_owned(), -4);
+        let state = session.grid_state();
+        assert_eq!(state.sizes, BTreeMap::from([("a".to_owned(), 2)]));
+
+        let mut other = FreeLayoutSession::new(GridMode::AutoShapes, 1280.0, 720.0);
+        other.load_grid_state(&state);
+        assert_eq!(other.grid_state().sizes, state.sizes);
+    }
+
+    #[test]
+    fn undo_keeps_fifty_changes_and_no_more() {
+        let mut session = boxes_at(1280.0, 720.0);
+        session.free.fill(1280.0, 720.0);
+        for at in 0..55 {
+            session.set_locked("a", at % 2 == 0);
+        }
+        assert_eq!(session.undo.len(), UNDO_LIMIT);
+        assert_eq!(UNDO_LIMIT, 50, "upstream `UNDO_LIMIT`, grid.py:71");
+    }
+
+    #[test]
+    fn switching_mode_cancels_the_drag_under_way() {
+        let mut session = boxes_at(1280.0, 720.0);
+        session.free.fill(1280.0, 720.0);
+        let before = session.free.tiles.clone();
+        let press = (100.0, 100.0);
+        assert!(session.begin_drag(
+            "a",
+            MOVE,
+            press,
+            &crate::playlist::enums::TileSnap::ALL,
+            crate::playlist::enums::TileOverlap::Off,
+        ));
+        assert!(session.update_drag((200.0, 120.0), true, true).is_some());
+        assert!(session.drag.is_some());
+
+        session.set_mode(GridMode::Mosaic);
+        assert!(session.drag.is_none(), "the drag was cancelled");
+        assert!(session.drag_before.is_none());
+        assert_eq!(session.free.tiles, before, "the tile is where it was");
+        assert!(!session.end_drag(), "a drop now lands nowhere");
     }
 }
