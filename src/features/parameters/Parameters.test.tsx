@@ -78,11 +78,13 @@ test("the panel opens on Audio with the scope, Copy/Paste and the four tabs", as
   expect(app.texts()).toContain("Audio parameters copied");
   expect(app.enabled("id:parameters-paste")).toBe(true);
 
-  // Playback and View are clearly labelled for P2.3.
+  // Playback and View are the real tabs now (P2.3).
   await app.press("id:parameters-tab-playback");
-  expect(app.texts()).toContain("Playback parameters arrive in P2.3.");
+  expect(app.texts()).toContain("Speed: 1x");
+  expect(app.shows("id:playback-rate-slider")).toBe(true);
   await app.press("id:parameters-tab-view");
-  expect(app.texts()).toContain("View parameters arrive in P2.3.");
+  expect(app.shows("id:view-summary")).toBe(true);
+  expect(app.shows("id:view-scale")).toBe(true);
   await app.press("id:parameters-tab-audio");
   expect(app.texts()).toContain("Audio Delay: 0 ms");
 });

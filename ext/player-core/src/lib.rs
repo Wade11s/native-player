@@ -77,6 +77,12 @@ pub mod avparams;
 /// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
 pub mod looping;
 
+/// The Parameters inspector's View & Playback half (P2.3, issue #18):
+/// upstream's picture adjustments and effects, the deinterlace filter chains,
+/// the turn/flip helpers, the playback timecodes and the zoom ladder — pure
+/// Rust behind the `ViewPlaybackParams` nshm.
+pub mod view_playback;
+
 /// Multi-video synchronization (P2.4, issue #19): the offset/hold machine,
 /// upstream's seek-sync rules across cells, the one `SyncCoordinator` with its
 /// broadcast-token anti-feedback guard, and the `Sync` nshm module — pure Rust,
@@ -129,6 +135,10 @@ fn native(registry: &mut Registry) {
     // one runtime per attached session, the loop bounds, precision-aware seeks
     // and the frame-step queue.
     registry.module::<looping::LoopSeek>();
+    // The Parameters inspector's View & Playback tabs (P2.3, issue #18):
+    // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
+    // playback/loop calls, the crop ratio math and the copy groups.
+    registry.module::<view_playback::ViewPlaybackParams>();
     // Multi-video synchronization (P2.4, issue #19): `Sync` — one coordinator
     // per handle, its cells, the viewer's actions as planned session commands,
     // and the offset helpers.
