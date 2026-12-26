@@ -58,10 +58,15 @@ shipped window. The seam stays inside `AppShell` — no `ShellDeps` field, no
 
 `statusNotice` already carries short human strings (initial `"ready"`, playlist
 and settings notices, language and grid messages), so one line is enough for a
-non-blocking status surface. The nine probe values remain observable through
-`AppShellPreview`, and `App.test.tsx` asserts their **absence** in production
-(`shell-diagnostics` and all nine IDs hidden, no raw `key=value` line in
-`app.texts()`), so moving them out of the shipped footer cannot silently regress.
+non-blocking status surface. `shell-footer-status` surfaces `statusNotice()`,
+which now also covers intake outcomes: pressing **Add Files…** / **Add Folder…**
+writes `Open files: <outcome>` / `Open folder: <outcome>` (for example
+`Open files: cancelled (no plan)` when the picker returned no plan), so the
+shipped footer gives real feedback instead of a silent button. The nine probe
+values remain observable through `AppShellPreview`, and `App.test.tsx` asserts
+their **absence** in production (`shell-diagnostics` and all nine IDs hidden, no
+raw `key=value` line in `app.texts()`), so moving them out of the shipped footer
+cannot silently regress.
 
 ### 2.2 Workspace scroll containment separates the cards
 
@@ -130,17 +135,20 @@ text-muted-foreground` tokens as the rest of the shell.
 - `App.test.tsx` — production `./App.tsx`: a new test asserts
   `shell-footer-status` shown, `shell-diagnostics` plus all nine probe IDs hidden,
   and no `key=value` probe line in `app.texts()`. The intake launch-override test
-  now observes the production contract directly (clean footer present, no URL
-  hand-off, Trash still gated) because the `intent=` probe text it used to read no
-  longer exists by design of §2.1; intent recording itself remains covered in
+  now waits for the causal outcome copy in the clean footer
+  (`Open files: cancelled (no plan)` then `Open folder: cancelled (no plan)`)
+  instead of a fixed sleep, and still asserts no URL hand-off and that Move to
+  Trash stays gated; intent recording itself remains covered in
   `AppShell.test.tsx` through the preview's `shell-status` line.
 - `src/features/shell/AppShellVisual.native.test.tsx` (new, cross-mode) — on a
   native host it captures real `app.screenshot()` PNGs of the light and dark root
   shell (`/tmp/np-i76-visual-evidence/root-shell-{light,dark}.png`) and of the
   intake preview at 1024 px and 680 px widths, re-asserting that the probes stay
-  hidden in production and that all four `preview-*` buttons stay shown and
-  enabled. On pure headless `nsh test` it returns from the `nativeHost()` guard
-  before any assertion or capture.
+  hidden in production, that pressing **Add Files…** fills the clean footer
+  (`Open files: cancelled (no plan)`) with no browser hand-off, and that the
+  intake host's appearance button visibly flips the `Appearance:` label with all
+  four `preview-*` buttons still shown and enabled. On pure headless `nsh test` it
+  returns from the `nativeHost()` guard before any assertion or capture.
 
 ## 5. Consequences
 

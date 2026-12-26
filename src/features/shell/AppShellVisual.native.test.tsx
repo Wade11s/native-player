@@ -133,7 +133,16 @@ test("production root shell renders clean light and dark footers with separated 
     await app.keyboard.press("escape");
     await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "settings closed by native Escape");
 
-    // Nothing was handed off to a browser during the whole round.
+    // Nothing was handed off to a browser, and the intake toolbar still works on
+    // the real native host: pressing Add Files… fills the clean footer.
+    await app.press("id:shell-add-files");
+    await untilLocal(
+      app,
+      () => app.texts().includes("Open files: cancelled (no plan)"),
+      10_000,
+      "clean footer shows intake outcome on native host",
+    );
+    assertProbesHidden(app);
     expect(app.openedUrls().length).toBe(0);
   } finally {
     await closeWindow(app, "main");
@@ -159,9 +168,15 @@ test("intake preview wraps its four host buttons inside the card", async () => {
     const wide = await app.screenshot(`${EVIDENCE_DIR}/intake-preview.png`);
     expect(wide.length).toBeGreaterThan(10_000);
 
-    // The first host button only flips the appearance and mounts no panel.
+    // The first host button only flips the appearance label and mounts no panel.
+    const wasDark = app.texts().includes("Appearance: Dark");
     await app.press("id:preview-appearance-toggle");
-    await app.waitFor("id:preview-appearance");
+    await untilLocal(
+      app,
+      () => app.texts().includes(wasDark ? "Appearance: Light" : "Appearance: Dark"),
+      10_000,
+      "preview appearance label flipped",
+    );
     expect(app.shows("id:preview-intake")).toBe(true);
   } finally {
     await closeWindow(app, "main");

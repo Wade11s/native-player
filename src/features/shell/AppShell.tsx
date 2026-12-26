@@ -420,12 +420,16 @@ export function AppShell(props: AppShellProps) {
     lastIntent.set("toolbar:addFiles");
     const outcome = await deps.intake.openFiles();
     intakeSummary.set(describeIntakeOutcome(outcome));
+    // The shipped footer shows `statusNotice()` only, so intake outcomes are
+    // surfaced as one clean human sentence (ADR 0029 §2.1), never a key=value dump.
+    note(`Open files: ${describeIntakeOutcome(outcome)}`);
   };
 
   const openFolder = async (): Promise<void> => {
     lastIntent.set("toolbar:addFolder");
     const outcome = await deps.intake.openFolder();
     intakeSummary.set(describeIntakeOutcome(outcome));
+    note(`Open folder: ${describeIntakeOutcome(outcome)}`);
   };
 
   const openBookmarks = () => {

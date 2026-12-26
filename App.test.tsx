@@ -189,20 +189,35 @@ test("root shell opens and closes Settings, Checkup and Shortcuts dialogs safely
   }
 });
 
-test("root shell intake buttons stay in-process under host launch overrides and Trash stays gated", async () => {
+test("root shell intake buttons stay in-process under host launch overrides and never open real panels or browsers", async () => {
   const app: App = await openShell("intake");
   try {
+    // The shipped footer starts on the shell's short human status string.
+    await untilLocal(() => app.texts().includes("ready"), 10_000, "initial ready status");
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.shows("id:shell-diagnostics")).toBe(false);
+
+    // Pressing Add Files… runs the production intake path (`nativeIntake: false`
+    // resolves with no plan, so no real panel or browser hand-off happens) and
+    // the outcome reaches the clean footer as one human sentence.
     await app.press("id:shell-add-files");
-    await localPause(150);
-    // Production footer keeps one clean human status line and no probe dumps.
+    await untilLocal(
+      () => app.texts().includes("Open files: cancelled (no plan)"),
+      15_000,
+      "add files intake outcome reflected in clean status footer",
+    );
     expect(app.shows("id:shell-footer-status")).toBe(true);
     expect(app.shows("id:shell-diagnostics")).toBe(false);
     expect(app.openedUrls()).toEqual([]);
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
-    // Pressing another action keeps the shell in-process the same way.
+
+    // Pressing Add Folder… stays in-process the same way, with its own copy.
     await app.press("id:shell-add-folder");
-    await localPause(150);
-    expect(app.shows("id:shell-footer-status")).toBe(true);
+    await untilLocal(
+      () => app.texts().includes("Open folder: cancelled (no plan)"),
+      15_000,
+      "add folder intake outcome reflected in clean status footer",
+    );
     expect(app.openedUrls()).toEqual([]);
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
     expect(app.texts()).toContain("NativePlayer");
