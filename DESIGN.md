@@ -600,3 +600,57 @@ none added) ✓, reduced motion (`motion-reduce:transition-none` inherited) ✓.
 No screenshot is captured on this machine: light/dark images of the row and the
 Control Center widget are cloud-deferred under the owner's headless-only rule
 (see `docs/spike/p2.7-now-playing-verification.md`), and none is invented.
+
+## Motion inventory — Keyboard shortcuts & gestures (P3.3)
+
+Written before the screen code (`src/features/shortcuts/KeymapEditor.tsx`,
+`KeyRecorderDialog.tsx`). The editor is `src/ui` controls and plain `View`s with
+semantic tokens: **no new motion token or curve**, each row naming the existing
+token it uses or saying that the change has no motion by design.
+
+Screen: one dialog (the app's `ui` `Dialog`) titled **Keyboard Shortcuts** —
+search field, category `Select`, the "Only overridden" `Switch`, three tabs
+(All / Shortcuts / Mouse & Gestures), a virtualized `List` of rows (title, its
+bindings as badges, a conflict line, Change / Add / Reset, and for a gesture a
+`Select` of what it can be), the Mouse & Wheel panel (a chord per row with an
+action `Select` and a search field), the two destructive Reset buttons, Export /
+Import, and the notice / error lines. The recorder replaces the dialog while it
+is open (one modal at a time): a dashed capture surface with the live preview
+and hint, the action's current bindings, and Cancel / Bind Escape / Save.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Editor opens / closes | `ui` `Dialog`: `animation="fade"`, content `transition-colors` `fast` (180 ms) ease-out | `motion-reduce:transition-none` on the dialog's own class | `KeymapEditor.test.tsx`: opens, lists rows, closes with Done |
+| Tab chosen | Background and text colour only, `instant` (120 ms) ease-out | `motion-reduce:transition-none` | `KeymapEditor.test.tsx`: the tabs select the rows |
+| Category / only-overridden filter | None: the list's data changes in the same frame, so nothing is animated between item sets | No motion to reduce | `KeymapEditor.test.tsx`: the filters select the rows |
+| Row appears / disappears | None by design: a `List` cell is recycled, so animating an insertion would animate the *cell* rather than the row | Same | `KeymapEditor.test.tsx`: "Only overridden" narrows the list to one row |
+| Binding badge added / removed | None: the badge is plain text in a row that re-renders from data | Same | `KeymapEditor.test.tsx`: recording shows the new badge and Reset enables |
+| Recorder opens | The `ui` `Dialog` fade above; the capture surface's border is a token colour with `fast` (180 ms) on focus | `motion-reduce:transition-none` | `KeymapEditor.test.tsx`: the recorder opens from Change and from Add |
+| Recorded key held / released | None: the preview text is set from the recorder's state, so it changes in the frame the key arrives (an eased preview would lag the finger) | No motion to reduce | `shortcutRecorder.test.ts` (the state machine); `KeymapEditor.test.tsx` (the preview) |
+| Escape arms the escape binding | None: the hint text and the Save button's disabled state change at once | Same | `KeymapEditor.test.tsx`: one Escape disables Save, the second enables it |
+| Conflict panel appears | None: it replaces the recorder in the same commit (a modal closing and a panel appearing are one step) | Same | `KeymapEditor.test.tsx`: the conflict panel shows the three choices |
+| Reset confirmation | The system alert (`ui` `showAlert` → `NSAlert`): the platform's own presentation; the app adds no animation | The platform's | `KeymapEditor.test.tsx`: Reset, Cancel and a dismissal (`null`) |
+| Mouse chord owner changed | None: the row's `Select` closes (the `ui` `Select`'s `base` transition) and the panel's data changes in the same frame | `motion-reduce:transition-none` on the select's popup | `KeymapEditor.test.tsx`: the panel moves a wheel chord and the notice names the new owner |
+| Buttons' hover / press / focus-visible | `ui` `Button`'s existing `duration-fast` ease and `active:scale-*` press | `motion-reduce:transition-none` | Every button is pressed by testID in the headless suite |
+
+Finishing checklist (P3.3 surface): radius (`--radius` on the dialog, rows'
+badges, the capture surface and the pickers; `rounded-full` on the switch's
+track) ✓, typography (`text-sm` for titles and the capture preview, `text-xs` for
+hints, categories, badges, notices and errors) ✓, spacing (Tailwind scale only:
+`gap-3` between the dialog's blocks, `gap-1.5`/`gap-2` inside rows, `p-2`/`p-4`
+on panels) ✓, alignment (title left, bindings left as badges, buttons in one
+trailing row, the recorder's preview centred) ✓, colour (semantic tokens only:
+`bg-background`, `bg-secondary`, `bg-muted`, `bg-popover`, `text-foreground`,
+`text-muted-foreground`, `text-destructive`, `border-input`, `border-border`,
+`bg-primary`/`text-primary-foreground`; **no raw hex and no palette class**;
+conflict and error text use `text-destructive`) ✓, hover / pressed /
+focus-visible (`ui` controls carry them; the capture surface shows
+`focus-visible:border-ring`; every icon-less control is a labelled `Button`, and
+the icon-free rows carry text) ✓, states (unassigned, one binding, several
+bindings, overridden, menu-owned, conflict, recording waiting / candidate /
+escape-armed, no match, import error, write failure) ✓, motion (this inventory;
+none added) ✓, reduced motion (`motion-reduce:transition-none` on every
+transition above; nothing else animates) ✓. Light/dark screenshots of the editor
+are deferred to the cloud CI native VM under the temporary local headless-only
+rule (see `docs/spike/p3.3-shortcuts-verification.md` §5); no image is
+fabricated.
