@@ -26,6 +26,10 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.24"
 uuid = { version = "1.30.0", features = ["serde", "v4"] }
+# Video snapshots (P2.6, issue #21): PNG lossless and JPEG only — upstream's
+# `ScreenshotFormat` has exactly those two values, and the `png`/`jpeg`
+# features are all this build encodes.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 # Reading the legacy GridPlayer settings (P2.9, issue #24): Qt's macOS
 # NativeFormat is a property list, and this crate reads both its XML and its
@@ -49,6 +53,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "NSApplication",
     "NSCursor",
     "NSOpenPanel",
+    "NSPasteboard",
     "NSPanel",
     "NSResponder",
     "NSSavePanel",

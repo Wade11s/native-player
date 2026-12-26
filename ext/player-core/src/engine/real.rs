@@ -301,6 +301,18 @@ impl MpvBackend for RealMpvBackend {
         Ok(track_list_json_of(&node.view()))
     }
 
+    fn chapter_list_json(&self) -> Result<Option<String>, BackendError> {
+        let Some(handle) = self.handle() else {
+            return Err(BackendError::local("the player was shut down"));
+        };
+        match handle.get_property_node("chapter-list") {
+            Ok(node) => Ok(Some(chapter_list_json_of(&node.view()))),
+            // No file loaded yet, or one that lists no chapters at all.
+            Err(error) if error.code == abi::error::PROPERTY_UNAVAILABLE => Ok(None),
+            Err(error) => Err(to_backend_error(error)),
+        }
+    }
+
     fn seek_seconds(&self, at_s: f64, flags: &str) -> Result<(), BackendError> {
         // Issue #16: `f64`'s `Display` is the shortest text that parses back to
         // the same value, which is what an exact seek needs — the `{:.3}` in
@@ -325,6 +337,16 @@ impl MpvBackend for RealMpvBackend {
             // (SPEC §7.3.3).
             handle.wakeup();
         }
+    }
+
+    /// The live handle behind this session, for a snapshot capture
+    /// (P2.6, issue #21). Cloning the `Arc` keeps the core alive: the
+    /// teardown's `terminate_destroy` consumes the handle
+    /// (`ffi/handle.rs:476`), so it cannot run while a capture holds a
+    /// clone, and it is called with the session's command lock held after its
+    /// `is_closing` check (`ffi/handle.rs:41-48`, SPEC §7.3.1).
+    fn capture_handle(&self) -> Option<Arc<MpvHandle>> {
+        self.handle()
     }
 
     fn set_event_sink(&self, sink: EventSink) {
@@ -448,6 +470,34 @@ fn track_list_json_of(node: &crate::ffi::MpvNodeRef<'_>) -> String {
         })
         .collect();
     serde_json::Value::Array(tracks).to_string()
+}
+
+/// Serialize an `mpv_node` `chapter-list` into the chapters feature's JSON
+/// shape (issue #20): `[{"title": ..., "time": seconds}, …]`.
+///
+/// `title` is left out where mpv has none rather than written as `null`, and a
+/// node of an unexpected kind yields an empty array (which reads as "no
+/// chapters", the honest answer). A `time` that is neither a number nor a
+/// double is left out, so no chapter is ever placed at a made-up time.
+fn chapter_list_json_of(node: &crate::ffi::MpvNodeRef<'_>) -> String {
+    let Some(list) = node.as_list() else {
+        return "[]".to_owned();
+    };
+    let chapters: Vec<serde_json::Value> = list
+        .iter()
+        .filter_map(|(_, entry)| {
+            let mut object = serde_json::Map::new();
+            let time = entry
+                .get("time")
+                .and_then(|value| value.as_f64().or_else(|| value.as_i64().map(|s| s as f64)));
+            object.insert("time".to_owned(), serde_json::json!(time?));
+            if let Some(title) = entry.get("title").and_then(|value| value.as_str()) {
+                object.insert("title".to_owned(), serde_json::json!(title));
+            }
+            Some(serde_json::Value::Object(object))
+        })
+        .collect();
+    serde_json::Value::Array(chapters).to_string()
 }
 
 impl RealMpvBackend {

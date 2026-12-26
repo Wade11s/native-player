@@ -59,6 +59,11 @@ pub mod overlay;
 /// seek/rate/volume steps — pure Rust, behind the `ActionCommands` nshm.
 pub mod actions;
 
+/// Video snapshots (P2.6, issue #21): a cell's clean frame from
+/// `screenshot-raw`, encoded to PNG/JPEG and saved atomically, plus the
+/// pasteboard and Finder intents — behind the `Snapshot` nshm.
+pub mod snapshot;
+
 /// Settings (P1.9, issue #15): the persisted app settings with atomic writes
 /// and corrupt-file recovery, the three-tier default precedence
 /// (`_PlaylistSettings` semantics), the recent lists and the `.gpls` document
@@ -88,6 +93,12 @@ pub mod view_playback;
 /// broadcast-token anti-feedback guard, and the `Sync` nshm module — pure Rust,
 /// proved against the committed upstream oracle.
 pub mod sync;
+
+/// Bookmarks, chapters and seek-bar marks (P2.5, issue #20): upstream's
+/// bookmark rules and playlist scoping, the global per-file `bookmarks.json`
+/// library, mpv's `chapter-list`, and the `Bookmarks` nshm behind the
+/// manager, the menus and the bar's ticks.
+pub mod bookmarks;
 
 /// The legacy GridPlayer settings import (P2.9, issue #24): Qt `QSettings`
 /// INI and plist reading, upstream's legacy-key migrations, the validated
@@ -130,6 +141,7 @@ fn native(registry: &mut Registry) {
     // directory, atomic `settings.json` writes, recent lists, keymap
     // overrides — and `PlaylistSettings` — opening/saving a `.gpls` with its
     // playlist overrides and the three-tier resolution.
+    registry.module::<snapshot::Snapshot>();
     registry.module::<settings::SettingsStore>();
     registry.module::<settings::PlaylistSettings>();
     // The Parameters inspector's Audio & Subtitles tabs (P2.2, issue #17):
@@ -149,6 +161,10 @@ fn native(registry: &mut Registry) {
     // per handle, its cells, the viewer's actions as planned session commands,
     // and the offset helpers.
     registry.module::<sync::Sync>();
+    // Bookmarks, chapters and the seek bar's marks (P2.5, issue #20):
+    // `Bookmarks` — one handle per data directory, the playlist registry, the
+    // confirmation query, and a session's chapters.
+    registry.module::<bookmarks::Bookmarks>();
     // The legacy GridPlayer settings import (P2.9, issue #24):
     // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
     // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
