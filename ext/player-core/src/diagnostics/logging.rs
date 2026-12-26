@@ -14,11 +14,14 @@
 //! - **redaction** — a token, a password or an `Authorization` header that
 //!   reaches a log line must not stay in it ([`redact_sensitive`]).
 //!
-//! Two process-wide things sit on top, each with the guard rails a desktop app
-//! needs: [`init_file_logging`] is idempotent (`log::set_logger` may only be
-//! called once per process, and a TSX hot reload or a second window must not
-//! panic), and [`install_panic_hook`] chains to whatever hook was there and
-//! puts it back when its guard is dropped.
+//! Three process-wide things sit on top, each with the guard rails a desktop
+//! app needs: [`init_file_logging`] is idempotent (`log::set_logger` may only
+//! be called once per process, and a TSX hot reload or a second window must not
+//! panic); [`install_panic_hook`] chains to whatever hook was there and puts it
+//! back when its guard is dropped (the test form); and
+//! [`ensure_panic_hook_installed`] installs the **one** process-lifetime hook the
+//! app keeps ([`Once`], never restored, never doubled) — that is the hook
+//! `Diagnostics::install_logging` wires in production.
 //!
 //! Threading: the writer is `Arc<Mutex<…>>`, and a poisoned lock is recovered
 //! (`unwrap_or_else(PoisonError::into_inner)`) so a panic while holding it can
@@ -674,6 +677,52 @@ impl Drop for PanicHookGuard {
             std::panic::set_hook(previous);
         }
     }
+}
+
+/// Runs the production panic-hook install exactly once per process.
+static PRODUCTION_PANIC_HOOK: Once = Once::new();
+
+/// Install the **process-lifetime** panic hook for `data_dir`, or report that
+/// it is already installed (`false`).
+///
+/// This is the production twin of [`install_panic_hook`]: it never restores the
+/// previous hook (a crash hook that goes away when a dialog closes is not a
+/// crash hook), and a second call — `install_logging` after a hot reload or in
+/// a second window — returns `false` instead of chaining a second writer, so
+/// one panic is exactly one record. The record goes to [`panic_file_path`]'s
+/// own file, which is the path the bridge reports as `panicFile` and the one
+/// the support bundle includes as `panic.log`.
+///
+/// Like the guard form, the hook chains to whatever hook was installed before,
+/// so the default stderr message and `cargo test`'s panic output still happen.
+pub fn ensure_panic_hook_installed(data_dir: &Path) -> bool {
+    let mut target = Some(logs_dir(data_dir));
+    let mut installed_now = false;
+    PRODUCTION_PANIC_HOOK.call_once(|| {
+        let logs = target.take().unwrap_or_default();
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let thread = std::thread::current()
+                .name()
+                .unwrap_or("<unnamed>")
+                .to_owned();
+            let payload = payload_text(info.payload());
+            let location = info.location().map(|place| (place.file(), place.line()));
+            // The writer ignores its own I/O errors (`write_panic_record`
+            // returns `Result` and is never unwrapped here): a panic while
+            // logging a panic must not abort the process.
+            let _ = write_panic_record(
+                &logs,
+                &format_timestamp_utc(SystemTime::now()),
+                &thread,
+                &payload,
+                location,
+            );
+            previous(info);
+        }));
+        installed_now = true;
+    });
+    installed_now
 }
 
 /// Install a panic hook that records the panic into `logs_dir/panic.log` and

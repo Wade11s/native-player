@@ -9,7 +9,7 @@
 // shape Rust produces (`{"ok": true, "result": …, "data": …}`), so the bridge's
 // parsing is exercised rather than bypassed.
 
-import { CHECKUP_ROW_TITLES } from "./checkupController";
+import { CHECKUP_ROW_TITLES, DEBUG_LOGGING_SETTING_KEY } from "./checkupController";
 import type {
   BundleRequest,
   CheckResult,
@@ -19,6 +19,7 @@ import type {
   DiagnosticsProbePort,
   FinderPort,
   FolderPort,
+  LogSettingsPort,
   SaveDialogPort,
 } from "./types";
 
@@ -122,6 +123,8 @@ export interface FakeRecords {
   calls: { method: string; args: unknown[] }[];
   requests: BundleRequest[];
   reportsAsked: string[];
+  /** Every `setDebugLogging` call's argument, in order. */
+  debugLogging: boolean[];
 }
 
 /** A fake module with optional gates per step and per-title overrides. */
@@ -137,7 +140,7 @@ export function fakeDiagnostics(options?: {
   exportPath?: string;
   records?: FakeRecords;
 }): { module: DiagnosticsProbePort; records: FakeRecords } {
-  const records = options?.records ?? { calls: [], requests: [], reportsAsked: [] };
+  const records = options?.records ?? { calls: [], requests: [], reportsAsked: [], debugLogging: [] };
   const results = { ...DEFAULT_RESULTS, ...(options?.results ?? {}) };
   const gates = options?.gates ?? {};
   const failures = options?.failures ?? {};
@@ -250,6 +253,11 @@ export function fakeDiagnostics(options?: {
       note("defaultBundleFilename", []);
       return JSON.stringify({ ok: true, filename: "nativeplayer-diagnostics-20261226-013000.zip" });
     },
+    setDebugLogging: (enabled) => {
+      note("setDebugLogging", [enabled]);
+      records.debugLogging.push(enabled);
+      return JSON.stringify({ ok: true, level: enabled ? "debug" : "info" });
+    },
     exportSupportBundle: async (requestJson) => {
       note("exportSupportBundle", [requestJson]);
       const request = JSON.parse(requestJson) as BundleRequest;
@@ -273,6 +281,31 @@ export function fakeDiagnostics(options?: {
   };
 
   return { module, records };
+}
+
+/** A settings spy for the debug toggle (`player/debug_logging`, a boolean): a
+ * memory map, so a test asserts the exact boolean the controller persisted
+ * without touching a real `settings.json`. */
+export function fakeLogSettings(initial?: Record<string, unknown>): {
+  port: LogSettingsPort;
+  values: Map<string, unknown>;
+  writes: boolean[];
+} {
+  const values = new Map<string, unknown>(
+    Object.entries(initial ?? { [DEBUG_LOGGING_SETTING_KEY]: false }),
+  );
+  const writes: boolean[] = [];
+  return {
+    values,
+    writes,
+    port: {
+      get: (key: string) => values.get(key),
+      set: (key: string, value: boolean) => {
+        values.set(key, value);
+        writes.push(value);
+      },
+    },
+  };
 }
 
 /** A clipboard spy. */

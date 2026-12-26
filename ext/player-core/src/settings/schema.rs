@@ -95,10 +95,10 @@ pub enum Kind {
 /// that one boundary.
 const APP_DEFAULTS: &[(&str, &str)] = &[
     ("last_playlist", "\"\""),
-    ("logging/log_level", "30"),
     ("misc/mouse_hide", "true"),
     ("misc/mouse_hide_timeout", "5"),
     ("player/color_scheme", "\"system\""),
+    ("player/debug_logging", "false"),
     ("player/decode_mode", "\"auto\""),
     ("player/inhibit_screensaver", "true"),
     ("player/keymap", "{}"),
@@ -188,7 +188,7 @@ fn constrained_kind(key: &str) -> Option<Kind> {
 
         // App
         "player/language" => Kind::Text,
-        "logging/log_level" => Kind::IntChoice(vec![51, 50, 40, 30, 20, 10]),
+        "player/debug_logging" => Kind::Bool,
         "player/color_scheme" => values(&["system", "dark", "light"]),
         "player/decode_mode" => values(&["auto", "software"]),
         "player/keymap" => Kind::Keymap,

@@ -13,6 +13,7 @@
 
 export {
   CHECKUP_ROW_TITLES,
+  DEBUG_LOGGING_SETTING_KEY,
   TICK_MS,
   createCheckupController,
   elapsedText,
@@ -61,6 +62,7 @@ export type {
   DisplayInfo,
   FinderPort,
   FolderPort,
+  LogSettingsPort,
   PlanCheck,
   PlanGroup,
   RowResult,

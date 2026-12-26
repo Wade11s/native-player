@@ -15,7 +15,11 @@
 //   tokens (readable in light and dark alike);
 // - the playlist checkbox is **off** until the user ticks it, and the note
 //   above it says what the archive always contains: logs and settings can carry
-//   local file paths.
+//   local file paths;
+// - the **debug logging** switch is the Issue's "debug toggle persisted in
+//   settings": its value is read from `player/debug_logging` (a boolean) and a
+//   write goes through the settings port *before* the logger, so a failed save
+//   never leaves the screen claiming a level the file does not hold.
 //
 // Nothing in this file touches the system: the clipboard, the save panel,
 // Finder and the file manager arrive through the controller's ports. Strings go
@@ -204,7 +208,7 @@ export function CheckupDialog(props: CheckupDialogProps) {
           </Text>
         </View>
 
-        <Scroll class="max-h-72" testID="checkup-rows">
+        <Scroll class="max-h-64" testID="checkup-rows">
           <View class="gap-2">
             <Each of={controller.groupTitles()} key={(group) => group}>
               {(group) => (
@@ -247,6 +251,31 @@ export function CheckupDialog(props: CheckupDialogProps) {
             </Each>
           </View>
         </Scroll>
+
+        {/* One row, so the dialog stays inside the window: the switch and the
+            level it just saved, side by side. */}
+        <View class="flex-row items-center gap-2">
+          <Switch
+            testID="checkup-debug-logging"
+            checked={controller.debugLogging()}
+            accessibilityLabel={t("Debug logging")}
+            onChange={({ checked }) => {
+              void controller.setDebugLogging(checked);
+            }}
+          >
+            <Text class="text-xs text-foreground">{t("Debug logging")}</Text>
+          </Switch>
+          <Text testID="checkup-debug-state" class="flex-1 text-xs text-muted-foreground">
+            {controller.debugLogging()
+              ? t("Debug details are on (saved in settings)")
+              : t("Info is recorded; debug details are off (saved in settings)")}
+          </Text>
+        </View>
+        <If when={controller.logToggleError() !== ""}>
+          <Text testID="checkup-debug-error" class="text-xs text-destructive">
+            {controller.logToggleError()}
+          </Text>
+        </If>
 
         <View class="flex-row flex-wrap items-center gap-2">
           <Button

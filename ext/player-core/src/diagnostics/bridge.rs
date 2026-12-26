@@ -53,8 +53,8 @@ use super::bundle::{
 };
 use super::checkup::{CheckResult, CheckStatus, CheckupPlan};
 use super::logging::{
-    LogInitOutcome, init_file_logging, installed_logs_dir, log_event, log_level_filter,
-    log_startup_summary, logs_dir, panic_file_path, set_debug_logging,
+    LogInitOutcome, ensure_panic_hook_installed, init_file_logging, installed_logs_dir, log_event,
+    log_level_filter, log_startup_summary, logs_dir, panic_file_path, set_debug_logging,
 };
 use super::probe::{
     DisplaySummary, SELF_CHECK_TIMEOUT, app_info, app_info_check, filters_check, last_decoder_text,
@@ -125,6 +125,10 @@ impl Diagnostics {
 
     /// "App and hardware": the versions and the machine, with the shell's
     /// displays folded in.
+    ///
+    /// Runs a few bounded millisecond system queries (a `sysctl` version string)
+    /// synchronously by design; the libmpv handle, decode and zip work all use
+    /// `blocking`.
     pub fn check_app_info(displays_json: String) -> String {
         let displays = match DisplaySummary::from_json(&displays_json) {
             Ok(displays) => displays,
@@ -204,6 +208,10 @@ impl Diagnostics {
     }
 
     /// "libmpv library": the search list, the winner and its rule.
+    ///
+    /// Runs a few bounded millisecond candidate `exists()` stats plus the
+    /// loader's own (already cached) dlopen synchronously by design; every
+    /// potentially slow operation in this module uses `blocking`.
     pub fn check_library() -> String {
         let probe = library_probe(None);
         let result = library_check(&probe);
@@ -324,6 +332,10 @@ impl Diagnostics {
     /// "Settings file", "Logs folder", "Screenshots folder", "Free disk
     /// space": four rows in one answer, because they are four cheap file-system
     /// calls on one directory pair.
+    ///
+    /// Runs a few bounded millisecond file-system queries (a write/unlink probe
+    /// and a `statvfs`) synchronously by design; the libmpv handle, decode and
+    /// zip work all use `blocking`.
     pub fn check_storage(data_dir: String, screenshots_dir: String) -> String {
         let probe = storage_probe(Path::new(&data_dir), Path::new(&screenshots_dir));
         let rows = storage_checks(&probe);
@@ -387,13 +399,18 @@ impl Diagnostics {
             .unwrap_or_else(|error| failure(format!("the export task failed: {error}")))
     }
 
-    /// Install the rotating file log and the panic hook for `data_dir`.
+    /// Install the rotating file log and the one-shot panic hook for `data_dir`.
     ///
     /// Idempotent: the second call (a hot reload, a second window) reports
-    /// `already_initialized` instead of failing on `log::set_logger`.
+    /// `already_initialized` instead of failing on `log::set_logger`, and it
+    /// never chains a second panic hook — `panicHook` answers `already_installed`
+    /// and one panic is one record. The hook is the process-lifetime form
+    /// (`ensure_panic_hook_installed`): it writes to `panicFile` below and keeps
+    /// chaining to whatever hook was installed before it.
     pub fn install_logging(data_dir: String) -> String {
         match init_file_logging(Path::new(&data_dir)) {
             Ok(outcome) => {
+                let hook_installed = ensure_panic_hook_installed(Path::new(&data_dir));
                 let logs = installed_logs_dir().unwrap_or_else(|| logs_dir(Path::new(&data_dir)));
                 json!({
                     "ok": true,
@@ -403,6 +420,7 @@ impl Diagnostics {
                     },
                     "logsDir": logs.display().to_string(),
                     "panicFile": panic_file_path(Path::new(&data_dir)).display().to_string(),
+                    "panicHook": if hook_installed { "installed" } else { "already_installed" },
                     "level": format!("{:?}", log_level_filter()).to_lowercase(),
                 })
                 .to_string()
@@ -411,7 +429,13 @@ impl Diagnostics {
         }
     }
 
-    /// Turn debug records on or off (`logging/log_level`'s Debug entry).
+    /// Apply the debug level to this process's logger: `true` writes `Debug`
+    /// records, `false` writes `Info` and above.
+    ///
+    /// The **choice** is the shell's: it persists the boolean
+    /// `player/debug_logging` through the settings store (`Kind::Bool`) and
+    /// restores it when the controller is built. This member only moves the live
+    /// filter, so a call never writes settings and never surprises the store.
     pub fn set_debug_logging(enabled: bool) -> String {
         set_debug_logging(enabled);
         json!({

@@ -11,6 +11,8 @@
 // - Run Checks fills the rows and ends with the summary line;
 // - the privacy note and the playlist label say what the issue requires, and
 //   the checkbox starts off;
+// - the debug logging switch reads `player/debug_logging` (off = Info) and a press
+//   turns debug details on and off again, with its own state line;
 // - Copy Report to Clipboard reaches the injected clipboard port once, with the
 //   full report;
 // - Open Logs Folder / Open Data Folder reach the folder port with the resolved
@@ -143,6 +145,21 @@ test("Open Logs Folder and Open Data Folder reach the folder port", async () => 
   await app.waitFor("text:/state=.*folders=\\/tmp\\/np-preview\\/data\\/logs/");
   await app.press("id:checkup-open-data");
   await app.waitFor("text:/folders=\\/tmp\\/np-preview\\/data\\/logs,\\/tmp\\/np-preview\\/data/");
+});
+
+test("the debug logging switch toggles the persisted level and says which one is on", async () => {
+  const app = await openPreview();
+  if (app === null) return;
+
+  await app.waitFor("text:Debug logging");
+  // No stored debug level in the preview: the switch starts off (Info, 20).
+  await app.waitFor("text:/Info is recorded; debug details are off/");
+
+  await app.press("label:Debug logging");
+  await app.waitFor("text:/Debug details are on/");
+
+  await app.press("label:Debug logging");
+  await app.waitFor("text:/Info is recorded; debug details are off/");
 });
 
 test("Export Support Bundle asks the panel for the documented name and offers Reveal", async () => {

@@ -9,7 +9,13 @@
 
 import { expect, test } from "nsh/test";
 
-import { createCheckupController, elapsedText, rowSummaryText, statusTag } from "./checkupController";
+import {
+  DEBUG_LOGGING_SETTING_KEY,
+  createCheckupController,
+  elapsedText,
+  rowSummaryText,
+  statusTag,
+} from "./checkupController";
 import {
   DEFAULT_RESULTS,
   FAKE_DISPLAYS,
@@ -17,6 +23,7 @@ import {
   fakeDiagnostics,
   fakeFinder,
   fakeFolder,
+  fakeLogSettings,
   fakePlanTitles,
   fakeSaveDialog,
   fakeScheduler,
@@ -25,7 +32,7 @@ import {
   rowsByTitle,
 } from "./fakes";
 import type { CheckupController } from "./checkupController";
-import type { CheckResult } from "./types";
+import type { CheckResult, LogSettingsPort } from "./types";
 import type { Gate } from "./fakes";
 
 /** Let the run's promises settle (each `await` in the controller's chain needs
@@ -43,6 +50,7 @@ function controller(options?: {
   savePath?: string | null;
   playlistPath?: () => string | null;
   playlistName?: () => string | null;
+  logSettings?: LogSettingsPort;
 }) {
   const { module, records } = fakeDiagnostics({
     results: options?.results,
@@ -66,6 +74,7 @@ function controller(options?: {
     displays: () => FAKE_DISPLAYS,
     playlistPath: options?.playlistPath,
     playlistName: options?.playlistName,
+    logSettings: options?.logSettings,
     schedule: scheduler.scheduler,
     now: () => 1_800_000_000_000,
   });
@@ -294,6 +303,70 @@ test("the elapsed text is upstream's own format", () => {
   expect(elapsedText(3, 11, 59)).toBe("3/11 - 0:59");
   expect(elapsedText(11, 11, 60)).toBe("11/11 - 1:00");
   expect(elapsedText(5, 11, 125)).toBe("5/11 - 2:05");
+});
+
+test("the debug toggle persists the boolean true and false and applies the level", async () => {
+  const logSettings = fakeLogSettings({ [DEBUG_LOGGING_SETTING_KEY]: false });
+  const { control, records } = controller({ logSettings: logSettings.port });
+
+  // The stored flag is restored on creation, and applied to the logger.
+  expect(control.debugLogging()).toBe(false);
+  expect(records.debugLogging).toEqual([false]);
+
+  await control.setDebugLogging(true);
+  expect(logSettings.values.get(DEBUG_LOGGING_SETTING_KEY)).toBe(true);
+  expect(typeof logSettings.values.get(DEBUG_LOGGING_SETTING_KEY)).toBe("boolean");
+  expect(control.debugLogging()).toBe(true);
+  expect(records.debugLogging[records.debugLogging.length - 1]).toBe(true);
+  expect(control.logToggleError()).toBe("");
+
+  await control.setDebugLogging(false);
+  expect(logSettings.values.get(DEBUG_LOGGING_SETTING_KEY)).toBe(false);
+  expect(typeof logSettings.values.get(DEBUG_LOGGING_SETTING_KEY)).toBe("boolean");
+  expect(control.debugLogging()).toBe(false);
+  expect(records.debugLogging[records.debugLogging.length - 1]).toBe(false);
+});
+
+test("a stored debug flag is restored on a new controller from the same settings", async () => {
+  const logSettings = fakeLogSettings({ [DEBUG_LOGGING_SETTING_KEY]: true });
+
+  const first = controller({ logSettings: logSettings.port });
+  expect(first.control.debugLogging()).toBe(true);
+  expect(first.records.debugLogging[first.records.debugLogging.length - 1]).toBe(true);
+
+  await first.control.setDebugLogging(false);
+  expect(logSettings.values.get(DEBUG_LOGGING_SETTING_KEY)).toBe(false);
+
+  // A second controller over the same map opens with the saved choice.
+  const second = controller({ logSettings: logSettings.port });
+  expect(second.control.debugLogging()).toBe(false);
+  expect(second.records.debugLogging[second.records.debugLogging.length - 1]).toBe(false);
+});
+
+test("a non-boolean or a failed save never turns debug on", async () => {
+  // The key is a `Kind::Bool`: `1`, `10` and `"true"` in a hand-edited file are
+  // not boolean `true`, so none of them may enable debug.
+  for (const hostileValue of [1, 10, "true", "10"]) {
+    const hostile = fakeLogSettings({ [DEBUG_LOGGING_SETTING_KEY]: hostileValue });
+    const guarded = controller({ logSettings: hostile.port });
+    expect(guarded.control.debugLogging()).toBe(false);
+    expect(guarded.records.debugLogging[guarded.records.debugLogging.length - 1]).toBe(false);
+  }
+
+  // A settings port whose write fails: the switch keeps the saved value and
+  // the dialog says why, instead of claiming a level the file does not hold.
+  const failing: LogSettingsPort = {
+    get: () => false,
+    set: () => {
+      throw new Error("the settings store is read-only");
+    },
+  };
+  const { control, records } = controller({ logSettings: failing });
+  expect(control.debugLogging()).toBe(false);
+  await control.setDebugLogging(true);
+  expect(control.debugLogging()).toBe(false);
+  expect(control.logToggleError()).toContain("could not be saved");
+  expect(records.debugLogging[records.debugLogging.length - 1]).toBe(false);
 });
 
 test("the tag and summary predicates read the result, the run and the constants", () => {

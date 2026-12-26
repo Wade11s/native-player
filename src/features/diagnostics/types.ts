@@ -113,7 +113,18 @@ export interface DiagnosticsProbePort {
   checkStorage(dataDir: string, screenshotsDir: string): string;
   report(rowsJson: string): string;
   defaultBundleFilename(): string;
+  /** Apply the debug level to the process logger (`10`/`20` live in settings). */
+  setDebugLogging(enabled: boolean): string;
   exportSupportBundle(requestJson: string): Promise<string>;
+}
+
+/** Where the debug toggle's choice is persisted (`player/debug_logging`, boolean): the shell
+ * backs this with the `SettingsStore` bridge handle, a test with a memory map.
+ * `set` writes the file, so it may answer a promise; `get` is synchronous so the
+ * controller's first paint already knows the stored level. */
+export interface LogSettingsPort {
+  get(key: string): unknown;
+  set(key: string, value: boolean): Promise<void> | void;
 }
 
 /** Where a copied report goes: the shell backs this with the system clipboard,

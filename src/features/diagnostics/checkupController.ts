@@ -42,6 +42,7 @@ import type {
   DisplayInfo,
   FinderPort,
   FolderPort,
+  LogSettingsPort,
   RowResult,
   SaveDialogPort,
   Scheduler,
@@ -67,6 +68,34 @@ export const CHECKUP_ROW_TITLES = [
  * `TICK_MS`). */
 export const TICK_MS = 500;
 
+/** The settings key the debug toggle persists (`Kind::Bool`: `true` = debug).
+ *
+ * A dedicated boolean key (`Kind::Bool`), not a numeric log level: the Issue
+ * wants an Info default where the upstream numeric default is Warning, and a
+ * boolean is the toggle's own type. A new app key also keeps the settings
+ * parity oracle (which compares every upstream default) untouched. */
+export const DEBUG_LOGGING_SETTING_KEY = "player/debug_logging";
+
+/** Whether a stored setting value means Debug: only boolean `true`.
+ *
+ * The key is a `Kind::Bool`, so a hostile or hand-edited `1`, `10`, `"true"`
+ * or `"10"` must never turn debug on. */
+export function isDebugFlag(value: unknown): boolean {
+  return value === true;
+}
+
+/** A settings port backed by a map, used when the shell injects none: the
+ * switch still works, and its `false` default is the Issue's Info default. */
+function memoryLogSettings(initial: boolean = false): LogSettingsPort {
+  const values = new Map<string, unknown>([[DEBUG_LOGGING_SETTING_KEY, initial]]);
+  return {
+    get: (key) => values.get(key),
+    set: (key, value) => {
+      values.set(key, value);
+    },
+  };
+}
+
 /** What the controller needs from the shell (and from a test's fakes). */
 export interface CheckupControllerDeps {
   /** `player-core`'s `Diagnostics` module (or a fake of it). */
@@ -83,6 +112,10 @@ export interface CheckupControllerDeps {
   dataDir: string;
   /** The resolved screenshots directory (`screenshots/dir`, or the default). */
   screenshotsDir: string;
+  /** Where the debug toggle is persisted (`player/debug_logging`, a boolean).
+   * Optional: a caller that injects nothing gets a memory map starting at
+   * `false` (Info), so a preview and an older test keep working unchanged. */
+  logSettings?: LogSettingsPort;
   /** `nsh/desktop`'s `displays()` (or a fake's list). */
   displays: () => readonly DisplayInfo[];
   /** The open playlist, when one is: only read when the box is ticked. */
@@ -119,6 +152,13 @@ export interface CheckupController {
   includePlaylist: Accessor<boolean>;
   /** Tick or untick the playlist checkbox. */
   setIncludePlaylist(value: boolean): void;
+  /** The debug-logging switch: restored from `player/debug_logging` on creation. */
+  debugLogging: Accessor<boolean>;
+  /** Turn debug logging on or off, persisting the boolean through the
+   * settings port first and applying the level to the logger after. */
+  setDebugLogging(enabled: boolean): Promise<void>;
+  /** Why the last toggle could not be saved ("" when it could). */
+  logToggleError: Accessor<string>;
   /** What the export is doing. */
   bundle: Accessor<BundleState>;
   /** The constants both sides share (privacy notice, label, tags). */
@@ -302,6 +342,29 @@ export function createCheckupController(deps: CheckupControllerDeps): CheckupCon
       },
     };
 
+  // The debug toggle's persisted choice. Read synchronously so the first paint
+  // shows the stored level, and applied to the live logger right away: the
+  // dialog opening is the app's startup restore.
+  const settings = deps.logSettings ?? memoryLogSettings();
+  let restoredDebug = false;
+  try {
+    restoredDebug = isDebugFlag(settings.get(DEBUG_LOGGING_SETTING_KEY));
+  } catch {
+    // A settings port that cannot be read leaves Info (the install default).
+  }
+  const debugLogging = signal(restoredDebug);
+  const logToggleError = signal("");
+  try {
+    void Promise.resolve(deps.diagnostics.setDebugLogging(restoredDebug)).catch(() => {
+      // The logger keeps its install default; the switch still shows the truth.
+    });
+  } catch {
+    // A synchronous bridge failure must not stop the dialog from opening.
+  }
+
+  /** The toggle's generation: a rapid second press owns the last word. */
+  let toggleGeneration = 0;
+
   /** The run that owns the screen; an older run's answers are dropped. */
   let generation = 0;
   let cancelTimer: (() => void) | null = null;
@@ -470,6 +533,32 @@ export function createCheckupController(deps: CheckupControllerDeps): CheckupCon
     }
   };
 
+  /** Persist the debug choice (a boolean) through the settings port, then apply
+   * it to the logger. */
+  const setDebugLogging = async (enabled: boolean): Promise<void> => {
+    const token = ++toggleGeneration;
+    try {
+      await Promise.resolve(settings.set(DEBUG_LOGGING_SETTING_KEY, enabled));
+    } catch (error) {
+      // Nothing was saved, so the switch keeps showing the saved value.
+      if (token === toggleGeneration) {
+        logToggleError.set(`The debug setting could not be saved: ${errorText(error)}`);
+      }
+      return;
+    }
+    if (token !== toggleGeneration) return;
+    debugLogging.set(enabled);
+    try {
+      await Promise.resolve(deps.diagnostics.setDebugLogging(enabled));
+      if (token === toggleGeneration) logToggleError.set("");
+    } catch (error) {
+      // Saved but not applied: say so; the next start applies it again.
+      if (token === toggleGeneration) {
+        logToggleError.set(`The debug level could not be applied: ${errorText(error)}`);
+      }
+    }
+  };
+
   return {
     title: title,
     intro: intro,
@@ -482,6 +571,9 @@ export function createCheckupController(deps: CheckupControllerDeps): CheckupCon
     summary: summary,
     includePlaylist: includePlaylist,
     setIncludePlaylist: (value) => includePlaylist.set(value === true),
+    debugLogging: debugLogging,
+    setDebugLogging,
+    logToggleError: logToggleError,
     bundle: bundle,
     constants: constantsSignal,
     run,
