@@ -47,6 +47,40 @@ templates, and the built-ins fit); the bridge can, and a negative `rows` has no
 `usize` to be cast into. That is a **documented, deliberate divergence**, and it
 is invisible to every other rule.
 
+A template is also **store and request data**, so its numbers cannot be trusted
+either: a hand-edited `player/grid_templates` entry or a foreign bridge body can
+carry `i64::MAX` where a place or a span goes. Nothing in `template.rs` adds a
+span without `saturating_add`, and no walk is proportional to a span:
+
+- `fits()` compares `row.saturating_add(rowspan)` and
+  `col.saturating_add(colspan)` with the size. After the non-negative check both
+  addends are positive, so the only sum `saturating_add` changes is one past
+  `i64::MAX` — and that is past every size `fits()` allows, which is the same
+  `false` upstream's unbounded Python sum gives. Every span that passes the
+  check is inside a grid of at most `MAX_FIXED_SIZE`, so the overlap test still
+  sees the full rectangle and the oracle's 200 geometry cases are unchanged.
+- `covered()` walks `[max(row, 0), min(row + rowspan, COVERED_LIMIT))` on both
+  axes instead of `0..rowspan` / `0..colspan`, with
+  `COVERED_LIMIT = MAX_FIXED_SIZE + 2 = 102`. `places()` walks at most
+  `0..101` on each axis, so `100` is the largest coordinate it can ask about and
+  the clamped set holds **exactly** upstream's membership for every queried
+  place: `(r, c)` is in it iff `row <= r < row + rowspan` and
+  `col <= c < col + colspan`. A span of `i64::MAX` therefore costs at most
+  `102 × 102` cells, and a place of `i64::MAX` costs none (the half-open range
+  is empty because its start is already past the limit).
+- `template_label` no longer computes the discarded `cell[2] * cell[3]` product,
+  so a hostile span has no multiplication to overflow; the label text is
+  byte-identical (`3x3 grid, 1 big cell, 3 small cells` for
+  `[0, 0, i64::MAX, 2]`).
+- `OwnGridTemplates::removed` computes its two Python slice indices in `i128`,
+  so `index + 1` at `i64::MAX` and `len + index` at `i64::MIN` cannot overflow
+  before the clamp to `0..=len`; the `-1` duplication Python's raw slice gives
+  is kept exactly.
+
+`ext/player-core/tests/grid_templates_robustness.rs` drives the real
+`GridTemplates` bridge methods with those inputs, so the guarantee is a test
+rather than a comment.
+
 ### 3. Where the templates live: the global settings, never a `.gpls`
 
 Upstream's `Playlist` model has no template field (`grep -n grid_templates
@@ -148,7 +182,8 @@ Two bounds are worth stating plainly:
   the grid and lets the layout bound apply at the state boundary.
 - `GridTemplate::places()` walks a size past `MAX_FIXED_SIZE` only as far as
   101 (the oracle's own out-of-bounds case), so a hand-edited template cannot
-  ask for a `2^63`-place walk.
+  ask for a `2^63`-place walk; its big cells' coverage is clamped the same way
+  (§2), so a `rowspan` of `i64::MAX` costs the same 101 places, not `2^63`.
 
 The shell installs the answered grid state through the layout engine's own
 `create` (or its next `state_json` read), because `GridEngine` has no "set the
@@ -189,6 +224,23 @@ Undo and Redo **execute nothing here**: the grid's undo stack is the engine's
 (`is_grid_undoable`/`is_grid_redoable`, issue #10's scope), and this feature only
 declares the descriptors with those enable predicates. The shell passes
 `undoable`/`redoable` from the engine it owns.
+
+The seam has one condition worth writing down, because it is easy to get wrong
+when the stack lands: **the shell must wire the engine's real undo/redo stack
+(`UNDO_LIMIT = 50`, `forget_grid_changes` when a video is closed) and register
+`mod+z` / `mod+y` / `mod+shift+z` in the same change that supplies
+`undoable`/`redoable`** — until then `mod+z` stays **unbound** in the shell, so
+it can never swallow the platform's own text undo in the name of a command that
+does nothing. Registering the keys without the stack, or the stack without the
+enable predicates, would each leave a key bound to a disabled command.
+
+One upstream ordering detail is recorded for the same future port:
+`remember_closed` takes the ids of `blocks_for_ids(leftover)`. The oracle's fake
+returns them in the **open list's** order, and the port follows the oracle,
+while the real `VideoBlocks.blocks_for_ids` returns them in the **given ids'**
+order — the id **set** is identical, only the order differs when `leftover` is
+not in open order. A shell pass that feeds the real `VideoBlocks` should pass
+the ids in the expected order rather than rely on that coincidence.
 
 ## Alternatives considered
 
@@ -234,6 +286,11 @@ declares the descriptors with those enable predicates. The shell passes
   `SettingsStore` restart, a real `LayoutState` (three and eight videos, both
   two-by-two and `1 + 5`), merge/split invariants over 100 deterministic steps,
   and the `.gpls` codec round trip of the three committed fixtures.
+- `ext/player-core/tests/grid_templates_robustness.rs`: the five hostile-request
+  vectors from §2 against the real `GridTemplates` bridge methods (a place of
+  `i64::MAX`, a span of `i64::MAX`, the label product, a session whose
+  `templates` carries hostile entries, and a hostile `apply_template` body), each
+  a clean bounded answer inside a generous 1 s bound.
 - `scripts/parity/validate_grid_templates_gpls.py`: real upstream
   `Playlist.parse` (`QCoreApplication` only) loads all three fixtures with every
   video, every cell and every span, dumps and re-parses them, and logs zero
