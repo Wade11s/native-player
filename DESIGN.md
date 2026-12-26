@@ -654,3 +654,54 @@ transition above; nothing else animates) ✓. Light/dark screenshots of the edit
 are deferred to the cloud CI native VM under the temporary local headless-only
 rule (see `docs/spike/p3.3-shortcuts-verification.md` §5); no image is
 fabricated.
+
+## Language selector and translation credits (P3.4, issue #28)
+
+Two surfaces, both built from the existing `ui` layer and semantic tokens, so
+**no new visual token, radius or curve is introduced**. Written before the
+screen code (`src/features/i18n/LanguageSelector.tsx`,
+`TranslationsCredits.tsx`, `I18nSettingsSection.tsx`).
+
+**Language selector.** A visible label (`text-sm font-medium text-foreground`:
+`tSource("Language")`) above a full-width `ui` `Select` (`h-8`,
+`rounded-(--radius)`, `border-input`, `bg-background`, the `chevron-down` icon
+at 14 pt in `muted-foreground`), inside the Settings section's `gap-4` column
+(`I18nSettingsSection`: selector `flex-1`, credits button `sm`/`outline` to its
+right, `gap-3` between the row and the credits entry). Each option's title is the
+language's own name, an em dash and its English name, then the transparency
+figures — `Deutsch — German · 9% checked, 91% AI translated` — with English in
+the metadata only (the words are source strings the app does not translate yet).
+No flag emoji: a flag is a country, not a language, and the issue forbids it.
+Rows are read by screen readers as the select's options; the select carries
+`accessibilityLabel={tSource("Language")}`.
+
+**Translation credits.** A `ui` `Dialog` (`w-96`, `rounded-(--radius)`,
+`border-border`, `bg-popover`, `p-5`, `shadow-lg`) whose body is a `gap-3` column:
+the licence note (`text-xs text-muted-foreground`), the Crowdin button (`sm`,
+`outline`) beside the project URL as text, the upstream repository URL as text,
+and a `Scroll` of `h-56` holding one `gap-0.5` block per language: native name +
+English name (`text-sm font-medium text-foreground`), the checked/AI share
+(`text-xs text-muted-foreground`), the translator names (`text-xs
+text-muted-foreground`, wrapping). The footer is the dialog's `Done` action
+(`ui` `Button`, `primary`).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Select popup open/close | `ui` `Select`'s own: `popupClass` `transition-[opacity,transform]`, `base` (240 ms) ease-out, scale from `motion.enterScale` (0.97) | `motion-reduce:transition-none` on the popup | `i18nReactive.test.tsx` presses the trigger by label and the option by text |
+| Trigger hover | `transition-colors`, `instant` (120 ms) ease-out, `hover:bg-accent` | `motion-reduce:transition-none` | pressed in the same tests |
+| Credits dialog open/close | `ui` `Dialog`'s `fade` animation | the base dialog's reduced-motion path | `i18nReactive.test.tsx` opens it by testID and waits for its title |
+| Credits button, Crowdin button | `ui` `Button`'s press scale, `fast` (180 ms) with `motion.settle` | `motion-reduce:transition-none` | pressed by label/testID |
+| Language switch itself | **None on the layout**: text changes in place, no cross-fade, no relayout of the dialog (the label component mounts once; five languages shown by the same mount) | No motion to reduce | `i18nReactive.test.tsx` "a language switch re-renders mounted text without remounting it"; `i18nSettings.test.tsx` keeps the dialog open across zh → de → en |
+
+Finishing checklist: radius (`--radius` on the select, the dialog and the
+buttons) ✓; typography (`text-sm` labels and names, `text-xs` metadata) ✓;
+spacing (Tailwind scale only: `gap-1.5`/`gap-3`, `p-4`/`p-5`, `h-56` scroll) ✓;
+alignment (label, control and credits button share the section's row and start
+edge) ✓; color (semantic tokens only: `text-foreground`,
+`text-muted-foreground`, `border-input`, `bg-background`, `bg-popover`; no raw
+hex) ✓; hover / pressed / focus-visible (the `ui` controls carry them; every
+control has a role and a name) ✓; states (system choice, 18 languages + English,
+progress figures, no translators credited) ✓; motion (this inventory) ✓;
+reduced motion ✓. Native (non-English) screenshots in light and dark are
+**deferred to the cloud `native-cloud` workflow** under the owner's
+local-headless-only rule; no image is fabricated.
