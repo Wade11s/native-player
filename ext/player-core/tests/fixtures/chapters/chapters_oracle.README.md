@@ -1,0 +1,26 @@
+# Upstream Chapter Rules Golden Oracle (Issue #20)
+
+- Source: `vzhd1701/gridplayer` commit `0d395209d6a59a98c64019ab0fbe92d147602f83` (`gridplayer/utils/chapters.py` + `gridplayer/models/chapter.py`).
+- SHA-256 of `oracle.json`: `5c3462a7a903d7528c500cdb3529bc17919bf39a7f8cc693a0ebcf0a29f9d51a` (5,222,571 bytes).
+- Reproducible generator: `generate.py` (pure Python stdlib — zero Qt/PyQt, zero application objects). Run twice verified **byte-identical**.
+- **How produced**: AST-extracts `Chapter` dataclass (`start_ms: int`, `name: str | None = None`) and all constants (`CHAPTER_TOLERANCE_MS=250`, `CHAPTER_RESTART_MS=3000`, `SITE_LENGTH_SLACK_MS=5000`, `SITE_LENGTH_SLACK_RATIO=0.02`) and all **10** functions from `utils/chapters.py` **verbatim** and executes them (only stdlib `bisect_right` used). `translate` is never called anywhere in `chapters.py`.
+
+## Buckets & counts (total **11,259** cases — tests must run and assert every one!)
+- `clean_chapters`: **325** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `_clean_name`: **6** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `is_site_length_playing`: **30** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `chapter_index_at`: **665** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `chapter_span`: **229** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `span_at`: **1229** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `is_span_reachable`: **12** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `chapter_stops`: **236** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `next_stop`: **3676** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+- `previous_stop`: **4851** cases — `args` keys match real parameter names, `out` JSON (`null` for `None`, JSON array for `tuple`/`list`, `{"start_ms":..,"name":..}` objects for `Chapter`), `ok: true` (`ok: false` with `error_type` for expected error cases such as `chapter_span` on empty list).
+
+## Key input & behavior notes
+- Input `chapters` is a JSON array of `{"start_ms": int, "name": string|null}` — build Rust `Chapter { start_ms, name }` from them. `span` arg for `is_span_reachable` is `[start, end]`.
+- Exact upstream rules pinned verbatim by outputs: `clean_chapters` sorts by `start_ms`, drops `start_ms < 0` and (`length > 0 && start_ms >= length`), snaps `start_ms < 250` to `0`, dedupes equal `start_ms` (first after sort wins), returns **empty** if no chapter has `start_ms > 0` (single whole-video chapter is no chapter!), strips `name` whitespace (`""` → `null`), preserves sorted order.
+- `chapter_index_at` = `bisect_right(starts, time_ms + 250) - 1` (`None` when `< 0`). `chapter_stops` = sorted unique `{start_ms} ∪ {c.start_ms : start_ms < c.start_ms < end_ms}`. `next_stop` = first stop `> time_ms + 250` else `null`. `previous_stop` = `stops[max(bisect_right(stops, time_ms + 250) - 1, 0)]`, replaced by `stops[index]` itself (restart current stretch) iff `time_ms - stops[index] > 3000` (strict `>`).
+
+## Commit target
+Copy `oracle.json` byte-identical to `ext/player-core/tests/fixtures/chapters/chapters_oracle.json` and this README as `chapters_oracle.README.md` in the same new directory (avoid overwriting any existing README). Assert sha256 `5c3462a7a903d7528c500cdb3529bc17919bf39a7f8cc693a0ebcf0a29f9d51a` in tests.
