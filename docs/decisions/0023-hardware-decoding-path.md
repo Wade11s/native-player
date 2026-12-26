@@ -342,7 +342,21 @@ repository.
    `set_interlaced`) before the first `apply()`, exactly as upstream's
    `set_deinterlace`/`set_picture` do. The tests drive that path explicitly; the
    panel wiring is future shell work, not a hidden default.
-6. **Recovery is a state machine with a stand-in render port**: the real
+6. **A refused `vf set` cannot reach the state machine through the current
+   session seam.** Upstream learns about a filter that failed to start from the
+   reply callback it attaches to `mpv_command_async`
+   (`partial(self._on_filter_told, mode)`). Our `MpvBackend` seam
+   (`engine/backend.rs`) runs `mpv_command_async` with no reply userdata and its
+   event loop dispatches only the properties the session needs, so
+   `CommandSink::send` reports only that the command was *queued*. The
+   coupling's refusal path is fully proved against the oracle (60 dedicated
+   cases plus every refusal in the 10 472), and `LibmpvCommandSink` carries the
+   callback mode on the command value, but wiring it to libmpv's reply needs a
+   reply-userdata hook in the backend — a strictly additive engine change this
+   branch deliberately does not make (`engine/` stays at zero diff). Until
+   then, a refused chain leaves `filters_sent` optimistic for that session;
+   `av_property_string("vf")` is the property a future check reads.
+7. **Recovery is a state machine with a stand-in render port**: the real
    `render/source.rs` render worker owns the render context, so
    `PlayerSessionRecovery` only reloads/seeks/plays the session and documents
    that the failed context is freed by the worker. A future Path B wires the
