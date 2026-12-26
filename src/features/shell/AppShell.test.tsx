@@ -324,3 +324,36 @@ test("Legacy Import manual open presents review dialog over memory port and clos
     await closePreview(app);
   }
 });
+
+test("preview host opts into the diagnostics footer, keeps all nine probe lines and scrolls its workspace", async () => {
+  const app = await openPreview();
+  try {
+    // The test host is the ONE place the probe card is mounted (ADR 0029), so
+    // every `lineOf` assertion above stays non-vacuous.
+    expect(app.shows("id:shell-diagnostics")).toBe(true);
+    expect(app.shows("id:shell-footer-status")).toBe(false);
+    for (const id of [
+      "shell-status",
+      "shell-state-details",
+      "shell-decode-options",
+      "shell-grid-view",
+      "shell-bookmark-count",
+      "shell-checkup-summary",
+      "shell-update-state",
+      "shell-probe",
+      "shell-media-notice",
+    ]) {
+      expect(app.shows(`id:${id}`)).toBe(true);
+    }
+    expect(lineOf(app, "shell-status")).toContain("intent=none");
+    expect(lineOf(app, "shell-decode-options")).toContain("decodeOptions=");
+    expect(lineOf(app, "shell-media-notice")).toContain("mediaNotice=");
+    // The workspace cards live in the scroll container, below the header card.
+    expect(app.shows("id:shell-workspace-scroll")).toBe(true);
+    expect(app.shows("id:shell-card")).toBe(true);
+    expect(app.shows("id:shell-active-cell")).toBe(true);
+    expect(app.shows("id:intake-panel")).toBe(true);
+  } finally {
+    await closePreview(app);
+  }
+});

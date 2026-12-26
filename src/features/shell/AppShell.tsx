@@ -12,7 +12,7 @@
 // - ONE `KeymapStore` owns live keymap bindings via `KeymapBindingPort` (we never
 //   mount `<ActionRoot>` or call `bindActionKeymap` separately).
 
-import { cleanup, colorScheme, createMotion, effect, host, signal, Text, View } from "nsh";
+import { cleanup, colorScheme, createMotion, effect, host, Scroll, signal, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { PlayerCore } from "player-core";
 
@@ -76,6 +76,16 @@ const CORE_VERSION = PlayerCore.version();
 export interface AppShellProps {
   /** Fixed for the lifetime of one mount. Default: production `ShellDeps`. */
   deps?: ShellDeps;
+  /**
+   * Fixed for the lifetime of one mount. Default `false` (ADR 0029).
+   *
+   * When `true` the footer renders the nine `<Text testID="shell-*">`
+   * developer probe lines inside `shell-diagnostics`; test hosts
+   * (`AppShellPreview.tsx`) opt in so their probe assertions stay
+   * non-vacuous. Production `App.tsx` never passes it, so the shipped window
+   * shows only the single human-readable `shell-footer-status` line.
+   */
+  showDiagnostics?: boolean;
 }
 
 function describeIntakeOutcome(outcome: unknown): string {
@@ -114,6 +124,9 @@ function initialGridSession(): GridSession {
 export function AppShell(props: AppShellProps) {
   // Fixed for this mount's lifetime (read once intentionally, ADR 0028).
   const deps = props.deps ?? createProductionShellDeps(readShellLaunchConfig(host.params));
+  // Fixed for this mount's lifetime too (read once intentionally, ADR 0029):
+  // only test hosts pass it, so the shipped footer stays free of probe dumps.
+  const showDiagnostics = props.showDiagnostics ?? false;
 
   initializeI18n();
 
@@ -535,88 +548,101 @@ export function AppShell(props: AppShellProps) {
         </View>
       </View>
 
-      <View class="flex-1 flex-row flex-wrap items-start gap-4">
-        <IntakePanel />
-        <View class="min-w-72 flex-1 gap-4 rounded-(--radius) border border-border bg-card p-4 transition-colors duration-[180ms] ease-out motion-reduce:transition-none">
-          <Text role="header" class="text-sm font-semibold text-foreground">
-            Audio and session
-          </Text>
+      <Scroll testID="shell-workspace-scroll" class="flex-1" contentClass="gap-4">
+        <View class="flex-row flex-wrap items-start gap-4">
+          <IntakePanel />
+          <View class="min-w-72 flex-1 gap-4 rounded-(--radius) border border-border bg-card p-4 transition-colors duration-[180ms] ease-out motion-reduce:transition-none">
+            <Text role="header" class="text-sm font-semibold text-foreground">
+              Audio and session
+            </Text>
 
-          <View class="flex-row items-center justify-between gap-3">
-            <Text class="text-sm text-foreground">Mute audio</Text>
-            <Switch
-              checked={muted()}
-              onChange={({ checked }) => {
-                muted.set(checked);
-                deps.audio.setMuted(checked);
-              }}
-              accessibilityLabel="Mute audio"
-              testID="switch-mute"
-            />
-          </View>
-          <Text testID="mute-value" class="text-xs text-muted-foreground">
-            {muted() ? "On" : "Off"}
-          </Text>
-
-          <View class="gap-2">
             <View class="flex-row items-center justify-between gap-3">
-              <Text class="text-sm text-foreground">Volume</Text>
-              <Text testID="volume-value" class="text-xs text-muted-foreground">
-                {`${volume()}%`}
+              <Text class="text-sm text-foreground">Mute audio</Text>
+              <Switch
+                checked={muted()}
+                onChange={({ checked }) => {
+                  muted.set(checked);
+                  deps.audio.setMuted(checked);
+                }}
+                accessibilityLabel="Mute audio"
+                testID="switch-mute"
+              />
+            </View>
+            <Text testID="mute-value" class="text-xs text-muted-foreground">
+              {muted() ? "On" : "Off"}
+            </Text>
+
+            <View class="gap-2">
+              <View class="flex-row items-center justify-between gap-3">
+                <Text class="text-sm text-foreground">Volume</Text>
+                <Text testID="volume-value" class="text-xs text-muted-foreground">
+                  {`${volume()}%`}
+                </Text>
+              </View>
+              <Slider
+                value={volume()}
+                min={0}
+                max={100}
+                accessibilityLabel="Volume"
+                testID="slider-volume"
+                onChange={({ value }) => {
+                  const next = typeof value === "number" ? value : value[1];
+                  volume.set(next);
+                  deps.audio.setVolumePercent(next);
+                }}
+              />
+            </View>
+
+            <View class="gap-1 rounded-(--radius) border border-border p-3">
+              <Text class="text-sm text-foreground">Active session</Text>
+              <Text testID="shell-active-cell" class="text-xs text-muted-foreground">
+                {`active=${actionStateSnapshot().activeCellId ?? "none"} · cells=${actionStateSnapshot().order.length}`}
               </Text>
             </View>
-            <Slider
-              value={volume()}
-              min={0}
-              max={100}
-              accessibilityLabel="Volume"
-              testID="slider-volume"
-              onChange={({ value }) => {
-                const next = typeof value === "number" ? value : value[1];
-                volume.set(next);
-                deps.audio.setVolumePercent(next);
-              }}
-            />
-          </View>
-
-          <View class="gap-1 rounded-(--radius) border border-border p-3">
-            <Text class="text-sm text-foreground">Active session</Text>
-            <Text testID="shell-active-cell" class="text-xs text-muted-foreground">
-              {`active=${actionStateSnapshot().activeCellId ?? "none"} · cells=${actionStateSnapshot().order.length}`}
-            </Text>
           </View>
         </View>
-      </View>
+      </Scroll>
 
-      <View class="gap-1 rounded-(--radius) border border-border bg-card px-4 py-3 text-muted-foreground">
-        <Text testID="shell-status" class="text-xs text-muted-foreground">
-          {`notice=${statusNotice()} · intent=${lastIntent()} · intake=${intakeSummary()}`}
-        </Text>
-        <Text testID="shell-state-details" class="text-xs text-muted-foreground">
-          {`dialogs=${openDialogSummary()} · lang=${appliedLanguage()}/${settingsLabels()} · url=${lastUrl()} · mediaEnabled=${media.isEnabled()}`}
-        </Text>
-        <Text testID="shell-decode-options" class="text-xs text-muted-foreground">
-          {`decodeOptions=${decodeOptionsLine()}`}
-        </Text>
-        <Text testID="shell-grid-view" class="text-xs text-muted-foreground">
-          {`grid=${templatesController.view().rows}x${templatesController.view().cols} big=${JSON.stringify(templatesController.view().templateNow?.big ?? null)} err=${templatesController.error() ?? "none"} applyRes=${templateApplyResult()}`}
-        </Text>
-        <Text testID="shell-bookmark-count" class="text-xs text-muted-foreground">
-          {`bookmarks=${bookmarks.state().rows.length}`}
-        </Text>
-        <Text testID="shell-checkup-summary" class="text-xs text-muted-foreground">
-          {`checkup=${checkup.summary()}`}
-        </Text>
-        <Text testID="shell-update-state" class="text-xs text-muted-foreground">
-          {`updateMsg=${updateController.state().message} · updateOffer=${updateOfferVersion()}`}
-        </Text>
-        <Text testID="shell-probe" class="text-xs text-muted-foreground">
-          {deps.probeText ? deps.probeText() : "probe=off"}
-        </Text>
-        <Text testID="shell-media-notice" class="text-xs text-muted-foreground">
-          {`mediaNotice=${media.notice() ?? "none"} · handle=${media.handle() ?? "none"}`}
-        </Text>
-      </View>
+      {showDiagnostics ? (
+        <View
+          testID="shell-diagnostics"
+          class="gap-1 rounded-(--radius) border border-border bg-card px-4 py-3 text-muted-foreground"
+        >
+          <Text testID="shell-status" class="text-xs text-muted-foreground">
+            {`notice=${statusNotice()} · intent=${lastIntent()} · intake=${intakeSummary()}`}
+          </Text>
+          <Text testID="shell-state-details" class="text-xs text-muted-foreground">
+            {`dialogs=${openDialogSummary()} · lang=${appliedLanguage()}/${settingsLabels()} · url=${lastUrl()} · mediaEnabled=${media.isEnabled()}`}
+          </Text>
+          <Text testID="shell-decode-options" class="text-xs text-muted-foreground">
+            {`decodeOptions=${decodeOptionsLine()}`}
+          </Text>
+          <Text testID="shell-grid-view" class="text-xs text-muted-foreground">
+            {`grid=${templatesController.view().rows}x${templatesController.view().cols} big=${JSON.stringify(templatesController.view().templateNow?.big ?? null)} err=${templatesController.error() ?? "none"} applyRes=${templateApplyResult()}`}
+          </Text>
+          <Text testID="shell-bookmark-count" class="text-xs text-muted-foreground">
+            {`bookmarks=${bookmarks.state().rows.length}`}
+          </Text>
+          <Text testID="shell-checkup-summary" class="text-xs text-muted-foreground">
+            {`checkup=${checkup.summary()}`}
+          </Text>
+          <Text testID="shell-update-state" class="text-xs text-muted-foreground">
+            {`updateMsg=${updateController.state().message} · updateOffer=${updateOfferVersion()}`}
+          </Text>
+          <Text testID="shell-probe" class="text-xs text-muted-foreground">
+            {deps.probeText ? deps.probeText() : "probe=off"}
+          </Text>
+          <Text testID="shell-media-notice" class="text-xs text-muted-foreground">
+            {`mediaNotice=${media.notice() ?? "none"} · handle=${media.handle() ?? "none"}`}
+          </Text>
+        </View>
+      ) : (
+        <View class="rounded-(--radius) border border-border bg-card px-4 py-2.5">
+          <Text testID="shell-footer-status" class="text-xs text-muted-foreground">
+            {statusNotice()}
+          </Text>
+        </View>
+      )}
 
       <SettingsDialog
         open={settingsOpen()}

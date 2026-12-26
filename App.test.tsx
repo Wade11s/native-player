@@ -52,6 +52,18 @@ async function untilLocal(cond: () => boolean, ms: number, label: string): Promi
   }
 }
 
+const PROBE_IDS = [
+  "shell-status",
+  "shell-state-details",
+  "shell-decode-options",
+  "shell-grid-view",
+  "shell-bookmark-count",
+  "shell-checkup-summary",
+  "shell-update-state",
+  "shell-probe",
+  "shell-media-notice",
+] as const;
+
 test("renders the shell with the Rust core's version", async () => {
   const app: App = await openShell("version");
   try {
@@ -181,20 +193,51 @@ test("root shell intake buttons stay in-process under host launch overrides and 
   const app: App = await openShell("intake");
   try {
     await app.press("id:shell-add-files");
-    await untilLocal(
-      () => app.texts().some((t) => t.includes("intent=toolbar:addFiles")),
-      15_000,
-      "add files intent recorded",
-    );
+    await localPause(150);
+    // Production footer keeps one clean human status line and no probe dumps.
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.shows("id:shell-diagnostics")).toBe(false);
+    expect(app.openedUrls()).toEqual([]);
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
-    // Pressing another action updates the status line while Move to Trash stays disabled.
+    // Pressing another action keeps the shell in-process the same way.
     await app.press("id:shell-add-folder");
-    await untilLocal(
-      () => app.texts().some((t) => t.includes("intent=toolbar:addFolder")),
-      15_000,
-      "add folder intent recorded",
-    );
+    await localPause(150);
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.openedUrls()).toEqual([]);
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
+    expect(app.texts()).toContain("NativePlayer");
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+test("production footer shows one clean human status line and no developer probes", async () => {
+  const app: App = await openShell("footer");
+  try {
+    // The single user-facing status line replaces the nine-row probe card.
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.shows("id:shell-diagnostics")).toBe(false);
+    for (const id of PROBE_IDS) {
+      expect(app.shows(`id:${id}`)).toBe(false);
+    }
+
+    const texts = app.texts();
+    // Clean copy: the shell's short human status string is rendered.
+    expect(texts).toContain("ready");
+    // No raw `key=value` probe dumps survive in the shipped footer.
+    expect(texts.some((t) => t.startsWith("decodeOptions="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("grid="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("bookmarks="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("checkup="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("updateMsg="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("mediaNotice="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("dialogs="))).toBe(false);
+    expect(texts.some((t) => t.includes("notice="))).toBe(false);
+    expect(texts.some((t) => t.includes("intent="))).toBe(false);
+    expect(texts.some((t) => t.includes("decodeOptions="))).toBe(false);
+    expect(texts.some((t) => t.includes("probe=off"))).toBe(false);
+    expect(texts.some((t) => t.includes("big="))).toBe(false);
+    expect(texts.some((t) => t.includes("handle="))).toBe(false);
   } finally {
     await closeRoot(app);
   }
