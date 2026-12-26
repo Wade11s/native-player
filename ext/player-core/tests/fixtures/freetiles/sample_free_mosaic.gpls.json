@@ -1,0 +1,76 @@
+{
+  "format": "gridplayer-playlist",
+  "version": 1,
+  "settings": {
+    "grid_state": {
+      "mode": "mosaic",
+      "is_reordered": true,
+      "tile_resize": "fit",
+      "tile_crop": 20,
+      "tiles": [
+        {
+          "video_id": "a",
+          "box": [
+            0.05,
+            0.05,
+            0.45,
+            0.45
+          ]
+        },
+        {
+          "video_id": "b",
+          "box": [
+            0.5,
+            0.05,
+            0.95,
+            0.45
+          ]
+        },
+        {
+          "video_id": "c",
+          "box": [
+            0.1,
+            0.55,
+            0.6,
+            0.95
+          ]
+        }
+      ],
+      "page_shape": 1.7777777777777777,
+      "page_height": 720.0,
+      "locked_tiles": [
+        "a"
+      ],
+      "locked_homes": [
+        {
+          "video_id": "a",
+          "box": [
+            0.05,
+            0.05,
+            0.45,
+            0.45
+          ],
+          "page": [
+            1280.0,
+            720.0
+          ]
+        }
+      ],
+      "sizes": {
+        "a": 1,
+        "b": -1
+      }
+    }
+  },
+  "videos": [
+    {
+      "uri": "clip-a.mp4"
+    },
+    {
+      "uri": "clip-b.mp4"
+    },
+    {
+      "uri": "clip-c.mp4"
+    }
+  ]
+}
