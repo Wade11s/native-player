@@ -924,3 +924,46 @@ Cloud screenshot checklist (deferred to `native-cloud`, nothing captured here):
 the manager light and dark with two saved templates, a preset applied to four
 videos, the overflow alert with `Close Videos`, the editing bar with a merged
 cell selected, and the same bar with every step disabled in a 1×1 grid.
+
+## P3.5 — Bookmark library, cell playlist, local list transfer and Move to Trash
+
+Surfaces: `BookmarkLibraryDialog` (the cross-file manager), `CellPlaylistDialog`
+(one cell's list), `PlaylistTransferDialog` (`.m3u` import/export beside
+`.gpls`), and the platform Move to Trash alert. All four are `src/ui` `Dialog`s
+over the existing tokens; nothing here introduces a new palette entry, radius or
+type size.
+
+| Surface / event | Motion | Reduced motion | Verified by |
+|---|---|---|---|
+| The library manager opens | The `ui` `Dialog`'s `fade` | `motion-reduce:transition-none` | `BookmarkLibraryDialog.test.tsx`: the dialog is found by its title, then its controls are pressed |
+| A scope, sort or direction changes | None: the rows are a different array in the same frame. A transition would read as rows moving rather than the question changing | No motion to reduce | `BookmarkLibraryDialog.test.tsx`: each scope's count changes; `libraryRows.test.ts` pins the orders |
+| Typing in the search | None: rows filter as typed, no cross-fade | Same | `BookmarkLibraryDialog.test.tsx`: two searches narrow to one row, clearing restores six |
+| Selecting rows (checkboxes) | The `ui` `Switch`'s thumb, `fast` (180 ms) ease-in-out | `motion-reduce:transition-none` | `libraryRows.test.ts`: a scoped delete acts on the checked rows |
+| A bulk delete asks, then acts | None on the rows: the confirmation is the platform alert (system motion), and the rows are gone in the frame the store answers | The system alert follows the system setting | `BookmarkLibraryDialog.test.tsx`: Cancel keeps six, confirm keeps four |
+| A cell playlist opens | The `ui` `Dialog`'s `fade` | `motion-reduce:transition-none` | `CellPlaylistDialog.test.tsx`: 5,000 items, a window of rows |
+| Selecting a row / Play Selected | None: the highlight is a class on the row the state names; the load is the shell's | No motion to reduce | `CellPlaylistDialog.test.tsx`: Play Selected loads item #4999's URI |
+| Remove from List | None: the row leaves in the frame the list array changes | Same | `CellPlaylistDialog.test.tsx`: count 3 → 2 and the caption says the disk is untouched |
+| An order choice or Reverse | None: the array is reordered, not animated. Reordering is the answer to a question, and a slide would hide which item went where | Same | `CellPlaylistDialog.test.tsx`: Sort by Name then Original Order restores the first row |
+| The transfer dialog's notice appears | None: a `Text` line appears with the state | No motion to reduce | `TransferPreview` driven in the suite; the notice string is asserted |
+| The Trash alert opens/closes | The platform alert's own system motion | The system's setting | `TrashConfirm.test.tsx`: both buttons and Escape are answered through `app.onDialog` |
+| A failed move's notice | None: a non-blocking line, never a modal | Same | `TrashConfirm.test.tsx`: failure names the file and the reason, then reloads |
+
+Finishing checklist (P3.5 surfaces): radius (`rounded-(--radius)` on list rows;
+the `ui` controls' own) ✓; typography (`text-sm` rows and body, `text-xs` times,
+file names, captions and columns, `font-semibold` only on the playing row) ✓;
+spacing (Tailwind scale only: `gap-1`/`gap-2`/`gap-3`, `px-2 py-1.5`, `p-4`) ✓;
+alignment (fixed-width time, number and length columns so a column lines up;
+actions at the row's end) ✓; color (semantic tokens only: `bg-background`,
+`bg-accent`, `bg-border`, `text-foreground`, `text-muted-foreground`,
+`text-primary`, `text-destructive`; a bookmark's own `#rrggbb` is data, applied
+through `style`, never a class or token) ✓; hover / pressed / focus-visible (the
+`ui` controls carry them; every unlabelled control has an `accessibilityLabel`,
+including the row's number button and the Reverse switch) ✓; states (empty
+scope, empty list, filtered-to-nothing, 5,000 items, missing local file,
+`Missing` badge, playing row, disabled delete while `permanent` or in flight,
+Cancel and Escape branches, a failed move) ✓; motion (this inventory; nothing
+added) ✓; reduced motion (`motion-reduce:` on the controls that move; nothing
+here animates by design) ✓. Light/dark screenshots of the three dialogs and the
+alert need a real macOS host window and are deferred to the cloud CI native VM
+under the temporary local headless-only rule; no image is fabricated
+(`docs/spike/p3.5-library-trash-verification.md` records exactly what remains).

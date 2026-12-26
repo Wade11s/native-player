@@ -136,6 +136,11 @@ pub mod updates;
 /// committed upstream oracle, behind the `GridTemplates` nshm.
 pub mod grid_templates;
 
+/// Local list files and safe file deletion (P3.5, issue #29): the `.m3u`
+/// reader/writer, upstream's list order, bookmark backups, and Move to Trash
+/// through macOS's own `NSFileManager` — never a permanent delete.
+pub mod media_lists;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -224,6 +229,10 @@ fn native(registry: &mut Registry) {
     // object each, no handle), so the shell and a headless test drive the same
     // code.
     registry.module::<grid_templates::bridge::GridTemplates>();
+    // Local lists, list order, bookmark backups and Move to Trash (P3.5,
+    // issue #29): `MediaLists.parse_m3u_local`, `.export_m3u`,
+    // `.sort_list_items`, `.move_to_trash` and the bookmark backup pair.
+    registry.module::<media_lists::MediaLists>();
 }
 
 /// The crate's version, as the shell shows it.

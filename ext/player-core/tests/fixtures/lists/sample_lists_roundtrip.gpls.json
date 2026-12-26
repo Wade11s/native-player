@@ -1,0 +1,51 @@
+{
+  "format": "gridplayer-playlist",
+  "version": 1,
+  "settings": {},
+  "videos": [
+    {
+      "id": "0b7f8a8e-1a1a-4f5e-9c1a-6a2a1c3d4e01",
+      "uri": "${MEDIA_DIR}/b.mp4",
+      "list_id": "8e6c1f60-9b2a-4a17-9a52-0e5c1c3d4e02",
+      "list_index": 0
+    },
+    {
+      "id": "0b7f8a8e-1a1a-4f5e-9c1a-6a2a1c3d4e03",
+      "uri": "${MEDIA_DIR}/a.mp4",
+      "list_id": "8e6c1f60-9b2a-4a17-9a52-0e5c1c3d4e04",
+      "list_index": 0
+    },
+    {
+      "id": "0b7f8a8e-1a1a-4f5e-9c1a-6a2a1c3d4e05",
+      "uri": "${MEDIA_DIR}/sub/c.mp4",
+      "list_id": "8e6c1f60-9b2a-4a17-9a52-0e5c1c3d4e02",
+      "list_index": 1
+    }
+  ],
+  "lists": [
+    {
+      "id": "8e6c1f60-9b2a-4a17-9a52-0e5c1c3d4e02",
+      "name": "Second",
+      "items": [
+        { "uri": "${MEDIA_DIR}/b.mp4" },
+        { "uri": "${MEDIA_DIR}/sub/c.mp4" },
+        { "uri": "${MEDIA_DIR}/a.mp4" }
+      ]
+    },
+    {
+      "id": "8e6c1f60-9b2a-4a17-9a52-0e5c1c3d4e04",
+      "name": "First",
+      "items": [{ "uri": "${MEDIA_DIR}/a.mp4" }]
+    }
+  ],
+  "bookmarks": [
+    {
+      "uri": "${MEDIA_DIR}/b.mp4",
+      "cell": null,
+      "bookmarks": [
+        { "time_ms": 30000, "name": "End", "color": null },
+        { "time_ms": 12000, "name": "Intro", "color": "#ff0000" }
+      ]
+    }
+  ]
+}
