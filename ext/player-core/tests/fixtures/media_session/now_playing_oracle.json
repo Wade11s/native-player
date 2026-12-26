@@ -1,0 +1,5758 @@
+{
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "source_files": [
+    "gridplayer/utils/media_session.py",
+    "gridplayer/utils/media_session_macos.py",
+    "gridplayer/player/managers/media_session.py",
+    "gridplayer/player/managers/single_mode.py"
+  ],
+  "constants": {
+    "KEY_PLAY_PAUSE": "Toggle Media Play/Pause",
+    "KEY_PLAY": "Media Play",
+    "KEY_PAUSE": "Media Pause",
+    "KEY_STOP": "Media Stop",
+    "KEY_NEXT": "Media Next",
+    "KEY_PREVIOUS": "Media Previous",
+    "MEDIA_KEYS": [
+      "Toggle Media Play/Pause",
+      "Media Play",
+      "Media Pause",
+      "Media Stop",
+      "Media Next",
+      "Media Previous"
+    ],
+    "MEDIA_KEYS_LEN": 6,
+    "_MEDIA_TYPE_VIDEO": 2,
+    "_STATE_PLAYING": 1,
+    "_STATE_PAUSED": 2,
+    "_STATE_STOPPED": 3,
+    "_HANDLED": 0,
+    "_STATUS": {
+      "PLAYING": 1,
+      "PAUSED": 2,
+      "STOPPED": 3
+    },
+    "_UNUSED_COMMANDS": [
+      "changePlaybackPositionCommand",
+      "changePlaybackRateCommand",
+      "seekForwardCommand",
+      "seekBackwardCommand",
+      "skipForwardCommand",
+      "skipBackwardCommand",
+      "changeRepeatModeCommand",
+      "changeShuffleModeCommand"
+    ],
+    "REFRESH_MS": 1000,
+    "PlaybackStatusMembers": [
+      "PLAYING",
+      "PAUSED",
+      "STOPPED"
+    ],
+    "unusedCommandMethods": [
+      "changePlaybackPositionCommand",
+      "changePlaybackRateCommand",
+      "seekForwardCommand",
+      "seekBackwardCommand",
+      "skipForwardCommand",
+      "skipBackwardCommand",
+      "changeRepeatModeCommand",
+      "changeShuffleModeCommand"
+    ],
+    "unusedCommandCount": 8
+  },
+  "commandMethodToMediaKey": {
+    "togglePlayPauseCommand": "Toggle Media Play/Pause",
+    "playCommand": "Media Play",
+    "pauseCommand": "Media Pause",
+    "stopCommand": "Media Stop",
+    "nextTrackCommand": "Media Next",
+    "previousTrackCommand": "Media Previous"
+  },
+  "count_txt_model": "English QLocale integer grouping: f'{count:,}' (upstream docstring: 'A number as the viewer''s language writes it: 40,000 in English.'); translate is source-string identity per np-actions-oracle convention",
+  "counts": {
+    "scenario_count": 13,
+    "scenario_step_count": 72,
+    "direct_session_case_count": 2,
+    "direct_session_op_count": 7
+  },
+  "scenarios": [
+    {
+      "name": "initial_setting_off_then_manual_enable_and_disable",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "step1:set_enabled",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Alpha",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Alpha",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Alpha",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "idempotent_enable_again",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Alpha",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Alpha",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step3:set_enabled",
+          "events": [
+            {
+              "ev": "timerStop"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "sessionDeleteLater"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "idempotent_disable_again",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        }
+      ]
+    },
+    {
+      "name": "zero_videos_releases_now_playing",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": 3,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "step1:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": 3,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Solo Title",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step2:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Solo Title",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Solo Title",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Solo Title",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step3:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Solo Title",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "step4:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": 3,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "second_refresh_no_change",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": 3,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        }
+      ]
+    },
+    {
+      "name": "title_resolution_all_four_rules",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "only.mp4",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 2
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "only.mp4",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "only.mp4",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step1:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "only.mp4",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "My Vacation",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step2:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "My Vacation",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "My Vacation",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "My Vacation",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step3:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "My Vacation",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Second",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step4:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Second",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Second",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Second",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step5:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Second",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "My Vacation",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step6:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "My Vacation",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "My Vacation",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "My Vacation",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step7:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "My Vacation",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Videos: 40",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step8:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Videos: 40",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Videos: 40",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Videos: 40",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step9:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Videos: 40",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Videos: 1,234",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step10:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Videos: 1,234",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Videos: 1,234",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Videos: 1,234",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "key_enablement_subset_unbound_unavailable_and_play_pause_fallback",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step1:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step2:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step3:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step4:refresh",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step5:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": []
+          }
+        },
+        {
+          "step": "step6:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "unbound_toggle_media_key_uses_pause_when_playing_play_when_paused",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "play_pause_key_while_playing_hits_pause_and_pauses",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Pause Action"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 2
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "play_pause_key_now_paused_hits_play_and_plays",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Play Action"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        }
+      ]
+    },
+    {
+      "name": "play_while_playing_and_pause_while_paused_suppressed",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "play_key_while_playing_suppressed",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "pause_key_while_playing_toggles",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Play / Pause"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 2
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "pause_key_while_paused_suppressed",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "play_key_while_paused_toggles",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Play / Pause"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "step5:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "dedicated_play_while_paused_triggers",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Dedicated Play"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "dedicated_play_while_playing_still_triggers",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Dedicated Play"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        }
+      ]
+    },
+    {
+      "name": "unknown_media_key_noop",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "lookup_unknown_key",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "actionForKeyResult": null
+        },
+        {
+          "step": "lookup_toggle",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "actionForKeyResult": "Play / Pause"
+        }
+      ]
+    },
+    {
+      "name": "window_away_forget_minimize_pause",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "suppressed_play_no_trigger_and_no_forget",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "triggered_pause_while_away_calls_forget",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Play / Pause"
+            },
+            {
+              "ev": "forgetMinimizePause"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 2
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "step3:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "triggered_play_while_foreground_no_forget",
+          "events": [
+            {
+              "ev": "trigger",
+              "action": "Play / Pause"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "handlerReturn": 0
+        },
+        {
+          "step": "step5:raise_window",
+          "events": [
+            {
+              "ev": "activateWindow"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Pause",
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "timer_refresh_catches_title_change_and_cleanup_closes_targets",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Before",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Before",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "Before",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step1:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "Before",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "After Title Edit",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step2:timer_fire",
+          "events": [
+            {
+              "ev": "timerFire"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "After Title Edit",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "After Title Edit",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "After Title Edit",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "second_timer_fire_no_change",
+          "events": [
+            {
+              "ev": "timerFire"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "After Title Edit",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "After Title Edit",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step4:set_enabled",
+          "events": [
+            {
+              "ev": "timerStop"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "sessionDeleteLater"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "step5:set_enabled",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "After Title Edit",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "After Title Edit",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "After Title Edit",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step6:timer_fire",
+          "events": [
+            {
+              "ev": "timerFire"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "After Title Edit",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "After Title Edit",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "session_unavailable_factory_none_then_available_retry",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "enable_with_null_factory",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "enable_again_still_null_factory",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        },
+        {
+          "step": "refresh_with_no_session_noop",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        }
+      ]
+    },
+    {
+      "name": "nowplaying_session_direct_stopped_and_full_state_matrix",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          }
+        },
+        {
+          "step": "step1:set_enabled",
+          "events": [
+            {
+              "ev": "timerStop"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "sessionDeleteLater"
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": false,
+            "timerActive": false,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": null,
+            "playbackState": null,
+            "scenarioSessionsActiveTargets": 0,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": null
+        }
+      ]
+    },
+    {
+      "name": "keys_frozenset_order_independence_dedupe",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Stop"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Stop"
+            ]
+          }
+        },
+        {
+          "step": "step1:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Stop"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Stop"
+            ]
+          }
+        },
+        {
+          "step": "refresh_after_dict_order_flip_no_events",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Stop"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Stop"
+            ]
+          }
+        },
+        {
+          "step": "step3:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Stop"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Stop"
+            ]
+          }
+        },
+        {
+          "step": "step4:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 2
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Stop"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PAUSED",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Stop"
+            ]
+          }
+        },
+        {
+          "step": "step5:set_ctx",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Stop"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 2,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Stop"
+            ]
+          }
+        },
+        {
+          "step": "step6:refresh",
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [
+              "Media Next",
+              "Media Stop"
+            ],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": [
+              "Media Next",
+              "Media Stop"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "run_media_key_direct_unmapped_action_none_noop",
+      "steps": [
+        {
+          "step": "step0:init",
+          "events": [
+            {
+              "ev": "makeSessionRequested"
+            },
+            {
+              "ev": "makeSession"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackPositionCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changePlaybackRateCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "seekBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipForwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "skipBackwardCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeRepeatModeCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "changeShuffleModeCommand",
+              "value": false
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "addTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "timerStart"
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "A",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": []
+          }
+        },
+        {
+          "step": "run_media_key_play_pause_unbound_noop",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": []
+          }
+        },
+        {
+          "step": "run_media_key_non_media_key_noop",
+          "events": [],
+          "stateAfter": {
+            "sessionActive": true,
+            "timerActive": true,
+            "timerIntervalMs": 1000,
+            "enabledKeys": [],
+            "nowPlayingInfo": {
+              "title": "A",
+              "mediaType": 2
+            },
+            "playbackState": 1,
+            "scenarioSessionsActiveTargets": 6,
+            "unusedCommandsEnabled": 0
+          },
+          "expectedMediaState": {
+            "status": "PLAYING",
+            "title": "A",
+            "keys": []
+          }
+        }
+      ]
+    }
+  ],
+  "direct_session_cases": [
+    {
+      "name": "direct_stopped_with_title_and_all_keys",
+      "ops": [
+        {
+          "op": "update",
+          "arg": {
+            "status": "STOPPED",
+            "title": "Stopped Clip",
+            "keys": [
+              "Media Next",
+              "Media Pause",
+              "Media Play",
+              "Media Previous",
+              "Media Stop",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Stopped Clip",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            }
+          ],
+          "enabledKeysAfter": [
+            "Media Next",
+            "Media Pause",
+            "Media Play",
+            "Media Previous",
+            "Media Stop",
+            "Toggle Media Play/Pause"
+          ],
+          "activeTargetsAfter": 6,
+          "nowPlayingInfoAfter": {
+            "title": "Stopped Clip",
+            "mediaType": 2
+          },
+          "playbackStateAfter": 3
+        },
+        {
+          "op": "close",
+          "arg": null,
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            }
+          ],
+          "enabledKeysAfter": [],
+          "activeTargetsAfter": 0,
+          "nowPlayingInfoAfter": null,
+          "playbackStateAfter": 3
+        }
+      ]
+    },
+    {
+      "name": "direct_partial_keys_paused_then_none_then_playing",
+      "ops": [
+        {
+          "op": "update",
+          "arg": {
+            "status": "PAUSED",
+            "title": "Paused Clip",
+            "keys": [
+              "Media Play",
+              "Toggle Media Play/Pause"
+            ]
+          },
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Paused Clip",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 2
+            }
+          ],
+          "enabledKeysAfter": [
+            "Media Play",
+            "Toggle Media Play/Pause"
+          ],
+          "activeTargetsAfter": 6,
+          "nowPlayingInfoAfter": {
+            "title": "Paused Clip",
+            "mediaType": 2
+          },
+          "playbackStateAfter": 2
+        },
+        {
+          "op": "update",
+          "arg": null,
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            }
+          ],
+          "enabledKeysAfter": [],
+          "activeTargetsAfter": 6,
+          "nowPlayingInfoAfter": null,
+          "playbackStateAfter": 3
+        },
+        {
+          "op": "update",
+          "arg": {
+            "status": "PLAYING",
+            "title": "Playing Clip",
+            "keys": [
+              "Media Next",
+              "Media Previous"
+            ]
+          },
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": true
+            },
+            {
+              "ev": "info",
+              "value": {
+                "title": "Playing Clip",
+                "mediaType": 2
+              }
+            },
+            {
+              "ev": "playbackState",
+              "value": 1
+            }
+          ],
+          "enabledKeysAfter": [
+            "Media Next",
+            "Media Previous"
+          ],
+          "activeTargetsAfter": 6,
+          "nowPlayingInfoAfter": {
+            "title": "Playing Clip",
+            "mediaType": 2
+          },
+          "playbackStateAfter": 1
+        },
+        {
+          "op": "close",
+          "arg": null,
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "togglePlayPauseCommand",
+              "token": "tok-togglePlayPauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "playCommand",
+              "token": "tok-playCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "pauseCommand",
+              "token": "tok-pauseCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "stopCommand",
+              "token": "tok-stopCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "nextTrackCommand",
+              "token": "tok-nextTrackCommand-1"
+            },
+            {
+              "ev": "removeTarget",
+              "cmd": "previousTrackCommand",
+              "token": "tok-previousTrackCommand-1"
+            }
+          ],
+          "enabledKeysAfter": [],
+          "activeTargetsAfter": 0,
+          "nowPlayingInfoAfter": null,
+          "playbackStateAfter": 3
+        },
+        {
+          "op": "close",
+          "arg": null,
+          "events": [
+            {
+              "ev": "cmdEnabled",
+              "cmd": "togglePlayPauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "playCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "pauseCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "stopCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "nextTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "cmdEnabled",
+              "cmd": "previousTrackCommand",
+              "value": false
+            },
+            {
+              "ev": "info",
+              "value": null
+            },
+            {
+              "ev": "playbackState",
+              "value": 3
+            }
+          ],
+          "enabledKeysAfter": [],
+          "activeTargetsAfter": 0,
+          "nowPlayingInfoAfter": null,
+          "playbackStateAfter": 3
+        }
+      ]
+    }
+  ]
+}
