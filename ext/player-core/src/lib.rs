@@ -106,6 +106,12 @@ pub mod bookmarks;
 /// and the manual import's backup — pure Rust behind the `LegacyImport` nshm.
 pub mod settings_import;
 
+/// Now Playing and media keys (P2.7, issue #22): upstream's `MediaState` and
+/// `NowPlayingSession`, the `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`
+/// adapter, and the `MediaSession` nshm TSX drives — pure Rust core, every
+/// system call behind a host seam the tests replace.
+pub mod media_session;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -169,6 +175,10 @@ fn native(registry: &mut Registry) {
     // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
     // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
     registry.module::<settings_import::bridge::LegacyImport>();
+    // Now Playing and media keys (P2.7, issue #22): `MediaSession` — a handle
+    // per session, the in-memory host for tests, and `createNative` for the
+    // real macOS Now Playing center (`poll` drains the keys it forwards).
+    registry.module::<media_session::MediaSession>();
 }
 
 /// The crate's version, as the shell shows it.
