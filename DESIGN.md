@@ -571,6 +571,36 @@ deferred to the cloud `native-cloud` VM under the temporary local headless-only
 rule (see `docs/spike/p2.9-legacy-import-verification.md`); no image is
 fabricated and no native `--target` run happened on this Mac.
 
+## Motion inventory — Now Playing & media keys (P2.7)
+
+Written before the component code (`src/features/mediaSession/MediaSessionToggle.tsx`).
+The feature's only visible surface is one settings row, built from the `ui`
+`Switch` and `Text`; **no new motion token or curve is introduced**, and the
+stage (`MediaSessionPreview.tsx`) adds no motion at all — it exists so the tests
+and a future cloud capture can see the row's states.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| The setting is turned on / off | The `ui` `Switch`'s own thumb transform, `fast` (180 ms) ease-in-out, and its track's `transition-colors`, `fast` ease-out — the component the whole app's switches already use | `motion-reduce:transition-none` on both parts (inherited from `ui/Switch`) | `MediaSessionToggle.test.tsx`: the switch is pressed by label, its accessibility state and the stage's `enabled=` line follow both ways |
+| The session answers a media key (title, elapsed, state) | None on this row: the snapshot's values are set, so a label that changed (a new active cell's title) paints in the frame that reports it | No motion to reduce | `mediaSessionController.test.ts::tick drains the system's commands and applies their effects`; the Rust dictionary writes are `media_session_production` tests |
+| The scrubber's seek ("Scrub" on the stage) | None: the effect is a value, and the shell seeks; a scrubber that eased would lag the pointer | No motion to reduce | `MediaSessionToggle.test.tsx`: `effect=` carries `seekAbsolute` and `status=0`; the conversion is a Rust unit test |
+| The 1 Hz pump's elapsed refresh | None: the dictionary's `elapsedSeconds` is set once per second, which is the system widget's own interpolation source, not a local animation | No motion to reduce | `media_session_production::one_hertz_ticks_advance_elapsed_while_unchanged_inputs_write_nothing` |
+| The refusal (no Now Playing center) | None: the row's description line says where the keys go; the shell shows its Toast | Toast motion belongs to the shell's Toast (not built here) | `mediaSessionController.test.ts::a refused creation leaves a controller with a notice, never an exception` |
+
+Finishing checklist (P2.7 surface): radius (`rounded-full` on the switch's
+track and thumb, inherited) ✓, typography (`text-sm` for the label, `text-xs`
+and `text-muted-foreground` for the description) ✓, spacing (`gap-1` inside the
+row, the caller's padding) ✓, alignment (label beside the switch, description
+under both) ✓, color (semantic tokens only: `text-foreground`,
+`text-muted-foreground`, `bg-input`, `bg-primary`, `bg-background`; no raw
+hex/RGB) ✓, hover / pressed / focus-visible (the `ui` `Switch` carries them;
+role and name come from `accessibilityLabel`, which is also the visible label)
+✓, states (on, off, disabled, refused-with-notice) ✓, motion (this inventory;
+none added) ✓, reduced motion (`motion-reduce:transition-none` inherited) ✓.
+No screenshot is captured on this machine: light/dark images of the row and the
+Control Center widget are cloud-deferred under the owner's headless-only rule
+(see `docs/spike/p2.7-now-playing-verification.md`), and none is invented.
+
 ## Motion inventory — Keyboard shortcuts & gestures (P3.3)
 
 Written before the screen code (`src/features/shortcuts/KeymapEditor.tsx`,
