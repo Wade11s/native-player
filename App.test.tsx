@@ -66,8 +66,8 @@ test("renders the shell with the Rust core's version", async () => {
     expect(app.shows("id:shell-card")).toBe(true);
     // Move to Trash is gated off when no local deletable session is active.
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
-    // Integrated shell controls mounted cleanly on the host window.
-    expect(app.shows("id:shell-open-settings")).toBe(true);
+    // Integrated shell scheme label also mounted on the host window.
+    expect(app.shows("id:scheme-label")).toBe(true);
   } finally {
     await closeRoot(app);
   }

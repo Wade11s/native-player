@@ -64,4 +64,4 @@ print("checked:", checked, "missing:", missing or "none")
 INNER_VERIFIER_PY
 ```
 
-Last verified: **{num_c} citations, none missing**.
+Last verified: **8 citations, none missing**.

@@ -10,7 +10,7 @@ Status: executed locally on the owner's Mac with **non-headless AppKit windows**
 - **Visibility mode**: `nsh test --target macos` without `--headless` draws real windows on screen. By default NSH sets `NSApplicationActivationPolicyProhibited` (`nsh-platform-macos` `app.rs:192–198`, `338`), so windows show on the desktop **without taking keyboard focus** from the app the user was using. One `Window.native.test.tsx` run also used `--foreground`.
 - **Owner red lines kept throughout**:
   - No real user `settings.json`, `QSettings`, `~/Library` profile, user media files or real user Trash touched (`~/Library/Application Support` native dirs snapshot identical before and after app/package launches).
-  - Every real libmpv session opened with audio disabled: `SILENT_OPTIONS = {"ao":"null","volume":"0","muted":"yes"}` and `VideoGrid.openSource(path, true)` (`ao=null`). Test clips were synthesized locally by `scripts/make_test_media.sh` into gitignored `testdata/` (silent `anullsrc` AAC track) — zero network and zero audible playback.
+  - Every real libmpv session opened with audio disabled: `SILENT_OPTIONS` (`ao="null"`, `volume="0"`, `muted="yes"`) and `VideoGrid.openSource(path, true)` (`ao=null`). Test clips were synthesized locally by `scripts/make_test_media.sh` into gitignored `testdata/` (silent `anullsrc` AAC track) — zero network and zero audible playback.
   - Real Now Playing (`native: true`) tested briefly inside the app process and explicitly disposed (`dispose()` plus `cleanup` and `Drop` backstops). Rust `MacosAdapter::teardown` (`ext/player-core/src/media_session/macos.rs:276`) removes every command target, sets `MPNowPlayingInfoCenter.nowPlayingInfo` to `None` and `playbackState` to `STATE_STOPPED`, and is idempotent and also called from `Drop`.
   - No real external browser opened: `openUrl` verified through `app.openedUrls()` whose official JSDoc states "`recorded, never opened`". No `sudo`, keychain mutation, `spctl`, `notarytool`, Homebrew modification or Launch Services `open` invocation.
   - Cleanup after every file: `pressClose()` + `app.dispose()` inside `finally` (`Window.native.test.tsx` also runs its own `Normalize` in `finally` restoring cursor/window/sessions). Orphan sweep verified process executable `comm` only (never `args`, avoiding self-matching) and checked exact PIDs. **After all runs: `0` `macos-host` processes and `0` test windows in `CGWindowList`.**
@@ -24,7 +24,7 @@ Status: executed locally on the owner's Mac with **non-headless AppKit windows**
 | `src/features/intake/Intake.native.test.tsx` | **4 passed, 0 failed** | 5.3 s test (`6.0s` total) | Real `Library` natural order (`clip2` before `clip10`, hidden `.hidden.mp4` skipped), recursive scan, streaming URL refusal with local file placed, native panel screenshots |
 | `src/features/overlay/Overlay.native.test.tsx` | **17 passed, 0 failed** | 57.1 s test (`58.2s` total) | Overlay tiers, transport isolation from cell behind, double-click Single Mode, single-click pause delay, overlay timeout, error Retry/Close, loading chip, stall buffering logic, seek bar preview & release, disposed-timer safety, light/dark native screenshots |
 | `src/features/spike/SpikeVideo.test.tsx` | **1 passed, 0 failed** | 2 m 45 s test (`166.3s` total) | **Four real libmpv clips decoded into `gpuView` simultaneously**, decoded screenshot pixel assertions, native context menu matrix, system `AlertDialog`, drops; real PNG screenshots verified below |
-| `src/features/window/Window.native.test.tsx` (non-headless, background default) | **7 passed, 4 failed** (reported honestly) | 1 m 29 s (`90.1s` total) | Passed 7 listed below; 4 failed on `minimized: yes` / `window in bridge: yes` (analysis in §3.2 and below) |
+| `src/features/window/Window.native.test.tsx` (non-headless, background default) | **7 passed, 4 failed** (reported honestly) | 1 m 29 s (`90.1s` total) | Passed 7 listed below; 4 failed on `minimized: yes` / `window in bridge: yes` (analysis below and in §3.2) |
 | `src/features/window/Window.native.test.tsx --foreground` (non-headless, foreground) | **7 passed, 4 failed** (reported honestly) | 1 m 26 s (`88.3s` total) | Identical 7 passes and identical 4 failures as background non-headless |
 
 ### `Window.native.test.tsx` breakdown (non-headless)
@@ -38,7 +38,7 @@ Passed (7):
 - `the preview keeps working with reduced motion (4.0s)`
 - `the preview renders in light and dark with real screenshots (7.0s)`
 
-Failed ({len(win_failed)}, all related to on-screen minimize / preview bridge signal):
+Failed (4, all related to on-screen minimize / preview bridge signal):
 - `real sessions: minimizing pauses the playing cell and restore resumes only it (7.1s)`
 - `closing the preview's sessions then normalizing keeps the proof they are gone (6.2s)`
 - `the display sleep mode follows real playback and the window state (7.6s)`
@@ -50,9 +50,9 @@ Additional **off-screen reference run** (explicitly **not** counted in the non-h
 
 ### 3.1 `CGWindowList` OS window server sampling
 
-A small read-only Swift CLI compiled into `/tmp` (`CGWindowListCopyWindowInfo` with `[.optionOnScreenOnly, .excludeDesktopElements]`) sampled the macOS window server every 0.35–1 s during native runs:
+A small read-only Swift CLI compiled into `/tmp` (`CGWindowListCopyWindowInfo` with `.optionOnScreenOnly` and `.excludeDesktopElements`) sampled the macOS window server every 0.35–1 s during native runs:
 
-- Round 1 observed **{obs_r1}** distinct native windows owned by test host processes (`alpha = 1`); round 2 observed **{r2['cg_windows_observed_count']}** distinct windows owned by test hosts. Sampled titles/bounds included:
+- Round 1 observed **81** distinct native windows owned by test host processes (`alpha = 1`); round 2 observed **77** distinct windows owned by test hosts. Sampled titles/bounds included:
   - `'NativePlayer'` `1440×923` (integrated root shell window, plus dialog child windows `~453×290`);
   - `'Native OS Check Probe'` `1280×892` (our OS probe window);
   - `'Sunset - NativePlayer'`, `'preview.gpls'`, `'preview.gpls*'`, `'Sunset - preview.gpls*'` (real `WindowPreview` AppKit title-bar updates and dirty-marker transitions observed externally);
@@ -88,25 +88,25 @@ Verified on native host (`2.1 s`):
 
 Built with `nsh package` (`--target macos --sign - --id com.wade11s.nativeplayer.probe --name NativeOSProbe --icon packaging/icon.png -o /tmp/np-native-pkg-out src/features/nativeCheck/NativeOsCheckHost.tsx`, CLI overrides so `nsh.json` stayed 0 diff):
 
-- Package result: `rc = {pkg['rc']}` ({pkg['wall_s']:.1f} s with warm release runner); bundle `{pkg['bundle']}`.
-- Read-only signature check: `codesign --verify --deep` exit code **{pkg['codesign_verify_deep_rc']}** (`Signature=adhoc` from `codesign -dvv`).
+- Package result: `rc = 0` (2.0 s with warm release runner); bundle `/tmp/np-native-pkg-out/NativeOSProbe.app`.
+- Read-only signature check: `codesign --verify --deep` exit code **0** (`Signature=adhoc` from `codesign -dvv`).
 - Launched **directly via the `.app` Mach-O executable** (`Popen`, `start_new_session=True`, isolated `HOME` and `NATIVEPLAYER_DATA_DIR` in `/tmp` — **no Launch Services `open`** so Launch Services database was not touched):
-  - OS `CGWindowList` found window owned by **exact PID {pkg['pid']}** with bounds `{json.dumps(pkg['found_window'][0]['bounds']) if pkg['found_window'] else 'n/a'}`, `alpha = {pkg['found_window'][0]['alpha'] if pkg['found_window'] else 'n/a'}`, name `"Native OS Check Probe"` (owner `"NativeOSProbe"`).
-  - App remained alive after 4 s (`alive_after_4s = {str(pkg['alive_after_4s'])}`).
-  - Clean shutdown by our `SIGTERM` to the exact PID: exit code `{pkg['exit_code_after_sigterm']}` (terminated by SIGTERM as expected); windows for that PID remaining afterwards: **{pkg['windows_after_stop']}**.
-  - User `~/Library/Application Support` NativePlayer-related directories before/after snapshot identical: **{str(pkg['user_dirs_unchanged'])}**.
-  - Remaining `macos-host` processes after final cleanup: **{len(final_runs['leftover_hosts_final'])}**.
+  - OS `CGWindowList` found window owned by **exact PID 92312** with bounds `{"Height": 892, "Width": 1280, "X": 135, "Y": 64}`, `alpha = 1`, name `"Native OS Check Probe"` (owner `"NativeOSProbe"`).
+  - App remained alive after 4 s (`alive_after_4s = True`).
+  - Clean shutdown by our `SIGTERM` to the exact PID: exit code `-15` (terminated by SIGTERM as expected); windows for that PID remaining afterwards: **0**.
+  - User `~/Library/Application Support` NativePlayer-related directories before/after snapshot identical: **True**.
+  - Remaining `macos-host` processes after final cleanup: **0**.
 
 ## 6. Real native screenshots and pixel checks
 
-Five curated screenshots are committed under `docs/screenshots/native-round/` (resized copies of real NSH native `app.screenshot` PNGs, ≤1200 px wide per `AGENTS.md` §4.4; no PNG was fabricated):
+Five curated screenshots are committed under `docs/screenshots/native-round/` (resized copies of real NSH native `app.screenshot` PNGs, ≤1200 px wide per `AGENTS.md` §4.4; no PNG was fabricated). Original PNG stats below are saved verbatim in `/tmp/np-native-evidence/spike-png-stats.json` for cross-checking:
 
 | File | Source run | Pixel facts measured on original native PNG |
 |---|---|---|
-| `root-shell-light.png` | `App.test.tsx` / `NativeOsBehavior` on non-headless native AppKit | Original `2880×1782` (Retina 2×), `333,271` bytes, mean luma `245.4`, luma std dev `31.5` |
-| `root-shell-dark.png` | Same real App switched via app-scoped theme toggle | Original `2880×1782`, `323,914` bytes, mean luma `25.9`, luma std dev `31.9` (true light→dark transition) |
-| `four-videos-overlay.png` | `SpikeVideo.test.tsx` on non-headless native AppKit (`ao=null` silent) | Original `2560×1600`, `592,743` bytes, **33.2 %** sampled pixels high-saturation colourful, **164** quantized colour levels (real `testsrc2` decoded video in 4 cells) |
-| `dialog-over-videos.png` | `SpikeVideo.test.tsx` real `src/ui` `Dialog` over 4 playing video cells | Original `2560×1600`, `613,307` bytes, **30.8 %** colourful sampled pixels, **169** quantized colour levels |
+| `root-shell-light.png` | `App.test.tsx` / `NativeOsBehavior` on non-headless native AppKit | Original `2880×1782` (Retina 2×), `333271` bytes, mean luma `249.4`, luma std dev `20.6` |
+| `root-shell-dark.png` | Same real App switched via app-scoped theme toggle | Original `2880×1782`, `323914` bytes, mean luma `22.1`, luma std dev `20.8` (true light→dark transition) |
+| `four-videos-overlay.png` | `SpikeVideo.test.tsx` on non-headless native AppKit (`ao=null` silent) | Original `2560×1600`, `592743` bytes, **33.2%** sampled pixels high-saturation colourful (`4960` sampled), **164** quantized colour levels (real `testsrc2` decoded video in 4 cells) |
+| `dialog-over-videos.png` | `SpikeVideo.test.tsx` real `src/ui` `Dialog` over 4 playing video cells | Original `2560×1600`, `613307` bytes, **30.8%** colourful sampled pixels (`4960` sampled), **169** quantized colour levels |
 | `intake-panel-native.png` | `Intake.native.test.tsx` on native host | Real native panel render (`IntakePanel` mounted over real `Library`) |
 
 All five PNGs were **visually inspected** by the agent with an image reader:
@@ -122,8 +122,15 @@ All five PNGs were **visually inspected** by the agent with an image reader:
 
 All native-only tests skip their bodies on pure headless using the screenshot probe guard (`"needs a real platform"` / `"ERR_NSH_TEST_UNSUPPORTED"`), and `App.test.tsx` no longer calls `player-core` native modules from the test VM (so it passes **both** pure headless and `--target`, fixing a cross-mode failure observed on `--target` where NSH rejects native module calls from the test file). `handleLifecycle.headless.test.tsx` verifies real `SettingsStore.count()` and `MediaSession.count()` returning to exact baseline on pure headless and skips on `--target`.
 
-Local `./scripts/ci-verify.sh` on this exact code tree (`{gates['ci_verify_log']}`):
-- Exit 0, `OK: no warnings, all checks and tests passed`, **0** warning lines (`scan` recorded `SCAN EXIT:0` in `{gates['scan_log']}`).
-- Pure headless TS **`{gates['ts_summary']}`**.
-- `cargo test --locked` **`{gates['cargo_passed']}` passed / `{gates['cargo_failed']}` failed across `{gates['cargo_suites']}` suites** (`0` local skips; libmpv suites self-skip on GitHub `macos-15`).
-- Log mtime ordering: `ci-verify` log mtime `{gates['ci_mtime']:.3f}` and `scan` log mtime `{gates['scan_mtime']:.3f}` are newer than every non-`.md` changed file (margin `+92 s` before `.md` docs were written; scenario script below touches only this `.md` file).
+Unmodified default `./scripts/ci-verify.sh` run **fresh after the final non-`.md` edit** (`/tmp/np-native-pr-ci-verify-r2-default.log`):
+- Exit 0, `OK: no warnings, all checks and tests passed`, **0** warning lines (`scan` recorded `SCAN EXIT:0` in `/tmp/np-native-pr-ci-verify-r2-default-scan.log`).
+- Pure headless TS **`✓ 2826 tests: 2826 passed, 0 failed (1m 43s)`**.
+- `cargo test --locked` **`1832` passed / `0` failed across `76` suites** (`0` local skips; libmpv suites self-skip on GitHub `macos-15`).
+- Log mtime ordering: max non-`.md` file mtime `1798305175.688` < `ci-verify` log mtime `1798305692.056` (margin `+516.4 s`) ≤ `scan` log mtime `1798305694.537`. Only `.md` documents were written after those logs.
+
+### Transparent note on local real-libmpv parallel flakes seen during local gate runs
+
+Because this Mac has Homebrew libmpv/ffmpeg installed while GitHub `macos-15` does not, local `cargo test` executes real-libmpv suites that self-skip on CI. Two intermediate `ci-verify` attempts (`/tmp/np-native-pr-ci-verify-1.log` earlier on `main` and `/tmp/np-native-pr-ci-verify-r2.log` on this branch) hit pre-existing, **0-diff vs `origin/main`** real-libmpv timing/parallelism flakes:
+- `ext/player-core/tests/loop_seek_real.rs` `the_native_ab_loop_and_the_time_ahead_mark_loop_land_on_the_same_frame` (`EVENT_TIMEOUT = 20s` wall-clock window counting 10 wraps of a 500 ms loop; reported `only 8 of 10` / `7 of 10 wraps happened` under desktop CPU bursts). Guarded by `libmpv_available` / `ffmpeg_available` (lines 53/81). Verified passing **3 consecutive isolated serial runs** (`--exact --test-threads=1`, `1 passed` each in `/tmp/np-loop-iso-attempt-1.log` to `-3.log`).
+- `ext/player-core/tests/real_session.rs` `a_real_file_loads_reports_its_duration_and_closes_without_hanging` (`timed out after 20s waiting for the paused state` only in parallel `cargo test` phase). Guarded similarly. Verified passing isolated in **0.09 s** (`1 passed` in `/tmp/np-realsession-iso-1.log`).
+The subsequent unmodified default `ci-verify.sh` run then passed **all `1,832` Cargo tests with 0 skips** and all `2,826` TS tests with 0 failures. GitHub CI is unaffected because its runners carry neither libmpv nor ffmpeg and every real-libmpv test uses the canonical self-skip guard.
