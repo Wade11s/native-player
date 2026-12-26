@@ -20,9 +20,9 @@
 // 3. **Removing a row or a column offers the prompt.** Upstream's menu item is
 //    *disabled* when a removal would close a video (`can_resize_fixed_grid`),
 //    and its size dialog instead runs `_resize_fixed`, which asks. This
-//    controller does both: `canRemoveRow()`/`canRemoveColumn()` answer
-//    upstream's enablement for a menu that wants it, and `removeRow()` runs the
-//    asking path so a button that says "Remove Row" can say why it closed a
+//    controller does both: `canResize(rows, cols)` answers upstream's
+//    enablement for a menu that wants it, and `removeRow()`/`removeColumn()` run
+//    the asking path so a button that says "Remove Row" can say why it closed a
 //    video instead of silently doing nothing. ADR `0025` records the choice.
 
 import { reduceMotion as nshReduceMotion, signal, type Accessor } from "nsh";
