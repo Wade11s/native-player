@@ -705,3 +705,58 @@ progress figures, no translators credited) ✓; motion (this inventory) ✓;
 reduced motion ✓. Native (non-English) screenshots in light and dark are
 **deferred to the cloud `native-cloud` workflow** under the owner's
 local-headless-only rule; no image is fabricated.
+
+## Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25)
+
+The two tiled modes share one surface: the page is the whole area, each video
+is a tile at its own rect, and the toolbar above it carries the mode, Arrange,
+Undo and the lock commands. Tiles are drawn on `bg-video-bg` (the page) with a
+`border-border` hairline, the selected one a 2 pt `primary` outline, its handles
+`primary` squares of 10 pt (four corners, four edge middles), the lock badge a
+`primary` chip reading **Locked**, and a snap guide a 1 pt `primary` line at
+0.8 opacity. Mosaic is the same surface with the arranged layout; Fit Shapes has
+no surface of its own (it is a flow mode), but its Grid Mode entry and the cell
+size step belong to the same control set.
+
+The six Grid Modes keep upstream's labels and order in both places they appear
+— the Grid Mode menu (`buildGridModeMenuItems`) and `<GridModeSelect>` — so the
+two can never disagree: Auto (Rows First), Auto (Columns First), Auto (Fit
+Shapes), Fixed Grid, Free Tiles, Mosaic.
+
+| element | motion / state | token |
+|---|---|---|
+| tile moved, sized, arranged, undone | the tile's `left`/`top`/size animate from where it was to where Rust put it, on a layout animation; reduced motion (or `tile_animate` off) lands it at once | `motion.base` (240 ms), `easeInEaseOut`, `motion-reduce:` collapses to none |
+| tile selected | the outline thickens to 2 pt `primary` and the eight handles appear; no movement, no fade | `motion.fast` colour/width |
+| tile pressed | the surface's own press; no press scale on the tile (it is a video, not a button) | — |
+| handle hover (pointer over a handle) | the handle is a `primary` square throughout; its cursor says the direction (`nwse-resize`, `ew-resize`, …) | `motion.instant` cursor |
+| snap guide | the 1 pt `primary` line appears while the edge is in line and goes with the drag; it never animates in or out | static while aligned |
+| lock badge | the `Locked` chip appears in place, with the tile's restack to the front following the layout animation | `motion.base` |
+| toolbar buttons (Arrange, Undo, Lock, Unlock All) | the shared `Button` press scale and hover wash; Undo and Lock are dimmed when there is nothing to undo or no tile selected | `motion.pressScale`, `motion.fast` |
+| Grid Mode select | the `src/ui` `Select`'s popup grows from its trigger and leaves faster; the trigger shows the chosen mode's label | `motion.base` in, `motion.fast` out, `motion.enterScale` |
+| notice line | appears at the surface's bottom left; replaced in place, no animation | static |
+| reduced motion | every one of the above that moves or fades is off: the predicate `shouldAnimateTiles(tile_animate, reduceMotion)` gates the layout animation and the `src/ui` controls carry `motion-reduce:transition-none` | `motion-reduce:` |
+
+Semantic tokens only (`bg-video-bg`, `bg-background`, `bg-overlay-surface`,
+`bg-primary`, `text-primary-foreground`, `text-overlay-text`,
+`text-muted-foreground`, `border-border`, `primary`, `radius` via the
+`rounded-(--radius)` class); no hex or palette classes in any new file. Every
+interactive element is labelled: tiles `Tile <id>` (plus `, locked`), handles
+`Resize tile <id>, <corner>`, the select `Grid Mode`, the icon-free toolbar
+buttons by their text. The surface is keyboard-reachable through the toolbar's
+buttons; moving a tile with the keyboard is not offered (upstream has no such
+gesture either), which the ADR records.
+
+Cloud screenshot checklist (deferred to `native-cloud`): Free Tiles light/dark
+with two tiles locked and one selected (handles visible), Mosaic light/dark
+after an Arrange, the Grid Mode select open showing all six labels, and a drag
+in progress showing a snap guide.
+
+Review round 1 additions (still only semantic tokens, no new surfaces): a Fit
+Shapes size step is offered as a control only when the engine's search says it
+changes the tile (`canStepCellSize`), so a disabled step is a real "nothing
+would happen" and never a dead press; the system's reduced-motion preference is
+read at call time through `nsh`'s `reduceMotion()` (the same accessor
+`src/ui`'s motion helpers use), not sampled once at startup; and the tile
+surface's drag defaults (all seven snaps, overlap `off` in Free Tiles / `on` in
+Mosaic) are the preview's, with the `playlist/tile_snaps` and
+`playlist/tile_overlap` settings owned by the shell integration (ADR 0022 §11).

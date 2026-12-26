@@ -112,6 +112,11 @@ pub mod settings_import;
 /// system call behind a host seam the tests replace.
 pub mod media_session;
 
+/// Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): upstream's
+/// `free_tiles.py`, `arrange.py` and the Mosaic arranger as pure Rust, the
+/// `.gpls` `GridState` conversion both ways, and the `FreeTilesEngine` nshm.
+pub mod freetiles;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -179,6 +184,10 @@ fn native(registry: &mut Registry) {
     // per session, the in-memory host for tests, and `createNative` for the
     // real macOS Now Playing center (`poll` drains the keys it forwards).
     registry.module::<media_session::MediaSession>();
+    // Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): `FreeTilesEngine` —
+    // the six modes' layouts, tile drags with their guides, the arrange loop
+    // and the `.gpls` grid state.
+    registry.module::<freetiles::bridge::FreeTilesEngine>();
 }
 
 /// The crate's version, as the shell shows it.
