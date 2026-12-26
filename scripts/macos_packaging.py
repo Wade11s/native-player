@@ -66,6 +66,7 @@ GPL_COPYRIGHT = (
 )
 APP_CATEGORY = "public.app-category.video"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+TRUTHY_ENV_VALUES = {"1", "true", "yes", "on"}
 USER_AGENT = "NativePlayer-packaging/1 (+https://github.com/Wade11s/native-player)"
 
 
@@ -84,6 +85,11 @@ def log(message: str) -> None:
 def default_arch() -> str:
     machine = platform.machine().lower()
     return "arm64" if machine in ("arm64", "aarch64") else "x86_64"
+
+
+def env_flag(name: str) -> bool:
+    """True when environment variable ``name`` holds a recognised truthy value."""
+    return (os.environ.get(name) or "").strip().lower() in TRUTHY_ENV_VALUES
 
 
 def which(tool: str):
@@ -306,7 +312,7 @@ def safe_extract_zip(zip_path, destination):
     return destination
 
 
-def ensure_component_zip(component, zip_path, *, timeout=180):
+def ensure_component_zip(component, zip_path, *, timeout=180, allow_loopback_http=False):
     """Make ``zip_path`` hold a SHA-256-verified copy of one component zip."""
     name = component["name"]
     expected = component["sha256"]
@@ -325,7 +331,12 @@ def ensure_component_zip(component, zip_path, *, timeout=180):
     for attempt in (1, 2):
         if part.exists():
             part.unlink()
-        download_file(component["url"], part, timeout=timeout, allow_loopback_http=True)
+        download_file(
+            component["url"],
+            part,
+            timeout=timeout,
+            allow_loopback_http=allow_loopback_http,
+        )
         actual = sha256_file(part)
         if actual == expected:
             os.replace(part, zip_path)
@@ -342,6 +353,103 @@ def ensure_component_zip(component, zip_path, *, timeout=180):
         f"SHA-256 mismatch for component {name}: expected {expected}, got {mismatch}; "
         f"nothing was extracted and {zip_path} was not left behind"
     )
+
+
+def extraction_marker_text(tag, component):
+    """The exact ``.np-extracted`` content for one component of one lock.
+
+    The marker binds the lock ``tag`` **and** the component archive digest, so
+    both a tag bump and a same-tag re-pin (changed ``sha256``) invalidate the
+    cached extraction tree. Linking archives that belong to a previous pin
+    while logging the new tag is exactly what this prevents.
+    """
+    return f"{tag}:{component['sha256']}\n"
+
+
+def write_extraction_marker(component_dir, text):
+    """Write ``<component_dir>/.np-extracted`` atomically (tmp file + rename)."""
+    marker = Path(component_dir) / ".np-extracted"
+    temporary = marker.with_name(marker.name + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, marker)
+    return marker
+
+
+def cached_extraction_is_valid(component_dir, marker, expected, arch):
+    """True only when the cached tree is complete and belongs to this lock entry."""
+    try:
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != expected:
+            return False
+    except OSError:
+        return False
+    if not component_dir.is_dir():
+        return False
+    try:
+        next(component_dir.iterdir())
+    except StopIteration:
+        return False
+    try:
+        find_macos_static_archive(component_dir, arch)
+    except PackagingError:
+        return False
+    return True
+
+
+def replace_extraction_dir(staging, component_dir, *, extract_root):
+    """Replace ``<extract_root>/<name>`` with ``staging``; never outside it."""
+    staging = Path(staging)
+    component_dir = Path(component_dir)
+    root = Path(extract_root).resolve()
+    resolved = component_dir.resolve()
+    if resolved.parent != root or resolved == root:
+        raise PackagingError(
+            f"refusing to replace {component_dir}: it is not a direct child of {root}"
+        )
+    if resolved.exists():
+        shutil.rmtree(resolved)
+    os.replace(staging, resolved)
+    return resolved
+
+
+def ensure_component_extraction(component, lock, zip_path, component_dir, arch, *, extract_root):
+    """Return ``(archive, reused)`` for one component, re-extracting when stale.
+
+    Reuse requires the marker to equal :func:`extraction_marker_text` for the
+    current lock entry *and* the cached tree to still hold a macOS archive for
+    ``arch``. Anything else (missing marker, a bare-tag marker from the older
+    format, a tag or SHA change, a truncated tree) is extracted fresh into a
+    staging sibling of the owned ``<cache>/x`` directory, checked for the
+    expected static archive, swapped in atomically, and marked last, so no
+    half-extracted tree can ever carry a fresh marker and no archive from a
+    previous pin survives.
+    """
+    component_dir = Path(component_dir)
+    expected = extraction_marker_text(lock["tag"], component)
+    marker = component_dir / ".np-extracted"
+    if cached_extraction_is_valid(component_dir, marker, expected, arch):
+        return find_macos_static_archive(component_dir, arch), True
+
+    staging = Path(
+        tempfile.mkdtemp(dir=str(extract_root), prefix=f".{component_dir.name}.extract-")
+    )
+    moved = False
+    try:
+        safe_extract_zip(zip_path, staging)
+        try:
+            find_macos_static_archive(staging, arch)
+        except PackagingError as exc:
+            raise PackagingError(
+                f"{component['name']}: {zip_path.name} holds no usable macOS {arch} "
+                f"archive ({exc}); the cached extraction was left untouched"
+            ) from exc
+        replace_extraction_dir(staging, component_dir, extract_root=extract_root)
+        moved = True
+    finally:
+        if not moved and staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+
+    write_extraction_marker(component_dir, expected)
+    return find_macos_static_archive(component_dir, arch), False
 
 
 # ---------------------------------------------------------------------------
@@ -1191,8 +1299,11 @@ def notarize_and_assess(*, dmg, app, profile, hardened):
 
 
 def cmd_fetch_libmpv(args):
-    lock = load_lock(args.lock, allow_loopback_http=True)
-    validate_lock(lock, source=str(args.lock or DEFAULT_LOCK), allow_loopback_http=True)
+    allow_loopback = bool(getattr(args, "allow_loopback_http", False))
+    lock = load_lock(args.lock, allow_loopback_http=allow_loopback)
+    validate_lock(
+        lock, source=str(args.lock or DEFAULT_LOCK), allow_loopback_http=allow_loopback
+    )
     arch = args.arch or default_arch()
     cache_dir = Path(
         args.cache_dir
@@ -1216,28 +1327,22 @@ def cmd_fetch_libmpv(args):
     for component in components:
         name = component["name"]
         zip_path = zips_dir / f"{name}.zip"
-        ensure_component_zip(component, zip_path)
+        ensure_component_zip(
+            component, zip_path, allow_loopback_http=allow_loopback
+        )
         verified += 1
 
         component_dir = extract_dir / name
-        marker = component_dir / ".np-extracted"
-        if not marker.is_file():
-            staging = extract_dir / (name + ".part")
-            if staging.exists():
-                shutil.rmtree(staging)
-            safe_extract_zip(zip_path, staging)
-            (staging / ".np-extracted").write_text(lock["tag"] + "\n", encoding="utf-8")
-            if component_dir.exists():
-                shutil.rmtree(component_dir)
-            os.replace(staging, component_dir)
-
-        archive = find_macos_static_archive(component_dir, arch)
+        archive, reused = ensure_component_extraction(
+            component, lock, zip_path, component_dir, arch, extract_root=extract_dir
+        )
         destination = libs_dir / f"{name}.a"
         thin_archive(archive, arch, destination)
         log(
             f"  [{verified}/{len(components)}] {name}: "
             f"{archive.relative_to(component_dir)} -> {destination.name} "
             f"({destination.stat().st_size} bytes)"
+            + (" (cached extraction)" if reused else " (extracted)")
         )
 
     exports = cache_dir / "exports.txt"
@@ -1398,9 +1503,17 @@ def cmd_package(args):
     adhoc = identity == "-"
     hardened = not adhoc
     profile = (os.environ.get("NOTARYTOOL_PROFILE") or "").strip()
-    require_notarization = (os.environ.get("REQUIRE_NOTARIZATION") or "") == "1"
+    require_notarization = env_flag("REQUIRE_NOTARIZATION")
     entitlements_path = Path(args.entitlements or DEFAULT_ENTITLEMENTS)
     icon_png = Path(args.icon or (repo_root / "packaging" / "icon.png"))
+
+    if adhoc and require_notarization:
+        raise PackagingError(
+            "REQUIRE_NOTARIZATION=1 requires Developer ID signing, but "
+            f"SIGN_IDENTITY is {identity!r} (ad-hoc): notarization cannot run. "
+            "Set SIGN_IDENTITY to 'Developer ID Application: …' or unset "
+            "REQUIRE_NOTARIZATION; nothing was built, signed or notarized."
+        )
 
     require_tools(["codesign", "otool", "install_name_tool", "lipo", "plutil", "hdiutil"])
     assert_minimal_entitlements(read_entitlements(entitlements_path))
@@ -1600,6 +1713,14 @@ def build_parser():
     fetch.add_argument("--out-dir", required=True, help="directory for libmpv.2.dylib")
     fetch.add_argument("--cache-dir", default=None, help="download/extract cache directory")
     fetch.add_argument("--arch", default=None, help="arm64 (default) or x86_64")
+    fetch.add_argument(
+        "--allow-loopback-http",
+        action="store_true",
+        help=(
+            "allow plain-HTTP downloads from a loopback test server "
+            "(production default is HTTPS-only; non-loopback HTTP stays rejected)"
+        ),
+    )
     fetch.set_defaults(func=cmd_fetch_libmpv)
 
     audit = subparsers.add_parser(

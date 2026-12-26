@@ -20,7 +20,7 @@ Scripts live in `scripts/`:
 | `audit_dylib_deps.sh` | Fails a Mach-O file that needs a non-system dylib (Homebrew, `/usr/local`, any developer path), lacks the target architecture, or (with `--forbid-homebrew-rpath`) keeps a developer `LC_RPATH`. |
 | `package_macos.sh` | Bundles the dylib, fixes run paths and `Info.plist`, signs inside-out, builds and mounts the DMG, and optionally notarizes. |
 | `macos_packaging.py` | The implementation of all three; also `verify-lock` and `dlopen-probe`. |
-| `test_macos_packaging.py` | 37 unit/integration tests that run real `cc`, `ar`, `codesign`, `hdiutil` and a loopback HTTP server; no credentials, no network. |
+| `test_macos_packaging.py` | 45 unit/integration tests that run real `cc`, `ar`, `codesign`, `hdiutil` and a loopback HTTP server; no credentials, no network. |
 
 ## Prerequisites
 
@@ -114,6 +114,14 @@ stapling.
 release CI). Without the profile a Developer ID build is signed but not
 notarized, and the script says so.
 
+`REQUIRE_NOTARIZATION=1` is a **Developer ID only** switch: with an ad-hoc
+identity (`SIGN_IDENTITY` unset, empty or `-`) the packaging run aborts at its
+first step with `REQUIRE_NOTARIZATION=1 requires Developer ID signing`, before
+any fetch, signature or DMG — no Apple tool is invoked and no output is left
+that could be mistaken for a notarized release. Keep
+`REQUIRE_NOTARIZATION=0` (the `packaging/.env.example` default) for ad-hoc
+builds; a truthy value is `1`, `true`, `yes` or `on`.
+
 A keychain profile is used on purpose: `notarytool` then reads the credential
 from the Keychain, so no password appears in `ps` or in any log. The script
 never prints environment values and never enables shell tracing. The App Store
@@ -151,6 +159,20 @@ then `scripts/audit_dylib_deps.sh` and a `dlopen-probe` on the result before
 bumping the pin. The dylib's own SHA-256 is informational: the lock pins the
 component archives, and local toolchain versions change the linked bytes.
 
+The cache is keyed by provenance, not by directory presence: every extracted
+component carries a `.np-extracted` marker holding `tag:sha256` of its lock
+entry. A new tag, a same-tag re-pin with a different archive digest, a
+missing/old-format marker or a truncated tree makes the next run re-extract that
+component into a fresh staging directory, replace `<cache>/x/<name>` atomically
+and write the marker last — so an extraction cache can never silently relink the
+previous pin's archives.
+
+`fetch-libmpv` downloads over HTTPS only. `--allow-loopback-http` exists for
+this repository's tests, which serve synthetic component zips from
+`http://127.0.0.1:<port>`; it is never needed for the committed lock (all 30
+URLs are `https://github.com/…`), and plain HTTP to any non-loopback host stays
+rejected even with the flag.
+
 Why one dynamic dylib: libmpv's licence asks that users can replace it, and a
 dynamically linked copy in `Contents/Frameworks` can be replaced and re-signed.
 `player-core` loads it with `libloading`, trying
@@ -177,7 +199,7 @@ required, with the reason recorded in ADR 0027.
 ## Verification you can re-run locally
 
 ```sh
-/usr/bin/python3 scripts/test_macos_packaging.py -v      # 37 tests
+/usr/bin/python3 scripts/test_macos_packaging.py -v      # 45 tests
 scripts/fetch_libmpv.sh --cache-dir /tmp/mpvkit-cache --out-dir /tmp/mpvkit-out
 scripts/audit_dylib_deps.sh /tmp/mpvkit-out/libmpv.2.dylib --arch arm64
 /usr/bin/python3 scripts/macos_packaging.py dlopen-probe /tmp/mpvkit-out/libmpv.2.dylib

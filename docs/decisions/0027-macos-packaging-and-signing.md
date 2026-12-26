@@ -13,7 +13,7 @@ Command Line Tools, `nsh` 0.10.1, `clang`/`codesign`/`hdiutil` from the OS,
 Homebrew mpv `0.42.0_1` present but never used by the bundle.
 
 **Evidence:** `docs/spike/p3.7-packaging-verification.md` (commands, log paths
-and the measured numbers), `scripts/test_macos_packaging.py` (37 tests: real
+and the measured numbers), `scripts/test_macos_packaging.py` (45 tests: real
 `cc`/`ar`/`codesign`/`hdiutil`, a loopback HTTP server, PATH stubs for the
 credentialed path), `packaging/mpvkit.lock.json`, and the real
 `/tmp/np-i31-mpvkit-out/libmpv.2.dylib` built from all 30 locked components.
@@ -199,3 +199,62 @@ app, and no screenshot is claimed.
   `/opt/homebrew` and `/usr/local` after the bundle candidate. The release
   artifact simply satisfies candidate 2 first; a future regression in bundle
   contents would be visible in Checkup rather than silently falling back.
+- **The extraction cache is provenance-keyed.** Each cached component tree
+  carries a `.np-extracted` marker whose exact content is
+  `f"{tag}:{sha256}\n"` (`extraction_marker_text`). Reuse requires that exact
+  text *and* a still-valid macOS archive inside the tree; a new tag, a same-tag
+  re-pin with a different archive digest, a marker in the older bare-tag format,
+  a missing marker or a truncated directory all force a fresh extraction into a
+  sibling staging directory under the owned `<cache>/x` root, which then
+  replaces `<cache>/x/<name>` atomically (`replace_extraction_dir` refuses any
+  path that is not a direct child of that root) and gets its marker written last.
+  Without this key a documented pin bump would download the new zips, skip
+  extraction because a marker existed, and link the previous pin's archives
+  while logging the new tag. Covered by
+  `test_extraction_cache_rekeys_on_tag_and_component_sha`,
+  `test_bare_tag_marker_from_r1_is_not_trusted` and
+  `test_partial_extraction_dir_without_marker_is_rebuilt`.
+- **Ad-hoc plus `REQUIRE_NOTARIZATION=1` is a hard error, not a warning.** A
+  release job wired with `SIGN_IDENTITY=-` fails at the start of `cmd_package`
+  with a `PackagingError` that names the contradiction, before any fetch, any
+  `codesign`, any `hdiutil` work and any notarization attempt, and leaves no
+  output DMG. `REQUIRE_NOTARIZATION` is parsed by one helper (`env_flag`: `1`,
+  `true`, `yes`, `on`); an ad-hoc build can therefore never exit 0 while
+  producing an unnotarized artifact that looks like a release. Covered by
+  `test_adhoc_with_require_notarization_fails_before_any_work` and
+  `test_require_notarization_flag_parsing`.
+- **Loopback HTTP is opt-in per run.** `fetch-libmpv` accepts plain HTTP only
+  from a loopback host and only with the explicit `--allow-loopback-http` flag
+  (`store_true`, default `False`, read through `getattr` so older programmatic
+  callers stay HTTPS-only); every other `http://` URL is rejected before a
+  socket is opened. The flag exists for the test suite's `127.0.0.1` synthetic
+  zips; the committed lock is all HTTPS. Covered by
+  `test_loopback_http_requires_the_explicit_flag` and the URL policy tests.
+
+## 8. Residual notes raised by independent review (r1)
+
+These are deliberate dispositions, recorded so the next reviewer does not have
+to rediscover them.
+
+- **Packaging tests are local/CI-optional here.**
+  `scripts/test_macos_packaging.py` (45 tests) compiles C stubs with `cc`/`ar`
+  and drives real `codesign`/`hdiutil`, so it is not part of
+  `scripts/ci-verify.sh` or `.github/workflows/ci.yml` in this PR. #32's
+  `release.yml` should invoke `python3 scripts/test_macos_packaging.py`
+  explicitly on its macOS release runner before it builds release artifacts.
+- **Redirect scheme is not re-checked, integrity is.** `download_file` uses the
+  default `urllib` redirect handling, so a compromised HTTPS→HTTP redirect would
+  be followed. Content integrity never depends on transport: every byte is
+  hashed against the lock's `sha256` before extraction or linking, a mismatch is
+  a hard `PackagingError`, and the lock URLs are official `https://github.com/`
+  release assets.
+- **The cache is ~1.9 GB by design.** Extracted trees are kept for fast repeat
+  builds; the default location `packaging/vendor/` is gitignored and overridable
+  with `MPVKIT_CACHE_DIR` or `--cache-dir`, so CI can point it at a throwaway
+  directory.
+- **`.gpls` `LSHandlerRank` is `Alternate`.** That value comes from NSH's
+  generated plist and is preserved verbatim rather than fought by the merge;
+  `Owner` would be the stronger claim for our own format once the association is
+  proven. The `.gpls` double-click row is deferred to native-cloud verification
+  (`docs/spike/p3.7-packaging-verification.md` §9) and can be revisited through
+  `nsh.json` metadata if NSH exposes it.

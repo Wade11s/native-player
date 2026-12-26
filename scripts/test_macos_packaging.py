@@ -18,6 +18,7 @@ Nothing here starts an app, opens a window, or runs a built binary.
 from __future__ import annotations
 
 import ast
+import argparse
 import contextlib
 import functools
 import hashlib
@@ -219,7 +220,7 @@ def synthetic_component_zip(root, component_name, framework_name, archive, layou
     return zip_path
 
 
-def synthetic_lock(zip_dir, components, port, *, main_sha=None):
+def synthetic_lock(zip_dir, components, port, *, main_sha=None, tag="synthetic"):
     """Lock document for the two-component synthetic pipeline."""
     entries = []
     for component_name, zip_path in components.items():
@@ -235,7 +236,7 @@ def synthetic_lock(zip_dir, components, port, *, main_sha=None):
         )
     return {
         "schema_version": 1,
-        "tag": "synthetic",
+        "tag": tag,
         "mpv_version": "0.0.0",
         "ffmpeg_version": "synthetic",
         "min_macos": "12.0",
@@ -316,7 +317,15 @@ class LockTests(TempDirTest):
 
 
 class FetchPipelineTests(TempDirTest):
-    def _make_two_component_lock(self, port, *, main_sha=None):
+    def _make_two_component_lock(self, port, *, main_sha=None, tag="synthetic", helper_source=None):
+        zips, _helper_archive = self._two_component_zips(helper_source=helper_source)
+        lock = synthetic_lock(self.tmp, zips, port, main_sha=main_sha, tag=tag)
+        lock_path = self.tmp / "synthetic.lock.json"
+        lock_path.write_text(json.dumps(lock, indent=2), encoding="utf-8")
+        return lock_path, lock
+
+    def _two_component_zips(self, *, helper_source=None):
+        """Build the two synthetic component zips; returns (zips, helper archive)."""
         arch = mp.default_arch()
         libmpv_archive = build_static_archive(
             self.tmp,
@@ -327,7 +336,7 @@ class FetchPipelineTests(TempDirTest):
         helper_archive = build_static_archive(
             self.tmp,
             "Libhelper",
-            "int internal_helper(void){return 7;}\n",
+            helper_source or "int internal_helper(void){return 7;}\n",
             arch,
         )
         libmpv_zip = synthetic_component_zip(
@@ -336,15 +345,24 @@ class FetchPipelineTests(TempDirTest):
         helper_zip = synthetic_component_zip(
             self.tmp, "Libhelper", "Libhelper", helper_archive, layout="archive"
         )
-        lock = synthetic_lock(
-            self.tmp,
-            {"Libmpv-GPL": libmpv_zip, "Libhelper": helper_zip},
-            port,
-            main_sha=main_sha,
-        )
-        lock_path = self.tmp / "synthetic.lock.json"
-        lock_path.write_text(json.dumps(lock, indent=2), encoding="utf-8")
-        return lock_path, lock
+        return {"Libmpv-GPL": libmpv_zip, "Libhelper": helper_zip}, helper_archive
+
+    def _fetch(self, lock_path, cache, out=None, *, arch=None, allow_loopback=True, timeout=300):
+        command = [
+            "bash",
+            SCRIPTS / "fetch_libmpv.sh",
+            "--lock",
+            lock_path,
+            "--cache-dir",
+            cache,
+            "--out-dir",
+            out if out is not None else self.tmp / "out",
+            "--arch",
+            arch or mp.default_arch(),
+        ]
+        if allow_loopback:
+            command.append("--allow-loopback-http")
+        return shell(command, timeout=timeout)
 
     def test_full_synthetic_fetch_link_and_audit(self):
         arch = mp.default_arch()
@@ -352,20 +370,7 @@ class FetchPipelineTests(TempDirTest):
             lock_path, lock = self._make_two_component_lock(port)
             cache = self.tmp / "cache"
             out = self.tmp / "out"
-            result = shell(
-                [
-                    "bash",
-                    SCRIPTS / "fetch_libmpv.sh",
-                    "--lock",
-                    lock_path,
-                    "--cache-dir",
-                    cache,
-                    "--out-dir",
-                    out,
-                    "--arch",
-                    arch,
-                ]
-            )
+            result = self._fetch(lock_path, cache, out, arch=arch)
             must_succeed(result, "fetch_libmpv.sh synthetic run")
             dylib = out / "libmpv.2.dylib"
             self.assertTrue(dylib.is_file())
@@ -385,42 +390,177 @@ class FetchPipelineTests(TempDirTest):
 
             # A second run is served entirely from the verified cache.
             counter[0] = 0
-            again = shell(
-                [
-                    "bash",
-                    SCRIPTS / "fetch_libmpv.sh",
-                    "--lock",
-                    lock_path,
-                    "--cache-dir",
-                    cache,
-                    "--out-dir",
-                    out,
-                    "--arch",
-                    arch,
-                ]
-            )
+            again = self._fetch(lock_path, cache, out, arch=arch)
             must_succeed(again, "cached fetch run")
             self.assertEqual(counter[0], 0, "no component may be downloaded twice")
+            self.assertIn("(cached extraction)", again.stdout)
+
+    def test_extraction_cache_rekeys_on_tag_and_component_sha(self):
+        """M1: a tag bump (and a changed component) must re-extract, not relink."""
+        arch = mp.default_arch()
+        cache = self.tmp / "cache"
+        lock_path = self.tmp / "synthetic.lock.json"
+        component_dir = cache / "x" / "Libhelper"
+        marker = component_dir / ".np-extracted"
+        with loopback_server(self.tmp) as (port, counter):
+            zips_v1, helper_v1 = self._two_component_zips(
+                helper_source="int internal_helper(void){return 7;}\n"
+            )
+            lock_v1 = synthetic_lock(self.tmp, zips_v1, port, tag="synthetic-v1")
+            lock_path.write_text(json.dumps(lock_v1, indent=2), encoding="utf-8")
+            must_succeed(self._fetch(lock_path, cache), "v1 fetch")
+
+            extracted = mp.find_macos_static_archive(component_dir, arch)
+            self.assertEqual(sha256(extracted), sha256(helper_v1))
+            v1_component = next(e for e in lock_v1["components"] if e["name"] == "Libhelper")
+            self.assertEqual(
+                marker.read_text(encoding="utf-8"),
+                mp.extraction_marker_text("synthetic-v1", v1_component),
+            )
+            self.assertIn(v1_component["sha256"], marker.read_text(encoding="utf-8"))
+
+            # An archive from an imaginary older pin, left in the cached tree.
+            stale = component_dir / "stale-old-version.a"
+            shutil.copy2(helper_v1, stale)
+
+            zips_v2, helper_v2 = self._two_component_zips(
+                helper_source="int internal_helper(void){return 11;}\n"
+            )
+            self.assertNotEqual(sha256(helper_v2), sha256(helper_v1))
+            lock_v2 = synthetic_lock(self.tmp, zips_v2, port, tag="synthetic-v2")
+            lock_path.write_text(json.dumps(lock_v2, indent=2), encoding="utf-8")
+            counter[0] = 0
+            second = self._fetch(lock_path, cache)
+            must_succeed(second, "v2 fetch over a warm v1 cache")
+            self.assertGreaterEqual(counter[0], 1, "the changed component digest is re-downloaded")
+            self.assertIn("(extracted)", second.stdout)
+
+            # The unchanged component is re-extracted because the tag changed too.
+            libmpv_v1 = next(e for e in lock_v1["components"] if e["name"] == "Libmpv-GPL")
+            libmpv_v2 = next(e for e in lock_v2["components"] if e["name"] == "Libmpv-GPL")
+            self.assertEqual(libmpv_v1["sha256"], libmpv_v2["sha256"], "the v1/v2 zips are byte-identical")
+            self.assertEqual(
+                (cache / "x" / "Libmpv-GPL" / ".np-extracted").read_text(encoding="utf-8"),
+                mp.extraction_marker_text("synthetic-v2", libmpv_v2),
+                "a tag-only bump must re-extract even when the component sha is unchanged",
+            )
+
+            extracted = mp.find_macos_static_archive(component_dir, arch)
+            self.assertEqual(
+                sha256(extracted), sha256(helper_v2), "the v2 archive must be linked, not the stale v1 one"
+            )
+            v2_component = next(e for e in lock_v2["components"] if e["name"] == "Libhelper")
+            self.assertEqual(
+                marker.read_text(encoding="utf-8"),
+                mp.extraction_marker_text("synthetic-v2", v2_component),
+            )
+            self.assertFalse(stale.exists(), "a fresh extraction replaces the tree, so no stale .a survives")
+
+            # A third run with the matching marker must reuse the extraction.
+            counter[0] = 0
+            directory_stat = os.stat(component_dir)
+            marker_stat = os.stat(marker)
+            archive_stat = os.stat(extracted)
+            third = self._fetch(lock_path, cache)
+            must_succeed(third, "third fetch with a matching marker")
+            self.assertEqual(counter[0], 0, "the warm cache must not touch the network")
+            self.assertIn("(cached extraction)", third.stdout)
+            self.assertNotIn("(extracted)", third.stdout)
+            self.assertEqual(os.stat(component_dir).st_ino, directory_stat.st_ino)
+            self.assertEqual(os.stat(marker).st_mtime_ns, marker_stat.st_mtime_ns)
+            self.assertEqual(os.stat(extracted).st_ino, archive_stat.st_ino)
+            self.assertEqual(sha256(extracted), sha256(helper_v2))
+
+    def test_bare_tag_marker_from_r1_is_not_trusted(self):
+        """An old-format marker (bare tag, no SHA) must force a re-extraction."""
+        arch = mp.default_arch()
+        cache = self.tmp / "cache"
+        component_dir = cache / "x" / "Libhelper"
+        marker = component_dir / ".np-extracted"
+        with loopback_server(self.tmp) as (port, _counter):
+            lock_path, lock = self._make_two_component_lock(port, tag="synthetic-r1")
+            must_succeed(self._fetch(lock_path, cache), "initial fetch")
+            marker.write_text("synthetic-r1\n", encoding="utf-8")
+            archive = mp.find_macos_static_archive(component_dir, arch)
+            stale = component_dir / "stale-r1-archive.a"
+            shutil.copy2(archive, stale)
+
+            again = self._fetch(lock_path, cache)
+            must_succeed(again, "fetch over an r1-format marker")
+            self.assertIn("(extracted)", again.stdout)
+            component = next(e for e in lock["components"] if e["name"] == "Libhelper")
+            self.assertEqual(
+                marker.read_text(encoding="utf-8"),
+                mp.extraction_marker_text("synthetic-r1", component),
+            )
+            self.assertNotEqual(marker.read_text(encoding="utf-8"), "synthetic-r1\n")
+            self.assertFalse(stale.exists(), "the untrusted tree is replaced with a clean extraction")
+
+    def test_partial_extraction_dir_without_marker_is_rebuilt(self):
+        arch = mp.default_arch()
+        cache = self.tmp / "cache"
+        component_dir = cache / "x" / "Libhelper"
+        marker = component_dir / ".np-extracted"
+        with loopback_server(self.tmp) as (port, _counter):
+            zips, helper_archive = self._two_component_zips()
+            lock = synthetic_lock(self.tmp, zips, port)
+            lock_path = self.tmp / "synthetic.lock.json"
+            lock_path.write_text(json.dumps(lock, indent=2), encoding="utf-8")
+            must_succeed(self._fetch(lock_path, cache), "initial fetch")
+
+            # Truncate the cached tree: marker gone, archive gone, junk left.
+            mp.find_macos_static_archive(component_dir, arch).unlink()
+            marker.unlink()
+            junk = component_dir / "half-written.bin"
+            junk.write_bytes(b"incomplete extraction")
+
+            again = self._fetch(lock_path, cache)
+            must_succeed(again, "fetch over a partial extraction")
+            self.assertIn("(extracted)", again.stdout)
+            self.assertFalse(junk.exists(), "the partial tree is replaced, never merged")
+            self.assertTrue(marker.is_file())
+            self.assertEqual(
+                sha256(mp.find_macos_static_archive(component_dir, arch)),
+                sha256(helper_archive),
+            )
+
+    def test_loopback_http_requires_the_explicit_flag(self):
+        """L9: production is HTTPS-only; loopback HTTP needs --allow-loopback-http."""
+        arch = mp.default_arch()
+        cache = self.tmp / "cache"
+        with loopback_server(self.tmp) as (port, counter):
+            lock_path, _lock = self._make_two_component_lock(port)
+            refused = self._fetch(lock_path, cache, allow_loopback=False)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("loopback HTTP is only allowed for tests", refused.stderr)
+            self.assertEqual(counter[0], 0, "the URL policy must refuse before any HTTP request")
+            self.assertFalse((cache / "zips" / "Libmpv-GPL.zip").exists())
+
+            # A programmatic caller whose Namespace predates the flag stays safe.
+            legacy = argparse.Namespace(
+                lock=lock_path, out_dir=self.tmp / "out-legacy", cache_dir=cache, arch=arch
+            )
+            self.assertFalse(hasattr(legacy, "allow_loopback_http"))
+            with self.assertRaises(mp.PackagingError):
+                mp.cmd_fetch_libmpv(legacy)
+            self.assertEqual(counter[0], 0, "a missing flag attribute must default to HTTPS-only")
+            parsed = mp.build_parser().parse_args(["fetch-libmpv", "--out-dir", str(self.tmp / "x")])
+            self.assertFalse(parsed.allow_loopback_http)
+
+            allowed = self._fetch(lock_path, cache)
+            must_succeed(allowed, "fetch with --allow-loopback-http")
+            self.assertEqual(counter[0], 2, "one HTTP GET per component once the flag is given")
+
+            # Non-loopback plain HTTP stays rejected even with the flag.
+            with self.assertRaises(mp.PackagingError):
+                mp.validate_download_url("http://example.com/a.zip", allow_loopback_http=True)
 
     def test_sha_mismatch_fails_without_leaving_artifacts(self):
         with loopback_server(self.tmp) as (port, _counter):
             lock_path, _lock = self._make_two_component_lock(port, main_sha="0" * 64)
             cache = self.tmp / "cache"
             out = self.tmp / "out"
-            result = shell(
-                [
-                    "bash",
-                    SCRIPTS / "fetch_libmpv.sh",
-                    "--lock",
-                    lock_path,
-                    "--cache-dir",
-                    cache,
-                    "--out-dir",
-                    out,
-                    "--arch",
-                    mp.default_arch(),
-                ]
-            )
+            result = self._fetch(lock_path, cache, out)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("SHA-256 mismatch", result.stderr)
             self.assertFalse((out / "libmpv.2.dylib").exists())
@@ -432,38 +572,12 @@ class FetchPipelineTests(TempDirTest):
             lock_path, _lock = self._make_two_component_lock(port)
             cache = self.tmp / "cache"
             out = self.tmp / "out"
-            first = shell(
-                [
-                    "bash",
-                    SCRIPTS / "fetch_libmpv.sh",
-                    "--lock",
-                    lock_path,
-                    "--cache-dir",
-                    cache,
-                    "--out-dir",
-                    out,
-                    "--arch",
-                    mp.default_arch(),
-                ]
-            )
+            first = self._fetch(lock_path, cache, out)
             must_succeed(first, "initial fetch")
             cached = cache / "zips" / "Libmpv-GPL.zip"
             cached.write_bytes(b"corrupted by the test")
             counter[0] = 0
-            second = shell(
-                [
-                    "bash",
-                    SCRIPTS / "fetch_libmpv.sh",
-                    "--lock",
-                    lock_path,
-                    "--cache-dir",
-                    cache,
-                    "--out-dir",
-                    out,
-                    "--arch",
-                    mp.default_arch(),
-                ]
-            )
+            second = self._fetch(lock_path, cache, out)
             must_succeed(second, "refetch after a corrupt cache")
             self.assertGreaterEqual(counter[0], 1, "the corrupt zip must be downloaded again")
             self.assertIn("cached zip sha256 mismatch", second.stdout)
@@ -473,34 +587,63 @@ class FetchPipelineTests(TempDirTest):
 
     def test_zip_slip_member_is_rejected(self):
         arch = mp.default_arch()
+        outside_abs = Path(tempfile.gettempdir()) / f"np-zip-slip-abs-{uuid.uuid4().hex}.txt"
+        self.addCleanup(lambda: outside_abs.exists() and outside_abs.unlink())
         archive = build_static_archive(self.tmp, "Libmpv-GPL", "int mpv_create(void){return 1;}\n", arch)
         zip_path = self.tmp / "Libmpv-GPL.zip"
         with zipfile.ZipFile(zip_path, "w") as evil:
             evil.write(archive, "Libmpv-GPL.xcframework/macos-arm64_x86_64/Libmpv-GPL.framework/Versions/A/Libmpv-GPL")
             evil.writestr("../evil.txt", "escaped")
-        with loopback_server(self.tmp) as (port, _counter):
-            lock = synthetic_lock(self.tmp, {"Libmpv-GPL": zip_path}, port)
-            lock_path = self.tmp / "slip.lock.json"
-            lock_path.write_text(json.dumps(lock), encoding="utf-8")
-            cache = self.tmp / "cache"
-            result = shell(
-                [
-                    "bash",
-                    SCRIPTS / "fetch_libmpv.sh",
-                    "--lock",
-                    lock_path,
-                    "--cache-dir",
-                    cache,
-                    "--out-dir",
-                    self.tmp / "out",
-                    "--arch",
-                    arch,
-                ]
+            evil.writestr(str(outside_abs), "escaped")
+        try:
+            with loopback_server(self.tmp) as (port, _counter):
+                lock = synthetic_lock(self.tmp, {"Libmpv-GPL": zip_path}, port)
+                lock_path = self.tmp / "slip.lock.json"
+                lock_path.write_text(json.dumps(lock), encoding="utf-8")
+                cache = self.tmp / "cache"
+                result = self._fetch(lock_path, cache, self.tmp / "out")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("would escape the destination", result.stderr)
+                self.assertFalse((cache / "x" / "evil.txt").exists())
+                self.assertFalse((self.tmp / "evil.txt").exists())
+                self.assertFalse(outside_abs.exists(), "an absolute zip member must never be written")
+        finally:
+            if outside_abs.exists():
+                outside_abs.unlink()
+
+    def test_absolute_zip_member_is_rejected_by_the_helper(self):
+        outside = Path(tempfile.gettempdir()) / f"np-zip-slip-abs-{uuid.uuid4().hex}.txt"
+        try:
+            zip_path = self.tmp / "absolute.zip"
+            with zipfile.ZipFile(zip_path, "w") as evil:
+                evil.writestr(str(outside), "escaped")
+                evil.writestr("fine/inside.txt", "kept")
+            destination = self.tmp / "absolute-dest"
+            with self.assertRaises(mp.ZipSlipError):
+                mp.safe_extract_zip(zip_path, destination)
+            self.assertFalse(outside.exists(), "the absolute member must never be written")
+        finally:
+            if outside.exists():
+                outside.unlink()
+
+    def test_backslash_member_stays_inside_the_destination(self):
+        zip_path = self.tmp / "backslash.zip"
+        with zipfile.ZipFile(zip_path, "w") as archive_zip:
+            archive_zip.writestr("..\\evil_win.txt", "a backslash is a filename character on POSIX")
+        destination = self.tmp / "backslash-dest"
+        mp.safe_extract_zip(zip_path, destination)  # must not raise, must not escape
+        root = os.path.realpath(destination)
+        extracted = list(destination.rglob("*"))
+        self.assertTrue(any(path.is_file() for path in extracted))
+        for path in extracted:
+            resolved = os.path.realpath(path)
+            self.assertTrue(
+                resolved == root or resolved.startswith(root + os.sep),
+                f"{path} resolved outside the destination: {resolved}",
             )
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("would escape the destination", result.stderr)
-            self.assertFalse((cache / "x" / "evil.txt").exists())
-            self.assertFalse((self.tmp / "evil.txt").exists())
+        self.assertTrue((destination / "..\\evil_win.txt").is_file())
+        self.assertFalse((self.tmp / "evil_win.txt").exists())
+        self.assertFalse((self.tmp.parent / "evil_win.txt").exists())
 
     def test_framework_binary_beats_decoys_and_ambiguity_fails(self):
         arch = mp.default_arch()
@@ -820,6 +963,17 @@ class SigningLogicTests(TempDirTest):
             False,
         )
 
+    def test_require_notarization_flag_parsing(self):
+        for value in ("1", "true", "TRUE", "Yes", "on"):
+            with mock.patch.dict(os.environ, {"REQUIRE_NOTARIZATION": value}):
+                self.assertTrue(mp.env_flag("REQUIRE_NOTARIZATION"), value)
+        for value in ("0", "false", "no", "", "  "):
+            with mock.patch.dict(os.environ, {"REQUIRE_NOTARIZATION": value}):
+                self.assertFalse(mp.env_flag("REQUIRE_NOTARIZATION"), value)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("REQUIRE_NOTARIZATION", None)
+            self.assertFalse(mp.env_flag("REQUIRE_NOTARIZATION"))
+
     def test_source_invariants(self):
         sources = {
             "fetch_libmpv.sh": (SCRIPTS / "fetch_libmpv.sh").read_text(encoding="utf-8"),
@@ -1029,6 +1183,24 @@ class StubbedDeveloperIdTests(TempDirTest):
         result = self._package(env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("REQUIRE_NOTARIZATION", result.stderr)
+
+    def test_adhoc_with_require_notarization_fails_before_any_work(self):
+        """L3: an ad-hoc release job with REQUIRE_NOTARIZATION=1 must fail loudly."""
+        for identity in ("-", None, ""):
+            label = "unset" if identity is None else (identity or "empty")
+            with self.subTest(sign_identity=label):
+                out = self.tmp / f"out-{label}"
+                extra = {"REQUIRE_NOTARIZATION": "1"}
+                if identity is not None:
+                    extra["SIGN_IDENTITY"] = identity
+                result = self._package(self._env(**extra), out_name=out.name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("REQUIRE_NOTARIZATION", result.stderr)
+                self.assertIn("Developer ID", result.stderr)
+                self.assertIn("(ad-hoc)", result.stderr)
+                self.assertEqual([], self._entries(), "no codesign/xcrun/spctl may run")
+                self.assertFalse(list(out.glob("*.dmg")), "no DMG may be produced")
+                self.assertFalse((out / "NativePlayer.app").exists())
 
     def test_secrets_never_appear_in_output_or_argv(self):
         secret = "np-secret-" + uuid.uuid4().hex
