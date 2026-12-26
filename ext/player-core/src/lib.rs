@@ -83,6 +83,12 @@ pub mod avparams;
 /// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
 pub mod looping;
 
+/// The Parameters inspector's View & Playback half (P2.3, issue #18):
+/// upstream's picture adjustments and effects, the deinterlace filter chains,
+/// the turn/flip helpers, the playback timecodes and the zoom ladder — pure
+/// Rust behind the `ViewPlaybackParams` nshm.
+pub mod view_playback;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -133,6 +139,10 @@ fn native(registry: &mut Registry) {
     // one runtime per attached session, the loop bounds, precision-aware seeks
     // and the frame-step queue.
     registry.module::<looping::LoopSeek>();
+    // The Parameters inspector's View & Playback tabs (P2.3, issue #18):
+    // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
+    // playback/loop calls, the crop ratio math and the copy groups.
+    registry.module::<view_playback::ViewPlaybackParams>();
 }
 
 /// The crate's version, as the shell shows it.
