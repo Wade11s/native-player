@@ -262,21 +262,35 @@ mod tests {
 
     #[test]
     fn re_arming_wakes_the_worker_and_only_the_last_deadline_fires() {
-        let (fires, fired) = mpsc::channel::<()>();
+        // Assert on the monotonic timestamp recorded inside the callback, never on
+        // a relative `recv_timeout` window: when a loaded CI runner preempts the
+        // test thread after `arm`, a relative negative window starts late and can
+        // overlap the second (legitimate) deadline. Deadlines are also spaced far
+        // apart (1.5 s vs 2.5 s) so the first timeout is unmistakably distinct.
+        let (fires, fired) = mpsc::channel::<Instant>();
         let worker = TimerWorker::spawn("np-test-timer-rearm", move || {
-            let _ = fires.send(());
+            let _ = fires.send(Instant::now());
         })
         .expect("spawn the timer worker");
 
-        worker.arm(250);
-        worker.arm(250);
-        // The first arm must not fire at its deadline: the generation moved on.
-        assert!(fired.recv_timeout(Duration::from_millis(150)).is_err());
+        worker.arm(1_500);
+        let second_arm_at = Instant::now();
+        worker.arm(2_500);
         assert!(worker.is_armed());
-        fired
-            .recv_timeout(Duration::from_secs(2))
-            .expect("the second deadline fires");
+
+        // Generous upper bound for heavily loaded runners; lower bound proves no
+        // fire from the earlier 1.5 s deadline (or an un-replaced arm) escaped.
+        let fired_at = fired
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the re-armed deadline fires");
+        let after_second_arm = fired_at.saturating_duration_since(second_arm_at);
+        assert!(
+            after_second_arm >= Duration::from_millis(2_400),
+            "fired too soon after re-arm ({after_second_arm:?}) — stale or shortened deadline fired"
+        );
         assert_eq!(worker.fire_count(), 1);
+        assert!(!worker.is_armed(), "a single-shot timer disarms");
+        assert!(fired.try_recv().is_err(), "and never fires a second time");
     }
 
     #[test]

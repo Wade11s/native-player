@@ -1,0 +1,3640 @@
+{
+  "upstream_commit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "storage_facts": "Upstream _Settings opens QSettings(str(get_app_data_dir() / 'settings.ini'), QSettings.Format.IniFormat) on ALL platforms including macOS. get_app_data_dir() honors env override GP_USER_DATA_DIR (app_dir.py ENV_USER_DATA_DIR = 'GP_USER_DATA_DIR'), then QStandardPaths.AppDataLocation (macOS candidates '~/Library/Application Support/GridPlayer/settings.ini' and '~/.config/GridPlayer/settings.ini' — pass explicit user-picked path or scan candidates read-only; NEVER write to the user's real legacy file during tests — copy to temp dir first!).",
+  "local_scope_note": "Covers upstream renames block + overlay/track_changes/paused/repeat/aspect/keymap/mouse_triggers migrations executed verbatim from upstream AST (zero Qt). Streaming-only `_migrate_resolver_patterns` is excluded per NativePlayer local-only SPEC (preserve or ignore unmapped/streaming keys without failing import — document policy). Also issue #24 mentions macOS plist: support QSettings-compatible INI files (section/group keys use '/' in key — parse INI groups `[playlist]` + `key=val` into `playlist/key` paths!) and test INI group parsing too. NOTE Qt INI groups: keys inside `[playlist]` section with `disable_overlay=true` correspond to `playlist/disable_overlay`.",
+  "renames_map": {
+    "playlist/disable_click_pause": "playlist/disable_mouse_click_events",
+    "playlist/disable_wheel_seek": "playlist/disable_mouse_wheel_events",
+    "player/pause_background_videos": "playlist/pause_background_videos",
+    "player/pause_minimized": "playlist/pause_minimized",
+    "player/show_overlay_border": "playlist/show_overlay_border",
+    "misc/overlay_hide": "playlist/overlay_hide_on_timeout",
+    "misc/overlay_timeout": "playlist/overlay_timeout",
+    "subtitles/font": "video_defaults/subtitle_font",
+    "subtitles/size_scale": "video_defaults/subtitle_size",
+    "subtitles/color": "video_defaults/subtitle_color",
+    "subtitles/bold": "video_defaults/subtitle_bold",
+    "subtitles/margin": "video_defaults/subtitle_margin",
+    "subtitles/outline": "video_defaults/subtitle_outline",
+    "subtitles/outline_color": "video_defaults/subtitle_outline_color",
+    "subtitles/shadow": "video_defaults/subtitle_shadow",
+    "subtitles/shadow_color": "video_defaults/subtitle_shadow_color",
+    "subtitles/background": "video_defaults/subtitle_background",
+    "subtitles/background_color": "video_defaults/subtitle_background_color"
+  },
+  "removed_legacy_keys": [
+    "internal/opaque_hw_overlay"
+  ],
+  "cases": [
+    {
+      "name": "rename_playlist/disable_click_pause_val_true",
+      "input_ini": {
+        "playlist/disable_click_pause": "true"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_click_events": "true"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_click_events": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_click_pause_val_false",
+      "input_ini": {
+        "playlist/disable_click_pause": "false"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_click_events": "false"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_click_events": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_click_pause_val_12",
+      "input_ini": {
+        "playlist/disable_click_pause": "12"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_click_events": "12"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_click_events": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_click_pause_val_True",
+      "input_ini": {
+        "playlist/disable_click_pause": true
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_click_events": true
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_click_events": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_click_pause_val_False",
+      "input_ini": {
+        "playlist/disable_click_pause": false
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_click_events": false
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_click_events": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_click_pause_collision_new_wins",
+      "input_ini": {
+        "playlist/disable_click_pause": "old_val",
+        "playlist/disable_mouse_click_events": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_click_events": "existing_new_val"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_click_events": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_wheel_seek_val_true",
+      "input_ini": {
+        "playlist/disable_wheel_seek": "true"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_wheel_events": "true"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_wheel_events": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_wheel_seek_val_false",
+      "input_ini": {
+        "playlist/disable_wheel_seek": "false"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_wheel_events": "false"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_wheel_events": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_wheel_seek_val_12",
+      "input_ini": {
+        "playlist/disable_wheel_seek": "12"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_wheel_events": "12"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_wheel_events": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_wheel_seek_val_True",
+      "input_ini": {
+        "playlist/disable_wheel_seek": true
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_wheel_events": true
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_wheel_events": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_wheel_seek_val_False",
+      "input_ini": {
+        "playlist/disable_wheel_seek": false
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_wheel_events": false
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_wheel_events": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_playlist/disable_wheel_seek_collision_new_wins",
+      "input_ini": {
+        "playlist/disable_wheel_seek": "old_val",
+        "playlist/disable_mouse_wheel_events": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_wheel_events": "existing_new_val"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_wheel_events": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_background_videos_val_true",
+      "input_ini": {
+        "player/pause_background_videos": "true"
+      },
+      "expected_output_ini": {
+        "playlist/pause_background_videos": "true"
+      },
+      "second_run_output": {
+        "playlist/pause_background_videos": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_background_videos_val_false",
+      "input_ini": {
+        "player/pause_background_videos": "false"
+      },
+      "expected_output_ini": {
+        "playlist/pause_background_videos": "false"
+      },
+      "second_run_output": {
+        "playlist/pause_background_videos": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_background_videos_val_12",
+      "input_ini": {
+        "player/pause_background_videos": "12"
+      },
+      "expected_output_ini": {
+        "playlist/pause_background_videos": "12"
+      },
+      "second_run_output": {
+        "playlist/pause_background_videos": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_background_videos_val_True",
+      "input_ini": {
+        "player/pause_background_videos": true
+      },
+      "expected_output_ini": {
+        "playlist/pause_background_videos": true
+      },
+      "second_run_output": {
+        "playlist/pause_background_videos": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_background_videos_val_False",
+      "input_ini": {
+        "player/pause_background_videos": false
+      },
+      "expected_output_ini": {
+        "playlist/pause_background_videos": false
+      },
+      "second_run_output": {
+        "playlist/pause_background_videos": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_background_videos_collision_new_wins",
+      "input_ini": {
+        "player/pause_background_videos": "old_val",
+        "playlist/pause_background_videos": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "playlist/pause_background_videos": "existing_new_val"
+      },
+      "second_run_output": {
+        "playlist/pause_background_videos": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_minimized_val_true",
+      "input_ini": {
+        "player/pause_minimized": "true"
+      },
+      "expected_output_ini": {
+        "playlist/pause_minimized": "true"
+      },
+      "second_run_output": {
+        "playlist/pause_minimized": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_minimized_val_false",
+      "input_ini": {
+        "player/pause_minimized": "false"
+      },
+      "expected_output_ini": {
+        "playlist/pause_minimized": "false"
+      },
+      "second_run_output": {
+        "playlist/pause_minimized": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_minimized_val_12",
+      "input_ini": {
+        "player/pause_minimized": "12"
+      },
+      "expected_output_ini": {
+        "playlist/pause_minimized": "12"
+      },
+      "second_run_output": {
+        "playlist/pause_minimized": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_minimized_val_True",
+      "input_ini": {
+        "player/pause_minimized": true
+      },
+      "expected_output_ini": {
+        "playlist/pause_minimized": true
+      },
+      "second_run_output": {
+        "playlist/pause_minimized": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_minimized_val_False",
+      "input_ini": {
+        "player/pause_minimized": false
+      },
+      "expected_output_ini": {
+        "playlist/pause_minimized": false
+      },
+      "second_run_output": {
+        "playlist/pause_minimized": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/pause_minimized_collision_new_wins",
+      "input_ini": {
+        "player/pause_minimized": "old_val",
+        "playlist/pause_minimized": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "playlist/pause_minimized": "existing_new_val"
+      },
+      "second_run_output": {
+        "playlist/pause_minimized": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/show_overlay_border_val_true",
+      "input_ini": {
+        "player/show_overlay_border": "true"
+      },
+      "expected_output_ini": {
+        "playlist/show_overlay_border": "true"
+      },
+      "second_run_output": {
+        "playlist/show_overlay_border": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/show_overlay_border_val_false",
+      "input_ini": {
+        "player/show_overlay_border": "false"
+      },
+      "expected_output_ini": {
+        "playlist/show_overlay_border": "false"
+      },
+      "second_run_output": {
+        "playlist/show_overlay_border": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/show_overlay_border_val_12",
+      "input_ini": {
+        "player/show_overlay_border": "12"
+      },
+      "expected_output_ini": {
+        "playlist/show_overlay_border": "12"
+      },
+      "second_run_output": {
+        "playlist/show_overlay_border": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/show_overlay_border_val_True",
+      "input_ini": {
+        "player/show_overlay_border": true
+      },
+      "expected_output_ini": {
+        "playlist/show_overlay_border": true
+      },
+      "second_run_output": {
+        "playlist/show_overlay_border": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/show_overlay_border_val_False",
+      "input_ini": {
+        "player/show_overlay_border": false
+      },
+      "expected_output_ini": {
+        "playlist/show_overlay_border": false
+      },
+      "second_run_output": {
+        "playlist/show_overlay_border": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_player/show_overlay_border_collision_new_wins",
+      "input_ini": {
+        "player/show_overlay_border": "old_val",
+        "playlist/show_overlay_border": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "playlist/show_overlay_border": "existing_new_val"
+      },
+      "second_run_output": {
+        "playlist/show_overlay_border": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_hide_val_true",
+      "input_ini": {
+        "misc/overlay_hide": "true"
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_hide_val_false",
+      "input_ini": {
+        "misc/overlay_hide": "false"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_hide_val_12",
+      "input_ini": {
+        "misc/overlay_hide": "12"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_hide_val_True",
+      "input_ini": {
+        "misc/overlay_hide": true
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_hide_val_False",
+      "input_ini": {
+        "misc/overlay_hide": false
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_hide_collision_new_wins",
+      "input_ini": {
+        "misc/overlay_hide": "old_val",
+        "playlist/overlay_hide_on_timeout": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_timeout_val_true",
+      "input_ini": {
+        "misc/overlay_timeout": "true"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_timeout": "true"
+      },
+      "second_run_output": {
+        "playlist/overlay_timeout": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_timeout_val_false",
+      "input_ini": {
+        "misc/overlay_timeout": "false"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_timeout": "false"
+      },
+      "second_run_output": {
+        "playlist/overlay_timeout": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_timeout_val_12",
+      "input_ini": {
+        "misc/overlay_timeout": "12"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_timeout": "12"
+      },
+      "second_run_output": {
+        "playlist/overlay_timeout": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_timeout_val_True",
+      "input_ini": {
+        "misc/overlay_timeout": true
+      },
+      "expected_output_ini": {
+        "playlist/overlay_timeout": true
+      },
+      "second_run_output": {
+        "playlist/overlay_timeout": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_timeout_val_False",
+      "input_ini": {
+        "misc/overlay_timeout": false
+      },
+      "expected_output_ini": {
+        "playlist/overlay_timeout": false
+      },
+      "second_run_output": {
+        "playlist/overlay_timeout": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_misc/overlay_timeout_collision_new_wins",
+      "input_ini": {
+        "misc/overlay_timeout": "old_val",
+        "playlist/overlay_timeout": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_timeout": "existing_new_val"
+      },
+      "second_run_output": {
+        "playlist/overlay_timeout": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/font_val_true",
+      "input_ini": {
+        "subtitles/font": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_font": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_font": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/font_val_false",
+      "input_ini": {
+        "subtitles/font": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_font": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_font": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/font_val_12",
+      "input_ini": {
+        "subtitles/font": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_font": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_font": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/font_val_True",
+      "input_ini": {
+        "subtitles/font": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_font": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_font": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/font_val_False",
+      "input_ini": {
+        "subtitles/font": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_font": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_font": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/font_collision_new_wins",
+      "input_ini": {
+        "subtitles/font": "old_val",
+        "video_defaults/subtitle_font": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_font": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_font": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/size_scale_val_true",
+      "input_ini": {
+        "subtitles/size_scale": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_size": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_size": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/size_scale_val_false",
+      "input_ini": {
+        "subtitles/size_scale": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_size": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_size": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/size_scale_val_12",
+      "input_ini": {
+        "subtitles/size_scale": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_size": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_size": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/size_scale_val_True",
+      "input_ini": {
+        "subtitles/size_scale": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_size": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_size": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/size_scale_val_False",
+      "input_ini": {
+        "subtitles/size_scale": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_size": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_size": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/size_scale_collision_new_wins",
+      "input_ini": {
+        "subtitles/size_scale": "old_val",
+        "video_defaults/subtitle_size": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_size": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_size": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/color_val_true",
+      "input_ini": {
+        "subtitles/color": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_color": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_color": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/color_val_false",
+      "input_ini": {
+        "subtitles/color": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_color": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_color": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/color_val_12",
+      "input_ini": {
+        "subtitles/color": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_color": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_color": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/color_val_True",
+      "input_ini": {
+        "subtitles/color": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_color": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_color": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/color_val_False",
+      "input_ini": {
+        "subtitles/color": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_color": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_color": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/color_collision_new_wins",
+      "input_ini": {
+        "subtitles/color": "old_val",
+        "video_defaults/subtitle_color": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_color": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_color": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/bold_val_true",
+      "input_ini": {
+        "subtitles/bold": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_bold": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_bold": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/bold_val_false",
+      "input_ini": {
+        "subtitles/bold": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_bold": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_bold": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/bold_val_12",
+      "input_ini": {
+        "subtitles/bold": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_bold": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_bold": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/bold_val_True",
+      "input_ini": {
+        "subtitles/bold": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_bold": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_bold": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/bold_val_False",
+      "input_ini": {
+        "subtitles/bold": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_bold": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_bold": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/bold_collision_new_wins",
+      "input_ini": {
+        "subtitles/bold": "old_val",
+        "video_defaults/subtitle_bold": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_bold": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_bold": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/margin_val_true",
+      "input_ini": {
+        "subtitles/margin": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_margin": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_margin": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/margin_val_false",
+      "input_ini": {
+        "subtitles/margin": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_margin": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_margin": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/margin_val_12",
+      "input_ini": {
+        "subtitles/margin": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_margin": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_margin": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/margin_val_True",
+      "input_ini": {
+        "subtitles/margin": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_margin": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_margin": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/margin_val_False",
+      "input_ini": {
+        "subtitles/margin": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_margin": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_margin": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/margin_collision_new_wins",
+      "input_ini": {
+        "subtitles/margin": "old_val",
+        "video_defaults/subtitle_margin": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_margin": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_margin": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_val_true",
+      "input_ini": {
+        "subtitles/outline": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_val_false",
+      "input_ini": {
+        "subtitles/outline": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_val_12",
+      "input_ini": {
+        "subtitles/outline": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_val_True",
+      "input_ini": {
+        "subtitles/outline": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_val_False",
+      "input_ini": {
+        "subtitles/outline": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_collision_new_wins",
+      "input_ini": {
+        "subtitles/outline": "old_val",
+        "video_defaults/subtitle_outline": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_color_val_true",
+      "input_ini": {
+        "subtitles/outline_color": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline_color": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline_color": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_color_val_false",
+      "input_ini": {
+        "subtitles/outline_color": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline_color": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline_color": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_color_val_12",
+      "input_ini": {
+        "subtitles/outline_color": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline_color": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline_color": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_color_val_True",
+      "input_ini": {
+        "subtitles/outline_color": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline_color": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline_color": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_color_val_False",
+      "input_ini": {
+        "subtitles/outline_color": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline_color": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline_color": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/outline_color_collision_new_wins",
+      "input_ini": {
+        "subtitles/outline_color": "old_val",
+        "video_defaults/subtitle_outline_color": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_outline_color": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_outline_color": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_val_true",
+      "input_ini": {
+        "subtitles/shadow": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_val_false",
+      "input_ini": {
+        "subtitles/shadow": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_val_12",
+      "input_ini": {
+        "subtitles/shadow": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_val_True",
+      "input_ini": {
+        "subtitles/shadow": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_val_False",
+      "input_ini": {
+        "subtitles/shadow": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_collision_new_wins",
+      "input_ini": {
+        "subtitles/shadow": "old_val",
+        "video_defaults/subtitle_shadow": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_color_val_true",
+      "input_ini": {
+        "subtitles/shadow_color": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow_color": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow_color": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_color_val_false",
+      "input_ini": {
+        "subtitles/shadow_color": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow_color": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow_color": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_color_val_12",
+      "input_ini": {
+        "subtitles/shadow_color": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow_color": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow_color": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_color_val_True",
+      "input_ini": {
+        "subtitles/shadow_color": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow_color": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow_color": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_color_val_False",
+      "input_ini": {
+        "subtitles/shadow_color": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow_color": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow_color": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/shadow_color_collision_new_wins",
+      "input_ini": {
+        "subtitles/shadow_color": "old_val",
+        "video_defaults/subtitle_shadow_color": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_shadow_color": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_shadow_color": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_val_true",
+      "input_ini": {
+        "subtitles/background": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_val_false",
+      "input_ini": {
+        "subtitles/background": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_val_12",
+      "input_ini": {
+        "subtitles/background": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_val_True",
+      "input_ini": {
+        "subtitles/background": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_val_False",
+      "input_ini": {
+        "subtitles/background": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_collision_new_wins",
+      "input_ini": {
+        "subtitles/background": "old_val",
+        "video_defaults/subtitle_background": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_color_val_true",
+      "input_ini": {
+        "subtitles/background_color": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background_color": "true"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background_color": "true"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_color_val_false",
+      "input_ini": {
+        "subtitles/background_color": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background_color": "false"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background_color": "false"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_color_val_12",
+      "input_ini": {
+        "subtitles/background_color": "12"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background_color": "12"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background_color": "12"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_color_val_True",
+      "input_ini": {
+        "subtitles/background_color": true
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background_color": true
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background_color": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_color_val_False",
+      "input_ini": {
+        "subtitles/background_color": false
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background_color": false
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background_color": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "rename_subtitles/background_color_collision_new_wins",
+      "input_ini": {
+        "subtitles/background_color": "old_val",
+        "video_defaults/subtitle_background_color": "existing_new_val"
+      },
+      "expected_output_ini": {
+        "video_defaults/subtitle_background_color": "existing_new_val"
+      },
+      "second_run_output": {
+        "video_defaults/subtitle_background_color": "existing_new_val"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "opaque_hw_overlay_removed",
+      "input_ini": {
+        "internal/opaque_hw_overlay": true
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=None_hid=None",
+      "input_ini": {},
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=None_hid=None",
+      "input_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=None_hid=True",
+      "input_ini": {
+        "playlist/overlay_hide_on_timeout": true
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=None_hid=True",
+      "input_ini": {
+        "playlist/overlay_hide_on_timeout": true,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=None_hid=False",
+      "input_ini": {
+        "playlist/overlay_hide_on_timeout": false
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=None_hid=False",
+      "input_ini": {
+        "playlist/overlay_hide_on_timeout": false,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=True_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": true
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=True_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": true,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=True_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": true,
+        "playlist/overlay_hide_on_timeout": true
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=True_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": true,
+        "playlist/overlay_hide_on_timeout": true,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=True_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": true,
+        "playlist/overlay_hide_on_timeout": false
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=True_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": true,
+        "playlist/overlay_hide_on_timeout": false,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=False_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": false
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=False_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": false,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=False_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": false,
+        "playlist/overlay_hide_on_timeout": true
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=False_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": false,
+        "playlist/overlay_hide_on_timeout": true,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=False_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": false,
+        "playlist/overlay_hide_on_timeout": false
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=False_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": false,
+        "playlist/overlay_hide_on_timeout": false,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=true_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": "true"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=true_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": "true",
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=true_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": "true",
+        "playlist/overlay_hide_on_timeout": true
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=true_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": "true",
+        "playlist/overlay_hide_on_timeout": true,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=true_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": "true",
+        "playlist/overlay_hide_on_timeout": false
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=true_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": "true",
+        "playlist/overlay_hide_on_timeout": false,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=false_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": "false"
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=false_hid=None",
+      "input_ini": {
+        "playlist/disable_overlay": "false",
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=false_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": "false",
+        "playlist/overlay_hide_on_timeout": true
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=false_hid=True",
+      "input_ini": {
+        "playlist/disable_overlay": "false",
+        "playlist/overlay_hide_on_timeout": true,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_dis=false_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": "false",
+        "playlist/overlay_hide_on_timeout": false
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "overlay_existing_show_dis=false_hid=False",
+      "input_ini": {
+        "playlist/disable_overlay": "false",
+        "playlist/overlay_hide_on_timeout": false,
+        "playlist/overlay_show": "auto"
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto"
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "track_changes_True",
+      "input_ini": {
+        "playlist/track_changes": true
+      },
+      "expected_output_ini": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "second_run_output": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "paused_True",
+      "input_ini": {
+        "video_defaults/paused": true
+      },
+      "expected_output_ini": {
+        "video_defaults/initial_state": "paused"
+      },
+      "second_run_output": {
+        "video_defaults/initial_state": "paused"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "track_changes_False",
+      "input_ini": {
+        "playlist/track_changes": false
+      },
+      "expected_output_ini": {
+        "playlist/unsaved_changes": "discard"
+      },
+      "second_run_output": {
+        "playlist/unsaved_changes": "discard"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "paused_False",
+      "input_ini": {
+        "video_defaults/paused": false
+      },
+      "expected_output_ini": {
+        "video_defaults/initial_state": "playing"
+      },
+      "second_run_output": {
+        "video_defaults/initial_state": "playing"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "track_changes_true",
+      "input_ini": {
+        "playlist/track_changes": "true"
+      },
+      "expected_output_ini": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "second_run_output": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "paused_true",
+      "input_ini": {
+        "video_defaults/paused": "true"
+      },
+      "expected_output_ini": {
+        "video_defaults/initial_state": "paused"
+      },
+      "second_run_output": {
+        "video_defaults/initial_state": "paused"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "track_changes_false",
+      "input_ini": {
+        "playlist/track_changes": "false"
+      },
+      "expected_output_ini": {
+        "playlist/unsaved_changes": "discard"
+      },
+      "second_run_output": {
+        "playlist/unsaved_changes": "discard"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "paused_false",
+      "input_ini": {
+        "video_defaults/paused": "false"
+      },
+      "expected_output_ini": {
+        "video_defaults/initial_state": "playing"
+      },
+      "second_run_output": {
+        "video_defaults/initial_state": "playing"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "track_changes_1",
+      "input_ini": {
+        "playlist/track_changes": "1"
+      },
+      "expected_output_ini": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "second_run_output": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "paused_1",
+      "input_ini": {
+        "video_defaults/paused": "1"
+      },
+      "expected_output_ini": {
+        "video_defaults/initial_state": "paused"
+      },
+      "second_run_output": {
+        "video_defaults/initial_state": "paused"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "track_changes_0",
+      "input_ini": {
+        "playlist/track_changes": "0"
+      },
+      "expected_output_ini": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "second_run_output": {
+        "playlist/unsaved_changes": "ask"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "paused_0",
+      "input_ini": {
+        "video_defaults/paused": "0"
+      },
+      "expected_output_ini": {
+        "video_defaults/initial_state": "playing"
+      },
+      "second_run_output": {
+        "video_defaults/initial_state": "playing"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "track_changes_existing_new_kept",
+      "input_ini": {
+        "playlist/track_changes": "false",
+        "playlist/unsaved_changes": "keep"
+      },
+      "expected_output_ini": {
+        "playlist/unsaved_changes": "keep"
+      },
+      "second_run_output": {
+        "playlist/unsaved_changes": "keep"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "paused_existing_new_kept",
+      "input_ini": {
+        "video_defaults/paused": "true",
+        "video_defaults/initial_state": "playing"
+      },
+      "expected_output_ini": {
+        "video_defaults/initial_state": "playing"
+      },
+      "second_run_output": {
+        "video_defaults/initial_state": "playing"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_none",
+      "input_ini": {
+        "video_defaults/repeat": "none"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "stop"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "stop"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_single_file",
+      "input_ini": {
+        "video_defaults/repeat": "single_file"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "loop_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "loop_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_dir",
+      "input_ini": {
+        "video_defaults/repeat": "dir"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "next_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "next_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_dir_shuffle",
+      "input_ini": {
+        "video_defaults/repeat": "dir_shuffle"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "shuffle_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "shuffle_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_loop_file",
+      "input_ini": {
+        "video_defaults/repeat": "loop_file"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "loop_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "loop_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_next_file",
+      "input_ini": {
+        "video_defaults/repeat": "next_file"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "next_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "next_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_pause",
+      "input_ini": {
+        "video_defaults/repeat": "pause"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "pause"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "pause"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_close",
+      "input_ini": {
+        "video_defaults/repeat": "close"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "close"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "close"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "existing_end_action_alias_single_file_normalized",
+      "input_ini": {
+        "video_defaults/end_action": "single_file"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "loop_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "loop_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "existing_end_action_alias_dir_normalized",
+      "input_ini": {
+        "video_defaults/end_action": "dir"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "next_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "next_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "existing_end_action_alias_dir_shuffle_normalized",
+      "input_ini": {
+        "video_defaults/end_action": "dir_shuffle"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "shuffle_file"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "shuffle_file"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "existing_end_action_alias_none_normalized",
+      "input_ini": {
+        "video_defaults/end_action": "none"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "stop"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "stop"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "repeat_collision_with_new",
+      "input_ini": {
+        "video_defaults/repeat": "dir",
+        "video_defaults/end_action": "stop"
+      },
+      "expected_output_ini": {
+        "video_defaults/end_action": "stop"
+      },
+      "second_run_output": {
+        "video_defaults/end_action": "stop"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "aspect_fit",
+      "input_ini": {
+        "video_defaults/aspect": "fit"
+      },
+      "expected_output_ini": {
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "second_run_output": {
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "aspect_none",
+      "input_ini": {
+        "video_defaults/aspect": "none"
+      },
+      "expected_output_ini": {
+        "video_defaults/cell_view_mode": "fit"
+      },
+      "second_run_output": {
+        "video_defaults/cell_view_mode": "fit"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "aspect_stretch",
+      "input_ini": {
+        "video_defaults/aspect": "stretch"
+      },
+      "expected_output_ini": {
+        "video_defaults/cell_view_mode": "stretch"
+      },
+      "second_run_output": {
+        "video_defaults/cell_view_mode": "stretch"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "aspect_unknown",
+      "input_ini": {
+        "video_defaults/aspect": "unknown"
+      },
+      "expected_output_ini": {},
+      "second_run_output": {},
+      "idempotent": true
+    },
+    {
+      "name": "aspect_existing_view_mode_kept",
+      "input_ini": {
+        "video_defaults/aspect": "fit",
+        "video_defaults/cell_view_mode": "fit"
+      },
+      "expected_output_ini": {
+        "video_defaults/cell_view_mode": "fit"
+      },
+      "second_run_output": {
+        "video_defaults/cell_view_mode": "fit"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "aspect_keymap_renames",
+      "input_ini": {
+        "video_defaults/aspect": "fit",
+        "player/keymap": {
+          "Aspect Fit": [
+            "Alt+F"
+          ],
+          "Aspect None [ALL]": [
+            "Alt+N"
+          ],
+          "Custom": [
+            "Ctrl+K"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "Custom": [
+            "Ctrl+K"
+          ],
+          "View Mode Fill": [
+            "Alt+F"
+          ],
+          "View Mode Fit [ALL]": [
+            "Alt+N"
+          ]
+        },
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "Custom": [
+            "Ctrl+K"
+          ],
+          "View Mode Fill": [
+            "Alt+F"
+          ],
+          "View Mode Fit [ALL]": [
+            "Alt+N"
+          ]
+        },
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "aspect_keymap_setdefault_no_overwrite",
+      "input_ini": {
+        "video_defaults/aspect": "fit",
+        "player/keymap": {
+          "Aspect Fit": [
+            "Alt+F"
+          ],
+          "View Mode Fill": [
+            "Ctrl+F"
+          ],
+          "Aspect Fit [ALL]": [
+            "A"
+          ],
+          "View Mode Fill [ALL]": [
+            "B"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "View Mode Fill": [
+            "Ctrl+F"
+          ],
+          "View Mode Fill [ALL]": [
+            "B"
+          ]
+        },
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "View Mode Fill": [
+            "Ctrl+F"
+          ],
+          "View Mode Fill [ALL]": [
+            "B"
+          ]
+        },
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_middle",
+      "input_ini": {
+        "player/pan_trigger": "middle"
+      },
+      "expected_output_ini": {
+        "player/keymap": {}
+      },
+      "second_run_output": {
+        "player/keymap": {}
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_middle_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/pan_trigger": "middle",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_middle",
+      "input_ini": {
+        "player/pan_trigger": "middle"
+      },
+      "expected_output_ini": {
+        "player/keymap": {}
+      },
+      "second_run_output": {
+        "player/keymap": {}
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_middle_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/pan_trigger": "middle",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_ctrl",
+      "input_ini": {
+        "player/pan_trigger": "ctrl"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Ctrl+Drag"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Ctrl+Drag"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_ctrl_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/pan_trigger": "ctrl",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_shift",
+      "input_ini": {
+        "player/pan_trigger": "shift"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Shift+Drag"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Shift+Drag"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_shift_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/pan_trigger": "shift",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_alt",
+      "input_ini": {
+        "player/pan_trigger": "alt"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Alt+Drag"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Alt+Drag"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_alt_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/pan_trigger": "alt",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_none",
+      "input_ini": {
+        "player/pan_trigger": "none"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": []
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": []
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/pan_trigger_none_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/pan_trigger": "none",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_none",
+      "input_ini": {
+        "player/zoom_select_trigger": "none"
+      },
+      "expected_output_ini": {
+        "player/keymap": {}
+      },
+      "second_run_output": {
+        "player/keymap": {}
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_none_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/zoom_select_trigger": "none",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_middle",
+      "input_ini": {
+        "player/zoom_select_trigger": "middle"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Middle-Drag"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Middle-Drag"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_middle_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/zoom_select_trigger": "middle",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_ctrl",
+      "input_ini": {
+        "player/zoom_select_trigger": "ctrl"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Ctrl+Drag"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Ctrl+Drag"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_ctrl_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/zoom_select_trigger": "ctrl",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_shift",
+      "input_ini": {
+        "player/zoom_select_trigger": "shift"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Shift+Drag"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Shift+Drag"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_shift_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/zoom_select_trigger": "shift",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_alt",
+      "input_ini": {
+        "player/zoom_select_trigger": "alt"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Alt+Drag"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Alt+Drag"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_alt_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/zoom_select_trigger": "alt",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_none",
+      "input_ini": {
+        "player/zoom_select_trigger": "none"
+      },
+      "expected_output_ini": {
+        "player/keymap": {}
+      },
+      "second_run_output": {
+        "player/keymap": {}
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_player/zoom_select_trigger_none_existing_keymap_gesture_kept",
+      "input_ini": {
+        "player/zoom_select_trigger": "none",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_shift",
+      "input_ini": {
+        "playlist/drop_modifier": "shift"
+      },
+      "expected_output_ini": {
+        "player/keymap": {}
+      },
+      "second_run_output": {
+        "player/keymap": {}
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_shift_existing_keymap_gesture_kept",
+      "input_ini": {
+        "playlist/drop_modifier": "shift",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_middle",
+      "input_ini": {
+        "playlist/drop_modifier": "middle"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:drop_switch": []
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:drop_switch": []
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_middle_existing_keymap_gesture_kept",
+      "input_ini": {
+        "playlist/drop_modifier": "middle",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_ctrl",
+      "input_ini": {
+        "playlist/drop_modifier": "ctrl"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:drop_switch": [
+            "Hold Ctrl"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:drop_switch": [
+            "Hold Ctrl"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_ctrl_existing_keymap_gesture_kept",
+      "input_ini": {
+        "playlist/drop_modifier": "ctrl",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_shift",
+      "input_ini": {
+        "playlist/drop_modifier": "shift"
+      },
+      "expected_output_ini": {
+        "player/keymap": {}
+      },
+      "second_run_output": {
+        "player/keymap": {}
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_shift_existing_keymap_gesture_kept",
+      "input_ini": {
+        "playlist/drop_modifier": "shift",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_alt",
+      "input_ini": {
+        "playlist/drop_modifier": "alt"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:drop_switch": [
+            "Hold Alt"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:drop_switch": [
+            "Hold Alt"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_alt_existing_keymap_gesture_kept",
+      "input_ini": {
+        "playlist/drop_modifier": "alt",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_none",
+      "input_ini": {
+        "playlist/drop_modifier": "none"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:drop_switch": []
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:drop_switch": []
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "mouse_playlist/drop_modifier_none_existing_keymap_gesture_kept",
+      "input_ini": {
+        "playlist/drop_modifier": "none",
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:pan": [
+            "Custom"
+          ],
+          "gesture:zoom_select": [
+            "CustomZ"
+          ],
+          "gesture:drop_switch": [
+            "CustomD"
+          ]
+        }
+      },
+      "idempotent": true
+    },
+    {
+      "name": "combined_mix_1",
+      "input_ini": {
+        "playlist/disable_click_pause": true,
+        "playlist/disable_wheel_seek": true,
+        "playlist/disable_overlay": true,
+        "video_defaults/paused": true,
+        "video_defaults/repeat": "dir_shuffle",
+        "video_defaults/aspect": "fit",
+        "subtitles/font": "Arial",
+        "subtitles/size_scale": 1.2
+      },
+      "expected_output_ini": {
+        "playlist/disable_mouse_click_events": true,
+        "playlist/disable_mouse_wheel_events": true,
+        "video_defaults/subtitle_font": "Arial",
+        "video_defaults/subtitle_size": 1.2,
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false,
+        "video_defaults/initial_state": "paused",
+        "video_defaults/end_action": "shuffle_file",
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "second_run_output": {
+        "playlist/disable_mouse_click_events": true,
+        "playlist/disable_mouse_wheel_events": true,
+        "video_defaults/subtitle_font": "Arial",
+        "video_defaults/subtitle_size": 1.2,
+        "playlist/overlay_show": "never",
+        "playlist/show_overlay_border": false,
+        "video_defaults/initial_state": "paused",
+        "video_defaults/end_action": "shuffle_file",
+        "video_defaults/cell_view_mode": "fill"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "combined_mix_2",
+      "input_ini": {
+        "player/pause_minimized": false,
+        "player/show_overlay_border": false,
+        "misc/overlay_hide": true,
+        "misc/overlay_timeout": 3,
+        "playlist/track_changes": false,
+        "video_defaults/repeat": "single_file",
+        "video_defaults/aspect": "none"
+      },
+      "expected_output_ini": {
+        "playlist/pause_minimized": false,
+        "playlist/show_overlay_border": false,
+        "playlist/overlay_timeout": 3,
+        "playlist/unsaved_changes": "discard",
+        "video_defaults/end_action": "loop_file",
+        "video_defaults/cell_view_mode": "fit"
+      },
+      "second_run_output": {
+        "playlist/pause_minimized": false,
+        "playlist/show_overlay_border": false,
+        "playlist/overlay_timeout": 3,
+        "playlist/unsaved_changes": "discard",
+        "video_defaults/end_action": "loop_file",
+        "video_defaults/cell_view_mode": "fit"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "combined_mix_3",
+      "input_ini": {
+        "playlist/disable_overlay": false,
+        "playlist/overlay_hide_on_timeout": false,
+        "player/keymap": {
+          "Aspect Stretch": [
+            "M"
+          ],
+          "Hold Shift": [
+            "S"
+          ]
+        },
+        "playlist/drop_modifier": "ctrl"
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "Hold Shift": [
+            "S"
+          ],
+          "gesture:drop_switch": [
+            "Hold Ctrl"
+          ],
+          "View Mode Stretch": [
+            "M"
+          ]
+        },
+        "playlist/overlay_show": "always"
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "Hold Shift": [
+            "S"
+          ],
+          "gesture:drop_switch": [
+            "Hold Ctrl"
+          ],
+          "View Mode Stretch": [
+            "M"
+          ]
+        },
+        "playlist/overlay_show": "always"
+      },
+      "idempotent": true
+    },
+    {
+      "name": "combined_mix_4",
+      "input_ini": {
+        "playlist/disable_overlay": true,
+        "playlist/overlay_show": "auto",
+        "playlist/overlay_hide_on_timeout": true,
+        "playlist/show_overlay_border": true
+      },
+      "expected_output_ini": {
+        "playlist/overlay_show": "auto",
+        "playlist/show_overlay_border": true
+      },
+      "second_run_output": {
+        "playlist/overlay_show": "auto",
+        "playlist/show_overlay_border": true
+      },
+      "idempotent": true
+    },
+    {
+      "name": "combined_mix_5",
+      "input_ini": {
+        "video_defaults/aspect": "stretch",
+        "player/zoom_select_trigger": "ctrl",
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Existing"
+          ],
+          "Aspect Stretch [ALL]": [
+            "Z"
+          ]
+        }
+      },
+      "expected_output_ini": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Existing"
+          ],
+          "View Mode Stretch [ALL]": [
+            "Z"
+          ]
+        },
+        "video_defaults/cell_view_mode": "stretch"
+      },
+      "second_run_output": {
+        "player/keymap": {
+          "gesture:zoom_select": [
+            "Existing"
+          ],
+          "View Mode Stretch [ALL]": [
+            "Z"
+          ]
+        },
+        "video_defaults/cell_view_mode": "stretch"
+      },
+      "idempotent": true
+    }
+  ]
+}
