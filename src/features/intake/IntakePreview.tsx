@@ -31,7 +31,7 @@ function Preview() {
         <Text testID="preview-appearance" class="text-xs text-muted-foreground">
           {`Appearance: ${colorScheme() === "dark" ? "Dark" : "Light"}`}
         </Text>
-        <View class="flex-row items-center gap-2">
+        <View class="flex-row flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"

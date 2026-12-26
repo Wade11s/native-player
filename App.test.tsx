@@ -52,6 +52,18 @@ async function untilLocal(cond: () => boolean, ms: number, label: string): Promi
   }
 }
 
+const PROBE_IDS = [
+  "shell-status",
+  "shell-state-details",
+  "shell-decode-options",
+  "shell-grid-view",
+  "shell-bookmark-count",
+  "shell-checkup-summary",
+  "shell-update-state",
+  "shell-probe",
+  "shell-media-notice",
+] as const;
+
 test("renders the shell with the Rust core's version", async () => {
   const app: App = await openShell("version");
   try {
@@ -177,24 +189,70 @@ test("root shell opens and closes Settings, Checkup and Shortcuts dialogs safely
   }
 });
 
-test("root shell intake buttons stay in-process under host launch overrides and Trash stays gated", async () => {
+test("root shell intake buttons stay in-process under host launch overrides and never open real panels or browsers", async () => {
   const app: App = await openShell("intake");
   try {
+    // The shipped footer starts on the shell's short human status string.
+    await untilLocal(() => app.texts().includes("ready"), 10_000, "initial ready status");
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.shows("id:shell-diagnostics")).toBe(false);
+
+    // Pressing Add Files… runs the production intake path (`nativeIntake: false`
+    // resolves with no plan, so no real panel or browser hand-off happens) and
+    // the outcome reaches the clean footer as one human sentence.
     await app.press("id:shell-add-files");
     await untilLocal(
-      () => app.texts().some((t) => t.includes("intent=toolbar:addFiles")),
+      () => app.texts().includes("Open files: cancelled (no plan)"),
       15_000,
-      "add files intent recorded",
+      "add files intake outcome reflected in clean status footer",
     );
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.shows("id:shell-diagnostics")).toBe(false);
+    expect(app.openedUrls()).toEqual([]);
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
-    // Pressing another action updates the status line while Move to Trash stays disabled.
+
+    // Pressing Add Folder… stays in-process the same way, with its own copy.
     await app.press("id:shell-add-folder");
     await untilLocal(
-      () => app.texts().some((t) => t.includes("intent=toolbar:addFolder")),
+      () => app.texts().includes("Open folder: cancelled (no plan)"),
       15_000,
-      "add folder intent recorded",
+      "add folder intake outcome reflected in clean status footer",
     );
+    expect(app.openedUrls()).toEqual([]);
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
+    expect(app.texts()).toContain("NativePlayer");
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+test("production footer shows one clean human status line and no developer probes", async () => {
+  const app: App = await openShell("footer");
+  try {
+    // The single user-facing status line replaces the nine-row probe card.
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.shows("id:shell-diagnostics")).toBe(false);
+    for (const id of PROBE_IDS) {
+      expect(app.shows(`id:${id}`)).toBe(false);
+    }
+
+    const texts = app.texts();
+    // Clean copy: the shell's short human status string is rendered.
+    expect(texts).toContain("ready");
+    // No raw `key=value` probe dumps survive in the shipped footer.
+    expect(texts.some((t) => t.startsWith("decodeOptions="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("grid="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("bookmarks="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("checkup="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("updateMsg="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("mediaNotice="))).toBe(false);
+    expect(texts.some((t) => t.startsWith("dialogs="))).toBe(false);
+    expect(texts.some((t) => t.includes("notice="))).toBe(false);
+    expect(texts.some((t) => t.includes("intent="))).toBe(false);
+    expect(texts.some((t) => t.includes("decodeOptions="))).toBe(false);
+    expect(texts.some((t) => t.includes("probe=off"))).toBe(false);
+    expect(texts.some((t) => t.includes("big="))).toBe(false);
+    expect(texts.some((t) => t.includes("handle="))).toBe(false);
   } finally {
     await closeRoot(app);
   }

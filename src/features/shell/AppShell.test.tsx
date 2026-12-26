@@ -93,11 +93,13 @@ test("shell intake toolbar buttons call injected intake ports and summarize plan
   try {
     const pressFiles = app.press("id:shell-add-files").catch(() => {});
     await untilLocal(app, () => lineOf(app, "shell-status").includes("plan with 1 placement"), 15_000, "files intake summary");
+    expect(lineOf(app, "shell-status")).toContain("intent=toolbar:addFiles");
     expect(lineOf(app, "shell-probe")).toContain("intake:files");
     await Promise.race([pressFiles, localPause(2_000)]);
 
     const pressFolder = app.press("id:shell-add-folder").catch(() => {});
     await untilLocal(app, () => lineOf(app, "shell-status").includes("plan with 2 placements"), 15_000, "folder intake summary");
+    expect(lineOf(app, "shell-status")).toContain("intent=toolbar:addFolder");
     expect(lineOf(app, "shell-probe")).toContain("intake:folder");
     await Promise.race([pressFolder, localPause(2_000)]);
   } finally {
@@ -320,6 +322,39 @@ test("Legacy Import manual open presents review dialog over memory port and clos
       await app.press("id:legacy-import-close");
     }
     await untilLocal(app, () => !app.shows("id:legacy-import-dialog"), 15_000, "Legacy Import dialog closed");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("preview host opts into the diagnostics footer, keeps all nine probe lines and scrolls its workspace", async () => {
+  const app = await openPreview();
+  try {
+    // The test host is the ONE place the probe card is mounted (ADR 0029), so
+    // every `lineOf` assertion above stays non-vacuous.
+    expect(app.shows("id:shell-diagnostics")).toBe(true);
+    expect(app.shows("id:shell-footer-status")).toBe(false);
+    for (const id of [
+      "shell-status",
+      "shell-state-details",
+      "shell-decode-options",
+      "shell-grid-view",
+      "shell-bookmark-count",
+      "shell-checkup-summary",
+      "shell-update-state",
+      "shell-probe",
+      "shell-media-notice",
+    ]) {
+      expect(app.shows(`id:${id}`)).toBe(true);
+    }
+    expect(lineOf(app, "shell-status")).toContain("intent=none");
+    expect(lineOf(app, "shell-decode-options")).toContain("decodeOptions=");
+    expect(lineOf(app, "shell-media-notice")).toContain("mediaNotice=");
+    // The workspace cards live in the scroll container, below the header card.
+    expect(app.shows("id:shell-workspace-scroll")).toBe(true);
+    expect(app.shows("id:shell-card")).toBe(true);
+    expect(app.shows("id:shell-active-cell")).toBe(true);
+    expect(app.shows("id:intake-panel")).toBe(true);
   } finally {
     await closePreview(app);
   }
