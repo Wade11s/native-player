@@ -444,3 +444,13 @@ Cloud screenshot checklist (deferred to `native-cloud`): Free Tiles light/dark
 with two tiles locked and one selected (handles visible), Mosaic light/dark
 after an Arrange, the Grid Mode select open showing all six labels, and a drag
 in progress showing a snap guide.
+
+Review round 1 additions (still only semantic tokens, no new surfaces): a Fit
+Shapes size step is offered as a control only when the engine's search says it
+changes the tile (`canStepCellSize`), so a disabled step is a real "nothing
+would happen" and never a dead press; the system's reduced-motion preference is
+read at call time through `nsh`'s `reduceMotion()` (the same accessor
+`src/ui`'s motion helpers use), not sampled once at startup; and the tile
+surface's drag defaults (all seven snaps, overlap `off` in Free Tiles / `on` in
+Mosaic) are the preview's, with the `playlist/tile_snaps` and
+`playlist/tile_overlap` settings owned by the shell integration (ADR 0022 §11).

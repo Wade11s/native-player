@@ -39,7 +39,7 @@ Three constraints shaped the design:
 | `types.rs` | `free_tiles.py`: `Rect` (all its predicates), `GuideKind`, `Guide`, `Gap`, `TilePlace`, `Handle`/`MOVE`, and the module constants (`ROOM_SHARE`, `_NEAR`, `_HAIR`, `_NEAR_SHARE`, `_SHAPE_NEAR`, `_STEPS`, `HOME_SHRINKS`, `_ANCHORS`) |
 | `free_tiles.rs` | `FreeTiles` in full (`set_page`/`fill`/`filled`/`set_resize`/`resized_to`/`is_page_size`/`boxes`/`rects`/`set_rect`/`set_home`/`handle_at`/`displayed_size`/`order`/`add`/`remove`/`place_of`/`put_back`/`fit_to_page`/`fit_shape`/`is_shaped`/`room_around`/`shuffle`/`replace_id`/`drop`/`stack`/`set_locked`/`unlock_all`/`set_home_here`/`home_rects`/`_restack`/`is_under`/`is_over`/`is_crowded`/`is_stacked`/`make_room`/`arrange`/`_room_for`) and the module helpers (`read_in_rows`, `_outline`, `_scaled`, `_fitted`, `kept_in_place`, `_beside`, `_is_near_inside`, `_most_room`, `_rooms`, `_pushed_aside`, `_room_out`, `_settled`, `_slid`, `_grown`, `_grows_to`, `_meets`, `_set_aside`, `_away`, `_room`, `_gap`, `_gaps_beside`, `_is_same_size`, `_gaps_between`, `_contains`, `_reach`, `_side`) |
 | `tile_drag.rs` | `TileDrag` in full: `moved`/`guides`/`gaps`/`snap_to`/`stretched` and every private helper they call |
-| `fit_shapes.rs` | `FlowLayout` in `FlowMode.SHAPES` as `arrange.py` builds it (float piece sizes), `justified_boxes`, `split_scorer`, `reorder_candidates` |
+| `fit_shapes.rs` | `FlowLayout` in `FlowMode.SHAPES` as `arrange.py` builds it (float piece sizes), `justified_boxes`, `split_scorer`, `reorder_candidates`; and `ShapesFitter` for Fit Shapes' real `sizes` worth and `size_step`/`_find_size_step`/`sized` |
 | `arrange.rs` | `arrange_around`, `arrange_giving`, `open_pieces`, `given_rect`, `_ways_to_cut`, `_kept`, `_all_laid`, `_cut`, `_lines_across`, `_parts`, `_biggest_room`, `_read_by_piece`, `_nearest`, `_reordered`, `_Sharing`, `_shares`, `_lay_out`, `_lay_out_as`, `_slack_of`, `_slid`, `_covered`, `_is_filled`, `_laid_in`, `_tile_score`, `GIVES`/`GIVE_KEEP`/`GIVE_ENOUGH`, `ArrangeCache` |
 | `engine.rs` | the manager half of `grid.py`: `_make_free` (lines 1584-1600), `grid_state`/`_load_grid_state` (436-535), `_arranged`/`_arranged_giving`/`_locked`/`_locked_rects`/`_to_arrange`/`_as_boxes`/`_read_at` (1625-1850), and `tile_drag_of` (`player/managers/free_tiles.py`, 262-297) |
 | `bridge.rs` | the `FreeTilesEngine` nshm (its own module; no state shared with `GridEngine`) |
@@ -112,14 +112,33 @@ empty page" special case — matching upstream is the correct behaviour.
 `#[serde(skip)]` — never written, `true` on load. `engine::grid_state` writes
 `page_shape`/`page_height` only when there are tiles, `locked_tiles` in z-order,
 `locked_homes` only for tiles that are both present and locked (with
-`page = [width, height]` from the home). The two committed fixtures were parsed
-by **upstream's own Pydantic `Playlist`** before being committed
-(`scripts/parity/export_free_tiles_cases.py --validate-gpls`, log
-`/tmp/np-i25-gpls-upstream-validate.log`), and `tests/freetiles_gpls.rs` proves
-the same documents round trip here with `is_tiles_as_placed` absent and a
-byte-identical second save.
+`page = [width, height]` from the home), and `sizes` as upstream's `sized()`
+map (`grid.py:443`): the nonzero steps of videos the layout holds, so a removed
+video's stale step and a zero step never reach the file.
 
-### 7. Fit Shapes: reuse `#10`'s split search, local float boxes
+**Upstream retention, proved with files on disk.** The two committed fixtures
+carry explicit **UUID4** video ids (`Video.id: UUID4`, `models/video.py`), and
+every grid-state reference (`tiles`, `locked_tiles`, `locked_homes`, `sizes`)
+names one of them. `scripts/parity/export_free_tiles_cases.py --validate-gpls`
+now writes each fixture's `videos[].uri` into a temporary directory under
+`/tmp`, passes it to `Playlist.parse(text, base_dir)`, captures the Python
+logging records, and **fails** on any `Failed to add video` line; it then
+asserts `len(playlist.videos) == len(doc["videos"])` (`3/3` and `4/4`), that
+every grid-state id is a parsed video id, and that `dumps()` → `parse()` keeps
+the ids, tiles, locks and sizes with `is_tiles_as_placed` still absent. Qt is
+never started there: a `QCoreApplication` asserted to be exactly that, no
+`QApplication`, no widget, no `exec()`.
+
+The first pass of that check silently validated **zero** videos (relative uris
+of files that did not exist → upstream's `AbsoluteFilePath` validator → the
+video dropped with a log line, while the grid state parsed on its own), which
+is why the script now treats the drop as a failure. `tests/freetiles_gpls.rs`
+gates the id linkage in CI with no Python: `every_fixture_id_is_a_video_id_and_a_uuid4`
+asserts each video's `id` parses as a UUID4 and every grid-state id names one
+of them, and the rest of the file proves the documents round trip through this
+build's codec with a byte-identical second save.
+
+### 7. Fit Shapes: reuse `#10`'s split search, and carry the real `sizes` worth
 
 `auto_shapes` is P1.4's `FlowLayout` in `Shapes` mode (read-only). Arrange's
 `_lay_out` needs the same algorithm at *float* piece sizes (a piece cut at a
@@ -127,6 +146,54 @@ locked tile's edge is not an integer number of pixels), so `fit_shapes.rs`
 carries a float `justified_boxes`/`split_scorer` over `#10`'s `best_splits` and
 `measure_split`, plus the `reorder_candidates` Fit Shapes uses. The 118
 `fit_shapes_cases` and all 112 arrange cases are the proof.
+
+**Sizes are not inert.** P1.4's `FlowLayout` has its private `worth()` stubbed
+to `None` (`src/layout/flow.rs`), so putting `sizes` into `FlowLayout::sizes`
+changes neither the chosen lines nor the boxes — `sizes` would be dead weight
+for Fit Shapes. `src/layout/` stays at 0 diff (issue #25's rule), so
+`fit_shapes::ShapesFitter` computes the real worth itself —
+`SIZE_WORTH = 1.5` per step (`1.5^step`), `None` when every step is nought —
+and hands it to `#10`'s **public** `best_splits`, `split_scorer`,
+`measure_split` and `justified_boxes`, which all take it as a parameter. The
+fitter also ports upstream's `sized()` (nonzero steps of videos present),
+`is_much_better` (`SWITCH_GAIN = 1.08` hysteresis) and, on save,
+`engine::grid_state` writes the `sized()` map.
+
+**`size_step` is a search, not an increment.** Upstream's
+`FlowLayout.size_step`/`_find_size_step` (`flow_layout.py:271-330`) binary-
+searches the nearest size step (from `step + way` toward `way * MAX_SIZE_STEPS`,
+`MAX_SIZE_STEPS = 8`) whose tile area grows (or shrinks) by at least
+`SIZE_STEP_GAIN = 1.02`, then walks back toward nought while the area stays the
+same within `1e-6`; `None` where nothing helps, which is what makes the bigger/
+smaller command unavailable (`grid.py:1279-1312`). `ShapesFitter::size_step` is
+that, as a pure query (it mutates nothing: each candidate is fitted on a clone,
+and upstream's keep-previous rule can never apply inside the search because a
+candidate size never equals the current one); `apply_size_step` then writes
+upstream's `_set_shapes_size` map. `engine::step_cell_size` returns
+`Option<i64>` (the size, or `None` when the step is unavailable — nothing
+changes, nothing is remembered for Undo), `size_step_for`/`can_step_cell_size`
+answer availability (`grid.py`'s `is_grid_cell_steppable`), and the bridge
+exposes `stepCellSize {id, way}` plus `shapesSizeSteppable` so a UI can disable
+a step before pressing it.
+
+**Its own oracle.** The 118 arrange-era `fit_shapes_cases` contain no sizes, so
+this part is pinned by a second fixture,
+`tests/fixtures/freetiles/freetiles_size_step_oracle.json`, SHA-256
+`8dd1c85045c3231f45209f12d059651cef32d44d9fed652b46ba4670afb51c37`
+(2,220,735 bytes), generated from real upstream `FlowLayout` in `SHAPES` mode at
+the same pin: 100 `shapes_boxes_cases` (62 of them with sizes that move the
+boxes away from the empty-sizes baseline — the proof that the worth is real),
+750 `size_step_cases` (266 steppable / 484 unavailable, 223 whose answer is not
+a raw ±1 step, 17 at the eight-step cap) and 80 sequences / 480 steps.
+`tests/freetiles_size_step.rs` replays all 1,330 of them against the production
+code, recomputes the non-vacuity counts and asserts them, and panics on an
+unknown step name or a `way` that is not ±1. Worst box error over all 1,330:
+`2.220e-16` (shares).
+
+The shell must use `shapes_boxes` / the freetiles engine for Fit Shapes cell
+geometry: P1.4's `FlowLayout.sizes` remains unwired (`worth()` still `None`),
+so a caller that sets `sizes` there gets no change, by design of the 0-diff
+rule.
 
 ### 8. A tie in Arrange is upstream's tie, so the sum is compensated
 
@@ -137,8 +204,13 @@ which since 3.12 adds Neumaier compensation, so the total is the same whichever
 order the videos are in. A plain fold drifts by a few ulps and flipped two of
 the oracle's reordered cases. `arrange::compensated_sum` adds the same
 compensation; after it, all 64 `arrange_giving_cases` and 48
-`arrange_around_cases` match, and the worst share error over the whole oracle is
-`3.3e-16`.
+`arrange_around_cases` match, and the measured worst errors over the whole
+oracle (from the `Worst::report` lines of
+`cargo test --test freetiles_oracle -- --nocapture`, log
+`/tmp/np-i25-oracle-nocapture.log`) are **`3.331e-16`** share
+(`op_sequence_cases`, a `tiles_boxes` edge) and **`4.547e-13`** pixel
+(`op_sequence_cases`, a `rects_at_area` edge) — eleven and eight orders of
+magnitude inside the enforced `1e-4` bound.
 
 ### 9. Drag, click and drift
 
@@ -154,14 +226,32 @@ upstream's `drag_n_drop.py:197-203` asks 10). A pointer that leaves the surface
 cancels the drag (`onDragLeave`), and a test asserts that path leaves the layout
 alone.
 
+**A mode switch cancels a drag.** Upstream rebuilds the page on a mode command;
+here `FreeLayoutSession::set_mode` cancels the drag under way first (the engine's
+own cancel-on-leave semantics: the tiles go back to where the drag began,
+`drag`/`drag_before` are cleared) and only then changes the mode, so a drop can
+never land a stale drag on the new mode's page. The in-memory port mirrors it,
+the surface clears its own `dragging` signal when the controller stops
+reporting a drag, and three tests pin it: the engine's
+`switching_mode_cancels_the_drag_under_way`, the controller's "switching mode
+cancels the drag under way" and — over the real Rust session —
+"switching mode during a drag cancels it, and a late drop lands nowhere".
+Undo's history is capped at upstream's `UNDO_LIMIT = 50` (`grid.py:71`), and
+`undo_keeps_fifty_changes_and_no_more` pushes 55 changes and asserts the cap.
+
 ### 10. Motion and reduced motion
 
 `shouldAnimateTiles(tileAnimate, reduceMotion) = tileAnimate && !reduceMotion`
 is pure and tested across all four combinations; the layer configures
 `LayoutAnimation.configureNext(LayoutAnimation.create(240, "easeInEaseOut"))`
 (the `motion.base` token) only when it is true, so a reduced-motion run lands
-every tile at once — no `setInterval` frame loop anywhere. Native smoothness is
-one of the `native-cloud` deferrals.
+every tile at once — no `setInterval` frame loop anywhere. The controller's
+`reduceMotion` option defaults to reading `nsh`'s own `reduceMotion()`
+**accessor at call time** (the repo convention, `OverlayStatus.tsx`), aliased
+as `nshReduceMotion` so no local binding shadows it; a preview or a test still
+injects its own accessor, and "the animation default reads the system's
+reduceMotion at call time" proves the default path reads it live. Native
+smoothness is one of the `native-cloud` deferrals.
 
 ### 11. Shell integration (the shell merges this; nothing here edits `App.tsx`)
 
@@ -187,6 +277,24 @@ layouts and handle-based for one layout's state, with explicit
 `beginDrag`/`updateDrag`/`endDrag`/`cancelDrag` sessions and
 `activeDragCount` for the leak test.
 
+**Checklist the shell owns before wiring this surface into the app window**
+(this branch ships the preview surface; the settings are not plumbed here, and
+the controller's docs say so):
+
+- `playlist/tile_snaps` — the seven snaps `beginDrag` takes; the controller
+  currently passes all seven (the preview default) instead of reading the
+  setting.
+- `playlist/tile_overlap` — `off`/`on`/`push`; the controller currently passes
+  `off` for Free Tiles and `on` for Mosaic, and does **not** ask for
+  `TileOverlap.PUSH` (`is_pushing`), which upstream allows in Free Tiles.
+- `tile_animate` and the system reduce-motion preference — already honoured
+  (`shouldAnimateTiles`), with the preference read from `nsh` at call time.
+- The Grid Mode menu items from `buildGridModeMenuItems`, never a hand-written
+  list (upstream's labels and order).
+- The cell size step buttons: ask `canStepCellSize(id, way)` first and disable
+  a step that is unavailable, then call `stepCellSize(id, way)`; the engine
+  refuses an unavailable step without changing anything.
+
 ## Consequences
 
 - `src/layout/`, `Cargo.toml`, `Cargo.lock`, `src/playlist/`, `App.tsx` and the
@@ -194,7 +302,23 @@ layouts and handle-based for one layout's state, with explicit
   5202b07...HEAD`).
 - Everything the modes do is oracle-tested against upstream's Python: 13
   buckets, 144 operation sequences, 1,656 steps, with a catch-all that fails on
-  an unknown op or case kind rather than skipping it.
+  an unknown op or case kind rather than skipping it; and Fit Shapes' `sizes`
+  geometry and `size_step` search are pinned by a second oracle (100 + 750 +
+  80 sequences / 480 steps) replayed against the production code.
 - The windowed half (real pointer capture past the window, transition
   smoothness, light/dark screenshots) is deferred to a `native-cloud`
   `workflow_dispatch` run; no local native run was made and none is claimed.
+
+## Review round 1 (all review findings closed)
+
+| finding | fix | proof |
+|---|---|---|
+| M1 upstream `Playlist.parse` dropped every fixture video | UUID4 `videos[].id` in both fixtures with every grid-state id pointing at one; the validation script materializes the uris, passes `base_dir`, captures logging and fails on a drop | `--validate-gpls`: `3/3` and `4/4` retained, 0 `Failed to add video`; `every_fixture_id_is_a_video_id_and_a_uuid4` |
+| M2 `size_step` was a raw ±delta (and `sizes` inert) | `fit_shapes::ShapesFitter` carries the real `worth` and upstream's `_find_size_step` search; the engine returns `Option<i64>` and answers availability | `tests/freetiles_size_step.rs` (100 / 750 / 80 sequences / 480 steps); engine `a_size_step_is_searched_and_undo_brings_the_sizes_back` |
+| M3 `reduceMotion` from `nsh` never read | the controller defaults to `() => nshReduceMotion()` | "the animation default reads the system's reduceMotion at call time" |
+| L1 `UNDO_LIMIT` was 64, miscited | 50, citing `grid.py:71` | `undo_keeps_fifty_changes_and_no_more` |
+| L2 worst-error figure unevidenced | measured from a `--nocapture` run and cited with its log | `/tmp/np-i25-oracle-nocapture.log` |
+| L3 `grid_state()` saved the raw `sizes` | saves the `sized()` map | `the_saved_sizes_are_the_nonzero_steps_of_videos_on_the_page`; the controller's "the saved sizes drop zero steps and ids that left the page" |
+| L4 unchecked `as GridMode` cast | `isGridMode` guard, no cast | "the mode guard accepts exactly the six modes" |
+| L5 drag settings hardcoded | documented in the controller and in the shell checklist above | this ADR §11 |
+| L6 a mode switch kept the drag session | `set_mode` cancels the drag; the memory port and the surface follow | the three cancel-on-mode-switch tests |
