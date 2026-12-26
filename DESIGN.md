@@ -489,6 +489,223 @@ temporary local headless-only rule; no image is fabricated
 (`docs/spike/p2.5-bookmarks-chapters-verification.md` records exactly what
 remains).
 
+## Motion inventory — Snapshot toast (P2.6)
+
+Written before the screen code (`src/features/snapshot/SnapshotToasts.tsx`).
+The toast is a new surface but **introduces no new motion token or curve**:
+the stack reuses `src/ui/motion`'s `fast` (180 ms) duration and `settle`
+curve, which are the values `ui` `Button` already carries, and it is drawn
+over the grid in `absolute` placement so the layout beneath never moves.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| A toast appears (save, copy, folder, failure) | None: the stack's children are replaced, the new card is simply there in the same frame, so the picture and the pointer never hesitate under it | No motion to reduce | `SnapshotToasts.test.tsx`: every action presses a control and reads the new toast |
+| The card's color/border change while it lives | Border and text colors transition, `fast` (180 ms) `settle` ease-out — the same token a `ui` `Button` state change uses; the error kind is `border-destructive`, info/warning `border-border` | Instant color swap: `motion-reduce:transition-none` | The success (info) and failure (error) toasts are both raised in the test |
+| A toast leaves (Dismiss pressed) | None: the item is removed from the stack; no exit animation means nothing lingers over the video | No motion to reduce | The dismiss test presses the button and reads the message gone |
+| A toast leaves (its 6 s lifetime) | None, same as Dismiss; the timer is cancelled on `dispose`, so a closed window can never see a late toast | No motion to reduce | `app.clock.runFor(6000)` removes it; the unit test proves `dispose` cancels every timer |
+| "Show in Finder" pressed | The button's own press scale, `fast` (180 ms), from `ui` `Button`; the toast stays until its timer or a dismissal (the Finder window opening is another app's motion) | The platform's own reduced-motion behavior, instant scale | The test presses the action and reads the exact path the port recorded |
+| The toast stack takes focus | Never: the stack is `pointerEvents: "none"` and nothing is focused when a toast appears, so the video keeps the keyboard; only the card's own buttons are pressable and reachable by Tab | Same | Every control is pressed by its `testID` in the test while playback state is untouched |
+
+Finishing checklist (P2.6 surface): radius (`rounded-(--radius)` on the card) ✓,
+typography (`text-sm` message, `text-xs` detail) ✓, spacing (Tailwind scale
+only: `gap-3` card, `px-3 py-2`, `gap-2` stack) ✓, alignment (message left,
+actions right, the whole stack centered at the bottom) ✓, color (semantic
+tokens only: `bg-card`, `text-card-foreground`, `text-muted-foreground`,
+`border-border`, `border-destructive`; no raw hex) ✓, hover/pressed/focus-visible
+(the `ui` buttons carry them; every control has a role and a name) ✓, states
+(info, warning/quiet, error; action present or absent) ✓, motion (this
+inventory; no decorative motion added) ✓, reduced motion
+(`motion-reduce:transition-none` on the only transition) ✓. Light/dark
+screenshots are deferred to the cloud CI native VM under the temporary local
+headless-only rule (see `docs/spike/p2.6-snapshot-verification.md`); no image
+is fabricated. The non-modal, non-focus-stealing rule is tested: a toast can be
+raised, its action pressed and dismissed while the app keeps working, with
+nothing frozen behind a dialog.
+
+### Capture timing: the toast is the whole feedback surface
+
+The capture itself is asynchronous: `Snapshot.captureToFile` runs on NSH's
+blocking pool, so the press returns at once and the picture keeps playing while
+Rust grabs, encodes and writes the frame. That is a design decision, not an
+implementation detail, and it must not grow a visual:
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| A screenshot press starts | None: no spinner, no progress bar, no dimmed grid and no disabled cell — a capture takes tens of milliseconds and the picture must not look interrupted | No motion to reduce | `SnapshotToasts.test.tsx` presses `Take Screenshot` and reads the toast; the unit test proves nothing is announced before an asynchronous port answers (`an async capture port raises its toast when the worker answers`) |
+| The capture answers | The toast appears exactly as it does for a synchronous port: the same card, the same `fast` (180 ms) border/color transition, no entrance animation | Instant color swap, `motion-reduce:transition-none` | The same tests, with both port shapes |
+| The capture fails (permission, no frame, closed session) | The same card in its error kind with the failing path as its detail — never a dialog, never a modal alert | No motion to reduce | `a failed save is an error toast with the detail, never a throw` and `an async capture that rejects is a toast, never a throw` |
+
+Nothing above adds a motion token: the asynchronous answer reuses the toast
+surface and its transition, so the P2.6 motion inventory stays complete.
+
+## Motion inventory — Legacy Settings Import (P2.9)
+
+Written before the dialogs (`src/features/settingsImport/`, issue #24). Both
+surfaces are built from the existing project `src/ui` layer — `Dialog`,
+`Button`, `Text`, `View`, `Scroll` — so radius, typography, spacing, focus rings
+and press feedback come from one place. No new styled control, no raw hex, no
+emoji/glyph icon; the only colour classes are semantic tokens
+(`text-foreground`, `text-muted-foreground`, `text-destructive`, `border-border`,
+`border-input`, `bg-background`, `bg-card`, `bg-popover`).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| First-launch prompt appears (Escape/backdrop dismisses) | The `ui` `Dialog`'s fade (`animation="fade"`); no slide, so nothing moves behind it | The platform's/`motion-reduce` token fade | `LegacyImportDialogs.test.tsx`: prompt opens on the button, `start-fresh` and dismiss both close it |
+| Import pressed on the prompt → summary | No staged animation: the prompt closes and the summary dialog's content is replaced in place (one scrollable body); the counts appear at once, because they are the store's answer, not an animation | Same | The prompt test waits for `legacy-import-summary-settings` and reads the imported patch |
+| Manual dialog open → review → applying → done | Content swap only; while `applying` the primary button is disabled and says "Importing…", so the same control cannot be pressed twice. No spinner (the Rust call is one atomic write) | Same | Manual test presses the review `run`, waits for the summary, asserts the backup line |
+| Skip/unmapped/summary lists | Plain `Scroll` (`max-h-*`) with `gap-1` lines; no expand/collapse animation, so the dialog's height never jumps mid-read | Same | Summary test asserts category lines, unmapped rows, dropped groups, unbound shortcuts and the collision row |
+| Error state (unreadable file, refused write) | The error text replaces the review body; no shake, no flash — the destructive token carries the meaning | Same | Failure test asserts the error id, no summary and nothing applied |
+| Choose-file / Cancel / Done / Close press | `src/ui` `Button` press scale (`motion.pressScale`, `fast` 180 ms) and `focus-visible` ring | Press feedback instant | Picker test presses *Choose*, reviews the chosen path, then *Cancel* |
+| Long source path / key names | Wrapped text in the dialog body (no truncation that would hide which file or key is meant) | Same | The source path and `Ctrl+Hyper+Z` are asserted in the summary text |
+
+Finishing checklist (P2.9 surfaces): radius (`--radius` on the dialog and every
+`ui` button) ✓, typography (`text-sm` body, `text-xs` meta/lists, one
+`font-semibold` heading per list) ✓, spacing (Tailwind scale: `gap-3` body,
+`gap-1` list lines, `p-5` dialog) ✓, alignment (label-left/value-right stat
+rows, lists full width, footer right) ✓, colour (semantic tokens only) ✓,
+hover/pressed/focus-visible (all from `src/ui`; every button has a name and a
+`testID`) ✓, states (review, applying/disabled, done summary, error, offered vs
+not) ✓, motion (this inventory; nothing decorative) ✓, reduced motion
+(`motion-reduce:transition-none` through `src/ui`) ✓. Light/dark screenshots are
+deferred to the cloud `native-cloud` VM under the temporary local headless-only
+rule (see `docs/spike/p2.9-legacy-import-verification.md`); no image is
+fabricated and no native `--target` run happened on this Mac.
+
+## Motion inventory — Now Playing & media keys (P2.7)
+
+Written before the component code (`src/features/mediaSession/MediaSessionToggle.tsx`).
+The feature's only visible surface is one settings row, built from the `ui`
+`Switch` and `Text`; **no new motion token or curve is introduced**, and the
+stage (`MediaSessionPreview.tsx`) adds no motion at all — it exists so the tests
+and a future cloud capture can see the row's states.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| The setting is turned on / off | The `ui` `Switch`'s own thumb transform, `fast` (180 ms) ease-in-out, and its track's `transition-colors`, `fast` ease-out — the component the whole app's switches already use | `motion-reduce:transition-none` on both parts (inherited from `ui/Switch`) | `MediaSessionToggle.test.tsx`: the switch is pressed by label, its accessibility state and the stage's `enabled=` line follow both ways |
+| The session answers a media key (title, elapsed, state) | None on this row: the snapshot's values are set, so a label that changed (a new active cell's title) paints in the frame that reports it | No motion to reduce | `mediaSessionController.test.ts::tick drains the system's commands and applies their effects`; the Rust dictionary writes are `media_session_production` tests |
+| The scrubber's seek ("Scrub" on the stage) | None: the effect is a value, and the shell seeks; a scrubber that eased would lag the pointer | No motion to reduce | `MediaSessionToggle.test.tsx`: `effect=` carries `seekAbsolute` and `status=0`; the conversion is a Rust unit test |
+| The 1 Hz pump's elapsed refresh | None: the dictionary's `elapsedSeconds` is set once per second, which is the system widget's own interpolation source, not a local animation | No motion to reduce | `media_session_production::one_hertz_ticks_advance_elapsed_while_unchanged_inputs_write_nothing` |
+| The refusal (no Now Playing center) | None: the row's description line says where the keys go; the shell shows its Toast | Toast motion belongs to the shell's Toast (not built here) | `mediaSessionController.test.ts::a refused creation leaves a controller with a notice, never an exception` |
+
+Finishing checklist (P2.7 surface): radius (`rounded-full` on the switch's
+track and thumb, inherited) ✓, typography (`text-sm` for the label, `text-xs`
+and `text-muted-foreground` for the description) ✓, spacing (`gap-1` inside the
+row, the caller's padding) ✓, alignment (label beside the switch, description
+under both) ✓, color (semantic tokens only: `text-foreground`,
+`text-muted-foreground`, `bg-input`, `bg-primary`, `bg-background`; no raw
+hex/RGB) ✓, hover / pressed / focus-visible (the `ui` `Switch` carries them;
+role and name come from `accessibilityLabel`, which is also the visible label)
+✓, states (on, off, disabled, refused-with-notice) ✓, motion (this inventory;
+none added) ✓, reduced motion (`motion-reduce:transition-none` inherited) ✓.
+No screenshot is captured on this machine: light/dark images of the row and the
+Control Center widget are cloud-deferred under the owner's headless-only rule
+(see `docs/spike/p2.7-now-playing-verification.md`), and none is invented.
+
+## Motion inventory — Keyboard shortcuts & gestures (P3.3)
+
+Written before the screen code (`src/features/shortcuts/KeymapEditor.tsx`,
+`KeyRecorderDialog.tsx`). The editor is `src/ui` controls and plain `View`s with
+semantic tokens: **no new motion token or curve**, each row naming the existing
+token it uses or saying that the change has no motion by design.
+
+Screen: one dialog (the app's `ui` `Dialog`) titled **Keyboard Shortcuts** —
+search field, category `Select`, the "Only overridden" `Switch`, three tabs
+(All / Shortcuts / Mouse & Gestures), a virtualized `List` of rows (title, its
+bindings as badges, a conflict line, Change / Add / Reset, and for a gesture a
+`Select` of what it can be), the Mouse & Wheel panel (a chord per row with an
+action `Select` and a search field), the two destructive Reset buttons, Export /
+Import, and the notice / error lines. The recorder replaces the dialog while it
+is open (one modal at a time): a dashed capture surface with the live preview
+and hint, the action's current bindings, and Cancel / Bind Escape / Save.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Editor opens / closes | `ui` `Dialog`: `animation="fade"`, content `transition-colors` `fast` (180 ms) ease-out | `motion-reduce:transition-none` on the dialog's own class | `KeymapEditor.test.tsx`: opens, lists rows, closes with Done |
+| Tab chosen | Background and text colour only, `instant` (120 ms) ease-out | `motion-reduce:transition-none` | `KeymapEditor.test.tsx`: the tabs select the rows |
+| Category / only-overridden filter | None: the list's data changes in the same frame, so nothing is animated between item sets | No motion to reduce | `KeymapEditor.test.tsx`: the filters select the rows |
+| Row appears / disappears | None by design: a `List` cell is recycled, so animating an insertion would animate the *cell* rather than the row | Same | `KeymapEditor.test.tsx`: "Only overridden" narrows the list to one row |
+| Binding badge added / removed | None: the badge is plain text in a row that re-renders from data | Same | `KeymapEditor.test.tsx`: recording shows the new badge and Reset enables |
+| Recorder opens | The `ui` `Dialog` fade above; the capture surface's border is a token colour with `fast` (180 ms) on focus | `motion-reduce:transition-none` | `KeymapEditor.test.tsx`: the recorder opens from Change and from Add |
+| Recorded key held / released | None: the preview text is set from the recorder's state, so it changes in the frame the key arrives (an eased preview would lag the finger) | No motion to reduce | `shortcutRecorder.test.ts` (the state machine); `KeymapEditor.test.tsx` (the preview) |
+| Escape arms the escape binding | None: the hint text and the Save button's disabled state change at once | Same | `KeymapEditor.test.tsx`: one Escape disables Save, the second enables it |
+| Conflict panel appears | None: it replaces the recorder in the same commit (a modal closing and a panel appearing are one step) | Same | `KeymapEditor.test.tsx`: the conflict panel shows the three choices |
+| Reset confirmation | The system alert (`ui` `showAlert` → `NSAlert`): the platform's own presentation; the app adds no animation | The platform's | `KeymapEditor.test.tsx`: Reset, Cancel and a dismissal (`null`) |
+| Mouse chord owner changed | None: the row's `Select` closes (the `ui` `Select`'s `base` transition) and the panel's data changes in the same frame | `motion-reduce:transition-none` on the select's popup | `KeymapEditor.test.tsx`: the panel moves a wheel chord and the notice names the new owner |
+| Buttons' hover / press / focus-visible | `ui` `Button`'s existing `duration-fast` ease and `active:scale-*` press | `motion-reduce:transition-none` | Every button is pressed by testID in the headless suite |
+
+Finishing checklist (P3.3 surface): radius (`--radius` on the dialog, rows'
+badges, the capture surface and the pickers; `rounded-full` on the switch's
+track) ✓, typography (`text-sm` for titles and the capture preview, `text-xs` for
+hints, categories, badges, notices and errors) ✓, spacing (Tailwind scale only:
+`gap-3` between the dialog's blocks, `gap-1.5`/`gap-2` inside rows, `p-2`/`p-4`
+on panels) ✓, alignment (title left, bindings left as badges, buttons in one
+trailing row, the recorder's preview centred) ✓, colour (semantic tokens only:
+`bg-background`, `bg-secondary`, `bg-muted`, `bg-popover`, `text-foreground`,
+`text-muted-foreground`, `text-destructive`, `border-input`, `border-border`,
+`bg-primary`/`text-primary-foreground`; **no raw hex and no palette class**;
+conflict and error text use `text-destructive`) ✓, hover / pressed /
+focus-visible (`ui` controls carry them; the capture surface shows
+`focus-visible:border-ring`; every icon-less control is a labelled `Button`, and
+the icon-free rows carry text) ✓, states (unassigned, one binding, several
+bindings, overridden, menu-owned, conflict, recording waiting / candidate /
+escape-armed, no match, import error, write failure) ✓, motion (this inventory;
+none added) ✓, reduced motion (`motion-reduce:transition-none` on every
+transition above; nothing else animates) ✓. Light/dark screenshots of the editor
+are deferred to the cloud CI native VM under the temporary local headless-only
+rule (see `docs/spike/p3.3-shortcuts-verification.md` §5); no image is
+fabricated.
+
+## Language selector and translation credits (P3.4, issue #28)
+
+Two surfaces, both built from the existing `ui` layer and semantic tokens, so
+**no new visual token, radius or curve is introduced**. Written before the
+screen code (`src/features/i18n/LanguageSelector.tsx`,
+`TranslationsCredits.tsx`, `I18nSettingsSection.tsx`).
+
+**Language selector.** A visible label (`text-sm font-medium text-foreground`:
+`tSource("Language")`) above a full-width `ui` `Select` (`h-8`,
+`rounded-(--radius)`, `border-input`, `bg-background`, the `chevron-down` icon
+at 14 pt in `muted-foreground`), inside the Settings section's `gap-4` column
+(`I18nSettingsSection`: selector `flex-1`, credits button `sm`/`outline` to its
+right, `gap-3` between the row and the credits entry). Each option's title is the
+language's own name, an em dash and its English name, then the transparency
+figures — `Deutsch — German · 9% checked, 91% AI translated` — with English in
+the metadata only (the words are source strings the app does not translate yet).
+No flag emoji: a flag is a country, not a language, and the issue forbids it.
+Rows are read by screen readers as the select's options; the select carries
+`accessibilityLabel={tSource("Language")}`.
+
+**Translation credits.** A `ui` `Dialog` (`w-96`, `rounded-(--radius)`,
+`border-border`, `bg-popover`, `p-5`, `shadow-lg`) whose body is a `gap-3` column:
+the licence note (`text-xs text-muted-foreground`), the Crowdin button (`sm`,
+`outline`) beside the project URL as text, the upstream repository URL as text,
+and a `Scroll` of `h-56` holding one `gap-0.5` block per language: native name +
+English name (`text-sm font-medium text-foreground`), the checked/AI share
+(`text-xs text-muted-foreground`), the translator names (`text-xs
+text-muted-foreground`, wrapping). The footer is the dialog's `Done` action
+(`ui` `Button`, `primary`).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Select popup open/close | `ui` `Select`'s own: `popupClass` `transition-[opacity,transform]`, `base` (240 ms) ease-out, scale from `motion.enterScale` (0.97) | `motion-reduce:transition-none` on the popup | `i18nReactive.test.tsx` presses the trigger by label and the option by text |
+| Trigger hover | `transition-colors`, `instant` (120 ms) ease-out, `hover:bg-accent` | `motion-reduce:transition-none` | pressed in the same tests |
+| Credits dialog open/close | `ui` `Dialog`'s `fade` animation | the base dialog's reduced-motion path | `i18nReactive.test.tsx` opens it by testID and waits for its title |
+| Credits button, Crowdin button | `ui` `Button`'s press scale, `fast` (180 ms) with `motion.settle` | `motion-reduce:transition-none` | pressed by label/testID |
+| Language switch itself | **None on the layout**: text changes in place, no cross-fade, no relayout of the dialog (the label component mounts once; five languages shown by the same mount) | No motion to reduce | `i18nReactive.test.tsx` "a language switch re-renders mounted text without remounting it"; `i18nSettings.test.tsx` keeps the dialog open across zh → de → en |
+
+Finishing checklist: radius (`--radius` on the select, the dialog and the
+buttons) ✓; typography (`text-sm` labels and names, `text-xs` metadata) ✓;
+spacing (Tailwind scale only: `gap-1.5`/`gap-3`, `p-4`/`p-5`, `h-56` scroll) ✓;
+alignment (label, control and credits button share the section's row and start
+edge) ✓; color (semantic tokens only: `text-foreground`,
+`text-muted-foreground`, `border-input`, `bg-background`, `bg-popover`; no raw
+hex) ✓; hover / pressed / focus-visible (the `ui` controls carry them; every
+control has a role and a name) ✓; states (system choice, 18 languages + English,
+progress figures, no translators credited) ✓; motion (this inventory) ✓;
+reduced motion ✓. Native (non-English) screenshots in light and dark are
+**deferred to the cloud `native-cloud` workflow** under the owner's
+local-headless-only rule; no image is fabricated.
+
 ## Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25)
 
 The two tiled modes share one surface: the page is the whole area, each video
@@ -543,6 +760,124 @@ read at call time through `nsh`'s `reduceMotion()` (the same accessor
 surface's drag defaults (all seven snaps, overlap `off` in Free Tiles / `on` in
 Mosaic) are the preview's, with the `playlist/tile_snaps` and
 `playlist/tile_overlap` settings owned by the shell integration (ADR 0022 §11).
+
+## Decoding (P2.8, issue #23)
+
+The Decoding section is one small panel: a Mode Select, its one-line
+description, the live decoder row, and a Reload All button with a status line.
+It reuses the layer's controls and tokens exactly (`src/ui` `Select` and
+`Button`, semantic colours only), so the motion is the layer's own; this
+section records what the section does on the reference Mac and what the
+deferred cloud screenshots must show (native captures are deferred to the
+native-cloud workflow; this branch makes none — ADR `0023`).
+
+| element | motion / state | token |
+|---|---|---|
+| Decode Mode Select (`Auto` / `Software`) | trigger recolours on hover; the popup grows from its trigger and leaves faster; the chosen item shows `selected:` | `motion.base` in, `motion.fast` out, `motion.enterScale` |
+| mode description | the line replaces in place when the mode changes; nothing animates | static, `text-muted-foreground` |
+| decoder row (`Decoder: videotoolbox-copy` / `no`) | appears when mpv reports a decoder; the text replaces in place | static, `text-foreground` |
+| notice row (a request that could not be honored) | appears once per episode as one line; never a dialog, never a toast, never a modal | static, `text-muted-foreground` |
+| Reload All button | hover recolours, press takes the button's press scale, disabled dims to 50 % while a reload is in flight | `motion.fast`, `motion.pressScale` |
+| reload status line | `Reloading every cell…` → `Reloaded N cells` / `… N still loading` / `… M failed`; the text replaces in place, no spinner and no layout jump | static, `text-muted-foreground` |
+| hardware row | `Hardware decoding active` / `Software decoding`; replaces in place | static, `text-muted-foreground` |
+
+Semantic tokens only in every file of the feature (`bg-background`,
+`text-foreground`, `text-muted-foreground`, `border-input`, `bg-primary`,
+`text-primary-foreground`, `bg-accent`, `ring`); no hex or palette classes. The
+Select's `accessibilityLabel` is its visible label ("Decode Mode"), the button's
+label is its own text, and both are reachable and operable by keyboard with the
+layer's `focus-visible` ring. Reduced motion collapses the popup transition to
+none, as the layer already does.
+
+Motion inventory for the section: **no** new animation is introduced. Nothing
+pulses, spins or slides; progress is text (DESIGN.md's status rule), and the only
+motion is the shared Select popup and the button's press scale.
+
+Cloud screenshot checklist (deferred): the section in light and dark with
+`decode_mode = auto` and a decoder row showing `videotoolbox-copy`, then with
+`decode_mode = software` and the row showing `no`, and one frame with the
+reload status line mid-reload (`… still loading`). Copy-back flicker during a
+divider drag is a deferred visual check.
+
+## Release packaging icon (P3.7, issue #31)
+
+The app icon is an original NativePlayer mark, not GridPlayer's logo: a
+full-bleed `#1e293b` square (slate-800) holds an inset `#233046` rounded panel
+(radius 184 at 1024 px), a 2×2 video grid of `#334155` tiles (radius 64, gap
+48) and a mint `#5eead4` play triangle on the first tile with a rounded join.
+The fourth tile carries three `#94a3b8` progress bars. The palette is the same
+slate/mint family the shell uses, applied as fixed icon artwork rather than as
+theme tokens, because a Finder/Dock icon is rendered outside the app's theme
+context and must look identical in light and dark.
+
+Source art is `packaging/icon.svg` (1024×1024 viewBox, pure geometry, no text,
+no gradients, no external assets). `packaging/icon.png` is the 1024×1024 PNG
+rendered from it and referenced by `nsh.json` `"icon"`; NSH converts it into
+`Contents/Resources/AppIcon.icns`, and `scripts/package_macos.sh` regenerates
+the `.icns` with an `sips` iconset + `iconutil` if a bundle ever lacks it. The
+icon has no motion and no appearance variants: reduced motion, light/dark and
+accent-color settings do not change it.
+
+Checks run locally: PNG is exactly 1024×1024 with an opaque full-bleed
+background (no white corners from rasterisation), the generated `.icns` is a
+valid `Mac OS X icon`, the packaged bundle's `CFBundleIconFile` names an
+`.icns` that exists, and the DMG-installed copy keeps it. Dock/Dock-magnification
+rendering and the Finder Get Info preview are **N** (native-cloud only) because
+this policy does not launch apps or show windows.
+
+## Update check (P3.8, issue #32)
+
+The update UI has three surfaces, all built from the existing `src/ui` layer
+and the semantic theme tokens (no raw colors, no native alert):
+
+- **The settings section** (`UpdateSettingsSection`): a `Switch` labelled
+  "Check for updates automatically", an interval `Select` (Daily / Weekly /
+  Monthly), a `Current version: X.Y.Z` line in `text-xs
+text-muted-foreground`, and a `Check for Updates…` outline `Button` that is
+disabled and reads "Checking..." while a check runs. Layout: `gap-3 p-4`, the
+same rhythm as the Decoding section; the label column is `w-28` so the select
+aligns with the other settings rows.
+- **The automatic notice** (`UpdateAvailableBanner`): a `role="status"` row in
+  `bg-card` with `border-border`, `shadow-sm`, `px-3 py-2` and `gap-3`; text
+  `"NativePlayer <version> is available"` in `text-sm text-foreground`, then
+  three small buttons (primary "View Update", ghost "Skip This Version", ghost
+  "Dismiss"). It is deliberately **not** a dialog: an automatic check never
+  covers the videos, never steals focus and never blocks playback.
+- **The details dialog** (`UpdateNoticeDialog`): the shared `Dialog` (fade,
+  `bg-popover`, `border-border`, `rounded-(--radius)`, `shadow-lg`), title in
+  `text-base font-semibold text-popover-foreground`, body lines in `text-sm`
+  and `text-xs text-muted-foreground`, and the three actions in one row:
+  ghost "Later", outline "Skip This Version", primary "Open Download Page"
+  (Cancel first, primary last, as the dialog rules ask). The notes excerpt is
+  plain text (no markdown renderer): the release page has the formatted notes.
+
+**Motion inventory:** no new animation is introduced. The banner appears and
+disappears instantly (a notice must not slide into the video area), the dialog
+uses the shared `Dialog` fade (`motion.fast`), the `Select` popup and the
+button press scale are the existing shared motions, and every transition is
+disabled under reduced motion by the shared controls. Nothing pulses, spins or
+auto-dismisses.
+
+**Accessibility and keyboard:** the switch has an `accessibilityLabel`
+("Check for updates automatically"), the interval select one ("Check
+interval"), the banner is announced as a status region, and all buttons carry
+their visible labels (no icon-only control here). Tab order follows the DOM
+order of the section, and the dialog's buttons are reachable and operable by
+keyboard with the layer's `focus-visible` ring; Escape and the backdrop close
+it through the shared `Dialog`.
+
+**Copy:** "Check for Updates…" uses the U+2026 ellipsis; failures are one
+polite line plus a sanitized reason (≤ 300 characters, single line); the
+"Skip This Version" wording matches upstream GridPlayer.
+
+**Verification (headless):** `src/features/updates/Updates.test.tsx` asserts the
+section's texts, the non-modal banner (dialog closed), the dialog's notes and
+buttons, the skip/later/open routing, the silent automatic failure and the
+stale-response guard; `updateController.test.ts` covers the timer, due and
+settings rules; `fetcher.test.ts` covers the 15 s abort. Native light/dark
+screenshots of the section, banner and dialog, and the dialog over playing
+videos, are **N** (native-cloud only) under the owner's headless-only policy;
+their checklist is deferred with the release dry run, not fabricated here.
 
 ## Grid templates and structure editing (P3.2, issue #26)
 

@@ -59,6 +59,11 @@ pub mod overlay;
 /// seek/rate/volume steps — pure Rust, behind the `ActionCommands` nshm.
 pub mod actions;
 
+/// Video snapshots (P2.6, issue #21): a cell's clean frame from
+/// `screenshot-raw`, encoded to PNG/JPEG and saved atomically, plus the
+/// pasteboard and Finder intents — behind the `Snapshot` nshm.
+pub mod snapshot;
+
 /// Settings (P1.9, issue #15): the persisted app settings with atomic writes
 /// and corrupt-file recovery, the three-tier default precedence
 /// (`_PlaylistSettings` semantics), the recent lists and the `.gpls` document
@@ -95,10 +100,34 @@ pub mod sync;
 /// manager, the menus and the bar's ticks.
 pub mod bookmarks;
 
+/// The legacy GridPlayer settings import (P2.9, issue #24): Qt `QSettings`
+/// INI and plist reading, upstream's legacy-key migrations, the validated
+/// mapping onto this build's settings schema, the one-time first-launch offer
+/// and the manual import's backup — pure Rust behind the `LegacyImport` nshm.
+pub mod settings_import;
+
+/// Now Playing and media keys (P2.7, issue #22): upstream's `MediaState` and
+/// `NowPlayingSession`, the `MPNowPlayingInfoCenter` / `MPRemoteCommandCenter`
+/// adapter, and the `MediaSession` nshm TSX drives — pure Rust core, every
+/// system call behind a host seam the tests replace.
+pub mod media_session;
+
 /// Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): upstream's
 /// `free_tiles.py`, `arrange.py` and the Mosaic arranger as pure Rust, the
 /// `.gpls` `GridState` conversion both ways, and the `FreeTilesEngine` nshm.
 pub mod freetiles;
+
+/// Hardware decoding on the software renderer (P2.8, issue #23): the decoder /
+/// deinterlace coupling from upstream, the `decode_mode` setting, the fallback
+/// monitors, Reload All's state preservation and the `Decoding` nshm.
+pub mod hwdec;
+
+/// Update checks and the release channel (P3.8, issue #32): the SemVer and
+/// `latest.json` rules, upstream GridPlayer's version/due helpers replayed by
+/// the golden oracle, the pure automatic/manual transitions and the `Updates`
+/// nshm. The network fetch and opening the release page are TSX ports, so the
+/// module is pure and testable headless.
+pub mod updates;
 
 /// Grid templates and grid structure editing (P3.2, issue #26): upstream's six
 /// built-in `GridTemplate` presets, the user's own templates in the global
@@ -142,6 +171,7 @@ fn native(registry: &mut Registry) {
     // directory, atomic `settings.json` writes, recent lists, keymap
     // overrides — and `PlaylistSettings` — opening/saving a `.gpls` with its
     // playlist overrides and the three-tier resolution.
+    registry.module::<snapshot::Snapshot>();
     registry.module::<settings::SettingsStore>();
     registry.module::<settings::PlaylistSettings>();
     // The Parameters inspector's Audio & Subtitles tabs (P2.2, issue #17):
@@ -165,10 +195,29 @@ fn native(registry: &mut Registry) {
     // `Bookmarks` — one handle per data directory, the playlist registry, the
     // confirmation query, and a session's chapters.
     registry.module::<bookmarks::Bookmarks>();
+    // The legacy GridPlayer settings import (P2.9, issue #24):
+    // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
+    // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
+    registry.module::<settings_import::bridge::LegacyImport>();
+    // Now Playing and media keys (P2.7, issue #22): `MediaSession` — a handle
+    // per session, the in-memory host for tests, and `createNative` for the
+    // real macOS Now Playing center (`poll` drains the keys it forwards).
+    registry.module::<media_session::MediaSession>();
     // Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): `FreeTilesEngine` —
     // the six modes' layouts, tile drags with their guides, the arrange loop
     // and the `.gpls` grid state.
     registry.module::<freetiles::bridge::FreeTilesEngine>();
+    // Hardware decoding (P2.8, issue #23): `Decoding` — the `decode_mode`
+    // policy, `hwdec-current` classification, the 4K copy-back budget, the
+    // Reload All plan and the recovery order. Pure and stateless: the mode is
+    // persisted through `SettingsStore`, whose schema owns the key.
+    registry.module::<hwdec::Decoding>();
+    // Update checks and the release channel (P3.8, issue #32): `Updates` —
+    // the SemVer/tag rules, `latest.json` validation, the due gate, the
+    // automatic and manual outcomes and the offer click model. Pure and
+    // stateless: settings go through `SettingsStore`, the fetch and the
+    // browser open are TSX ports.
+    registry.module::<updates::Updates>();
     // Grid templates and structure editing (P3.2, issue #26): `GridTemplates`
     // — the six built-in presets, the user's own templates, and the
     // merge/split/move/resize commands, as JSON in and JSON out (one request

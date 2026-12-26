@@ -339,6 +339,16 @@ impl MpvBackend for RealMpvBackend {
         }
     }
 
+    /// The live handle behind this session, for a snapshot capture
+    /// (P2.6, issue #21). Cloning the `Arc` keeps the core alive: the
+    /// teardown's `terminate_destroy` consumes the handle
+    /// (`ffi/handle.rs:476`), so it cannot run while a capture holds a
+    /// clone, and it is called with the session's command lock held after its
+    /// `is_closing` check (`ffi/handle.rs:41-48`, SPEC §7.3.1).
+    fn capture_handle(&self) -> Option<Arc<MpvHandle>> {
+        self.handle()
+    }
+
     fn set_event_sink(&self, sink: EventSink) {
         *self
             .state

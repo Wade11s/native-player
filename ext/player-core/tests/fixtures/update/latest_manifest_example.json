@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "tag": "v0.2.0",
+  "notes_url": "https://github.com/Wade11s/native-player/releases/tag/v0.2.0",
+  "macos_arm64": {
+    "url": "https://github.com/Wade11s/native-player/releases/download/v0.2.0/NativePlayer-0.2.0-arm64.dmg",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "notes": "Initial NativePlayer release."
+}
