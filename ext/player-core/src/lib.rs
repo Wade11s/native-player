@@ -89,6 +89,12 @@ pub mod view_playback;
 /// proved against the committed upstream oracle.
 pub mod sync;
 
+/// Bookmarks, chapters and seek-bar marks (P2.5, issue #20): upstream's
+/// bookmark rules and playlist scoping, the global per-file `bookmarks.json`
+/// library, mpv's `chapter-list`, and the `Bookmarks` nshm behind the
+/// manager, the menus and the bar's ticks.
+pub mod bookmarks;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -143,6 +149,10 @@ fn native(registry: &mut Registry) {
     // per handle, its cells, the viewer's actions as planned session commands,
     // and the offset helpers.
     registry.module::<sync::Sync>();
+    // Bookmarks, chapters and the seek bar's marks (P2.5, issue #20):
+    // `Bookmarks` — one handle per data directory, the playlist registry, the
+    // confirmation query, and a session's chapters.
+    registry.module::<bookmarks::Bookmarks>();
 }
 
 /// The crate's version, as the shell shows it.

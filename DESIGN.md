@@ -441,3 +441,50 @@ under the temporary local headless-only rule (`AGENTS.md` §4, owner policy); no
 image or measurement is fabricated locally. The deferral and the checklist items
 it covers are recorded in `docs/spike/p2.4-sync-verification.md` and
 `tests/scenarios/sync.md`.
+
+## Bookmarks manager, name dialog and seek-bar marks (P2.5)
+
+Written before the screen code (`src/features/bookmarks/BookmarksDialog.tsx`,
+`BookmarkNameDialog.tsx`, `SeekBarMarks.tsx`). Everything is built from
+`src/ui` (`Dialog`, `Field`, `Button`, `Switch`, `Select`, `Slider`) or a plain
+`View`/`Text` with semantic tokens, so **no new token, curve or motion token is
+introduced**; each row names the existing one it uses, or says that the change
+has no motion by design.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Manager opens (`Manage Bookmarks…`) | `ui` `Dialog`'s own: `animation="fade"`, its backdrop is `bg-transparent` on desktop (the border and shadow set it apart) | The base dialog honours the system setting | `BookmarksDialog.test.tsx`: the manager opens and lists its rows |
+| Manager closes (Done / Escape / backdrop) | Same `fade`, reversed | Same | `BookmarksDialog.test.tsx`: Done closes it |
+| Rename opens the name dialog | No motion on the second dialog: it appears in the frame that mounts it (`If when={renaming() !== null}`), which is what keeps its field starting from the bookmark's own name | No motion to reduce | `BookmarksDialog.test.tsx`: the field is prefilled and Save writes it |
+| Search filters the list | None: the virtualized `List` is handed a new array and lays the visible rows out in the same frame. Rows are recycled by `fileKey:timeMs`, so a filtered-out row takes none of its neighbour's state | No motion to reduce | `BookmarksDialog.test.tsx`: a search that matches nothing shows no row |
+| Sort changes the order (`Select`) | The `ui` `Select` popup's own `base`-ms enter/exit (scale + opacity); the rows themselves re-order with no animation, so nothing slides under the pointer | The popup carries `motion-reduce:transition-none` | `bookmarkMenus.test.ts` / controller tests prove the orders; the popup is the `ui` control's own |
+| Delete removes a row; Undo restores it | None on the list: the row is gone and back in the frame that changes the data. The `Undo` button appears in the dialog's footer, so the offer never covers a row | No motion to reduce | `BookmarksDialog.test.tsx`: delete removes it and Undo restores the exact bookmark |
+| Sharing is toggled (`Switch`) | The `ui` `Switch`'s thumb transform, `fast` (180 ms) ease-in-out | `motion-reduce:transition-none` | `BookmarksDialog.test.tsx`: Cancel leaves it shared, confirm stops it |
+| The share question appears | The `ui` `Dialog`'s `fade`, the same as the manager's | Same | `BookmarksDialog.test.tsx`: the question's own buttons are pressed |
+| A mark appears on the bar (a bookmark added) | None: the tick is a percentage-positioned `View` laid out with the frame the state changes in. A tick that eased in would read as moving the place it marks | No motion to reduce | `SeekBarMarks.test.tsx`: adding a bookmark adds its tick |
+| The loop's band changes | None: `left`/`width` percentages are set, not animated. The band is a range, and a sliding band during a loop reset would suggest a stretch that is not there | No motion to reduce | `SeekBarMarks.test.tsx`: the band is laid out at 0–80 % of a 100 s file |
+| The progress line follows the playhead | None: the width is the reported position, set each report (≤ 5 Hz). A transition would lag playback, the defect this feature avoids | Same | `SeekBarMarks.test.tsx`: the line is 5 % wide at 5 s |
+| Dragging the seek bar through the marks | None added: the layer is `pointerEvents: "none"`, so the `ui` `Slider` underneath drags 1:1 as it always does | Same | `SeekBarMarks.test.tsx`: a drag through the band and ticks changes the value |
+| Hover / focus-visible on the dialog's controls | `ui` `Button`'s `transition-colors`, `fast` (180 ms) ease-out, and its focus ring; `Field`'s border on focus-visible | `motion-reduce:transition-none` | Every control is pressed by testID or label in the headless suite |
+
+Finishing checklist (P2.5 surfaces): radius (`rounded-(--radius)` on the dialog's
+rows, the ticks and the band; `rounded-full` on a mark; the `ui` controls' own)
+✓; typography (`text-base`/`text-sm` for the dialog and rows, `text-xs` for
+times and file names, `font-medium` on labels) ✓; spacing (Tailwind scale only:
+`gap-1`/`gap-2`/`gap-3`, `p-3`/`p-4`/`p-5`) ✓; alignment (time, colour, name,
+file and the three actions in one row; the times right-aligned by a fixed width
+so a column of them lines up) ✓; color (semantic tokens only: `bg-background`,
+`bg-popover`, `bg-border`, `bg-primary/25`, `bg-muted-foreground/70`,
+`text-foreground`, `text-muted-foreground`, `text-destructive`; a bookmark's own
+`#rrggbb` is **data** the viewer chose and is applied through `style`, never as a
+class or a token) ✓; hover / pressed / focus-visible (the `ui` controls carry
+them; every icon-only or unlabelled control has `accessibilityLabel`) ✓; states
+(empty list, any number of rows, a corrupt library's warning, a shared or
+per-cell scope, a pending question, Undo offered and taken, a file open and a
+file closed) ✓; motion (this inventory; nothing added) ✓; reduced motion
+(`motion-reduce:` on the controls that move; nothing here animates by design) ✓.
+Light/dark screenshots of the manager and of a cell's bar with marks need a real
+macOS host window and are deferred to the cloud CI native VM under the
+temporary local headless-only rule; no image is fabricated
+(`docs/spike/p2.5-bookmarks-chapters-verification.md` records exactly what
+remains).
