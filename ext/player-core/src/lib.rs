@@ -83,6 +83,12 @@ pub mod looping;
 /// Rust behind the `ViewPlaybackParams` nshm.
 pub mod view_playback;
 
+/// Multi-video synchronization (P2.4, issue #19): the offset/hold machine,
+/// upstream's seek-sync rules across cells, the one `SyncCoordinator` with its
+/// broadcast-token anti-feedback guard, and the `Sync` nshm module — pure Rust,
+/// proved against the committed upstream oracle.
+pub mod sync;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -133,6 +139,10 @@ fn native(registry: &mut Registry) {
     // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
     // playback/loop calls, the crop ratio math and the copy groups.
     registry.module::<view_playback::ViewPlaybackParams>();
+    // Multi-video synchronization (P2.4, issue #19): `Sync` — one coordinator
+    // per handle, its cells, the viewer's actions as planned session commands,
+    // and the offset helpers.
+    registry.module::<sync::Sync>();
 }
 
 /// The crate's version, as the shell shows it.
