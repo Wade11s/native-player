@@ -594,6 +594,21 @@ impl PlayerSession {
         slot.unwrap_or(Ok("[]".to_owned()))
     }
 
+    /// The current `chapter-list` as JSON, read under the same lock (issue
+    /// #20): the chapters feature reads it on file load and on a poll tick, so
+    /// the engine never has to observe a property for it.
+    ///
+    /// `None` where the backend cannot read the property at all; an empty
+    /// array for a file without chapters.
+    pub fn chapter_list_json(&self) -> Result<Option<String>, SessionError> {
+        let mut slot: Option<Result<Option<String>, SessionError>> = None;
+        self.command(|_core, backend| {
+            slot = Some(backend.chapter_list_json().map_err(SessionError::Backend));
+            Ok(false)
+        })?;
+        slot.unwrap_or(Ok(None))
+    }
+
     /// Read one mpv property as a string, under the lock (`track-list` is
     /// available as JSON above; this is for capability probes such as an
     /// option's metadata).
