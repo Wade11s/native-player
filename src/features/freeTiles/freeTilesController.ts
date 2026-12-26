@@ -19,8 +19,15 @@
 //   so a UI that had to fall back could say so;
 // - **tile animation** honours the `tile_animate` setting *and* the system's
 //   reduced-motion preference, through `shouldAnimateTiles`.
+//
+// The drag's snap set and overlap are the preview surface's fixed defaults
+// (every snap on; overlap `off` in Free Tiles and `on` in Mosaic). The shell
+// integration owns the real `playlist/tile_snaps` and `playlist/tile_overlap`
+// settings, including `TileOverlap.PUSH` (`is_pushing`) for Free Tiles; see
+// ADR 0022's shell-integration checklist before wiring this surface into the
+// app window.
 
-import { signal, type Accessor } from "nsh";
+import { reduceMotion as nshReduceMotion, signal, type Accessor } from "nsh";
 
 import type { GridMode, TileOverlap, TileSnap } from "./gridModes";
 import { GRID_MODES } from "./gridModes";
@@ -56,7 +63,8 @@ export interface FreeTilesControllerOptions {
   /** `tile_animate` from the settings. */
   tileAnimate?: boolean;
   /** The system's reduced-motion preference; defaults to reading `nsh`'s
-   * `reduceMotion` accessor at call time. */
+   * `reduceMotion` accessor **at call time** (see `animates`), so the
+   * preference is honoured as the system changes it, not once at startup. */
   reduceMotion?: () => boolean;
 }
 
@@ -96,11 +104,13 @@ export interface FreeTilesController {
   undo(): void;
   /** A tile put at a rect (the shell may place one from a saved layout). */
   setRect(id: string, rect: Rect): void;
-  /** A Fit Shapes cell, a step bigger or smaller. */
-  stepCellSize(id: string, delta: number): void;
-  /** The `.gpls` grid state to save. */
+  /** A Fit Shapes cell, a step bigger (`1`) or smaller (`-1`). An unavailable
+   * step changes nothing, exactly as upstream's disabled command does. */
+  stepCellSize(id: string, way: 1 | -1): void;
+  /** Whether that step is available at all (the button's enabled state). */
+  canStepCellSize(id: string, way: 1 | -1): boolean;
+  /** The layout's `.gpls` grid state to save. */
   gridState(): GridStateJson;
-
   /** A drag of a tile's handle, from the pointer's position at the press. */
   beginDrag(id: string, handle: string, x: number, y: number): void;
   /** The pointer is here now (absolute, from the press). */
@@ -123,8 +133,9 @@ export interface FreeTilesController {
 export function createFreeTilesController(
   options: FreeTilesControllerOptions,
 ): FreeTilesController {
-  const reduceMotion =
-    options.reduceMotion ?? (() => false);
+  // The system's preference, read every time `animates` is asked. Aliased so
+  // the local accessor never shadows — and never reads — itself.
+  const readReduceMotion = options.reduceMotion ?? (() => nshReduceMotion());
   const width = options.width ?? 1280;
   const height = options.height ?? 720;
   const ids = (options.videos ?? []).map((video) => video.id);
@@ -231,8 +242,12 @@ export function createFreeTilesController(
       apply({ type: "setRect", id, rect });
     },
 
-    stepCellSize(id: string, delta: number): void {
-      apply({ type: "stepCellSize", id, delta });
+    stepCellSize(id: string, way: 1 | -1): void {
+      apply({ type: "stepCellSize", id, way });
+    },
+
+    canStepCellSize(id: string, way: 1 | -1): boolean {
+      return options.port.sizeSteppable(handle, id, way);
     },
 
     gridState(): GridStateJson {
@@ -240,6 +255,9 @@ export function createFreeTilesController(
     },
 
     beginDrag(id: string, handleName: string, x: number, y: number): void {
+      // The preview surface's fixed defaults: every snap, and the mode's own
+      // overlap. The shell reads `playlist/tile_snaps` and
+      // `playlist/tile_overlap` instead (ADR 0022: shell integration).
       const snaps: TileSnap[] = [
         "tile_edges",
         "tile_middles",
@@ -285,7 +303,7 @@ export function createFreeTilesController(
     },
 
     animates(): boolean {
-      return shouldAnimateTiles(tileAnimate, reduceMotion());
+      return shouldAnimateTiles(tileAnimate, readReduceMotion());
     },
 
     dispose(): void {

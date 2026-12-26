@@ -20,10 +20,12 @@
 // reduced-motion preference), and lands instantly otherwise.
 
 import {
+  effect,
   LayoutAnimation,
   signal,
   Text,
   token,
+  untracked,
   View,
   type PressEvent,
   type ViewStyle,
@@ -124,6 +126,19 @@ export function FreeTilesLayer(props: FreeTilesLayerProps) {
   // this instance's.
   const dragging = signal<string | null>(null);
   const draggingHandle = signal<string>("MOVE");
+
+  // A mode switch cancels the drag under way (the engine does the same), so
+  // this surface's own `dragging` signal must never stay pointing at a drag
+  // the new mode no longer has: a stale id would swallow the next press.
+  effect(() => {
+    controller.mode();
+    const isDraggingNow = controller.isDragging();
+    if (!isDraggingNow) {
+      untracked(() => {
+        if (dragging() !== null) dragging.set(null);
+      });
+    }
+  });
 
   const animateIntoPlace = (): void => {
     if (!controller.animates()) return;

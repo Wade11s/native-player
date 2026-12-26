@@ -16,6 +16,7 @@ import {
   GRID_MODES,
   gridModeItems,
   gridModeLabel,
+  isGridMode,
   isTiledMode,
   TILE_OVERLAP_LABELS,
   TILE_SNAP_LABELS,
@@ -113,6 +114,16 @@ test("the select's items are the same six, with the same labels", () => {
   expect(items.length).toBe(6);
   expect(items.map((item) => item.value)).toEqual([...GRID_MODES]);
   expect(items.map((item) => item.title)).toEqual(GRID_MODES.map(gridModeLabel));
+});
+
+test("the mode guard accepts exactly the six modes", () => {
+  for (const mode of GRID_MODES) expect(isGridMode(mode)).toBe(true);
+  expect(isGridMode("bogus")).toBe(false);
+  expect(isGridMode("Auto (Rows First)")).toBe(false);
+  expect(isGridMode(null)).toBe(false);
+  expect(isGridMode(undefined)).toBe(false);
+  expect(isGridMode(123)).toBe(false);
+  expect(isGridMode({ mode: "free" })).toBe(false);
 });
 
 test("every mode computes a real layout: no fallback, no notice", () => {

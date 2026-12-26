@@ -47,6 +47,15 @@ export function gridModeLabel(mode: GridMode): string {
   return GRID_MODE_LABELS[mode];
 }
 
+/**
+ * Whether a value is one of the six modes: the guard a `Select` payload goes
+ * through, so an unknown string can never be cast into `GridMode` and reach
+ * the engine.
+ */
+export function isGridMode(value: unknown): value is GridMode {
+  return typeof value === "string" && (GRID_MODES as readonly string[]).includes(value);
+}
+
 /** What the Snap To list is called (upstream `tile_snaps()`). */
 export const TILE_SNAP_LABELS = {
   tile_edges: "Tile edges",

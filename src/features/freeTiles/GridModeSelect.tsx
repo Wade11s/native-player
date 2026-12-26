@@ -8,7 +8,7 @@
 import { Text, View } from "nsh";
 
 import { Select } from "../../ui/Select";
-import { gridModeItems, type GridMode } from "./gridModes";
+import { gridModeItems, isGridMode, type GridMode } from "./gridModes";
 
 /** What `GridModeSelect` takes. */
 export interface GridModeSelectProps {
@@ -36,8 +36,9 @@ export function GridModeSelect(props: GridModeSelectProps) {
         value={props.value}
         disabled={props.disabled}
         onChange={(event) => {
-          if (event.value === null) return;
-          props.onSelect(event.value as GridMode);
+          // A guard, not a cast: an unknown value leaves the mode as it is.
+          if (!isGridMode(event.value)) return;
+          props.onSelect(event.value);
         }}
       />
     </View>

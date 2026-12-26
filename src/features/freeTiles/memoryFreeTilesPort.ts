@@ -28,6 +28,10 @@ import type {
   Rect,
 } from "./types";
 
+/** How many steps bigger or smaller a Fit Shapes video may be made each way
+ * (upstream `MAX_SIZE_STEPS`). */
+export const MAX_SIZE_STEPS = 8;
+
 /** How near an edge must be to snap to it, in page pixels (upstream
  * `SNAP_REACH`). */
 export const SNAP_REACH = 8;
@@ -229,7 +233,13 @@ export function createMemoryFreeTilesPort(): FreeTilesPort {
       box: [...box],
       page: [width, height],
     })),
-    sizes: { ...layout.sizes },
+    // Upstream writes `sizes=self._flow.sized()` (grid.py:443): the nonzero
+    // steps of videos the layout holds, exactly as the Rust engine does.
+    sizes: Object.fromEntries(
+      Object.entries(layout.sizes).filter(
+        ([id, size]) => size !== 0 && layout.tiles.some(([tile]) => tile === id),
+      ),
+    ),
   });
 
   /** The layout as Undo remembers it: everything a change may touch. */
@@ -240,7 +250,8 @@ export function createMemoryFreeTilesPort(): FreeTilesPort {
       homes: layout.homes.map(([id, home]) => [id, [home[0], home[1], home[2]]]),
       sizes: { ...layout.sizes },
     });
-    if (layout.undo.length > 64) layout.undo.shift();
+    // Upstream `UNDO_LIMIT` is 50 (grid.py:71).
+    if (layout.undo.length > 50) layout.undo.shift();
   };
 
   /** Put a remembered layout back. */
@@ -249,6 +260,26 @@ export function createMemoryFreeTilesPort(): FreeTilesPort {
     layout.locked = [...snapshot.locked];
     layout.homes = snapshot.homes.map(([id, home]) => [id, [home[0], home[1], home[2]]]);
     layout.sizes = { ...snapshot.sizes };
+  };
+
+  /** A drag put back where it started, if one was under way. */
+  const cancelDragUnderWay = (layout: Layout): void => {
+    if (layout.dragBefore !== null) layout.tiles = layout.dragBefore;
+    layout.drag = null;
+    layout.dragBefore = null;
+    layout.dragRect = null;
+    layout.guides = [];
+    layout.pushed = [];
+  };
+
+  /** Whether a Fit Shapes step would change a video's tile: this port models
+   * the availability rule, not the geometry — the real search is the Rust
+   * engine's, proved against the golden oracle. */
+  const steppable = (layout: Layout, id: string, way: 1 | -1): boolean => {
+    if (layout.mode !== "auto_shapes") return false;
+    if (!layout.tiles.some(([tile]) => tile === id)) return false;
+    const next = (layout.sizes[id] ?? 0) + way;
+    return Math.abs(next) <= MAX_SIZE_STEPS;
   };
 
   const withHandle = (handle: string): Layout => {
@@ -337,6 +368,9 @@ export function createMemoryFreeTilesPort(): FreeTilesPort {
           break;
         }
         case "setMode": {
+          // The mode switch cancels a drag under way: its drop must never
+          // land on the new mode's page (as the Rust engine does).
+          cancelDragUnderWay(layout);
           layout.mode = action.mode;
           break;
         }
@@ -440,12 +474,7 @@ export function createMemoryFreeTilesPort(): FreeTilesPort {
           break;
         }
         case "cancelDrag": {
-          if (layout.dragBefore !== null) layout.tiles = layout.dragBefore;
-          layout.drag = null;
-          layout.dragBefore = null;
-          layout.dragRect = null;
-          layout.guides = [];
-          layout.pushed = [];
+          cancelDragUnderWay(layout);
           break;
         }
         case "undo": {
@@ -455,7 +484,9 @@ export function createMemoryFreeTilesPort(): FreeTilesPort {
           break;
         }
         case "stepCellSize": {
-          const size = (layout.sizes[action.id] ?? 0) + action.delta;
+          if (!steppable(layout, action.id, action.way)) break;
+          remember(layout);
+          const size = (layout.sizes[action.id] ?? 0) + action.way;
           if (size === 0) delete layout.sizes[action.id];
           else layout.sizes[action.id] = size;
           break;
@@ -477,6 +508,10 @@ export function createMemoryFreeTilesPort(): FreeTilesPort {
 
     stateJson(handle: string): GridStateJson {
       return stateOf(withHandle(handle));
+    },
+
+    sizeSteppable(handle: string, id: string, way: 1 | -1): boolean {
+      return steppable(withHandle(handle), id, way);
     },
 
     destroy(handle: string): boolean {

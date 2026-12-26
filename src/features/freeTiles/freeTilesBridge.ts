@@ -53,6 +53,11 @@ export function createBridgeFreeTilesPort(): FreeTilesPort {
     stateJson(handle: string): GridStateJson {
       return unwrap<GridStateJson>(FreeTilesEngine.stateJson(handle));
     },
+    sizeSteppable(handle: string, id: string, way: 1 | -1): boolean {
+      return unwrap<boolean>(
+        FreeTilesEngine.shapesSizeSteppable(handle, JSON.stringify({ id, way })),
+      );
+    },
     destroy(handle: string): boolean {
       return FreeTilesEngine.destroy(handle);
     },

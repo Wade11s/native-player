@@ -7,6 +7,7 @@ export {
   GRID_MODES,
   gridModeItems,
   gridModeLabel,
+  isGridMode,
   isTiledMode,
   TILE_OVERLAP_LABELS,
   TILE_SNAP_LABELS,
@@ -27,7 +28,7 @@ export {
   handleAt,
   mosaicDragTiles,
 } from "./freeTilesBridge";
-export { createMemoryFreeTilesPort, MIN_CELL, SNAP_REACH } from "./memoryFreeTilesPort";
+export { createMemoryFreeTilesPort, MAX_SIZE_STEPS, MIN_CELL, SNAP_REACH } from "./memoryFreeTilesPort";
 export {
   FreeTilesLayer,
   HANDLE_SIZE,

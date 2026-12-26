@@ -133,7 +133,7 @@ export type FreeTilesAction =
   | { type: "endDrag" }
   | { type: "cancelDrag" }
   | { type: "undo" }
-  | { type: "stepCellSize"; id: string; delta: number }
+  | { type: "stepCellSize"; id: string; way: 1 | -1 }
   | { type: "loadGridState"; state: GridStateJson };
 
 /** The engine, as the feature sees it. One implementation talks to Rust, one
@@ -147,6 +147,10 @@ export interface FreeTilesPort {
   apply(handle: string, action: FreeTilesAction): FreeTilesSnapshot;
   /** The `.gpls` grid state to save. */
   stateJson(handle: string): GridStateJson;
+  /** Whether a Fit Shapes step would change a video's tile: a query that
+   * changes nothing (upstream `is_grid_cell_steppable`), for a step button's
+   * enabled state. */
+  sizeSteppable(handle: string, id: string, way: 1 | -1): boolean;
   destroy(handle: string): boolean;
   /** How many drag sessions are open, across every layout (the leak test). */
   activeDragCount(): number;

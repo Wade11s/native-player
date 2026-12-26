@@ -15,6 +15,7 @@
 // - a drag session never leaks: the layout's `activeDragCount` is back to its
 //   baseline once every drag ended or was cancelled.
 import { expect, test } from "nsh/test";
+import { reduceMotion } from "nsh";
 
 import {
   createFreeTilesController,
@@ -90,6 +91,43 @@ test("the animation predicate honours the setting and reduced motion", () => {
   expect(reduced.controller.animates()).toBe(false);
   const off = controller({ reduceMotion: false, tileAnimate: false });
   expect(off.controller.animates()).toBe(false);
+});
+
+test("the animation default reads the system's reduceMotion at call time", () => {
+  // No `reduceMotion` option: the controller reads `nsh`'s accessor itself,
+  // every time it is asked (not once at construction).
+  const port = createMemoryFreeTilesPort();
+  const grid = createFreeTilesController({
+    port,
+    mode: "free",
+    videos: VIDEOS,
+    width: 800,
+    height: 450,
+    tileAnimate: true,
+  });
+  const system = reduceMotion();
+  expect(typeof system).toBe("boolean");
+  expect(grid.animates()).toBe(shouldAnimateTiles(true, system));
+  // Asked again it still agrees with the live accessor, not a cached answer.
+  expect(grid.animates()).toBe(shouldAnimateTiles(true, reduceMotion()));
+  grid.dispose();
+
+  // An injected accessor is still read at call time: a value that changes
+  // between calls is followed, which a value cached at construction could not
+  // be.
+  let reduced = false;
+  const live = createFreeTilesController({
+    port: createMemoryFreeTilesPort(),
+    mode: "free",
+    videos: VIDEOS,
+    width: 800,
+    height: 450,
+    reduceMotion: () => reduced,
+  });
+  expect(live.animates()).toBe(true);
+  reduced = true;
+  expect(live.animates()).toBe(false);
+  live.dispose();
 });
 
 test("a drag is computed from the press, so going out and back drifts nothing", () => {
@@ -232,6 +270,7 @@ test("Arrange lays the tiles out again, and Undo brings the last layout back", (
 
 test("a Fit Shapes step is kept in the sizes the file holds", () => {
   const { controller: grid } = controller({ mode: "auto_shapes" });
+  expect(grid.canStepCellSize("a", 1)).toBe(true);
   grid.stepCellSize("a", 1);
   grid.stepCellSize("b", -1);
   const state = grid.gridState();
@@ -240,10 +279,29 @@ test("a Fit Shapes step is kept in the sizes the file holds", () => {
   expect(grid.gridState().sizes).toEqual({ b: -1 });
 });
 
+test("a step is unavailable outside Fit Shapes, and changes nothing there", () => {
+  const { controller: grid } = controller({ mode: "free" });
+  expect(grid.canStepCellSize("a", 1)).toBe(false);
+  grid.stepCellSize("a", 1);
+  expect(grid.gridState().sizes).toEqual({});
+  expect(grid.view()?.sizes).toEqual({});
+
+  // In Fit Shapes the memory port's availability rule is the cap each way:
+  // at eight steps there is no room for another.
+  const shapes = controller({ mode: "auto_shapes" });
+  for (let at = 0; at < 8; at += 1) shapes.controller.stepCellSize("c", 1);
+  expect(shapes.controller.gridState().sizes).toEqual({ c: 8 });
+  expect(shapes.controller.canStepCellSize("c", 1)).toBe(false);
+  shapes.controller.stepCellSize("c", 1);
+  expect(shapes.controller.gridState().sizes).toEqual({ c: 8 });
+});
+
 test("the grid state holds the tiles, the locks, the homes and the sizes", () => {
-  const { controller: grid } = controller({ mode: "mosaic" });
+  const { controller: grid } = controller({ mode: "auto_shapes" });
+  grid.stepCellSize("d", 1);
+  grid.stepCellSize("d", 1);
+  grid.setMode("mosaic");
   grid.setLocked("c", true);
-  grid.stepCellSize("d", 2);
   const state = grid.gridState();
   expect(state.mode).toBe("mosaic");
   expect(state.tiles?.length).toBe(VIDEOS.length);
@@ -301,6 +359,42 @@ test("a drag session never leaks, however it ends", () => {
   grid.updateDrag(start[2] + 30, start[3] + 30);
   grid.endDrag();
   expect(port.activeDragCount()).toBe(0);
+});
+
+test("the saved sizes drop zero steps and ids that left the page", () => {
+  const port = createMemoryFreeTilesPort();
+  const created = port.create({
+    mode: "auto_shapes",
+    width: 800,
+    height: 450,
+    ids: ["a", "b"],
+  });
+  port.apply(created.handle, { type: "stepCellSize", id: "a", way: 1 });
+  expect(port.stateJson(created.handle).sizes).toEqual({ a: 1 });
+  // A video that leaves the page takes its step with it (upstream `sized`).
+  port.apply(created.handle, { type: "setVideos", ids: ["b"], shapes: {} });
+  expect(port.stateJson(created.handle).sizes).toEqual({});
+});
+
+test("switching mode cancels the drag under way", () => {
+  const { controller: grid, port } = controller();
+  const start = rectOf(grid, "b");
+  grid.beginDrag("b", "MOVE", start[0] + 10, start[1] + 10);
+  grid.updateDrag(start[0] + 60, start[1] + 40);
+  expect(grid.isDragging()).toBe(true);
+  expect(port.activeDragCount()).toBe(1);
+
+  grid.setMode("mosaic");
+  expect(grid.isDragging()).toBe(false);
+  expect(grid.view()?.drag).toBe(null);
+  expect(port.activeDragCount()).toBe(0);
+  expect(rectOf(grid, "b")).toEqual(start);
+
+  // A drop with nothing under way lands nowhere: the tile stays where it was,
+  // and the refusal is shown, never thrown out of the handler.
+  grid.endDrag();
+  expect(grid.notice()).not.toBe(null);
+  expect(rectOf(grid, "b")).toEqual(start);
 });
 
 test("the controller can be disposed, and a refusal is shown, not thrown", () => {
