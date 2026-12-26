@@ -111,6 +111,12 @@ pub mod settings_import;
 /// monitors, Reload All's state preservation and the `Decoding` nshm.
 pub mod hwdec;
 
+/// Diagnostics (P3.6, issue #30): the Checkup screen's checks, the rotating
+/// file log and its panic hook, and the support bundle — the pure upstream
+/// rules the Checkup oracle proves, plus the probes over isolated libmpv
+/// handles, behind the `Diagnostics` nshm.
+pub mod diagnostics;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -174,6 +180,11 @@ fn native(registry: &mut Registry) {
     // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
     // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
     registry.module::<settings_import::bridge::LegacyImport>();
+    // Diagnostics (P3.6, issue #30): `Diagnostics` — the Checkup rows and
+    // probes, the plain-text report, the rotating file log and the support
+    // bundle. Every blocking probe runs on NSH's blocking pool; nothing here
+    // is on the UI thread or touches playback.
+    registry.module::<diagnostics::bridge::Diagnostics>();
     // Hardware decoding (P2.8, issue #23): `Decoding` — the `decode_mode`
     // policy, `hwdec-current` classification, the 4K copy-back budget, the
     // Reload All plan and the recovery order. Pure and stateless: the mode is
