@@ -77,6 +77,13 @@ pub mod avparams;
 /// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
 pub mod looping;
 
+/// Update checks and the release channel (P3.8, issue #32): the SemVer and
+/// `latest.json` rules, upstream GridPlayer's version/due helpers replayed by
+/// the golden oracle, the pure automatic/manual transitions and the `Updates`
+/// nshm. The network fetch and opening the release page are TSX ports, so the
+/// module is pure and testable headless.
+pub mod updates;
+
 /// The Parameters inspector's View & Playback half (P2.3, issue #18):
 /// upstream's picture adjustments and effects, the deinterlace filter chains,
 /// the turn/flip helpers, the playback timecodes and the zoom ladder — pure
@@ -143,6 +150,12 @@ fn native(registry: &mut Registry) {
     // Reload All plan and the recovery order. Pure and stateless: the mode is
     // persisted through `SettingsStore`, whose schema owns the key.
     registry.module::<hwdec::Decoding>();
+    // Update checks and the release channel (P3.8, issue #32): `Updates` —
+    // the SemVer/tag rules, `latest.json` validation, the due gate, the
+    // automatic and manual outcomes and the offer click model. Pure and
+    // stateless: settings go through `SettingsStore`, the fetch and the
+    // browser open are TSX ports.
+    registry.module::<updates::Updates>();
 }
 
 /// The crate's version, as the shell shows it.
