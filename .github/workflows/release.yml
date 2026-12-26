@@ -1,0 +1,428 @@
+# NativePlayer release workflow (P3.8, issue #32).
+#
+# Two triggers, one rule: a release is cut only from a `v*` tag, and only with
+# the maintainer's signing/notarization secrets configured. A manual
+# `workflow_dispatch` run is the dry run: it proves `nsh check`/`build`/`test`,
+# `cargo test`, the MPVKit fetch and the packaging helper chain, then uploads an
+# **ad-hoc** DMG plus `SHA256SUMS.txt` as a workflow artifact (no release, no
+# `latest.json`, no secrets). `docs/RELEASING.md` is the maintainer guide and
+# ADR `0003` records why the in-app update check uses the release page (no
+# `nsh/updater` self-replacement, so no OTA signing keys here).
+#
+# The workflow never runs NSH's OTA manifest writer (its `latest.json` asset
+# would collide with the update check's manifest), never passes a launch flag
+# to `nsh package`, and never opens anything.
+
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A release must never be cancelled mid-publish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # One shared target dir, as in `ci.yml`, so the cache covers the NSH host
+  # workspace and the app crate's test build.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/.nsh/cargo-target
+
+jobs:
+  # Build, verify and (for a dry run, or a tag without release secrets) package
+  # an ad-hoc DMG. This job has no write permission and never sees a secret
+  # value.
+  build:
+    name: build
+    runs-on: macos-15
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      # `env` may read secrets; an `if:` may not. The boolean becomes the
+      # strings "true"/"false", which every `if:` below compares literally.
+      HAS_APPLE_SIGNING: ${{ secrets.MACOS_CERTIFICATE_P12 != '' && secrets.MACOS_SIGN_IDENTITY != '' }}
+    steps:
+      # actions/checkout v7.0.1 (the same pin as `ci.yml`).
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install NSH 0.10.1 (pinned release archive, arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Fail fast on a runner/archive architecture mismatch.
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "::error::this job needs an arm64 runner (got $(uname -m)): the pinned nsh-macos-arm64.tar.gz cannot run"
+            exit 1
+          fi
+          gh release download v0.10.1 --repo longbridge/nsh \
+            --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
+          echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
+          NSH_BIN="$RUNNER_TEMP/nsh-dist/nsh/bin/nsh"
+          case "$("$NSH_BIN" --version)" in
+            *0.10.1*) echo "nsh $("$NSH_BIN" --version) installed" ;;
+            *) echo "::error::nsh --version did not report 0.10.1"; exit 1 ;;
+          esac
+
+      # dtolnay/rust-toolchain @ master (no releases; pinned by commit).
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+
+      # actions/cache v6.1.0, the same pin and key shape as `ci.yml`.
+      - name: Cache Rust builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .nsh/cargo-target
+            ~/.cargo/registry
+          key: rust-release-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-${{ hashFiles('ext/player-core/Cargo.lock', 'ext/player-core/Cargo.toml', 'nsh.lock') }}
+          restore-keys: |
+            rust-release-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-
+
+      - name: Fetch and audit the pinned MPVKit libmpv
+        run: |
+          bash scripts/fetch_libmpv.sh \
+            --cache-dir "$RUNNER_TEMP/mpvkit-cache" \
+            --out-dir "$RUNNER_TEMP/mpvkit-lib" \
+            --arch arm64
+          bash scripts/audit_dylib_deps.sh \
+            "$RUNNER_TEMP/mpvkit-lib/libmpv.2.dylib" \
+            --arch arm64 \
+            --forbid-homebrew-rpath
+          echo "LIBMPV_DYLIB=$RUNNER_TEMP/mpvkit-lib/libmpv.2.dylib" >> "$GITHUB_ENV"
+
+      - name: Verify checks, builds and tests
+        run: |
+          # The issue's four gates, exactly as the repository runs them. The
+          # `check` workflow already enforces the zero-warning policy on this
+          # commit; these fail hard on any error.
+          nsh check
+          nsh build
+          nsh test --junit "$RUNNER_TEMP/test-results.xml"
+          cargo test --locked --manifest-path ext/player-core/Cargo.toml
+
+      - name: Packaging helper tests
+        run: |
+          # 45 unit/integration tests over the MPVKit fetch, the dylib audit,
+          # bundling, signing and the DMG: real cc/ar/codesign/hdiutil, local
+          # loopback HTTP only, no GitHub download and no credentials.
+          python3 scripts/test_macos_packaging.py
+
+      - name: Compute release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          with open("nsh.json", encoding="utf-8") as handle:
+              version = json.load(handle)["version"]
+          if not re.fullmatch(
+              r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", version
+          ):
+              sys.exit("nsh.json version is not SemVer: " + version)
+          if os.environ["EVENT_NAME"] == "push":
+              tag = os.environ["REF_NAME"]
+          else:
+              tag = "v" + version
+          artifact = "nativeplayer-adhoc-" + "".join(
+              character if character.isalnum() or character in "._-" else "-"
+              for character in tag
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"version={version}\n")
+              handle.write(f"tag={tag}\n")
+              handle.write(f"dmg=NativePlayer-{version}-arm64.dmg\n")
+              handle.write(f"artifact={artifact}\n")
+          PY
+
+      - name: Package ad-hoc app and DMG
+        if: ${{ github.event_name == 'workflow_dispatch' || env.HAS_APPLE_SIGNING != 'true' }}
+        env:
+          DMG: ${{ steps.meta.outputs.dmg }}
+        run: |
+          # Ad-hoc by design: no Developer ID, no notarization. The packaging
+          # helper refuses REQUIRE_NOTARIZATION=1 with an ad-hoc identity, so
+          # it stays 0 here.
+          SIGN_IDENTITY="-" REQUIRE_NOTARIZATION="0" \
+            bash scripts/package_macos.sh \
+              --libmpv "$LIBMPV_DYLIB" \
+              --out-dir dist \
+              --arch arm64
+          test -f "dist/$DMG"
+
+      - name: Generate ad-hoc release files
+        if: ${{ github.event_name == 'workflow_dispatch' || env.HAS_APPLE_SIGNING != 'true' }}
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          # Never a manifest for an ad-hoc binary: only the sums, which the
+          # next line verifies exactly as a user would.
+          python3 scripts/generate_update_manifest.py \
+            --tag "$TAG" \
+            --repo "Wade11s/native-player" \
+            --dmg "dist/NativePlayer-${VERSION}-arm64.dmg" \
+            --out-dir dist \
+            --no-latest-json
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+
+      # actions/upload-artifact v4: `if-no-files-found: error` makes a missing
+      # DMG a failed job instead of a silently empty artifact.
+      - name: Upload ad-hoc workflow artifact
+        if: ${{ github.event_name == 'workflow_dispatch' || env.HAS_APPLE_SIGNING != 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact }}
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  # The tag release: Developer ID signing, notarization, the DMG, the sums, the
+  # manifest (stable tags only) and the GitHub Release. Every secret-touching
+  # step is gated on HAS_RELEASE_SECRETS and runs with `set +x`; the keychain is
+  # deleted by the final `if: always()` step.
+  release:
+    name: release
+    needs: build
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      HAS_RELEASE_SECRETS: ${{ secrets.MACOS_CERTIFICATE_P12 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && secrets.MACOS_SIGN_IDENTITY != '' && secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' }}
+      # A keychain profile, so no notarization credential is ever an argument.
+      NOTARYTOOL_PROFILE: nativeplayer-ci-notary
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install NSH 0.10.1 (pinned release archive, arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "::error::this job needs an arm64 runner (got $(uname -m))"
+            exit 1
+          fi
+          gh release download v0.10.1 --repo longbridge/nsh \
+            --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
+          echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
+          NSH_BIN="$RUNNER_TEMP/nsh-dist/nsh/bin/nsh"
+          case "$("$NSH_BIN" --version)" in
+            *0.10.1*) echo "nsh $("$NSH_BIN" --version) installed" ;;
+            *) echo "::error::nsh --version did not report 0.10.1"; exit 1 ;;
+          esac
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+
+      - name: Cache Rust builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .nsh/cargo-target
+            ~/.cargo/registry
+          key: rust-release-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-${{ hashFiles('ext/player-core/Cargo.lock', 'ext/player-core/Cargo.toml', 'nsh.lock') }}
+          restore-keys: |
+            rust-release-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-
+
+      - name: Fetch and audit the pinned MPVKit libmpv
+        run: |
+          bash scripts/fetch_libmpv.sh \
+            --cache-dir "$RUNNER_TEMP/mpvkit-cache" \
+            --out-dir "$RUNNER_TEMP/mpvkit-lib" \
+            --arch arm64
+          bash scripts/audit_dylib_deps.sh \
+            "$RUNNER_TEMP/mpvkit-lib/libmpv.2.dylib" \
+            --arch arm64 \
+            --forbid-homebrew-rpath
+          echo "LIBMPV_DYLIB=$RUNNER_TEMP/mpvkit-lib/libmpv.2.dylib" >> "$GITHUB_ENV"
+
+      - name: Require the maintainer signing and notarization secrets
+        if: ${{ env.HAS_RELEASE_SECRETS != 'true' }}
+        run: |
+          echo "::error::Tag release requires maintainer signing/notarization secrets (use workflow_dispatch for an ad-hoc artifact build)."
+          exit 1
+
+      - name: Packaging helper tests
+        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
+        run: |
+          python3 scripts/test_macos_packaging.py
+
+      - name: Compute release metadata
+        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
+        id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          with open("nsh.json", encoding="utf-8") as handle:
+              version = json.load(handle)["version"]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"version={version}\n")
+              handle.write(f"dmg=NativePlayer-{version}-arm64.dmg\n")
+          if not version:
+              sys.exit("nsh.json has no version")
+          PY
+
+      - name: Import the signing identity into an ephemeral keychain
+        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          # No trace, no printed secret. The runner is ephemeral and the
+          # keychain is deleted by the cleanup step either way.
+          set +x
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import os
+          import pathlib
+
+          for name, target in (("MACOS_CERTIFICATE_P12", "cert.p12"), ("ASC_KEY_P8", "key.p8")):
+              data = base64.b64decode(os.environ[name])
+              path = pathlib.Path(os.environ["RUNNER_TEMP"]) / target
+              path.write_bytes(data)
+              path.chmod(0o600)
+          PY
+          P12_PATH="$RUNNER_TEMP/cert.p12"
+          P8_PATH="$RUNNER_TEMP/key.p8"
+          KC_PATH="$RUNNER_TEMP/np-release.keychain-db"
+          KP="$(openssl rand -hex 24)"
+          echo "KC_PATH=$KC_PATH" >> "$GITHUB_ENV"
+          echo "KP=$KP" >> "$GITHUB_ENV"
+          security create-keychain -p "$KP" "$KC_PATH"
+          security set-keychain-settings -lut 21600 "$KC_PATH"
+          security unlock-keychain -p "$KP" "$KC_PATH"
+          security import "$P12_PATH" -k "$KC_PATH" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KP" "$KC_PATH"
+          security default-keychain -s "$KC_PATH"
+          security list-keychains -d user -s "$KC_PATH"
+          rm -f "$P12_PATH"
+          xcrun notarytool store-credentials "$NOTARYTOOL_PROFILE" \
+            --key "$P8_PATH" \
+            --key-id "$ASC_KEY_ID" \
+            --issuer "$ASC_ISSUER_ID" \
+            --keychain "$KC_PATH"
+          rm -f "$P8_PATH"
+
+      - name: Package Developer ID signed and notarized DMG
+        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set +x
+          set -euo pipefail
+          # REQUIRE_NOTARIZATION=1 makes a missing profile a hard failure; the
+          # profile and identity are already in this process's environment.
+          REQUIRE_NOTARIZATION=1 \
+            bash scripts/package_macos.sh \
+              --libmpv "$LIBMPV_DYLIB" \
+              --out-dir dist \
+              --arch arm64
+          test -f "dist/NativePlayer-${VERSION}-arm64.dmg"
+
+      - name: Verify the signature and the notarization ticket
+        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          codesign --verify --deep --strict --verbose=2 "dist/NativePlayer.app"
+          xcrun stapler validate "dist/NativePlayer-${VERSION}-arm64.dmg"
+
+      - name: Generate release files (SHA256SUMS.txt and latest.json)
+        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
+        env:
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The changelog section is the release body; an empty one falls back
+          # to GitHub's generated notes. A prerelease tag writes the sums and
+          # skips latest.json (the generator's own rule).
+          python3 scripts/extract_changelog.py "$VERSION" > dist/release-notes.md
+          python3 scripts/generate_update_manifest.py \
+            --tag "$TAG" \
+            --repo "Wade11s/native-player" \
+            --dmg "dist/NativePlayer-${VERSION}-arm64.dmg" \
+            --out-dir dist \
+            --notes-file dist/release-notes.md
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+
+      - name: Publish the GitHub Release
+        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TITLE="NativePlayer $TAG"
+          IS_PRE="$(python3 scripts/generate_update_manifest.py --print-is-prerelease "$TAG")"
+          ASSETS=(dist/*.dmg dist/SHA256SUMS.txt)
+          if [ "$IS_PRE" = "1" ]; then
+            echo "prerelease tag: publishing without the update manifest"
+          else
+            ASSETS+=(dist/latest.json)
+          fi
+          if [ -s dist/release-notes.md ]; then
+            NOTES=(--notes-file dist/release-notes.md)
+          else
+            NOTES=(--generate-notes)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$TAG" --title "$TITLE" "${NOTES[@]}"
+            if [ "$IS_PRE" = "1" ]; then
+              gh release edit "$TAG" --prerelease
+            fi
+          elif [ "$IS_PRE" = "1" ]; then
+            gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" --prerelease "${NOTES[@]}"
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" "${NOTES[@]}"
+          fi
+
+      - name: Clean up the signing keychain
+        if: ${{ always() }}
+        run: |
+          # Runs even when a step above failed: never leave the certificate or
+          # a keychain behind on the runner, and point the default back at the
+          # runner's own login keychain first.
+          set +x
+          security default-keychain -s login.keychain-db || true
+          if [ -n "${KC_PATH:-}" ]; then
+            security delete-keychain "$KC_PATH" || true
+            rm -rf "$KC_PATH"
+          fi
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/key.p8"

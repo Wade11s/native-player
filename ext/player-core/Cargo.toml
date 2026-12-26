@@ -36,6 +36,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 # binary encoding with no Qt, Python or `defaults` process. Only `plist::Value`
 # is used, so the `serde` feature stays off.
 plist = { version = "1", default-features = false }
+semver = "1"
 
 # Target-only, pinned to the same exact NSH version: the native components,
 # panels and dialogs of the later phases register through it.

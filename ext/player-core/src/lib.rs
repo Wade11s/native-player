@@ -122,6 +122,13 @@ pub mod freetiles;
 /// monitors, Reload All's state preservation and the `Decoding` nshm.
 pub mod hwdec;
 
+/// Update checks and the release channel (P3.8, issue #32): the SemVer and
+/// `latest.json` rules, upstream GridPlayer's version/due helpers replayed by
+/// the golden oracle, the pure automatic/manual transitions and the `Updates`
+/// nshm. The network fetch and opening the release page are TSX ports, so the
+/// module is pure and testable headless.
+pub mod updates;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -198,6 +205,12 @@ fn native(registry: &mut Registry) {
     // Reload All plan and the recovery order. Pure and stateless: the mode is
     // persisted through `SettingsStore`, whose schema owns the key.
     registry.module::<hwdec::Decoding>();
+    // Update checks and the release channel (P3.8, issue #32): `Updates` —
+    // the SemVer/tag rules, `latest.json` validation, the due gate, the
+    // automatic and manual outcomes and the offer click model. Pure and
+    // stateless: settings go through `SettingsStore`, the fetch and the
+    // browser open are TSX ports.
+    registry.module::<updates::Updates>();
 }
 
 /// The crate's version, as the shell shows it.

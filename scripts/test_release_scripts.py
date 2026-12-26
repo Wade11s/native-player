@@ -1,0 +1,659 @@
+#!/usr/bin/env python3
+"""Release tooling and workflow tests (P3.8, issue #32).
+
+Runs offline with the Python standard library (`python3
+scripts/test_release_scripts.py`), plus `bash -n` syntax checks of every
+workflow `run:` block — a **parse only**, no workflow command is executed,
+no GitHub API is called and nothing is published. `actionlint` is run against
+`.github/workflows/release.yml` when a binary is available (set
+`ACTIONLINT_BIN=/path/to/actionlint`; the test never downloads anything).
+
+What is covered:
+
+* `extract_changelog.py`: exact version headings, `v` prefix, prerelease
+  boundaries, empty and missing sections (zero bytes, exit 0), CRLF, and the
+  real `CHANGELOG.md`'s `0.1.0` section;
+* `generate_update_manifest.py`: every tag rule against the committed oracle
+  (13 cases), the strict SemVer parse (11 cases), the `latest.json` schema
+  against the oracle's 15 manifest cases, `SHA256SUMS.txt` verified with the
+  real `shasum -a 256 -c` on temporary fake DMGs (including a corrupted copy
+  that must fail), the prerelease skip and `--no-latest-json`;
+* `.github/workflows/release.yml`: triggers, job permissions, no `secrets` in
+  any `if:`, every `run:` block parses with `bash -n`, the final keychain
+  cleanup step, `set +x` in secret steps, the packaging helper invoked with
+  only real flags, no `nsh update-manifest`/`nsh run`/`--run`/`curl`/`wget`,
+  the upload artifact's `if-no-files-found: error`, and the six secret names
+  matching `packaging/release-secrets.env.example` and `docs/RELEASING.md`.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = REPO_ROOT / ".github" / "workflows" / "release.yml"
+CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+ORACLE = REPO_ROOT / "ext" / "player-core" / "tests" / "fixtures" / "update" / "update_oracle.json"
+ENV_EXAMPLE = REPO_ROOT / "packaging" / "release-secrets.env.example"
+RELEASING_DOC = REPO_ROOT / "docs" / "RELEASING.md"
+
+SECRETS = {
+    "MACOS_CERTIFICATE_P12",
+    "MACOS_CERTIFICATE_PASSWORD",
+    "MACOS_SIGN_IDENTITY",
+    "ASC_KEY_P8",
+    "ASC_KEY_ID",
+    "ASC_ISSUER_ID",
+}
+
+PACKAGING_SCRIPTS = ("scripts/package_macos.sh", "scripts/fetch_libmpv.sh", "scripts/audit_dylib_deps.sh")
+
+
+def load_script(name: str):
+    """Import a `scripts/*.py` module by path (the directory is not a package)."""
+    path = REPO_ROOT / "scripts" / name
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_python(script: str, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / script), *args],
+        cwd=str(cwd) if cwd is not None else str(REPO_ROOT),
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def workflow_text() -> str:
+    return WORKFLOW.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# A tiny indentation-based YAML reader: enough for this workflow, no PyYAML.
+# ---------------------------------------------------------------------------
+
+
+def indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def parse_jobs(text: str) -> dict[str, list[str]]:
+    lines = text.splitlines()
+    try:
+        start = next(index for index, line in enumerate(lines) if line.rstrip() == "jobs:")
+    except StopIteration:  # pragma: no cover - the workflow always has jobs
+        raise AssertionError("release.yml has no jobs: block")
+    jobs: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in lines[start + 1 :]:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if indent_of(line) == 2 and stripped.endswith(":") and not stripped.startswith("-"):
+            current = stripped[:-1]
+            jobs[current] = []
+        elif current is not None:
+            jobs[current].append(line)
+    return jobs
+
+
+def parse_steps(job_lines: list[str]) -> list[list[str]]:
+    steps: list[list[str]] = []
+    current: list[str] | None = None
+    for line in job_lines:
+        stripped = line.strip()
+        if stripped.startswith("- ") and indent_of(line) == 6:
+            if current is not None:
+                steps.append(current)
+            current = [line]
+        elif current is not None:
+            current.append(line)
+    if current is not None:
+        steps.append(current)
+    return steps
+
+
+def step_run(step: list[str]) -> str | None:
+    for index, line in enumerate(step):
+        match = re.match(r"^(\s*)(?:-\s+)?run:\s*\|\s*$", line)
+        if match:
+            key_indent = len(match.group(1))
+            block: list[str] = []
+            for follow in step[index + 1 :]:
+                if follow.strip() and indent_of(follow) <= key_indent:
+                    break
+                block.append(follow)
+            while block and not block[-1].strip():
+                block.pop()
+            return textwrap.dedent("\n".join(block)) + "\n"
+    return None
+
+
+def step_env_names(step: list[str]) -> set[str]:
+    names: set[str] = set()
+    for index, line in enumerate(step):
+        match = re.match(r"^(\s*)env:\s*$", line)
+        if not match:
+            continue
+        key_indent = len(match.group(1))
+        for follow in step[index + 1 :]:
+            if follow.strip() and indent_of(follow) <= key_indent:
+                break
+            name = re.match(r"^\s*([A-Z][A-Z0-9_]*):", follow)
+            if name:
+                names.add(name.group(1))
+    return names
+
+
+def step_if(step: list[str]) -> str | None:
+    for line in step:
+        match = re.match(r"^\s*(?:-\s+)?if:\s*(.+)$", line)
+        if match:
+            return match.group(1).strip()
+    return None
+
+
+def step_name(step: list[str]) -> str:
+    for line in step:
+        match = re.match(r"^\s*(?:-\s+)?name:\s*(.+)$", line)
+        if match:
+            return match.group(1).strip().strip("'\"")
+    return ""
+
+
+def command_lines(run: str) -> list[str]:
+    """Join backslash continuations so a flag on its own line is still seen."""
+    commands: list[str] = []
+    buffer = ""
+    for line in run.splitlines():
+        piece = line.strip()
+        buffer = f"{buffer} {piece}" if buffer else piece
+        if buffer.endswith("\\"):
+            buffer = buffer[:-1].rstrip()
+            continue
+        if buffer:
+            commands.append(buffer)
+        buffer = ""
+    if buffer:
+        commands.append(buffer)
+    return commands
+
+
+class ExtractChangelogTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_script("extract_changelog.py")
+
+    def test_exact_heading_boundaries(self):
+        text = (
+            "# Changelog\n\n"
+            "## [Unreleased]\n\n- Wip.\n\n"
+            "## [0.2.0] - 2025-12-26\n\n### Added\n\n- Feature.\n\n"
+            "## [0.2.0-rc.1] - 2025-12-20\n\n- Candidate.\n"
+        )
+        self.assertEqual(self.module.extract_changelog(text, "0.2.0"), "### Added\n\n- Feature.")
+        self.assertEqual(self.module.extract_changelog(text, "v0.2.0"), "### Added\n\n- Feature.")
+        self.assertEqual(self.module.extract_changelog(text, "0.2.0-rc.1"), "- Candidate.")
+        self.assertEqual(self.module.extract_changelog(text, "0.20.0"), "")
+        self.assertEqual(self.module.extract_changelog(text, "0.1.0"), "")
+
+    def test_body_keeps_deeper_headings_and_stops_at_the_next_section(self):
+        text = "## [1.0.0]\n\n### Added\n\n- A.\n\n### Fixed\n\n- B.\n\n## [0.9.0]\n\n- Old.\n"
+        self.assertEqual(
+            self.module.extract_changelog(text, "1.0.0"), "### Added\n\n- A.\n\n### Fixed\n\n- B."
+        )
+
+    def test_bracketless_heading_empty_section_and_crlf(self):
+        self.assertEqual(self.module.extract_changelog("## 0.3.0 - x\n\n- y\n", "0.3.0"), "- y")
+        self.assertEqual(self.module.extract_changelog("## [0.4.0]\n\n## [0.3.0]\n\n- y\n", "0.4.0"), "")
+        self.assertEqual(self.module.extract_changelog("## [0.5.0]\r\n\r\n- z\r\n", "0.5.0"), "- z")
+
+    def test_cli_prints_the_section_and_is_silent_for_a_missing_one(self):
+        found = run_python("extract_changelog.py", "0.1.0")
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertGreater(len(found.stdout), 0)
+        self.assertIn(b"Multi-video grid playback", found.stdout)
+
+        missing = run_python("extract_changelog.py", "9.9.9")
+        self.assertEqual(missing.returncode, 0, missing.stderr)
+        self.assertEqual(missing.stdout, b"", "a missing section is zero bytes")
+
+        absent = run_python("extract_changelog.py", "0.1.0", "--changelog", "/nonexistent/CHANGELOG.md")
+        self.assertEqual(absent.returncode, 0, absent.stderr)
+        self.assertEqual(absent.stdout, b"", "a missing changelog is zero bytes")
+
+    def test_self_test_passes(self):
+        result = run_python("extract_changelog.py", "--self-test")
+        self.assertEqual(result.returncode, 0, result.stdout.decode() + result.stderr.decode())
+        self.assertIn(b"self-test OK", result.stdout)
+
+    def test_real_changelog_matches_the_package_version(self):
+        nsh = json.loads((REPO_ROOT / "nsh.json").read_text(encoding="utf-8"))
+        body = self.module.extract_changelog(CHANGELOG.read_text(encoding="utf-8"), nsh["version"])
+        self.assertNotEqual(body, "", "nsh.json version has a changelog section")
+
+
+class GenerateManifestTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_script("generate_update_manifest.py")
+        cls.oracle = json.loads(ORACLE.read_text(encoding="utf-8"))["buckets"]
+
+    def test_tag_rules_agree_with_every_oracle_case(self):
+        cases = self.oracle["tag_and_release_rules_cases"]
+        self.assertEqual(len(cases), 13)
+        for case in cases:
+            tag = case["tag"]
+            try:
+                version = self.module.version_from_tag(tag)
+                valid = True
+            except ValueError:
+                version, valid = None, False
+            self.assertEqual(valid, case["expected_valid"], tag)
+            if valid:
+                self.assertEqual(version, case["expected_version"], tag)
+                self.assertEqual(
+                    self.module.is_prerelease_tag(tag), case["expected_is_prerelease"], tag
+                )
+                self.assertEqual(
+                    self.module.should_publish_stable_latest_json(tag),
+                    case["expected_updates_latest_json"],
+                    tag,
+                )
+            else:
+                self.assertIsNone(case["expected_is_prerelease"], tag)
+                self.assertFalse(case["expected_updates_latest_json"], tag)
+
+    def test_strict_semver_parse_agrees_with_the_oracle(self):
+        cases = self.oracle["semver_strict_parse_cases"]
+        self.assertEqual(len(cases), 11)
+        for case in cases:
+            try:
+                self.module.parse_semver(case["input"])
+                valid = True
+            except ValueError:
+                valid = False
+            self.assertEqual(valid, case["expected_valid"], case["input"])
+
+    def test_manifest_validation_agrees_with_every_oracle_case(self):
+        cases = self.oracle["latest_manifest_cases"]
+        self.assertEqual(len(cases), 15)
+        for case in cases:
+            ok, reason = self.module.validate_manifest(case["input"])
+            self.assertEqual(ok, case["expected_ok"], f"{case['input']}: {reason}")
+            if ok:
+                self.assertEqual(case["expected_is_prerelease"], self.module.manifest_is_prerelease(case["input"]))
+
+    def test_stable_release_writes_both_files_and_shasum_verifies(self):
+        with tempfile.TemporaryDirectory(prefix="np-release-scripts-") as temporary:
+            root = Path(temporary)
+            out = root / "dist"
+            out.mkdir()
+            dmg = out / "NativePlayer-0.2.0-arm64.dmg"
+            dmg.write_bytes(b"fake dmg bytes" * 1024)
+            manifest_path = out / "latest.json"
+            result = run_python(
+                "generate_update_manifest.py",
+                "--tag",
+                "v0.2.0",
+                "--repo",
+                "Wade11s/native-player",
+                "--dmg",
+                str(dmg),
+                "--out-dir",
+                str(out),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(b"wrote latest.json", result.stdout)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["version"], "0.2.0")
+            self.assertEqual(manifest["tag"], "v0.2.0")
+            self.assertEqual(
+                manifest["notes_url"],
+                "https://github.com/Wade11s/native-player/releases/tag/v0.2.0",
+            )
+            self.assertEqual(
+                manifest["macos_arm64"]["url"],
+                "https://github.com/Wade11s/native-player/releases/download/v0.2.0/NativePlayer-0.2.0-arm64.dmg",
+            )
+            self.assertRegex(manifest["macos_arm64"]["sha256"], r"^[0-9a-f]{64}$")
+            self.assertNotIn("notes", manifest, "an empty excerpt is omitted")
+            ok, reason = self.module.validate_manifest(manifest)
+            self.assertTrue(ok, reason)
+
+            verified = subprocess.run(
+                ["/usr/bin/shasum", "-a", "256", "-c", "SHA256SUMS.txt"],
+                cwd=out,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+
+    def test_a_corrupted_dmg_fails_shasum(self):
+        with tempfile.TemporaryDirectory(prefix="np-release-scripts-") as temporary:
+            root = Path(temporary)
+            out = root / "dist"
+            out.mkdir()
+            dmg = out / "NativePlayer-0.2.0-arm64.dmg"
+            dmg.write_bytes(b"fake dmg bytes" * 1024)
+            self.module.write_sha256sums([dmg], out / "SHA256SUMS.txt")
+            data = bytearray(dmg.read_bytes())
+            data[10] ^= 0xFF
+            dmg.write_bytes(bytes(data))
+            failed = subprocess.run(
+                ["/usr/bin/shasum", "-a", "256", "-c", "SHA256SUMS.txt"],
+                cwd=out,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            self.assertNotEqual(failed.returncode, 0, "a corrupted asset must not verify")
+
+    def test_prerelease_tag_writes_sums_and_never_a_manifest(self):
+        cases = [("v0.2.0-rc.1", []), ("v0.2.0", ["--no-latest-json"])]
+        with tempfile.TemporaryDirectory(prefix="np-release-scripts-") as temporary:
+            root = Path(temporary)
+            dmg = root / "NativePlayer-0.2.0-arm64.dmg"
+            dmg.write_bytes(b"fake dmg bytes" * 64)
+            for tag, extra in cases:
+                out = root / tag.replace(".", "_").replace("/", "_")
+                result = run_python(
+                    "generate_update_manifest.py",
+                    "--tag",
+                    tag,
+                    "--repo",
+                    "Wade11s/native-player",
+                    "--dmg",
+                    str(dmg),
+                    "--out-dir",
+                    str(out),
+                    *extra,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((out / "SHA256SUMS.txt").is_file())
+                self.assertFalse((out / "latest.json").exists(), tag)
+
+    def test_notes_file_is_attached_and_self_test_passes(self):
+        with tempfile.TemporaryDirectory(prefix="np-release-scripts-") as temporary:
+            root = Path(temporary)
+            dmg = root / "NativePlayer-0.2.0-arm64.dmg"
+            dmg.write_bytes(b"fake dmg bytes")
+            notes = root / "notes.md"
+            notes.write_text("## Added\n\n- A feature.\n", encoding="utf-8")
+            out = root / "dist"
+            result = run_python(
+                "generate_update_manifest.py",
+                "--tag",
+                "v0.2.0",
+                "--repo",
+                "Wade11s/native-player",
+                "--dmg",
+                str(dmg),
+                "--out-dir",
+                str(out),
+                "--notes-file",
+                str(notes),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = json.loads((out / "latest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["notes"], "## Added\n\n- A feature.")
+
+        self_test = run_python("generate_update_manifest.py", "--self-test")
+        self.assertEqual(self_test.returncode, 0, self_test.stdout.decode() + self_test.stderr.decode())
+        self.assertIn(b"self-test OK", self_test.stdout)
+
+    def test_print_is_prerelease(self):
+        stable = run_python("generate_update_manifest.py", "--print-is-prerelease", "v0.2.0")
+        self.assertEqual(stable.returncode, 0, stable.stderr)
+        self.assertEqual(stable.stdout.strip(), b"0")
+        rc = run_python("generate_update_manifest.py", "--print-is-prerelease", "v0.2.0-rc.1")
+        self.assertEqual(rc.returncode, 0, rc.stderr)
+        self.assertEqual(rc.stdout.strip(), b"1")
+        invalid = run_python("generate_update_manifest.py", "--print-is-prerelease", "latest")
+        self.assertNotEqual(invalid.returncode, 0)
+
+
+class ReleaseWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = workflow_text()
+        cls.jobs = parse_jobs(cls.text)
+        cls.build_steps = parse_steps(cls.jobs["build"])
+        cls.release_steps = parse_steps(cls.jobs["release"])
+
+    def test_triggers_and_concurrency(self):
+        self.assertRegex(self.text, r"(?m)^on:\s*$")
+        self.assertIn('      - "v*"', self.text)
+        self.assertRegex(self.text, r"(?m)^  workflow_dispatch:\s*$")
+        self.assertIn("cancel-in-progress: false", self.text)
+
+    def test_job_permissions(self):
+        build = "\n".join(self.jobs["build"])
+        release = "\n".join(self.jobs["release"])
+        self.assertRegex(build, r"permissions:\s*\n\s+contents: read")
+        self.assertRegex(release, r"permissions:\s*\n\s+contents: write")
+
+    def test_no_if_condition_reads_a_secret(self):
+        conditions = re.findall(r"(?m)^\s*(?:-\s+)?if:\s*(.+)$", self.text)
+        self.assertGreater(len(conditions), 10)
+        for condition in conditions:
+            self.assertNotIn("secrets", condition, condition)
+
+    def test_every_run_block_parses_with_bash_n(self):
+        blocks = []
+        for steps in (self.build_steps, self.release_steps):
+            for step in steps:
+                run = step_run(step)
+                if run is not None:
+                    blocks.append((step_name(step), run))
+        self.assertGreaterEqual(len(blocks), 8, "the workflow has its expected run blocks")
+        for name, run in blocks:
+            checked = subprocess.run(
+                ["bash", "-n"],
+                input=run,
+                text=True,
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(checked.returncode, 0, f"{name}: {checked.stderr}")
+
+    def test_the_cleanup_step_is_last_and_deletes_the_keychain(self):
+        last = self.release_steps[-1]
+        condition = step_if(last)
+        self.assertIsNotNone(condition)
+        self.assertIn("always()", condition)
+        run = step_run(last)
+        self.assertIsNotNone(run)
+        self.assertIn("set +x", run)
+        self.assertIn("delete-keychain", run)
+        self.assertIn("rm -rf", run)
+        self.assertIn("default-keychain", run)
+
+    def test_secret_steps_turn_off_tracing(self):
+        touching = 0
+        for steps in (self.build_steps, self.release_steps):
+            for step in steps:
+                references = "secrets." in "\n".join(step) or bool(step_env_names(step) & SECRETS)
+                if references:
+                    touching += 1
+                    run = step_run(step) or ""
+                    self.assertIn("set +x", run, step_name(step))
+        self.assertGreaterEqual(touching, 2, "the keychain and package steps read secrets")
+
+    def test_packaging_scripts_are_called_with_real_flags(self):
+        sources = {
+            "scripts/package_macos.sh": (REPO_ROOT / "scripts" / "package_macos.sh").read_text(encoding="utf-8"),
+            "scripts/fetch_libmpv.sh": (REPO_ROOT / "scripts" / "fetch_libmpv.sh").read_text(encoding="utf-8"),
+            "scripts/audit_dylib_deps.sh": (REPO_ROOT / "scripts" / "audit_dylib_deps.sh").read_text(encoding="utf-8"),
+            "scripts/macos_packaging.py": (REPO_ROOT / "scripts" / "macos_packaging.py").read_text(encoding="utf-8"),
+        }
+        checked = 0
+        for steps in (self.build_steps, self.release_steps):
+            for step in steps:
+                run = step_run(step)
+                if not run:
+                    continue
+                for command in command_lines(run):
+                    for script in PACKAGING_SCRIPTS:
+                        if script not in command:
+                            continue
+                        for flag in re.findall(r"--([a-z][a-z0-9-]*)", command):
+                            checked += 1
+                            self.assertTrue(
+                                any(f"--{flag}" in source for source in sources.values()),
+                                f"{script} is passed --{flag}, which no packaging script defines",
+                            )
+        self.assertGreater(checked, 5, "the workflow passes the packaging flags")
+
+    def test_the_workflow_never_uses_the_forbidden_commands(self):
+        for token in ("nsh update-manifest", "nsh run", "nsh test --target"):
+            self.assertNotIn(token, self.text, token)
+        self.assertNotIn("--run", self.text, "nsh package is never launched")
+        for token in ("curl", "wget"):
+            self.assertNotIn(token, self.text, token)
+        for match in re.finditer(r"(?m)^\s*(?:-\s*)?open\s+\S", self.text):
+            self.fail(f"the workflow opens something: {match.group(0)!r}")
+
+    def test_the_ad_hoc_path_is_safe_and_uploads_with_a_missing_file_error(self):
+        package = next(step for step in self.build_steps if "Package ad-hoc" in step_name(step))
+        run = step_run(package)
+        self.assertIn('SIGN_IDENTITY="-"', run)
+        self.assertIn('REQUIRE_NOTARIZATION="0"', run)
+        self.assertNotIn("REQUIRE_NOTARIZATION=1", run)
+
+        upload = next(step for step in self.build_steps if "Upload ad-hoc" in step_name(step))
+        upload_text = "\n".join(upload)
+        self.assertIn("if-no-files-found: error", upload_text)
+        self.assertIn("dist/*.dmg", upload_text)
+        self.assertIn("dist/SHA256SUMS.txt", upload_text)
+        self.assertNotIn("latest.json", upload_text)
+
+    def test_the_publish_step_never_attaches_latest_json_to_a_prerelease(self):
+        publish = next(step for step in self.release_steps if "Publish the GitHub Release" in step_name(step))
+        run = step_run(publish)
+        self.assertIn("--prerelease", run)
+        lines = run.splitlines()
+        prerelease_if = next(
+            index for index, line in enumerate(lines) if line.strip() == 'if [ "$IS_PRE" = "1" ]; then'
+        )
+        else_index = next(
+            index for index in range(prerelease_if + 1, len(lines)) if lines[index].strip() == "else"
+        )
+        fi_index = next(
+            index for index in range(else_index + 1, len(lines)) if lines[index].strip() == "fi"
+        )
+        latest_lines = [index for index, line in enumerate(lines) if "latest.json" in line]
+        self.assertTrue(latest_lines, "the stable branch attaches latest.json")
+        for index in latest_lines:
+            self.assertTrue(
+                else_index < index < fi_index,
+                "latest.json is only added on the stable branch",
+            )
+
+    def test_packaging_helper_tests_and_the_pinned_nsh_are_present(self):
+        self.assertIn("python3 scripts/test_macos_packaging.py", self.text)
+        self.assertIn("nsh-macos-arm64.tar.gz", self.text)
+        self.assertIn("*0.10.1*", self.text)
+        self.assertIn("nsh check", self.text)
+        self.assertIn("nsh build", self.text)
+        self.assertIn("nsh test --junit", self.text)
+        self.assertIn("cargo test --locked", self.text)
+
+    def test_no_manifest_is_written_for_the_ad_hoc_build(self):
+        generate = next(step for step in self.build_steps if "Generate ad-hoc release files" in step_name(step))
+        run = step_run(generate)
+        self.assertIn("--no-latest-json", run)
+        self.assertIn("shasum -a 256 -c SHA256SUMS.txt", run)
+
+    def test_the_secret_name_sets_are_identical_across_the_three_files(self):
+        workflow_secrets = set(re.findall(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)", self.text))
+        self.assertEqual(workflow_secrets, SECRETS)
+
+        example_keys = {
+            match.group(1)
+            for match in re.finditer(r"(?m)^([A-Z][A-Z0-9_]*)=", ENV_EXAMPLE.read_text(encoding="utf-8"))
+        }
+        self.assertEqual(example_keys, SECRETS, "packaging/release-secrets.env.example")
+        for value in re.findall(r"(?m)^[A-Z][A-Z0-9_]*=(.*)$", ENV_EXAMPLE.read_text(encoding="utf-8")):
+            self.assertEqual(value.strip(), "", "the example never carries a value")
+
+        doc = RELEASING_DOC.read_text(encoding="utf-8")
+        block = re.search(r"<!-- SECRETS-LIST-START -->(.*?)<!-- SECRETS-LIST-END -->", doc, re.S)
+        self.assertIsNotNone(block, "docs/RELEASING.md has the secret-name block")
+        documented = set(re.findall(r"`([A-Z][A-Z0-9_]*)`", block.group(1)))
+        self.assertEqual(documented, SECRETS, "docs/RELEASING.md")
+
+    def test_the_release_job_requires_the_secrets_before_publishing(self):
+        run_text = "\n".join(step_run(step) or "" for step in self.release_steps)
+        self.assertIn("Tag release requires maintainer signing/notarization secrets", run_text)
+        self.assertIn("notarytool store-credentials", run_text)
+        self.assertIn("--keychain", run_text)
+        self.assertIn("REQUIRE_NOTARIZATION=1", run_text)
+
+
+class SourceAuditTests(unittest.TestCase):
+    """No new script invokes a forbidden tool or shells out with a string."""
+
+    def test_release_scripts_do_not_use_forbidden_tools(self):
+        scripts = [
+            REPO_ROOT / "scripts" / "extract_changelog.py",
+            REPO_ROOT / "scripts" / "generate_update_manifest.py",
+        ]
+        for path in scripts:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("curl", text, path.name)
+            self.assertNotIn("wget", text, path.name)
+            self.assertNotIn("shell=True", text, path.name)
+            self.assertNotIn("nsh update-manifest", text, path.name)
+            self.assertNotIn("nsh package", text, path.name)
+            for match in re.finditer(r"(?m)^\s*open\s+\S", text):
+                self.fail(f"{path.name} opens something: {match.group(0)!r}")
+
+    def test_release_scripts_only_run_parse_safe_commands(self):
+        text = (REPO_ROOT / "scripts" / "test_release_scripts.py").read_text(encoding="utf-8")
+        # The suite itself is offline: actionlint is skipped unless a binary is
+        # supplied, and nothing downloads.
+        self.assertIn('["bash", "-n"]', text)
+        self.assertNotIn("urllib" + ".request", text)
+
+
+class ActionlintTests(unittest.TestCase):
+    def test_release_workflow_is_actionlint_clean(self):
+        import os
+
+        binary = os.environ.get("ACTIONLINT_BIN", "") or shutil.which("actionlint")
+        if not binary:
+            self.skipTest("actionlint is not installed; set ACTIONLINT_BIN to run this check")
+        result = subprocess.run(
+            [str(binary), "-no-color", ".github/workflows/release.yml"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "", "actionlint is silent on success")
+        self.assertEqual(result.stderr.strip(), "", "actionlint is silent on success")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
