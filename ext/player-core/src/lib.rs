@@ -77,15 +77,28 @@ pub mod avparams;
 /// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
 pub mod looping;
 
-/// Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): upstream's
-/// `free_tiles.py`, `arrange.py` and the Mosaic arranger as pure Rust, the
-/// `.gpls` `GridState` conversion both ways, and the `FreeTilesEngine` nshm.
-pub mod freetiles;
 /// The Parameters inspector's View & Playback half (P2.3, issue #18):
 /// upstream's picture adjustments and effects, the deinterlace filter chains,
 /// the turn/flip helpers, the playback timecodes and the zoom ladder — pure
 /// Rust behind the `ViewPlaybackParams` nshm.
 pub mod view_playback;
+
+/// Multi-video synchronization (P2.4, issue #19): the offset/hold machine,
+/// upstream's seek-sync rules across cells, the one `SyncCoordinator` with its
+/// broadcast-token anti-feedback guard, and the `Sync` nshm module — pure Rust,
+/// proved against the committed upstream oracle.
+pub mod sync;
+
+/// Bookmarks, chapters and seek-bar marks (P2.5, issue #20): upstream's
+/// bookmark rules and playlist scoping, the global per-file `bookmarks.json`
+/// library, mpv's `chapter-list`, and the `Bookmarks` nshm behind the
+/// manager, the menus and the bar's ticks.
+pub mod bookmarks;
+
+/// Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): upstream's
+/// `free_tiles.py`, `arrange.py` and the Mosaic arranger as pure Rust, the
+/// `.gpls` `GridState` conversion both ways, and the `FreeTilesEngine` nshm.
+pub mod freetiles;
 
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
@@ -137,6 +150,14 @@ fn native(registry: &mut Registry) {
     // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
     // playback/loop calls, the crop ratio math and the copy groups.
     registry.module::<view_playback::ViewPlaybackParams>();
+    // Multi-video synchronization (P2.4, issue #19): `Sync` — one coordinator
+    // per handle, its cells, the viewer's actions as planned session commands,
+    // and the offset helpers.
+    registry.module::<sync::Sync>();
+    // Bookmarks, chapters and the seek bar's marks (P2.5, issue #20):
+    // `Bookmarks` — one handle per data directory, the playlist registry, the
+    // confirmation query, and a session's chapters.
+    registry.module::<bookmarks::Bookmarks>();
     // Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): `FreeTilesEngine` —
     // the six modes' layouts, tile drags with their guides, the arrange loop
     // and the `.gpls` grid state.
