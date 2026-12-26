@@ -77,6 +77,10 @@ pub mod avparams;
 /// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
 pub mod looping;
 
+/// Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): upstream's
+/// `free_tiles.py`, `arrange.py` and the Mosaic arranger as pure Rust, the
+/// `.gpls` `GridState` conversion both ways, and the `FreeTilesEngine` nshm.
+pub mod freetiles;
 /// The Parameters inspector's View & Playback half (P2.3, issue #18):
 /// upstream's picture adjustments and effects, the deinterlace filter chains,
 /// the turn/flip helpers, the playback timecodes and the zoom ladder — pure
@@ -133,6 +137,10 @@ fn native(registry: &mut Registry) {
     // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
     // playback/loop calls, the crop ratio math and the copy groups.
     registry.module::<view_playback::ViewPlaybackParams>();
+    // Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25): `FreeTilesEngine` —
+    // the six modes' layouts, tile drags with their guides, the arrange loop
+    // and the `.gpls` grid state.
+    registry.module::<freetiles::bridge::FreeTilesEngine>();
 }
 
 /// The crate's version, as the shell shows it.
