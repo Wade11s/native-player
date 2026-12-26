@@ -631,14 +631,7 @@ impl GridTemplates {
             template.cols, template.rows
         )];
         if big > 0 {
-            let largest = template
-                .big
-                .iter()
-                .map(|cell| cell[2] * cell[3])
-                .max()
-                .unwrap_or(1);
             parts.push(format!("{big} big cell{}", plural(big as usize)));
-            let _ = largest;
         }
         parts.push(format!("{small} small cell{}", plural(small)));
         json!({

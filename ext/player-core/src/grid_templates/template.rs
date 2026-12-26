@@ -15,6 +15,14 @@
 //! the command layer in [`super::controller`] is the one place that guards the
 //! boundary — see the module comment there).
 //!
+//! It can also carry **any** `i64` — a hand-edited store entry or a request
+//! body is not this module's to trust — so no span is ever added without
+//! `saturating_add` and no coverage walk is ever proportional to a span: the
+//! walk stops at [`COVERED_LIMIT`], which is past the last place
+//! [`GridTemplate::places`] can ask about, so a `rowspan` of `i64::MAX` costs
+//! at most `COVERED_LIMIT` rows instead of `2^63` and a place of `i64::MAX`
+//! costs nothing at all (the range is empty).
+//!
 //! Issue #10 deliberately left this out: it says in
 //! `ext/player-core/src/layout/grid.rs:16-17` that templates are P2.x. The
 //! extension trait in [`super::layout_ext`] adds the two template methods to
@@ -59,6 +67,42 @@ pub fn cell_step(name: &str) -> Option<(i64, i64)> {
 /// colspan.
 pub type BigCell = [i64; 4];
 
+/// The first unit coordinate a caller can no longer ask about.
+///
+/// [`GridTemplate::places`] walks `0..min(size, MAX_FIXED_SIZE + 1)`, so the
+/// largest coordinate it ever queries is `MAX_FIXED_SIZE` (`100`); this limit
+/// is strictly past it, so covering `0..COVERED_LIMIT` on both axes covers
+/// **every** place any caller can ask about.
+const COVERED_LIMIT: i64 = MAX_FIXED_SIZE + 2;
+
+/// The places one big cell covers, as far as a caller can ask about them.
+///
+/// Upstream's `covered` is
+/// `{(row + r, col + c) for r in range(rowspan) for c in range(colspan)}` —
+/// the rectangle `[row, row + rowspan) x [col, col + colspan)`. That rectangle
+/// intersected with `0..COVERED_LIMIT` squared is what this returns, and it is
+/// **exactly** upstream's set for every non-negative coordinate a caller can
+/// query: a queried `(r, c)` lies in it iff `row <= r < row + rowspan` and
+/// `col <= c < col + colspan`, which is the only membership test upstream's
+/// set is ever asked, and every queried `r`/`c` is below the limit. Negative
+/// coordinates (which nothing queries, and which a hand-edited template can
+/// only reach with a negative place) are never walked, and `saturating_add`
+/// keeps a span of `i64::MAX` from overflowing — it stops at the limit instead
+/// of walking `2^63` places.
+fn covered_places([row, col, rowspan, colspan]: &BigCell) -> BTreeSet<(i64, i64)> {
+    let mut places = BTreeSet::new();
+    let first_row = (*row).max(0);
+    let end_row = (*row).saturating_add((*rowspan).max(0)).min(COVERED_LIMIT);
+    let first_col = (*col).max(0);
+    let end_col = (*col).saturating_add((*colspan).max(0)).min(COVERED_LIMIT);
+    for r in first_row..end_row {
+        for c in first_col..end_col {
+            places.insert((r, c));
+        }
+    }
+    places
+}
+
 /// A Fixed Grid with big cells (upstream `GridTemplate`).
 ///
 /// `big` is a `Vec<[i64; 4]>` rather than a `Vec<(i64, i64, i64, i64)>` so it
@@ -82,15 +126,12 @@ impl GridTemplate {
         Self { cols, rows, big }
     }
 
-    /// The places its big cells cover.
+    /// The places its big cells cover, as far as [`Self::places`] can ask
+    /// (upstream's `covered`, clamped to [`COVERED_LIMIT`]).
     fn covered(&self) -> BTreeSet<(i64, i64)> {
         let mut covered = BTreeSet::new();
-        for [row, col, rowspan, colspan] in &self.big {
-            for r in 0..*rowspan {
-                for c in 0..*colspan {
-                    covered.insert((row + r, col + c));
-                }
-            }
+        for cell in &self.big {
+            covered.extend(covered_places(cell));
         }
         covered
     }
@@ -99,7 +140,9 @@ impl GridTemplate {
     /// its big cells inside it, none over another (upstream `fits`).
     ///
     /// A size of `0` or less, or a big cell with a negative place or a span
-    /// below one, is not a grid: `false`, never a panic.
+    /// below one, is not a grid: `false`, never a panic. A place or a span of
+    /// `i64::MAX` is not one either — refused by the same comparisons, with
+    /// `saturating_add` so the sums themselves cannot overflow.
     pub fn fits(&self) -> bool {
         if !(1..=MAX_FIXED_SIZE).contains(&self.rows) || !(1..=MAX_FIXED_SIZE).contains(&self.cols)
         {
@@ -107,19 +150,22 @@ impl GridTemplate {
         }
 
         let mut covered: BTreeSet<(i64, i64)> = BTreeSet::new();
-        for [row, col, rowspan, colspan] in &self.big {
-            if (*row).min(*col) < 0 || (*rowspan).min(*colspan) < 1 {
+        for cell in &self.big {
+            let [row, col, rowspan, colspan] = *cell;
+            if row.min(col) < 0 || rowspan.min(colspan) < 1 {
                 return false;
             }
-            if row + rowspan > self.rows || col + colspan > self.cols {
+            // `saturating_add` is exact here: both addends are non-negative
+            // after the check above, so the only sum it changes is one past
+            // `i64::MAX` — and that is past every size this function allows,
+            // which is the same `false` upstream's unbounded Python sum gives.
+            // Every span that gets past this check is inside a grid of at most
+            // `MAX_FIXED_SIZE`, so `covered_places` walks upstream's exact
+            // rectangle and the overlap test below sees the full area.
+            if row.saturating_add(rowspan) > self.rows || col.saturating_add(colspan) > self.cols {
                 return false;
             }
-            let mut area = BTreeSet::new();
-            for r in 0..*rowspan {
-                for c in 0..*colspan {
-                    area.insert((row + r, col + c));
-                }
-            }
+            let area = covered_places(cell);
             if !area.is_disjoint(&covered) {
                 return false;
             }
@@ -137,7 +183,9 @@ impl GridTemplate {
     /// [`MAX_FIXED_SIZE`] is not a grid at all (`fits` is `false`), and the
     /// walk stops one place past the bound — the largest such size any caller
     /// has an answer for, and the oracle's own out-of-bounds case — so a
-    /// hand-edited template cannot ask for a `2^63`-place walk.
+    /// hand-edited template cannot ask for a `2^63`-place walk. Its big cells'
+    /// coverage is clamped the same way ([`COVERED_LIMIT`]), so a `rowspan` of
+    /// `i64::MAX` costs [`COVERED_LIMIT`] rows, not `2^63`.
     pub fn places(&self) -> Vec<BigCell> {
         let covered = self.covered();
         let mut places = self.big.clone();
@@ -300,6 +348,95 @@ mod tests {
             places.iter().filter(|place| **place == [1, 1, 1, 1]).count(),
             1
         );
+    }
+
+    #[test]
+    fn a_hostile_big_cell_is_no_grid_and_walks_nothing_for_ever() {
+        let started = std::time::Instant::now();
+
+        // Repro 1: `row + rowspan` past `i64::MAX` used to overflow in debug.
+        let overflowing = GridTemplate::new(3, 3, vec![[i64::MAX, 0, 1, 1]]);
+        assert!(!overflowing.fits());
+        // The place is past every coordinate a caller can ask about: nothing
+        // is covered, so the nine small places are still offered.
+        assert_eq!(overflowing.places().len(), 10);
+
+        // Repro 2: a span of `i64::MAX` used to walk towards `2^63` places.
+        let vast = GridTemplate::new(3, 3, vec![[0, 0, i64::MAX, 1]]);
+        assert!(!vast.fits());
+        let places = vast.places();
+        // The first column is covered, the other six places are not.
+        assert_eq!(places.len(), 7);
+        assert_eq!(places[0], [0, 0, i64::MAX, 1]);
+        assert!(places.contains(&[0, 1, 1, 1]));
+        assert!(places.contains(&[2, 2, 1, 1]));
+        assert_eq!(vast.small_count(), 6);
+
+        // Extreme negatives underflowed the same addition and cast a negative
+        // walk bound into a huge one.
+        let underflowing = GridTemplate::new(i64::MIN, i64::MIN, vec![[i64::MIN, i64::MIN, 1, 1]]);
+        assert!(!underflowing.fits());
+        assert_eq!(underflowing.places(), vec![[i64::MIN, i64::MIN, 1, 1]]);
+
+        // A size of `i64::MAX` is not a grid, and its places are still the
+        // bound's, not `i64::MAX` times anything.
+        let boundless = GridTemplate::new(i64::MAX, i64::MAX, vec![]);
+        assert!(!boundless.fits());
+        assert_eq!(
+            boundless.places().len(),
+            (MAX_FIXED_SIZE as usize + 1) * (MAX_FIXED_SIZE as usize + 1)
+        );
+
+        // A negative span covers nothing, as an empty `range` does upstream.
+        let backwards = GridTemplate::new(3, 3, vec![[0, 0, -1, i64::MAX]]);
+        assert!(!backwards.fits());
+        assert_eq!(backwards.places().len(), 10);
+
+        // Five hostile templates, one place walk each: no `2^63` walk, and
+        // nothing that could be mistaken for one.
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "a hostile template must not walk for ever: {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_clamped_cover_is_still_the_rectangle_upstream_covers() {
+        // Every membership any caller can ask about, against upstream's own
+        // rectangle walk, over places, spans and sizes on both sides of the
+        // bounds. This is the equivalence the clamp rests on.
+        for rows in -1..=3 {
+            for cols in -1..=3 {
+                for row in -2..=2 {
+                    for col in -2..=2 {
+                        for rowspan in -1..=2 {
+                            for colspan in -1..=2 {
+                                let template = GridTemplate::new(
+                                    cols,
+                                    rows,
+                                    vec![[row, col, rowspan, colspan]],
+                                );
+                                let covered = template.covered();
+                                for place in 0..=3 {
+                                    for other in 0..=3 {
+                                        let upstream = (0..rowspan.max(0)).any(|r| {
+                                            (0..colspan.max(0))
+                                                .any(|c| row + r == place && col + c == other)
+                                        });
+                                        assert_eq!(
+                                            covered.contains(&(place, other)),
+                                            upstream,
+                                            "{template:?} at ({place}, {other})"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

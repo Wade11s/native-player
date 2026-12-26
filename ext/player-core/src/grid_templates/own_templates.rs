@@ -103,12 +103,14 @@ pub struct OwnGridTemplates {
 /// Upstream's slice index on a list of `len`, as Python normalises it: a
 /// negative index counts from the end and clamps at zero, a positive one at
 /// the length.
-fn slice_index(index: i64, len: usize) -> usize {
-    if index < 0 {
-        (len as i64 + index).max(0) as usize
-    } else {
-        (index as usize).min(len)
-    }
+///
+/// It takes an `i128` on purpose: callers pass a raw `i64` out of a hand-written
+/// store, so `len + index` on `i64::MIN` and `index + 1` on `i64::MAX` would
+/// overflow in `i64` before the clamp could help.
+fn slice_index(index: i128, len: usize) -> usize {
+    let len = len as i128;
+    let normalised = if index < 0 { len + index } else { index };
+    normalised.clamp(0, len) as usize
 }
 
 impl OwnGridTemplates {
@@ -157,10 +159,15 @@ impl OwnGridTemplates {
     }
 
     /// Without the one at this index (upstream `removed`, raw Python slicing).
+    ///
+    /// The indices are Python's, so an index past the ends returns the whole
+    /// list and `-1` duplicates the first: `root[:index] + root[index + 1:]`,
+    /// with both slices normalised separately, computed in `i128` so neither
+    /// `index + 1` nor `len + index` can overflow.
     pub fn removed(&self, index: i64) -> Self {
         let len = self.root.len();
-        let head = slice_index(index, len);
-        let tail = slice_index(index + 1, len);
+        let head = slice_index(index as i128, len);
+        let tail = slice_index(index as i128 + 1, len);
         let mut root: Vec<OwnGridTemplate> = self.root[..head].to_vec();
         root.extend_from_slice(&self.root[tail..]);
         Self { root }
@@ -346,6 +353,37 @@ mod tests {
         // Python's `root[:-1] + root[0:]` really does duplicate the first.
         assert_eq!(two.removed(-1).root, vec![a(), a(), b()]);
         assert_eq!(OwnGridTemplates::new().removed(0).root, vec![]);
+    }
+
+    #[test]
+    fn removing_handles_extreme_indices_without_overflow() {
+        // Python's `root[:index] + root[index + 1:]` run on `["A", "B"]` for
+        // every index that used to be able to overflow `index + 1`
+        // (`i64::MAX`) or `len + index` (`i64::MIN`).
+        let two = OwnGridTemplates::from_list(vec![a(), b()]);
+        let expected: Vec<(i64, Vec<OwnGridTemplate>)> = vec![
+            (-20, vec![a(), b()]),
+            (-3, vec![a(), b()]),
+            (-1, vec![a(), a(), b()]),
+            (0, vec![b()]),
+            (1, vec![a()]),
+            (2, vec![a(), b()]),
+            (3, vec![a(), b()]),
+            (i64::MIN, vec![a(), b()]),
+            (i64::MAX, vec![a(), b()]),
+        ];
+        for (index, root) in expected {
+            assert_eq!(two.removed(index).root, root, "removed({index})");
+        }
+
+        // No templates at all: every index is the empty list.
+        for index in [i64::MIN, -1, 0, 1, i64::MAX] {
+            assert_eq!(
+                OwnGridTemplates::new().removed(index).root,
+                Vec::<OwnGridTemplate>::new(),
+                "removed({index}) on none"
+            );
+        }
     }
 
     #[test]
