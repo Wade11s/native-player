@@ -760,3 +760,41 @@ read at call time through `nsh`'s `reduceMotion()` (the same accessor
 surface's drag defaults (all seven snaps, overlap `off` in Free Tiles / `on` in
 Mosaic) are the preview's, with the `playlist/tile_snaps` and
 `playlist/tile_overlap` settings owned by the shell integration (ADR 0022 §11).
+
+## Decoding (P2.8, issue #23)
+
+The Decoding section is one small panel: a Mode Select, its one-line
+description, the live decoder row, and a Reload All button with a status line.
+It reuses the layer's controls and tokens exactly (`src/ui` `Select` and
+`Button`, semantic colours only), so the motion is the layer's own; this
+section records what the section does on the reference Mac and what the
+deferred cloud screenshots must show (native captures are deferred to the
+native-cloud workflow; this branch makes none — ADR `0023`).
+
+| element | motion / state | token |
+|---|---|---|
+| Decode Mode Select (`Auto` / `Software`) | trigger recolours on hover; the popup grows from its trigger and leaves faster; the chosen item shows `selected:` | `motion.base` in, `motion.fast` out, `motion.enterScale` |
+| mode description | the line replaces in place when the mode changes; nothing animates | static, `text-muted-foreground` |
+| decoder row (`Decoder: videotoolbox-copy` / `no`) | appears when mpv reports a decoder; the text replaces in place | static, `text-foreground` |
+| notice row (a request that could not be honored) | appears once per episode as one line; never a dialog, never a toast, never a modal | static, `text-muted-foreground` |
+| Reload All button | hover recolours, press takes the button's press scale, disabled dims to 50 % while a reload is in flight | `motion.fast`, `motion.pressScale` |
+| reload status line | `Reloading every cell…` → `Reloaded N cells` / `… N still loading` / `… M failed`; the text replaces in place, no spinner and no layout jump | static, `text-muted-foreground` |
+| hardware row | `Hardware decoding active` / `Software decoding`; replaces in place | static, `text-muted-foreground` |
+
+Semantic tokens only in every file of the feature (`bg-background`,
+`text-foreground`, `text-muted-foreground`, `border-input`, `bg-primary`,
+`text-primary-foreground`, `bg-accent`, `ring`); no hex or palette classes. The
+Select's `accessibilityLabel` is its visible label ("Decode Mode"), the button's
+label is its own text, and both are reachable and operable by keyboard with the
+layer's `focus-visible` ring. Reduced motion collapses the popup transition to
+none, as the layer already does.
+
+Motion inventory for the section: **no** new animation is introduced. Nothing
+pulses, spins or slides; progress is text (DESIGN.md's status rule), and the only
+motion is the shared Select popup and the button's press scale.
+
+Cloud screenshot checklist (deferred): the section in light and dark with
+`decode_mode = auto` and a decoder row showing `videotoolbox-copy`, then with
+`decode_mode = software` and the row showing `no`, and one frame with the
+reload status line mid-reload (`… still loading`). Copy-back flicker during a
+divider drag is a deferred visual check.

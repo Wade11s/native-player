@@ -98,6 +98,7 @@ const APP_DEFAULTS: &[(&str, &str)] = &[
     ("misc/mouse_hide", "true"),
     ("misc/mouse_hide_timeout", "5"),
     ("player/color_scheme", "\"system\""),
+    ("player/decode_mode", "\"auto\""),
     ("player/inhibit_screensaver", "true"),
     ("player/keymap", "{}"),
     ("player/language", "\"en_US\""),
@@ -187,6 +188,7 @@ fn constrained_kind(key: &str) -> Option<Kind> {
         // App
         "player/language" => Kind::Text,
         "player/color_scheme" => values(&["system", "dark", "light"]),
+        "player/decode_mode" => values(&["auto", "software"]),
         "player/keymap" => Kind::Keymap,
         "player/recent_list_max_size" => Kind::Int { min: 1, max: 100 },
         "misc/mouse_hide_timeout" => Kind::Int { min: 0, max: 60 },
