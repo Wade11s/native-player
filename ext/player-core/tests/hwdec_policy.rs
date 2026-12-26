@@ -767,6 +767,10 @@ fn a_reload_that_is_still_loading_is_deferred_not_failed() {
     assert!(outcome.is_complete());
     assert_eq!(outcome.restored(), 2);
     assert_eq!(outcome.failed(), 0);
+    // A resumed cell reports the position it was put back to, not a zero.
+    for cell in &outcome.cells {
+        assert_eq!(cell.position_ms, 12_345, "{}", cell.id);
+    }
 }
 
 #[test]

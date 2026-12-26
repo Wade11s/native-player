@@ -381,10 +381,20 @@ pub fn execute_reload_all(plan: &ReloadPlan, host: &dyn ReloadHost) -> ReloadOut
 pub fn resume_restores(outcome: &mut ReloadOutcome, host: &dyn ReloadHost) {
     let pending = std::mem::take(&mut outcome.pending);
     for cell in pending {
+        // The remaining steps still carry the position the cell is being put
+        // back to, so the resumed outcome reports it rather than a zero.
+        let position_ms = cell
+            .steps
+            .iter()
+            .find_map(|step| match step {
+                ReloadStep::RestorePosition { position_ms } => Some(*position_ms),
+                _ => None,
+            })
+            .unwrap_or(0);
         let plan = CellReloadPlan {
             id: cell.id.clone(),
             decode_mode: DecodeMode::Auto,
-            position_ms: 0,
+            position_ms,
             steps: cell.steps,
         };
         let mut rest = ReloadOutcome::default();
