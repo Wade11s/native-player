@@ -1,5 +1,5 @@
 
-// The Parameters panel's pure-headless test host (P2.2, issue #17).
+// The Parameters panel's pure-headless test host (P2.2 #17, P2.3 #18).
 //
 // It mounts the real `ParametersPanelContent` inside the app's one root
 // `Window`, over a real `ParametersController` and the real `player-core`
@@ -9,11 +9,17 @@
 // scope routing without a player, a panel or a second window.
 //
 // Every slider is reachable and draggable here: the tests drag the volume, the
-// preamp, an equalizer band, and the subtitle size/raise sliders with
-// `app.drag` and read the value the drag landed on plus the command it sent.
-// The probe buttons are for what a drag cannot express — an exact value, a
-// clamp at a bound, a capability answer arriving late, or a `track-list` that
-// mpv reports after an external file was added.
+// preamp, an equalizer band, the subtitle size/raise sliders, the View tab's
+// zoom and picture sliders and the Playback tab's speed and failure-wait
+// sliders with `app.drag`, and read the value the drag landed on plus the
+// calls it sent. The probe buttons are for what a drag cannot express — an
+// exact value, a clamp at a bound, a capability answer arriving late, or a
+// `track-list` that mpv reports after an external file was added.
+//
+// The View & Playback half (#18) runs over the real `ViewPlaybackParams`
+// planner; only `execute` is wrapped (no sessions in a pure headless run), and
+// the renderer's placement sink is a recorder, so every `view` payload is
+// visible in the `view: …` line.
 
 import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
@@ -21,7 +27,12 @@ import { Button } from "../../ui";
 import { rustParametersBridge } from "./audioSubBridge";
 import { ParametersPanelContent } from "./ParametersPanelContent";
 import { createParametersController, defaultParams, describeCommand } from "./parametersController";
-import type { AvCommand } from "./types";
+import type { AvCommand, ViewParamsWire, ViewPlaybackCommand, ViewPlaybackConfig } from "./types";
+import { describeViewCommand, rustViewPlaybackBridge } from "./viewPlaybackBridge";
+import {
+  createViewPlaybackController,
+  type ViewPlaybackController,
+} from "./viewPlaybackController";
 
 /** A file's tracks as mpv lists them, with one external file of each kind. */
 const TRACKS_JSON = JSON.stringify([
@@ -76,6 +87,82 @@ let harnessTracks: string | null = null;
  * coalescing window, so only the release flush sends the last value. */
 let pointerMs = 0;
 
+/** Every View & Playback command, with its session. */
+const viewRecorded = signal("none");
+let viewCommandLog: string[] = [];
+/** Every `view` payload the renderer's sink received, with its session. */
+const viewLog = signal("none");
+/** The last global settings the tabs asked the shell to persist. */
+const settingsLog = signal("none");
+
+const viewSink = {
+  apply(sessionId: string, view: ViewParamsWire) {
+    viewLog.set(`${sessionId}: ${JSON.stringify(view)}`);
+  },
+};
+
+/** What the shell knows about a session's media and this libmpv. */
+const SESSION_CONFIG: ViewPlaybackConfig = {
+  frame_size: [1920, 1080],
+  file_orientation: "none",
+  has_filters: [
+    "unsharp",
+    "lutyuv",
+    "lutrgb",
+    "negate",
+    "noise",
+    "hue",
+    "eq",
+    "field",
+    "scale",
+    "convolution",
+    "separatefields",
+    "bwdif",
+    "yadif",
+    "fieldmatch",
+    "decimate",
+  ],
+  has_auto_deinterlace: true,
+  is_interlaced: true,
+  own_deinterlace_active: null,
+  length_ms: 600_000,
+};
+
+/** A libmpv without the blend/IVTC chains, for the disabled-mode test. */
+const SESSION_CONFIG_MISSING_FILTERS: ViewPlaybackConfig = {
+  ...SESSION_CONFIG,
+  has_filters: ["field", "scale", "bwdif", "yadif", "separatefields"],
+  has_auto_deinterlace: false,
+};
+
+const viewBridge = rustViewPlaybackBridge();
+
+/** The controller is named later: its scope accessors read `parameters`. */
+let parameters: ReturnType<typeof createParametersController>;
+
+const viewPlayback: ViewPlaybackController = createViewPlaybackController({
+  bridge: {
+    ...viewBridge,
+    execute(sessionId: string, commands: ViewPlaybackCommand[]) {
+      const lines = commands.map((command) => `${sessionId}: ${describeViewCommand(command)}`);
+      viewCommandLog = [...viewCommandLog, ...lines];
+      viewRecorded.set(viewCommandLog.join(" | "));
+      return { ok: true, executed: lines };
+    },
+  },
+  targets: {
+    primary: (cellId) => (cellId === null ? null : "s1"),
+    open: () => ["s1", "s2"],
+  },
+  scope: () => parameters.snapshot().scope,
+  cellId: () => parameters.snapshot().cellId,
+  paramsForSession: () => ({}),
+  configForSession: () => SESSION_CONFIG,
+  viewSink,
+  onSettings: (settings) => settingsLog.set(JSON.stringify(settings)),
+  position: () => 12_500,
+});
+
 const controller = createParametersController({
   bridge: {
     ...base,
@@ -97,7 +184,10 @@ const controller = createParametersController({
   pickExternalAudio: () => "/tmp/parameters/Movie.en.ac3",
   pickExternalSubtitle: () => "/tmp/parameters/Movie.en.srt",
   now: () => (pointerMs += 5),
+  viewPlayback,
 });
+
+parameters = controller;
 
 /** The view the whole app draws against: a 1080-high picture, mpv's 720
  * reference, and a current libmpv's outline options. */
@@ -125,6 +215,41 @@ controller.openParameters("cell-a", "audio");
  * a capability answer arriving late, a `track-list` mpv reports after an add).
  * Every slider category is also dragged for real by the tests, so nothing here
  * stands in for a slider's own `onChange`/`onChangeEnd` wiring. */
+function ViewPlaybackProbes() {
+  return (
+    <View class="flex-row flex-wrap items-center gap-1 border-t border-border p-2">
+      <Text class="text-xs text-muted-foreground">View/Playback probes:</Text>
+      <Button
+        testID="probe-vp-caps-present"
+        accessibilityLabel="Probe view capabilities present"
+        onPress={() => {
+          viewPlayback.configure("s1", SESSION_CONFIG);
+          viewPlayback.configure("s2", SESSION_CONFIG);
+        }}
+      >
+        <Text>Caps present</Text>
+      </Button>
+      <Button
+        testID="probe-vp-caps-missing"
+        accessibilityLabel="Probe view capabilities missing"
+        onPress={() => viewPlayback.configure("s1", SESSION_CONFIG_MISSING_FILTERS)}
+      >
+        <Text>Caps missing</Text>
+      </Button>
+      <Button
+        testID="probe-vp-populate"
+        accessibilityLabel="Probe populate sessions"
+        onPress={() => {
+          controller.setTracks("s2", base.parseTracks(TRACKS_JSON), TRACKS_JSON);
+          viewPlayback.open();
+        }}
+      >
+        <Text>Populate</Text>
+      </Button>
+    </View>
+  );
+}
+
 function Probes() {
   return (
     <View class="flex-row flex-wrap items-center gap-1 border-t border-border p-2">
@@ -209,9 +334,19 @@ mount(() => (
     <View class="flex-1 bg-background">
       <ParametersPanelContent controller={controller} />
       <Probes />
+      <ViewPlaybackProbes />
       <View class="gap-1 p-2">
         <Text testID="recorded" class="text-xs text-foreground">
           {`recorded: ${recorded()}`}
+        </Text>
+        <Text testID="view-recorded" class="text-xs text-foreground">
+          {`view recorded: ${viewRecorded()}`}
+        </Text>
+        <Text testID="view-log" class="text-xs text-foreground">
+          {`view: ${viewLog()}`}
+        </Text>
+        <Text testID="settings-log" class="text-xs text-foreground">
+          {`settings: ${settingsLog()}`}
         </Text>
         <Text testID="scope-value" class="text-xs text-foreground">
           {`scope: ${controller.view().scope}`}

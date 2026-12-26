@@ -367,6 +367,39 @@ slider is 1:1 by design) ✓. Light/dark screenshots of the bar are deferred to 
 cloud CI native VM under the temporary local headless-only rule (see
 `docs/spike/p2.1-seek-and-loops-verification.md`); no image is fabricated.
 
+## Motion inventory — View & Playback parameters (P2.3)
+
+The two remaining Parameters tabs reuse the P2.2 panel's tokens and the
+`src/ui` controls, so their motion is the layer's own; this section records
+what each new control does on the reference Mac and what the cloud
+`native-cloud` screenshots must show (native captures are deferred there; this
+branch makes none — ADR `0014`).
+
+| element | motion / state | token |
+|---|---|---|
+| tab strip (Playback / View) | the chosen tab's button recolours; no layout motion | `motion.instant` colour, `focus-visible` ring |
+| Select (view mode, shape preset, scaling, transform, crop ratio, deinterlace, start state, end action, folder kinds, list end/fail, seek precision) | trigger recolours on hover; the popup grows from its trigger and leaves faster; a disabled item (an unavailable deinterlace mode) is dimmed and passes focus by | `motion.base` in, `motion.fast` out, `motion.enterScale` |
+| Slider (zoom, zoom step, brightness/contrast/saturation/hue/gamma, effect amounts, speed, failure wait) | the thumb follows the pointer 1:1 while dragging with no transition; the range fills; the thumb's hover wash and focus ring are the layer's | no transition while dragging; `motion.instant` hover |
+| Switch (zoom proportional, zoom to cursor, shift past edges, effects, loop, random start, include subfolders, copy groups, copy-to-all) | the thumb travels on a transform transition; reduced motion makes it jump | `motion.fast`, `motion-reduce:transition-none` |
+| 3 × 3 anchor grid | the chosen anchor's button recolours to `primary`; the other eight return to `outline`; presses take the button's press scale | `motion.fast`, `motion.pressScale` |
+| turn/flip buttons | a press shows the press scale, then the transform Select and the summary update; no picture animation on the video itself (placement is the renderer's) | `motion.pressScale` |
+| Crop Ratio Dialog | fades in over the panel; Escape and a backdrop press close it the same way; the preview line updates as presets are chosen | `animation="fade"`, `motion.fast` |
+| field errors (aspect ratio, loop time) | the error line appears under the field; nothing animates | static, `text-destructive` |
+| diagnostics / notices | the last command and notes replace in place | static |
+
+Semantic tokens only in every new file (`bg-card`, `bg-background`,
+`text-foreground`, `text-muted-foreground`, `border-border`, `border-input`,
+`bg-primary`, `text-primary-foreground`, `bg-secondary`, `bg-accent`,
+`text-destructive`, `ring`); no hex or palette classes. Every control has a
+visible label and an `accessibilityLabel`; the anchor buttons and the picture
+switches are labelled per value, not per position. Reduced motion collapses the
+popup and switch transitions to none.
+
+Cloud screenshot checklist (deferred): View tab light/dark (fitting, crop,
+zoom, anchor grid, picture and deinterlace cards), Playback tab light/dark
+(speed, loop, source and seek cards), and the Crop Ratio dialog open over the
+View tab with a 2.35:1 preview.
+
 ## Bookmarks manager, name dialog and seek-bar marks (P2.5)
 
 Written before the screen code (`src/features/bookmarks/BookmarksDialog.tsx`,
