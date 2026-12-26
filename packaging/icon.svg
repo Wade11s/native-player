@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  NativePlayer app icon — original geometric mark, not derived from GridPlayer's
+  branding. A dark rounded square holds a 2x2 grid of video tiles; the top-left
+  tile carries a mint play triangle. The full-bleed background rect keeps the
+  render edge-to-edge at any thumbnail size.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#1e293b"/>
+  <rect x="88" y="88" width="848" height="848" rx="184" ry="184" fill="#233046"/>
+  <rect x="168" y="168" width="320" height="320" rx="64" ry="64" fill="#334155"/>
+  <rect x="536" y="168" width="320" height="320" rx="64" ry="64" fill="#334155"/>
+  <rect x="168" y="536" width="320" height="320" rx="64" ry="64" fill="#334155"/>
+  <rect x="536" y="536" width="320" height="320" rx="64" ry="64" fill="#475569"/>
+  <path d="M 276 252 L 276 404 L 408 328 Z" fill="#5eead4" stroke="#5eead4"
+        stroke-width="24" stroke-linejoin="round"/>
+  <rect x="596" y="596" width="200" height="24" rx="12" ry="12" fill="#94a3b8"/>
+  <rect x="596" y="644" width="132" height="24" rx="12" ry="12" fill="#94a3b8"/>
+  <rect x="596" y="692" width="168" height="24" rx="12" ry="12" fill="#94a3b8"/>
+</svg>

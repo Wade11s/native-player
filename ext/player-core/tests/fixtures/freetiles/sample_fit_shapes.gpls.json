@@ -1,0 +1,39 @@
+{
+  "format": "gridplayer-playlist",
+  "version": 1,
+  "settings": {
+    "grid_state": {
+      "mode": "auto_shapes",
+      "is_match_shapes": true,
+      "is_fit": true,
+      "crop": 0,
+      "size": 0,
+      "is_reordered": false,
+      "is_linked": true,
+      "tile_resize": "keep",
+      "tile_crop": 10,
+      "sizes": {
+        "10000000-0000-4000-8000-000000000001": 2,
+        "10000000-0000-4000-8000-000000000003": -1
+      }
+    }
+  },
+  "videos": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "uri": "clip-a.mp4"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "uri": "clip-b.mp4"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000003",
+      "uri": "clip-c.mp4"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "uri": "clip-d.mp4"
+    }
+  ]
+}

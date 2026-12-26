@@ -571,6 +571,196 @@ deferred to the cloud `native-cloud` VM under the temporary local headless-only
 rule (see `docs/spike/p2.9-legacy-import-verification.md`); no image is
 fabricated and no native `--target` run happened on this Mac.
 
+## Motion inventory — Now Playing & media keys (P2.7)
+
+Written before the component code (`src/features/mediaSession/MediaSessionToggle.tsx`).
+The feature's only visible surface is one settings row, built from the `ui`
+`Switch` and `Text`; **no new motion token or curve is introduced**, and the
+stage (`MediaSessionPreview.tsx`) adds no motion at all — it exists so the tests
+and a future cloud capture can see the row's states.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| The setting is turned on / off | The `ui` `Switch`'s own thumb transform, `fast` (180 ms) ease-in-out, and its track's `transition-colors`, `fast` ease-out — the component the whole app's switches already use | `motion-reduce:transition-none` on both parts (inherited from `ui/Switch`) | `MediaSessionToggle.test.tsx`: the switch is pressed by label, its accessibility state and the stage's `enabled=` line follow both ways |
+| The session answers a media key (title, elapsed, state) | None on this row: the snapshot's values are set, so a label that changed (a new active cell's title) paints in the frame that reports it | No motion to reduce | `mediaSessionController.test.ts::tick drains the system's commands and applies their effects`; the Rust dictionary writes are `media_session_production` tests |
+| The scrubber's seek ("Scrub" on the stage) | None: the effect is a value, and the shell seeks; a scrubber that eased would lag the pointer | No motion to reduce | `MediaSessionToggle.test.tsx`: `effect=` carries `seekAbsolute` and `status=0`; the conversion is a Rust unit test |
+| The 1 Hz pump's elapsed refresh | None: the dictionary's `elapsedSeconds` is set once per second, which is the system widget's own interpolation source, not a local animation | No motion to reduce | `media_session_production::one_hertz_ticks_advance_elapsed_while_unchanged_inputs_write_nothing` |
+| The refusal (no Now Playing center) | None: the row's description line says where the keys go; the shell shows its Toast | Toast motion belongs to the shell's Toast (not built here) | `mediaSessionController.test.ts::a refused creation leaves a controller with a notice, never an exception` |
+
+Finishing checklist (P2.7 surface): radius (`rounded-full` on the switch's
+track and thumb, inherited) ✓, typography (`text-sm` for the label, `text-xs`
+and `text-muted-foreground` for the description) ✓, spacing (`gap-1` inside the
+row, the caller's padding) ✓, alignment (label beside the switch, description
+under both) ✓, color (semantic tokens only: `text-foreground`,
+`text-muted-foreground`, `bg-input`, `bg-primary`, `bg-background`; no raw
+hex/RGB) ✓, hover / pressed / focus-visible (the `ui` `Switch` carries them;
+role and name come from `accessibilityLabel`, which is also the visible label)
+✓, states (on, off, disabled, refused-with-notice) ✓, motion (this inventory;
+none added) ✓, reduced motion (`motion-reduce:transition-none` inherited) ✓.
+No screenshot is captured on this machine: light/dark images of the row and the
+Control Center widget are cloud-deferred under the owner's headless-only rule
+(see `docs/spike/p2.7-now-playing-verification.md`), and none is invented.
+
+## Motion inventory — Keyboard shortcuts & gestures (P3.3)
+
+Written before the screen code (`src/features/shortcuts/KeymapEditor.tsx`,
+`KeyRecorderDialog.tsx`). The editor is `src/ui` controls and plain `View`s with
+semantic tokens: **no new motion token or curve**, each row naming the existing
+token it uses or saying that the change has no motion by design.
+
+Screen: one dialog (the app's `ui` `Dialog`) titled **Keyboard Shortcuts** —
+search field, category `Select`, the "Only overridden" `Switch`, three tabs
+(All / Shortcuts / Mouse & Gestures), a virtualized `List` of rows (title, its
+bindings as badges, a conflict line, Change / Add / Reset, and for a gesture a
+`Select` of what it can be), the Mouse & Wheel panel (a chord per row with an
+action `Select` and a search field), the two destructive Reset buttons, Export /
+Import, and the notice / error lines. The recorder replaces the dialog while it
+is open (one modal at a time): a dashed capture surface with the live preview
+and hint, the action's current bindings, and Cancel / Bind Escape / Save.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Editor opens / closes | `ui` `Dialog`: `animation="fade"`, content `transition-colors` `fast` (180 ms) ease-out | `motion-reduce:transition-none` on the dialog's own class | `KeymapEditor.test.tsx`: opens, lists rows, closes with Done |
+| Tab chosen | Background and text colour only, `instant` (120 ms) ease-out | `motion-reduce:transition-none` | `KeymapEditor.test.tsx`: the tabs select the rows |
+| Category / only-overridden filter | None: the list's data changes in the same frame, so nothing is animated between item sets | No motion to reduce | `KeymapEditor.test.tsx`: the filters select the rows |
+| Row appears / disappears | None by design: a `List` cell is recycled, so animating an insertion would animate the *cell* rather than the row | Same | `KeymapEditor.test.tsx`: "Only overridden" narrows the list to one row |
+| Binding badge added / removed | None: the badge is plain text in a row that re-renders from data | Same | `KeymapEditor.test.tsx`: recording shows the new badge and Reset enables |
+| Recorder opens | The `ui` `Dialog` fade above; the capture surface's border is a token colour with `fast` (180 ms) on focus | `motion-reduce:transition-none` | `KeymapEditor.test.tsx`: the recorder opens from Change and from Add |
+| Recorded key held / released | None: the preview text is set from the recorder's state, so it changes in the frame the key arrives (an eased preview would lag the finger) | No motion to reduce | `shortcutRecorder.test.ts` (the state machine); `KeymapEditor.test.tsx` (the preview) |
+| Escape arms the escape binding | None: the hint text and the Save button's disabled state change at once | Same | `KeymapEditor.test.tsx`: one Escape disables Save, the second enables it |
+| Conflict panel appears | None: it replaces the recorder in the same commit (a modal closing and a panel appearing are one step) | Same | `KeymapEditor.test.tsx`: the conflict panel shows the three choices |
+| Reset confirmation | The system alert (`ui` `showAlert` → `NSAlert`): the platform's own presentation; the app adds no animation | The platform's | `KeymapEditor.test.tsx`: Reset, Cancel and a dismissal (`null`) |
+| Mouse chord owner changed | None: the row's `Select` closes (the `ui` `Select`'s `base` transition) and the panel's data changes in the same frame | `motion-reduce:transition-none` on the select's popup | `KeymapEditor.test.tsx`: the panel moves a wheel chord and the notice names the new owner |
+| Buttons' hover / press / focus-visible | `ui` `Button`'s existing `duration-fast` ease and `active:scale-*` press | `motion-reduce:transition-none` | Every button is pressed by testID in the headless suite |
+
+Finishing checklist (P3.3 surface): radius (`--radius` on the dialog, rows'
+badges, the capture surface and the pickers; `rounded-full` on the switch's
+track) ✓, typography (`text-sm` for titles and the capture preview, `text-xs` for
+hints, categories, badges, notices and errors) ✓, spacing (Tailwind scale only:
+`gap-3` between the dialog's blocks, `gap-1.5`/`gap-2` inside rows, `p-2`/`p-4`
+on panels) ✓, alignment (title left, bindings left as badges, buttons in one
+trailing row, the recorder's preview centred) ✓, colour (semantic tokens only:
+`bg-background`, `bg-secondary`, `bg-muted`, `bg-popover`, `text-foreground`,
+`text-muted-foreground`, `text-destructive`, `border-input`, `border-border`,
+`bg-primary`/`text-primary-foreground`; **no raw hex and no palette class**;
+conflict and error text use `text-destructive`) ✓, hover / pressed /
+focus-visible (`ui` controls carry them; the capture surface shows
+`focus-visible:border-ring`; every icon-less control is a labelled `Button`, and
+the icon-free rows carry text) ✓, states (unassigned, one binding, several
+bindings, overridden, menu-owned, conflict, recording waiting / candidate /
+escape-armed, no match, import error, write failure) ✓, motion (this inventory;
+none added) ✓, reduced motion (`motion-reduce:transition-none` on every
+transition above; nothing else animates) ✓. Light/dark screenshots of the editor
+are deferred to the cloud CI native VM under the temporary local headless-only
+rule (see `docs/spike/p3.3-shortcuts-verification.md` §5); no image is
+fabricated.
+
+## Language selector and translation credits (P3.4, issue #28)
+
+Two surfaces, both built from the existing `ui` layer and semantic tokens, so
+**no new visual token, radius or curve is introduced**. Written before the
+screen code (`src/features/i18n/LanguageSelector.tsx`,
+`TranslationsCredits.tsx`, `I18nSettingsSection.tsx`).
+
+**Language selector.** A visible label (`text-sm font-medium text-foreground`:
+`tSource("Language")`) above a full-width `ui` `Select` (`h-8`,
+`rounded-(--radius)`, `border-input`, `bg-background`, the `chevron-down` icon
+at 14 pt in `muted-foreground`), inside the Settings section's `gap-4` column
+(`I18nSettingsSection`: selector `flex-1`, credits button `sm`/`outline` to its
+right, `gap-3` between the row and the credits entry). Each option's title is the
+language's own name, an em dash and its English name, then the transparency
+figures — `Deutsch — German · 9% checked, 91% AI translated` — with English in
+the metadata only (the words are source strings the app does not translate yet).
+No flag emoji: a flag is a country, not a language, and the issue forbids it.
+Rows are read by screen readers as the select's options; the select carries
+`accessibilityLabel={tSource("Language")}`.
+
+**Translation credits.** A `ui` `Dialog` (`w-96`, `rounded-(--radius)`,
+`border-border`, `bg-popover`, `p-5`, `shadow-lg`) whose body is a `gap-3` column:
+the licence note (`text-xs text-muted-foreground`), the Crowdin button (`sm`,
+`outline`) beside the project URL as text, the upstream repository URL as text,
+and a `Scroll` of `h-56` holding one `gap-0.5` block per language: native name +
+English name (`text-sm font-medium text-foreground`), the checked/AI share
+(`text-xs text-muted-foreground`), the translator names (`text-xs
+text-muted-foreground`, wrapping). The footer is the dialog's `Done` action
+(`ui` `Button`, `primary`).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| Select popup open/close | `ui` `Select`'s own: `popupClass` `transition-[opacity,transform]`, `base` (240 ms) ease-out, scale from `motion.enterScale` (0.97) | `motion-reduce:transition-none` on the popup | `i18nReactive.test.tsx` presses the trigger by label and the option by text |
+| Trigger hover | `transition-colors`, `instant` (120 ms) ease-out, `hover:bg-accent` | `motion-reduce:transition-none` | pressed in the same tests |
+| Credits dialog open/close | `ui` `Dialog`'s `fade` animation | the base dialog's reduced-motion path | `i18nReactive.test.tsx` opens it by testID and waits for its title |
+| Credits button, Crowdin button | `ui` `Button`'s press scale, `fast` (180 ms) with `motion.settle` | `motion-reduce:transition-none` | pressed by label/testID |
+| Language switch itself | **None on the layout**: text changes in place, no cross-fade, no relayout of the dialog (the label component mounts once; five languages shown by the same mount) | No motion to reduce | `i18nReactive.test.tsx` "a language switch re-renders mounted text without remounting it"; `i18nSettings.test.tsx` keeps the dialog open across zh → de → en |
+
+Finishing checklist: radius (`--radius` on the select, the dialog and the
+buttons) ✓; typography (`text-sm` labels and names, `text-xs` metadata) ✓;
+spacing (Tailwind scale only: `gap-1.5`/`gap-3`, `p-4`/`p-5`, `h-56` scroll) ✓;
+alignment (label, control and credits button share the section's row and start
+edge) ✓; color (semantic tokens only: `text-foreground`,
+`text-muted-foreground`, `border-input`, `bg-background`, `bg-popover`; no raw
+hex) ✓; hover / pressed / focus-visible (the `ui` controls carry them; every
+control has a role and a name) ✓; states (system choice, 18 languages + English,
+progress figures, no translators credited) ✓; motion (this inventory) ✓;
+reduced motion ✓. Native (non-English) screenshots in light and dark are
+**deferred to the cloud `native-cloud` workflow** under the owner's
+local-headless-only rule; no image is fabricated.
+
+## Free Tiles, Mosaic and Fit Shapes (P3.1, issue #25)
+
+The two tiled modes share one surface: the page is the whole area, each video
+is a tile at its own rect, and the toolbar above it carries the mode, Arrange,
+Undo and the lock commands. Tiles are drawn on `bg-video-bg` (the page) with a
+`border-border` hairline, the selected one a 2 pt `primary` outline, its handles
+`primary` squares of 10 pt (four corners, four edge middles), the lock badge a
+`primary` chip reading **Locked**, and a snap guide a 1 pt `primary` line at
+0.8 opacity. Mosaic is the same surface with the arranged layout; Fit Shapes has
+no surface of its own (it is a flow mode), but its Grid Mode entry and the cell
+size step belong to the same control set.
+
+The six Grid Modes keep upstream's labels and order in both places they appear
+— the Grid Mode menu (`buildGridModeMenuItems`) and `<GridModeSelect>` — so the
+two can never disagree: Auto (Rows First), Auto (Columns First), Auto (Fit
+Shapes), Fixed Grid, Free Tiles, Mosaic.
+
+| element | motion / state | token |
+|---|---|---|
+| tile moved, sized, arranged, undone | the tile's `left`/`top`/size animate from where it was to where Rust put it, on a layout animation; reduced motion (or `tile_animate` off) lands it at once | `motion.base` (240 ms), `easeInEaseOut`, `motion-reduce:` collapses to none |
+| tile selected | the outline thickens to 2 pt `primary` and the eight handles appear; no movement, no fade | `motion.fast` colour/width |
+| tile pressed | the surface's own press; no press scale on the tile (it is a video, not a button) | — |
+| handle hover (pointer over a handle) | the handle is a `primary` square throughout; its cursor says the direction (`nwse-resize`, `ew-resize`, …) | `motion.instant` cursor |
+| snap guide | the 1 pt `primary` line appears while the edge is in line and goes with the drag; it never animates in or out | static while aligned |
+| lock badge | the `Locked` chip appears in place, with the tile's restack to the front following the layout animation | `motion.base` |
+| toolbar buttons (Arrange, Undo, Lock, Unlock All) | the shared `Button` press scale and hover wash; Undo and Lock are dimmed when there is nothing to undo or no tile selected | `motion.pressScale`, `motion.fast` |
+| Grid Mode select | the `src/ui` `Select`'s popup grows from its trigger and leaves faster; the trigger shows the chosen mode's label | `motion.base` in, `motion.fast` out, `motion.enterScale` |
+| notice line | appears at the surface's bottom left; replaced in place, no animation | static |
+| reduced motion | every one of the above that moves or fades is off: the predicate `shouldAnimateTiles(tile_animate, reduceMotion)` gates the layout animation and the `src/ui` controls carry `motion-reduce:transition-none` | `motion-reduce:` |
+
+Semantic tokens only (`bg-video-bg`, `bg-background`, `bg-overlay-surface`,
+`bg-primary`, `text-primary-foreground`, `text-overlay-text`,
+`text-muted-foreground`, `border-border`, `primary`, `radius` via the
+`rounded-(--radius)` class); no hex or palette classes in any new file. Every
+interactive element is labelled: tiles `Tile <id>` (plus `, locked`), handles
+`Resize tile <id>, <corner>`, the select `Grid Mode`, the icon-free toolbar
+buttons by their text. The surface is keyboard-reachable through the toolbar's
+buttons; moving a tile with the keyboard is not offered (upstream has no such
+gesture either), which the ADR records.
+
+Cloud screenshot checklist (deferred to `native-cloud`): Free Tiles light/dark
+with two tiles locked and one selected (handles visible), Mosaic light/dark
+after an Arrange, the Grid Mode select open showing all six labels, and a drag
+in progress showing a snap guide.
+
+Review round 1 additions (still only semantic tokens, no new surfaces): a Fit
+Shapes size step is offered as a control only when the engine's search says it
+changes the tile (`canStepCellSize`), so a disabled step is a real "nothing
+would happen" and never a dead press; the system's reduced-motion preference is
+read at call time through `nsh`'s `reduceMotion()` (the same accessor
+`src/ui`'s motion helpers use), not sampled once at startup; and the tile
+surface's drag defaults (all seven snaps, overlap `off` in Free Tiles / `on` in
+Mosaic) are the preview's, with the `playlist/tile_snaps` and
+`playlist/tile_overlap` settings owned by the shell integration (ADR 0022 §11).
+
 ## Decoding (P2.8, issue #23)
 
 The Decoding section is one small panel: a Mode Select, its one-line
@@ -608,6 +798,175 @@ Cloud screenshot checklist (deferred): the section in light and dark with
 `decode_mode = software` and the row showing `no`, and one frame with the
 reload status line mid-reload (`… still loading`). Copy-back flicker during a
 divider drag is a deferred visual check.
+
+## Release packaging icon (P3.7, issue #31)
+
+The app icon is an original NativePlayer mark, not GridPlayer's logo: a
+full-bleed `#1e293b` square (slate-800) holds an inset `#233046` rounded panel
+(radius 184 at 1024 px), a 2×2 video grid of `#334155` tiles (radius 64, gap
+48) and a mint `#5eead4` play triangle on the first tile with a rounded join.
+The fourth tile carries three `#94a3b8` progress bars. The palette is the same
+slate/mint family the shell uses, applied as fixed icon artwork rather than as
+theme tokens, because a Finder/Dock icon is rendered outside the app's theme
+context and must look identical in light and dark.
+
+Source art is `packaging/icon.svg` (1024×1024 viewBox, pure geometry, no text,
+no gradients, no external assets). `packaging/icon.png` is the 1024×1024 PNG
+rendered from it and referenced by `nsh.json` `"icon"`; NSH converts it into
+`Contents/Resources/AppIcon.icns`, and `scripts/package_macos.sh` regenerates
+the `.icns` with an `sips` iconset + `iconutil` if a bundle ever lacks it. The
+icon has no motion and no appearance variants: reduced motion, light/dark and
+accent-color settings do not change it.
+
+Checks run locally: PNG is exactly 1024×1024 with an opaque full-bleed
+background (no white corners from rasterisation), the generated `.icns` is a
+valid `Mac OS X icon`, the packaged bundle's `CFBundleIconFile` names an
+`.icns` that exists, and the DMG-installed copy keeps it. Dock/Dock-magnification
+rendering and the Finder Get Info preview are **N** (native-cloud only) because
+this policy does not launch apps or show windows.
+
+## Update check (P3.8, issue #32)
+
+The update UI has three surfaces, all built from the existing `src/ui` layer
+and the semantic theme tokens (no raw colors, no native alert):
+
+- **The settings section** (`UpdateSettingsSection`): a `Switch` labelled
+  "Check for updates automatically", an interval `Select` (Daily / Weekly /
+  Monthly), a `Current version: X.Y.Z` line in `text-xs
+text-muted-foreground`, and a `Check for Updates…` outline `Button` that is
+disabled and reads "Checking..." while a check runs. Layout: `gap-3 p-4`, the
+same rhythm as the Decoding section; the label column is `w-28` so the select
+aligns with the other settings rows.
+- **The automatic notice** (`UpdateAvailableBanner`): a `role="status"` row in
+  `bg-card` with `border-border`, `shadow-sm`, `px-3 py-2` and `gap-3`; text
+  `"NativePlayer <version> is available"` in `text-sm text-foreground`, then
+  three small buttons (primary "View Update", ghost "Skip This Version", ghost
+  "Dismiss"). It is deliberately **not** a dialog: an automatic check never
+  covers the videos, never steals focus and never blocks playback.
+- **The details dialog** (`UpdateNoticeDialog`): the shared `Dialog` (fade,
+  `bg-popover`, `border-border`, `rounded-(--radius)`, `shadow-lg`), title in
+  `text-base font-semibold text-popover-foreground`, body lines in `text-sm`
+  and `text-xs text-muted-foreground`, and the three actions in one row:
+  ghost "Later", outline "Skip This Version", primary "Open Download Page"
+  (Cancel first, primary last, as the dialog rules ask). The notes excerpt is
+  plain text (no markdown renderer): the release page has the formatted notes.
+
+**Motion inventory:** no new animation is introduced. The banner appears and
+disappears instantly (a notice must not slide into the video area), the dialog
+uses the shared `Dialog` fade (`motion.fast`), the `Select` popup and the
+button press scale are the existing shared motions, and every transition is
+disabled under reduced motion by the shared controls. Nothing pulses, spins or
+auto-dismisses.
+
+**Accessibility and keyboard:** the switch has an `accessibilityLabel`
+("Check for updates automatically"), the interval select one ("Check
+interval"), the banner is announced as a status region, and all buttons carry
+their visible labels (no icon-only control here). Tab order follows the DOM
+order of the section, and the dialog's buttons are reachable and operable by
+keyboard with the layer's `focus-visible` ring; Escape and the backdrop close
+it through the shared `Dialog`.
+
+**Copy:** "Check for Updates…" uses the U+2026 ellipsis; failures are one
+polite line plus a sanitized reason (≤ 300 characters, single line); the
+"Skip This Version" wording matches upstream GridPlayer.
+
+**Verification (headless):** `src/features/updates/Updates.test.tsx` asserts the
+section's texts, the non-modal banner (dialog closed), the dialog's notes and
+buttons, the skip/later/open routing, the silent automatic failure and the
+stale-response guard; `updateController.test.ts` covers the timer, due and
+settings rules; `fetcher.test.ts` covers the 15 s abort. Native light/dark
+screenshots of the section, banner and dialog, and the dialog over playing
+videos, are **N** (native-cloud only) under the owner's headless-only policy;
+their checklist is deferred with the release dry run, not fabricated here.
+
+## Grid templates and structure editing (P3.2, issue #26)
+
+The manager and the editing bar are dialogs and controls, not new surfaces: the
+template dialog is `src/ui`'s `Dialog` with a `List` of the user's templates and
+a `Field` for the name, and the bar is a bordered `bg-popover` panel of `Button`s,
+`Switch`es and two `Slider`s. Every colour, radius, spacing, focus ring and
+transition comes from the tokens and the `motion` helper; no raw colour and no
+emoji or text glyph icon is introduced (the preset icons are the shell's own
+SVG names, `grid-template-1-5` and friends).
+
+Semantic controls only: `Button` for every command, `Switch` for the three
+toggles (each with an `accessibilityLabel`), `Field` for the two name fields
+(visible label = accessibility label, error line linked through
+`accessibilityDescribedBy`), and `Slider` for the two crop percentages. Every
+button works by keyboard with a visible focus ring; the dialog's Escape and its
+`Done`/`Cancel` buttons both close it, and the confirmations are the app's own
+system alert (`showAlert`), which the platform draws.
+
+Motion inventory (each verified against the code):
+
+| motion | token | where |
+|---|---|---|
+| dialog fade in/out | `motion.fast` (160 ms), `ease-out` | `src/ui`'s `Dialog` (unchanged) |
+| button press scale | `motion.pressScale` / `pressScaleIcon` | `src/ui`'s `Button` (unchanged) |
+| the name form appearing | layout only, no transition | `GridTemplateManagerDialog`'s `If` |
+| the cells rearranging after a template | `TEMPLATE_MOVE_MS` = 240 ms (`base`), and **0** when `reduceMotion()` says so | `templateAnimation()`, read at call time |
+| a disabled step / merge | no motion at all | `Button`'s `disabled:opacity-50` |
+
+The cells' rearrangement is the grid surface's own animation (issue #10's
+`LayoutAnimation` on the grid's boxes); `templateAnimation()` is what the surface
+passes as its duration, so reduce-motion makes a template application land
+instantly rather than sliding. Nothing animates in the manager itself.
+
+States: a template row shows its name and its summary (`3×3, 1 big (9 videos)`);
+the grid that is a preset gets a checkmark in the menu builder, and only then;
+every step button is disabled exactly when the grid's own search says there is
+no room, so a disabled button is "nothing would happen" and never a dead press;
+`Save Current Grid…` is disabled when the grid is no template at all, and the
+name field's `Save` is disabled while the name is blank or too long, with the
+reason under the field.
+
+Cloud screenshot checklist (deferred to `native-cloud`, nothing captured here):
+the manager light and dark with two saved templates, a preset applied to four
+videos, the overflow alert with `Close Videos`, the editing bar with a merged
+cell selected, and the same bar with every step disabled in a 1×1 grid.
+
+## P3.5 — Bookmark library, cell playlist, local list transfer and Move to Trash
+
+Surfaces: `BookmarkLibraryDialog` (the cross-file manager), `CellPlaylistDialog`
+(one cell's list), `PlaylistTransferDialog` (`.m3u` import/export beside
+`.gpls`), and the platform Move to Trash alert. All four are `src/ui` `Dialog`s
+over the existing tokens; nothing here introduces a new palette entry, radius or
+type size.
+
+| Surface / event | Motion | Reduced motion | Verified by |
+|---|---|---|---|
+| The library manager opens | The `ui` `Dialog`'s `fade` | `motion-reduce:transition-none` | `BookmarkLibraryDialog.test.tsx`: the dialog is found by its title, then its controls are pressed |
+| A scope, sort or direction changes | None: the rows are a different array in the same frame. A transition would read as rows moving rather than the question changing | No motion to reduce | `BookmarkLibraryDialog.test.tsx`: each scope's count changes; `libraryRows.test.ts` pins the orders |
+| Typing in the search | None: rows filter as typed, no cross-fade | Same | `BookmarkLibraryDialog.test.tsx`: two searches narrow to one row, clearing restores six |
+| Selecting rows (checkboxes) | The `ui` `Switch`'s thumb, `fast` (180 ms) ease-in-out | `motion-reduce:transition-none` | `libraryRows.test.ts`: a scoped delete acts on the checked rows |
+| A bulk delete asks, then acts | None on the rows: the confirmation is the platform alert (system motion), and the rows are gone in the frame the store answers | The system alert follows the system setting | `BookmarkLibraryDialog.test.tsx`: Cancel keeps six, confirm keeps four |
+| A cell playlist opens | The `ui` `Dialog`'s `fade` | `motion-reduce:transition-none` | `CellPlaylistDialog.test.tsx`: 5,000 items, a window of rows |
+| Selecting a row / Play Selected | None: the highlight is a class on the row the state names; the load is the shell's | No motion to reduce | `CellPlaylistDialog.test.tsx`: Play Selected loads item #4999's URI |
+| Remove from List | None: the row leaves in the frame the list array changes | Same | `CellPlaylistDialog.test.tsx`: count 3 → 2 and the caption says the disk is untouched |
+| An order choice or Reverse | None: the array is reordered, not animated. Reordering is the answer to a question, and a slide would hide which item went where | Same | `CellPlaylistDialog.test.tsx`: Sort by Name then Original Order restores the first row |
+| The transfer dialog's notice appears | None: a `Text` line appears with the state | No motion to reduce | `TransferPreview` driven in the suite; the notice string is asserted |
+| The Trash alert opens/closes | The platform alert's own system motion | The system's setting | `TrashConfirm.test.tsx`: both buttons and Escape are answered through `app.onDialog` |
+| A failed move's notice | None: a non-blocking line, never a modal | Same | `TrashConfirm.test.tsx`: failure names the file and the reason, then reloads |
+
+Finishing checklist (P3.5 surfaces): radius (`rounded-(--radius)` on list rows;
+the `ui` controls' own) ✓; typography (`text-sm` rows and body, `text-xs` times,
+file names, captions and columns, `font-semibold` only on the playing row) ✓;
+spacing (Tailwind scale only: `gap-1`/`gap-2`/`gap-3`, `px-2 py-1.5`, `p-4`) ✓;
+alignment (fixed-width time, number and length columns so a column lines up;
+actions at the row's end) ✓; color (semantic tokens only: `bg-background`,
+`bg-accent`, `bg-border`, `text-foreground`, `text-muted-foreground`,
+`text-primary`, `text-destructive`; a bookmark's own `#rrggbb` is data, applied
+through `style`, never a class or token) ✓; hover / pressed / focus-visible (the
+`ui` controls carry them; every unlabelled control has an `accessibilityLabel`,
+including the row's number button and the Reverse switch) ✓; states (empty
+scope, empty list, filtered-to-nothing, 5,000 items, missing local file,
+`Missing` badge, playing row, disabled delete while `permanent` or in flight,
+Cancel and Escape branches, a failed move) ✓; motion (this inventory; nothing
+added) ✓; reduced motion (`motion-reduce:` on the controls that move; nothing
+here animates by design) ✓. Light/dark screenshots of the three dialogs and the
+alert need a real macOS host window and are deferred to the cloud CI native VM
+under the temporary local headless-only rule; no image is fabricated
+(`docs/spike/p3.5-library-trash-verification.md` records exactly what remains).
 
 ## Diagnostics — Checkup, report and support bundle (P3.6, issue #30)
 

@@ -1,0 +1,517 @@
+{
+  "upstreamCommit": "0d395209d6a59a98c64019ab0fbe92d147602f83",
+  "upstreamUrl": "https://github.com/vzhd1701/gridplayer",
+  "crowdinUrl": "https://crowdin.com/project/gridplayer",
+  "locales": [
+    {
+      "code": "ar_SA",
+      "tag": "ar-SA",
+      "nativeName": "العربية",
+      "englishName": "Arabic",
+      "authors": [
+        {
+          "name": "Azoaz6001",
+          "url": "https://crowdin.com/profile/Azoaz6001"
+        }
+      ],
+      "checked": 7,
+      "ai": 93,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2428,
+        "status0": 0,
+        "status1": 2196,
+        "status2": 168,
+        "status3": 64,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "cs_CZ",
+      "tag": "cs-CZ",
+      "nativeName": "Čeština",
+      "englishName": "Czech",
+      "authors": [
+        {
+          "name": "Kryštof Baksa (Golbinex)",
+          "url": "https://crowdin.com/profile/Golbinex"
+        },
+        {
+          "name": "Akronos",
+          "url": "https://crowdin.com/profile/Akronos"
+        },
+        {
+          "name": "Jan Švanda (svandajan)",
+          "url": "https://crowdin.com/profile/svandajan"
+        }
+      ],
+      "checked": 8,
+      "ai": 92,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2443,
+        "status0": 0,
+        "status1": 2158,
+        "status2": 206,
+        "status3": 79,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "de_DE",
+      "tag": "de-DE",
+      "nativeName": "Deutsch",
+      "englishName": "German",
+      "authors": [
+        {
+          "name": "DominikPott",
+          "url": "https://crowdin.com/profile/DominikPott"
+        },
+        {
+          "name": "Manuel (reiss404)",
+          "url": "https://crowdin.com/profile/reiss404"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "en_US",
+      "tag": "en-US",
+      "nativeName": "English",
+      "englishName": "English",
+      "authors": [],
+      "checked": 100,
+      "ai": 0,
+      "runtimeCompiledCount": 0,
+      "dictionaryKeyCount": 173,
+      "messages": {
+        "total": 2365,
+        "status0": 2365,
+        "status1": 0,
+        "status2": 0,
+        "status3": 0,
+        "runtime": 0
+      }
+    },
+    {
+      "code": "es_ES",
+      "tag": "es-ES",
+      "nativeName": "Español",
+      "englishName": "Spanish",
+      "authors": [
+        {
+          "name": "Sergio Varela (IngrownMink4)",
+          "url": "https://crowdin.com/profile/IngrownMink4"
+        },
+        {
+          "name": "asolis2020",
+          "url": "https://crowdin.com/profile/asolis2020"
+        },
+        {
+          "name": "Destro (destro2ky)",
+          "url": "https://crowdin.com/profile/destro2ky"
+        }
+      ],
+      "checked": 7,
+      "ai": 93,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2428,
+        "status0": 0,
+        "status1": 2196,
+        "status2": 168,
+        "status3": 64,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "fr_FR",
+      "tag": "fr-FR",
+      "nativeName": "Français",
+      "englishName": "French",
+      "authors": [
+        {
+          "name": "Sylvain LOUIS (LOUIS_Sylvain)",
+          "url": "https://crowdin.com/profile/LOUIS_Sylvain"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "hu_HU",
+      "tag": "hu-HU",
+      "nativeName": "Magyar",
+      "englishName": "Hungarian",
+      "authors": [
+        {
+          "name": "samu112",
+          "url": "https://crowdin.com/profile/samu112"
+        }
+      ],
+      "checked": 3,
+      "ai": 97,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2407,
+        "status0": 0,
+        "status1": 2280,
+        "status2": 84,
+        "status3": 43,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "it_IT",
+      "tag": "it-IT",
+      "nativeName": "Italiano",
+      "englishName": "Italian",
+      "authors": [
+        {
+          "name": "Davide V. (davidev1)",
+          "url": "https://crowdin.com/profile/davidev1"
+        },
+        {
+          "name": "SolarCTP",
+          "url": "https://crowdin.com/profile/SolarCTP"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "ja_JP",
+      "tag": "ja-JP",
+      "nativeName": "日本語",
+      "englishName": "Japanese",
+      "authors": [
+        {
+          "name": "七篠孝志 (japanese.john.doe.774)",
+          "url": "https://crowdin.com/profile/japanese.john.doe.774"
+        }
+      ],
+      "checked": 7,
+      "ai": 93,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2428,
+        "status0": 0,
+        "status1": 2196,
+        "status2": 168,
+        "status3": 64,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "ko_KR",
+      "tag": "ko-KR",
+      "nativeName": "한국어",
+      "englishName": "Korean",
+      "authors": [
+        {
+          "name": "VenusGirl",
+          "url": "https://crowdin.com/profile/VenusGirl"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "nl_NL",
+      "tag": "nl-NL",
+      "nativeName": "Nederlands",
+      "englishName": "Dutch",
+      "authors": [
+        {
+          "name": "Heimen Stoffels (Vistaus)",
+          "url": "https://crowdin.com/profile/Vistaus"
+        }
+      ],
+      "checked": 7,
+      "ai": 93,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2428,
+        "status0": 0,
+        "status1": 2196,
+        "status2": 168,
+        "status3": 64,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "no_NO",
+      "tag": "no-NO",
+      "nativeName": "Norsk",
+      "englishName": "Norwegian",
+      "authors": [
+        {
+          "name": "Roy Hendum (royhendum)",
+          "url": "https://crowdin.com/profile/royhendum"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "pl_PL",
+      "tag": "pl-PL",
+      "nativeName": "Polski",
+      "englishName": "Polish",
+      "authors": [
+        {
+          "name": "rafal132 (fifi132)",
+          "url": "https://crowdin.com/profile/fifi132"
+        },
+        {
+          "name": "Sebastian Jasiński (PrinceNorris)",
+          "url": "https://crowdin.com/profile/PrinceNorris"
+        }
+      ],
+      "checked": 7,
+      "ai": 93,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2428,
+        "status0": 0,
+        "status1": 2196,
+        "status2": 168,
+        "status3": 64,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "pt_BR",
+      "tag": "pt-BR",
+      "nativeName": "Português (Brasil)",
+      "englishName": "Portuguese (Brazil)",
+      "authors": [
+        {
+          "name": "GBS ~ TECH (Gabriel-BS1)",
+          "url": "https://crowdin.com/profile/Gabriel-BS1"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "ru_RU",
+      "tag": "ru-RU",
+      "nativeName": "Русский",
+      "englishName": "Russian",
+      "authors": [],
+      "checked": 15,
+      "ai": 85,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 1991,
+        "status2": 373,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "sv_SE",
+      "tag": "sv-SE",
+      "nativeName": "Svenska",
+      "englishName": "Swedish",
+      "authors": [
+        {
+          "name": "Göran (Granberg)",
+          "url": "https://crowdin.com/profile/Granberg"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "vi_VN",
+      "tag": "vi-VN",
+      "nativeName": "Tiếng Việt",
+      "englishName": "Vietnamese",
+      "authors": [
+        {
+          "name": "LiberiFatali",
+          "url": "https://crowdin.com/profile/LiberiFatali"
+        }
+      ],
+      "checked": 8,
+      "ai": 92,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2152,
+        "status2": 212,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "zh_CN",
+      "tag": "zh-CN",
+      "nativeName": "简体中文",
+      "englishName": "Chinese (Simplified)",
+      "authors": [
+        {
+          "name": "Yagang Wang (wyg945)",
+          "url": "https://crowdin.com/profile/wyg945"
+        },
+        {
+          "name": "a2942",
+          "url": "https://crowdin.com/profile/a2942"
+        },
+        {
+          "name": "1017346",
+          "url": "https://crowdin.com/profile/1017346"
+        },
+        {
+          "name": "李凡 (lif86060)",
+          "url": "https://crowdin.com/profile/lif86060"
+        },
+        {
+          "name": "焦新营 (j149697726)",
+          "url": "https://crowdin.com/profile/j149697726"
+        },
+        {
+          "name": "莫方杏 (mfx1483125328)",
+          "url": "https://crowdin.com/profile/mfx1483125328"
+        },
+        {
+          "name": "loser7788",
+          "url": "https://crowdin.com/profile/loser7788"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 104,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    },
+    {
+      "code": "zh_TW",
+      "tag": "zh-TW",
+      "nativeName": "繁體中文",
+      "englishName": "Chinese (Traditional)",
+      "authors": [
+        {
+          "name": "z Z (zxas)",
+          "url": "https://crowdin.com/profile/zxas"
+        },
+        {
+          "name": "Mason Jameson (mj0554039)",
+          "url": "https://crowdin.com/profile/mj0554039"
+        },
+        {
+          "name": "chr0451",
+          "url": "https://crowdin.com/profile/chr0451"
+        },
+        {
+          "name": "taketsuki",
+          "url": "https://crowdin.com/profile/taketsuki"
+        }
+      ],
+      "checked": 9,
+      "ai": 91,
+      "runtimeCompiledCount": 2364,
+      "dictionaryKeyCount": 194,
+      "messages": {
+        "total": 2449,
+        "status0": 0,
+        "status1": 2149,
+        "status2": 215,
+        "status3": 85,
+        "runtime": 2364
+      }
+    }
+  ]
+}
