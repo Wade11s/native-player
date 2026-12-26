@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>player.color_scheme</key>
+	<string>light</string>
+	<key>player.keymap</key>
+	<string>{"Play / Pause": ["Ctrl+Space"]}</string>
+	<key>playlist.disable_mouse_click_events</key>
+	<true/>
+	<key>playlist.grid_mode</key>
+	<string>auto_cols</string>
+	<key>playlist.grid_rows</key>
+	<integer>2</integer>
+	<key>playlist.overlay_marks_shown</key>
+	<array>
+		<string>paused</string>
+		<string>loud</string>
+	</array>
+	<key>video_defaults.rate</key>
+	<real>1.5</real>
+	<key>video_defaults.volume_max</key>
+	<integer>150</integer>
+</dict>
+</plist>
