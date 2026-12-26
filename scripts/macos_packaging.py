@@ -1209,19 +1209,42 @@ def verify_dmg_mount(dmg, app_name, *, arch, adhoc, work_dir):
     mount.mkdir(parents=True)
     attached = False
     try:
-        run(
-            [
-                "hdiutil",
-                "attach",
-                "-nobrowse",
-                "-readonly",
-                "-mountpoint",
-                str(mount),
-                str(dmg),
-            ],
-            timeout=180,
-        )
-        attached = True
+        attach_argv = [
+            "hdiutil",
+            "attach",
+            "-nobrowse",
+            "-readonly",
+            "-mountpoint",
+            str(mount),
+            str(dmg),
+        ]
+        # macOS DiskImages occasionally reports a transient "Resource
+        # temporarily unavailable" / "Resource busy" right after hdiutil
+        # create when the diskimages daemon is still settling (observed on
+        # GitHub macos-15 run 51944402947). Retry only those exact transient
+        # messages with bounded backoff; any other failure aborts at once.
+        transient_markers = ("Resource temporarily unavailable", "Resource busy")
+        max_attempts = 5
+        for attempt in range(max_attempts):
+            res = run(attach_argv, check=False, timeout=180)
+            if res.returncode == 0:
+                attached = True
+                break
+            detail = (res.stderr or "") + "\n" + (res.stdout or "")
+            transient = any(marker in detail for marker in transient_markers)
+            if not transient or attempt == max_attempts - 1:
+                raise PackagingError(
+                    "command failed ({}): {}\nstdout:\n{}\nstderr:\n{}".format(
+                        res.returncode, " ".join(attach_argv), res.stdout, res.stderr
+                    )
+                )
+            log(
+                f"  hdiutil attach busy (attempt {attempt + 1}/{max_attempts}); "
+                f"retrying after {2 * (attempt + 1)}s"
+            )
+            time.sleep(2 * (attempt + 1))
+        if not attached:
+            raise PackagingError("hdiutil attach did not mount the DMG")
         app = mount / app_name
         if not app.is_dir():
             raise PackagingError(f"mounted DMG has no {app_name}")

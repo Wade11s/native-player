@@ -1281,6 +1281,19 @@ class StubbedDeveloperIdTests(TempDirTest):
 # ---------------------------------------------------------------------------
 
 
+def real_mpvkit_dylib_path():
+    """Prefer the release workflow's fetched LIBMPV_DYLIB, then the local /tmp build."""
+    candidates = []
+    env_path = os.environ.get("LIBMPV_DYLIB")
+    if env_path:
+        candidates.append(Path(env_path))
+    candidates.append(Path("/tmp/np-i31-mpvkit-out/libmpv.2.dylib"))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 class AdHocEndToEndTests(TempDirTest):
     def _package_adhoc(self, libmpv):
         self.app = make_fixture_app(self.tmp / "fixture", rpaths=("/opt/homebrew/lib",))
@@ -1389,13 +1402,128 @@ class AdHocEndToEndTests(TempDirTest):
         )
 
         self._mount_and_check(dmg, "NativePlayer.app")
+        self._assert_dmg_mount_transient_retry()
+
+    def _assert_dmg_mount_transient_retry(self):
+        # LIBMPV_DYLIB takes precedence when it names an existing file.
+        fake_env_dylib = self.tmp / "env-libmpv.2.dylib"
+        fake_env_dylib.write_bytes(b"stub")
+        with mock.patch.dict(os.environ, {"LIBMPV_DYLIB": str(fake_env_dylib)}):
+            self.assertEqual(real_mpvkit_dylib_path(), fake_env_dylib)
+        with mock.patch.dict(os.environ, {"LIBMPV_DYLIB": str(self.tmp / "missing-libmpv.dylib")}):
+            self.assertNotEqual(real_mpvkit_dylib_path(), self.tmp / "missing-libmpv.dylib")
+
+        def completed(argv, rc, stderr=""):
+            return subprocess.CompletedProcess(argv, rc, "", stderr)
+
+        # 1) Two transient attach failures then success: 3 attach attempts,
+        # two backoff sleeps (mocked), layout verified, detached once.
+        mount_root = self.tmp / "retry-ok"
+        calls = []
+        sleeps = []
+
+        def fake_run_ok(argv, **_kwargs):
+            argv = [str(a) for a in argv]
+            calls.append(argv)
+            if argv[:2] == ["hdiutil", "attach"]:
+                mount = Path(argv[argv.index("-mountpoint") + 1])
+                attach_calls = [c for c in calls if c[:2] == ["hdiutil", "attach"]]
+                if len(attach_calls) <= 2:
+                    return completed(argv, 1, "hdiutil: attach failed - Resource temporarily unavailable\n")
+                (mount / "NativePlayer.app").mkdir(parents=True, exist_ok=True)
+                link = mount / "Applications"
+                if not link.exists():
+                    link.symlink_to("/Applications")
+                return completed(argv, 0)
+            if argv[:2] == ["hdiutil", "detach"]:
+                return completed(argv, 0)
+            raise AssertionError(f"unexpected command in unit mock: {argv}")
+
+        with (
+            mock.patch.object(mp, "run", side_effect=fake_run_ok),
+            mock.patch.object(mp.time, "sleep", side_effect=lambda s: sleeps.append(s)),
+            mock.patch.object(mp, "verify_signed_app", return_value="deep") as vs,
+            mock.patch.object(mp, "audit_dylib") as ad,
+        ):
+            mp.verify_dmg_mount(
+                self.tmp / "fake-ok.dmg",
+                "NativePlayer.app",
+                arch=mp.default_arch(),
+                adhoc=True,
+                work_dir=mount_root,
+            )
+        self.assertEqual(sum(1 for c in calls if c[:2] == ["hdiutil", "attach"]), 3)
+        self.assertEqual(sum(1 for c in calls if c[:2] == ["hdiutil", "detach"]), 1)
+        self.assertEqual(sleeps, [2, 4])
+        self.assertTrue(vs.called and ad.called)
+
+        # 2) Non-transient failure aborts on first attempt without sleeping
+        # and without detaching (nothing was attached).
+        mount_perm = self.tmp / "retry-perm"
+        perm_calls = []
+
+        def fake_run_perm(argv, **_kwargs):
+            argv = [str(a) for a in argv]
+            perm_calls.append(argv)
+            if argv[:2] == ["hdiutil", "attach"]:
+                return completed(argv, 1, "hdiutil: attach failed - Operation not permitted\n")
+            if argv[:2] == ["hdiutil", "detach"]:
+                return completed(argv, 0)
+            raise AssertionError(f"unexpected command in unit mock: {argv}")
+
+        with (
+            mock.patch.object(mp, "run", side_effect=fake_run_perm),
+            mock.patch.object(mp.time, "sleep", side_effect=AssertionError("must not sleep on non-transient error")),
+            self.assertRaises(mp.PackagingError),
+        ):
+            mp.verify_dmg_mount(
+                self.tmp / "fake-perm.dmg",
+                "NativePlayer.app",
+                arch=mp.default_arch(),
+                adhoc=True,
+                work_dir=mount_perm,
+            )
+        self.assertEqual(sum(1 for c in perm_calls if c[:2] == ["hdiutil", "attach"]), 1)
+        self.assertEqual(sum(1 for c in perm_calls if c[:2] == ["hdiutil", "detach"]), 0)
+
+        # 3) Persistent transient failure gives up after bounded attempts (5)
+        # and never detaches what never mounted.
+        mount_exhaust = self.tmp / "retry-exhaust"
+        ex_calls = []
+        ex_sleeps = []
+
+        def fake_run_exhaust(argv, **_kwargs):
+            argv = [str(a) for a in argv]
+            ex_calls.append(argv)
+            if argv[:2] == ["hdiutil", "attach"]:
+                return completed(argv, 1, "hdiutil: attach failed - Resource busy\n")
+            if argv[:2] == ["hdiutil", "detach"]:
+                return completed(argv, 0)
+            raise AssertionError(f"unexpected command in unit mock: {argv}")
+
+        with (
+            mock.patch.object(mp, "run", side_effect=fake_run_exhaust),
+            mock.patch.object(mp.time, "sleep", side_effect=lambda s: ex_sleeps.append(s)),
+            self.assertRaises(mp.PackagingError),
+        ):
+            mp.verify_dmg_mount(
+                self.tmp / "fake-busy.dmg",
+                "NativePlayer.app",
+                arch=mp.default_arch(),
+                adhoc=True,
+                work_dir=mount_exhaust,
+            )
+        self.assertEqual(sum(1 for c in ex_calls if c[:2] == ["hdiutil", "attach"]), 5)
+        self.assertEqual(sum(1 for c in ex_calls if c[:2] == ["hdiutil", "detach"]), 0)
+        self.assertEqual(ex_sleeps, [2, 4, 6, 8])
 
     @unittest.skipUnless(
-        Path("/tmp/np-i31-mpvkit-out/libmpv.2.dylib").is_file(),
-        "real MPVKit dylib not built in /tmp (see the real fetch step)",
+        real_mpvkit_dylib_path() is not None,
+        "real MPVKit dylib not found (set LIBMPV_DYLIB or build into /tmp)",
     )
     def test_adhoc_package_with_real_mpvkit_dylib(self):
-        libmpv = Path("/tmp/np-i31-mpvkit-out/libmpv.2.dylib")
+        libmpv = real_mpvkit_dylib_path()
+        self.assertIsNotNone(libmpv)
         result = self._package_adhoc(libmpv)
         app = self.out / "NativePlayer.app"
         dmg = self.out / f"NativePlayer-0.1.0-{mp.default_arch()}.dmg"
