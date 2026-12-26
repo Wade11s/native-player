@@ -6,7 +6,7 @@
 // `AudioSubParams.state` / `.action` return; `AvCommand` is one entry of the
 // `commands` array `AudioSubParams.execute` runs through `PlayerSession`.
 
-/** The tabs of the inspector; Playback and View arrive in P2.3. */
+/** The tabs of the inspector. */
 export type TabId = "playback" | "audio" | "subtitles" | "view";
 
 /** Which cells a change goes to (`video_parameters_each.py`). */
@@ -238,4 +238,273 @@ export interface ParametersViewState {
   /** The computed `sub-pos` / `sub-margin-x` / `sub-scale` the subtitle style
    * gives on a 720-high picture, for the layout line. */
   layout: { subPos: string; subMarginX: string; subScale: string } | null;
+}
+
+
+// ---------------------------------------------------------------------------
+// View & Playback parameters (P2.3, issue #18)
+//
+// The wire shapes of the Rust `ViewPlaybackParams` module. The keys are
+// upstream's `.gpls` field names (snake_case), so the same object is what the
+// shell writes back into a `Video` record; no second model is kept here.
+// ---------------------------------------------------------------------------
+
+/** The View tab's value (`view_playback/state.rs` `ViewState`). */
+export interface ViewParamsWire {
+  cell_view_mode: string;
+  aspect_ratio: string;
+  picture_scaling: string;
+  /** Crop margins, frame pixels per side: left, top, right, bottom. */
+  crop: [number, number, number, number];
+  crop_ratio: string;
+  anchor: string;
+  /** Whole frame pixels from the anchor's place. */
+  shift: [number, number];
+  is_shift_past_edges: boolean;
+  scale: number;
+  is_zoom_to_cursor: boolean;
+  transform: string;
+}
+
+/** One picture adjustment or effect (`VideoPicture`). */
+export interface PictureWire {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  hue: number;
+  gamma: number;
+  invert: boolean;
+  grayscale: boolean;
+  sepia: boolean;
+  posterize: boolean;
+  sharpen: boolean;
+  grain: boolean;
+  sepia_amount: number;
+  posterize_levels: number;
+  sharpen_amount: number;
+  grain_amount: number;
+}
+
+/** The deinterlace value plus what mpv says about it. */
+export interface DeinterlaceWire {
+  deinterlace: string;
+  deinterlace_mode: string;
+  has_auto: boolean;
+  is_interlaced: boolean;
+  own_active: boolean | null;
+}
+
+/** The Playback tab's value. */
+export interface PlaybackWire {
+  rate: number;
+  playback_state: string;
+  end_action: string;
+  loop_start: number | null;
+  loop_end: number | null;
+  is_start_random: boolean;
+  is_dir_recursive: boolean;
+  folder_kinds: string;
+  list_end_action: string;
+  list_fail_action: string;
+  list_fail_wait_sec: number;
+}
+
+/** The playlist-level settings the tab exposes (the shell persists them). */
+export interface ViewPlaybackSettingsWire {
+  zoom_step: number;
+  zoom_proportional: boolean;
+  seek_precision: string;
+}
+
+/** One cell's whole View & Playback parameters, as `ViewPlaybackParams.state` answers. */
+export interface ViewPlaybackSnapshot {
+  view: ViewParamsWire;
+  picture: PictureWire;
+  deinterlace: DeinterlaceWire;
+  playback: PlaybackWire;
+  settings: ViewPlaybackSettingsWire;
+  /** What this libmpv cannot do (`AudioSubParams.configure`'s analogue). */
+  unavailable: { deinterlace_modes: string[]; picture_fields: string[] };
+  /** What mpv is told for the deinterlacing, and the field-picture handoff. */
+  deinterlace_options: {
+    deinterlace: string;
+    vf: string;
+    makes_field_pictures: boolean;
+  };
+  /** The one `vf` chain the current state needs. */
+  vf_chain: string;
+  is_loop_enabled: boolean;
+}
+
+/** One labelled enum choice. */
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/** A picture slider's row. */
+export interface PictureField {
+  field: string;
+  label: string;
+  kind: "adjust" | "effect" | "amount";
+  min: number;
+  max: number;
+  default: number | boolean;
+}
+
+/** One folder kind and the extensions its scan keeps. */
+export interface FolderKindChoice extends Choice {
+  extensions: string[];
+}
+
+/** A copy group and the fields it carries. */
+export interface CopyGroup {
+  key: string;
+  label: string;
+  default: boolean;
+  fields: string[];
+}
+
+/** The fixed lists the View & Playback tabs render (`ViewPlaybackParams.catalog`). */
+export interface ViewPlaybackCatalog {
+  constants: {
+    min_rate: number;
+    max_rate: number;
+    min_scale: number;
+    max_scale: number;
+    shift_step: number;
+    max_list_fail_wait_sec: number;
+    own_aspect_ratio: string;
+    no_crop_ratio: string;
+  };
+  aspect_presets: string[];
+  crop_presets: string[];
+  rate_presets: number[];
+  view_modes: Choice[];
+  anchors: Choice[];
+  transforms: Choice[];
+  picture_scalings: Choice[];
+  end_actions: Choice[];
+  list_end_actions: Choice[];
+  list_fail_actions: Choice[];
+  initial_states: Choice[];
+  deinterlace_states: Choice[];
+  deinterlace_modes: Choice[];
+  seek_precisions: Choice[];
+  folder_kinds: FolderKindChoice[];
+  copy_groups: CopyGroup[];
+  picture_fields: PictureField[];
+  picture_property_names: string[];
+  deinterlace_mode_filters: Record<string, string>;
+}
+
+/** One call the controller runs, from `ViewCommand::to_json`. */
+export type ViewPlaybackCommand =
+  | { op: "set"; name: string; value: string }
+  | { op: "command"; args: string[] }
+  | { op: "rate"; rate: number }
+  | { op: "transport"; what: "play" | "pause" | "stop" }
+  | { op: "end_action"; value: string }
+  | { op: "loop"; startMs: number | null; endMs: number | null }
+  | { op: "clear_loop" };
+
+/** What one `ViewPlaybackParams.action` answers. */
+export interface ViewPlaybackReport {
+  ok: boolean;
+  state?: ViewPlaybackSnapshot;
+  commands?: ViewPlaybackCommand[];
+  /** The renderer's new placement, when a view field changed. */
+  view?: ViewParamsWire | null;
+  note?: string | null;
+  error?: string;
+}
+
+/** What `ViewPlaybackParams.pasteState` answers. */
+export interface ViewPlaybackPasteReport extends ViewPlaybackReport {
+  changed?: string[];
+}
+
+/** What `ViewPlaybackParams.configure` answers. */
+export interface ViewPlaybackConfigureReport {
+  ok: boolean;
+  state?: ViewPlaybackSnapshot;
+  commands?: ViewPlaybackCommand[];
+  view?: ViewParamsWire | null;
+}
+
+/** What the shell can tell the planner about a session. */
+export interface ViewPlaybackConfig {
+  frame_size?: [number, number];
+  /** The file's own orientation transform, when the track list says one. */
+  file_orientation?: string;
+  /** The libmpv's FFmpeg filters; `null`/absent means "not probed: assume all". */
+  has_filters?: string[] | null;
+  has_auto_deinterlace?: boolean;
+  is_interlaced?: boolean;
+  own_deinterlace_active?: boolean | null;
+  length_ms?: number;
+}
+
+/** A result of running commands through the real sessions. */
+export interface ViewPlaybackExecuteReport {
+  ok: boolean;
+  executed?: string[];
+  error?: string;
+}
+
+/** The Rust module, as the controller uses it (tests can wrap or fake it). */
+export interface ViewPlaybackBridge {
+  create(params: unknown): string;
+  destroy(handle: string): void;
+  state(handle: string): ViewPlaybackSnapshot | null;
+  action(handle: string, action: Record<string, unknown>): ViewPlaybackReport;
+  configure(handle: string, config: ViewPlaybackConfig): ViewPlaybackConfigureReport | null;
+  execute(sessionId: string, commands: ViewPlaybackCommand[]): ViewPlaybackExecuteReport;
+  catalog(): ViewPlaybackCatalog;
+  copyState(handle: string, groups: string[]): { ok: boolean; payload?: unknown; error?: string };
+  pasteState(
+    handle: string,
+    payload: unknown,
+    groups: string[],
+  ): ViewPlaybackPasteReport;
+  zoomStepped(scale: number, direction: number, percent: number, proportional: boolean): number;
+  seekText(stepMs: number): string;
+  seekStepMs(seconds: number): number;
+  goTo(text: string): [string, number] | null;
+  loopText(timeMs: number | null): string;
+  parseTime(text: string): number | null;
+  pictureLabel(field: string): string;
+  signed(value: number): string;
+  cropMargins(
+    ratio: string,
+    frameWidth: number,
+    frameHeight: number,
+    transform: string,
+  ): { crop: [number, number, number, number]; crop_ratio: string };
+}
+
+/**
+ * The renderer's placement sink: what the View tab changes about where the
+ * picture is drawn (#11's geometry, #4's `VideoGrid`), never an mpv option.
+ * Tests inject a recorder.
+ */
+export interface ViewSink {
+  apply(sessionId: string, view: ViewParamsWire): void;
+}
+
+/** What the View & Playback panels show, as one value. */
+export interface ViewPlaybackViewState {
+  /** Whether this run can call the Rust module (pure headless, targets skipped). */
+  available: boolean;
+  /** The session the panel shows. */
+  sessionId: string | null;
+  snapshot: ViewPlaybackSnapshot | null;
+  catalog: ViewPlaybackCatalog | null;
+  /** The copy groups Paste carries. */
+  copyGroups: string[];
+  /** Whether a payload has been copied. */
+  copied: boolean;
+  lastCommands: string[];
+  notice: string | null;
+  note: string | null;
 }
