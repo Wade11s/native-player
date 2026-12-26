@@ -100,6 +100,12 @@ pub mod sync;
 /// manager, the menus and the bar's ticks.
 pub mod bookmarks;
 
+/// The legacy GridPlayer settings import (P2.9, issue #24): Qt `QSettings`
+/// INI and plist reading, upstream's legacy-key migrations, the validated
+/// mapping onto this build's settings schema, the one-time first-launch offer
+/// and the manual import's backup — pure Rust behind the `LegacyImport` nshm.
+pub mod settings_import;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -159,6 +165,10 @@ fn native(registry: &mut Registry) {
     // `Bookmarks` — one handle per data directory, the playlist registry, the
     // confirmation query, and a session's chapters.
     registry.module::<bookmarks::Bookmarks>();
+    // The legacy GridPlayer settings import (P2.9, issue #24):
+    // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
+    // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
+    registry.module::<settings_import::bridge::LegacyImport>();
 }
 
 /// The crate's version, as the shell shows it.
