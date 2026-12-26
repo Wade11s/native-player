@@ -77,6 +77,12 @@ pub mod avparams;
 /// pure Rust behind the `LoopSeek` nshm (SPEC §7.5-§7.7).
 pub mod looping;
 
+/// The Parameters inspector's View & Playback half (P2.3, issue #18):
+/// upstream's picture adjustments and effects, the deinterlace filter chains,
+/// the turn/flip helpers, the playback timecodes and the zoom ladder — pure
+/// Rust behind the `ViewPlaybackParams` nshm.
+pub mod view_playback;
+
 /// The legacy GridPlayer settings import (P2.9, issue #24): Qt `QSettings`
 /// INI and plist reading, upstream's legacy-key migrations, the validated
 /// mapping onto this build's settings schema, the one-time first-launch offer
@@ -129,6 +135,10 @@ fn native(registry: &mut Registry) {
     // one runtime per attached session, the loop bounds, precision-aware seeks
     // and the frame-step queue.
     registry.module::<looping::LoopSeek>();
+    // The Parameters inspector's View & Playback tabs (P2.3, issue #18):
+    // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
+    // playback/loop calls, the crop ratio math and the copy groups.
+    registry.module::<view_playback::ViewPlaybackParams>();
     // The legacy GridPlayer settings import (P2.9, issue #24):
     // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
     // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
