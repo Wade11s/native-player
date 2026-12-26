@@ -4,13 +4,23 @@
 //! round-trips `.gpls` with fixtures verified by upstream Python
 //! `Playlist.parse()`".
 //!
-//! The two committed fixtures are that verification: each was parsed by
-//! upstream GridPlayer's own Pydantic model from the pinned checkout (see
-//! `scripts/parity/export_free_tiles_cases.py --validate-gpls`, whose log the
-//! PR cites). Here the same documents go through **this build's** codec, with
-//! no Python: what they hold must come back identical, `is_tiles_as_placed`
-//! must never be written (upstream's `exclude=True`), and a second save must
-//! be byte-identical.
+//! Both halves are proved, by different code:
+//!
+//! - **Upstream's own Pydantic model** loads both fixtures and keeps **every**
+//!   video (`3/3` and `4/4`). `scripts/parity/export_free_tiles_cases.py
+//!   --validate-gpls` writes the fixture's `videos[].uri` files into a
+//!   temporary directory, parses with `base_dir` pointing at it, captures the
+//!   Python logging records, and fails if any `Failed to add video` appears;
+//!   it also asserts that every grid-state id is one of the parsed videos' ids
+//!   and that a dump -> reparse keeps the ids, tiles, locks and sizes. That is
+//!   a development-time check (it needs the pinned checkout and its Python
+//!   environment); the log the PR cites is its clean re-run.
+//! - **This build's own codec** is what CI runs, with no Python: the tests
+//!   below take the same documents through it, assert the ids, the tiles, the
+//!   homes and the sizes come back identical, that `is_tiles_as_placed` is
+//!   never written (upstream's `exclude=True`), that a second save is
+//!   byte-identical, and — so the id linkage stays CI-gated — that every
+//!   fixture video id is a UUID4 and every grid-state id names one of them.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -23,6 +33,13 @@ use serde_json::Value;
 
 const FREE_MOSAIC: &str = include_str!("fixtures/freetiles/sample_free_mosaic.gpls.json");
 const FIT_SHAPES: &str = include_str!("fixtures/freetiles/sample_fit_shapes.gpls.json");
+
+/// The fixture videos' ids: the UUID4s the committed `.gpls` files give them,
+/// and the ids their grid states refer to.
+const ID_A: &str = "10000000-0000-4000-8000-000000000001";
+const ID_B: &str = "10000000-0000-4000-8000-000000000002";
+const ID_C: &str = "10000000-0000-4000-8000-000000000003";
+const ID_D: &str = "10000000-0000-4000-8000-000000000004";
 
 fn parse(text: &str) -> PlaylistDocument {
     parse_playlist_text(text, None).expect("the fixture loads")
@@ -46,17 +63,17 @@ fn the_committed_mosaic_fixture_holds_everything_it_should() {
     assert_eq!(state.tile_crop, Some(20));
     assert_eq!(state.tiles.len(), 3);
     let ids: Vec<&str> = state.tiles.iter().map(|tile| tile.video_id.as_str()).collect();
-    assert_eq!(ids, vec!["a", "b", "c"]);
+    assert_eq!(ids, vec![ID_A, ID_B, ID_C]);
     assert_eq!(state.tiles[0].box_shape, vec![0.05, 0.05, 0.45, 0.45]);
     assert_eq!(state.tiles[1].box_shape.len(), 4);
     assert_eq!(state.page_shape, Some(16.0 / 9.0));
     assert_eq!(state.page_height, Some(720.0));
-    assert_eq!(state.locked_tiles, vec!["a".to_owned()]);
+    assert_eq!(state.locked_tiles, vec![ID_A.to_owned()]);
     assert_eq!(state.locked_homes.len(), 1);
-    assert_eq!(state.locked_homes[0].video_id, "a");
+    assert_eq!(state.locked_homes[0].video_id, ID_A);
     assert_eq!(state.locked_homes[0].page, vec![1280.0, 720.0]);
-    assert_eq!(state.sizes.get("a"), Some(&1));
-    assert_eq!(state.sizes.get("b"), Some(&-1));
+    assert_eq!(state.sizes.get(ID_A), Some(&1));
+    assert_eq!(state.sizes.get(ID_B), Some(&-1));
     // Never written, true on load: upstream's `exclude=True` field.
     assert!(state.is_tiles_as_placed);
 }
@@ -68,10 +85,88 @@ fn the_committed_fit_shapes_fixture_holds_its_sizes() {
     assert_eq!(state.mode, Some(GridMode::AutoShapes));
     assert_eq!(state.is_match_shapes, Some(true));
     assert_eq!(state.tile_resize, Some(TileResize::Keep));
-    assert_eq!(state.sizes.get("a"), Some(&2));
-    assert_eq!(state.sizes.get("c"), Some(&-1));
+    assert_eq!(state.sizes.get(ID_A), Some(&2));
+    assert_eq!(state.sizes.get(ID_C), Some(&-1));
     assert!(state.tiles.is_empty());
     assert!(state.is_tiles_as_placed);
+}
+
+/// Every fixture video id is a UUID4, and every id a grid state names is one
+/// of the fixture's videos: the linkage upstream's parse checks, gated in CI
+/// (no Python needed).
+#[test]
+fn every_fixture_id_is_a_video_id_and_a_uuid4() {
+    for (name, text) in [
+        ("sample_free_mosaic.gpls.json", FREE_MOSAIC),
+        ("sample_fit_shapes.gpls.json", FIT_SHAPES),
+    ] {
+        let value: Value = serde_json::from_str(text).expect("valid JSON");
+        let videos = value["videos"].as_array().expect("videos is an array");
+        assert!(
+            videos.len() >= 3,
+            "{name} holds {} videos",
+            videos.len()
+        );
+
+        let mut video_ids: Vec<String> = Vec::new();
+        for video in videos {
+            let id = video["id"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{name}: a video has no explicit id"));
+            let parsed = uuid::Uuid::parse_str(id)
+                .unwrap_or_else(|error| panic!("{name}: '{id}' is not a UUID: {error}"));
+            assert_eq!(
+                parsed.get_version(),
+                Some(uuid::Version::Random),
+                "{name}: '{id}' is not a UUID4 (upstream `Video.id: UUID4`)"
+            );
+            assert_eq!(id, parsed.to_string(), "{name}: '{id}' is not canonical");
+            video_ids.push(id.to_owned());
+        }
+        assert_eq!(video_ids.len(), videos.len(), "{name}: duplicate video ids");
+        let expected = if name == "sample_free_mosaic.gpls.json" {
+            vec![ID_A.to_owned(), ID_B.to_owned(), ID_C.to_owned()]
+        } else {
+            vec![
+                ID_A.to_owned(),
+                ID_B.to_owned(),
+                ID_C.to_owned(),
+                ID_D.to_owned(),
+            ]
+        };
+        assert_eq!(video_ids, expected, "{name}: the fixture's video ids");
+
+        let state = &value["settings"]["grid_state"];
+        let mut referenced: Vec<String> = Vec::new();
+        for tile in state["tiles"].as_array().into_iter().flatten() {
+            referenced.push(tile["video_id"].as_str().expect("a tile id").to_owned());
+        }
+        for home in state["locked_homes"].as_array().into_iter().flatten() {
+            referenced.push(home["video_id"].as_str().expect("a home id").to_owned());
+        }
+        for listed in ["locked_tiles", "video_order"] {
+            for id in state[listed].as_array().into_iter().flatten() {
+                referenced.push(id.as_str().expect("a listed id").to_owned());
+            }
+        }
+        for cell in state["cells"].as_array().into_iter().flatten() {
+            referenced.push(cell["video_id"].as_str().expect("a cell id").to_owned());
+        }
+        for id in state["sizes"].as_object().into_iter().flat_map(|map| map.keys()) {
+            referenced.push(id.clone());
+        }
+
+        assert!(
+            !referenced.is_empty() || name == "sample_fit_shapes.gpls.json",
+            "{name}: the mosaic fixture names its tiles"
+        );
+        for id in &referenced {
+            assert!(
+                video_ids.contains(id),
+                "{name}: the grid state names '{id}', which is no video\nids: {video_ids:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -145,7 +240,9 @@ fn a_session_writes_and_reads_a_grid_state_back() {
     session.set_videos(&["a".to_owned(), "b".to_owned(), "c".to_owned()]);
     session.free.fill(1280.0, 720.0);
     session.set_locked("a", true);
-    session.step_cell_size("b", -1);
+    // A Fit Shapes step: the search belongs to Auto (Fit Shapes); the sizes
+    // themselves are the layout's, whatever mode wrote them last.
+    session.sizes.insert("b".to_owned(), -1);
     session.tile_crop = 25;
     session.is_reordered = true;
 
