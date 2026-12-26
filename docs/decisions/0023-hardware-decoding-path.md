@@ -146,10 +146,10 @@ fresh `FakePlayer` (whose `__init__` resets `ns['_REFUSED_MODES']`). Filter
 ### 3.3 Why Path A2 is strictly better and safe (the issue's alternative clause)
 
 - **It delivers the measured saving now**: ADR `0006` −23 %…−55 %; this task's
-  own off-screen release measurement is −16.5 % for 1×1080p H.264, −9.4 % for
-  4×1080p H.264 and **−47.9 % for 4×1080p HEVC Main10** (see the benchmark doc:
-  repeated runs spread widely on the H.264 rows, −9 %…−37 %, while the HEVC row
-  stayed −46 %…−48 %).
+  own off-screen release measurement is −38.7 % for 1×1080p H.264, −22.5 % for
+  4×1080p H.264 and **−50.6 % for 4×1080p HEVC Main10** (see the benchmark doc:
+  repeated runs spread widely on the H.264 rows, −9 %…−39 %, while the HEVC row
+  stayed −46 %…−51 %).
 - **It is a decoder change only**: no renderer, no window, no GL, no IOSurface,
   no fence — nothing that can tear, and nothing that changes the proven BGRA
   bytes of the software path. The channel-order test in
@@ -334,7 +334,15 @@ repository.
 4. **`hwdec` is applied at file open.** Changing `decode_mode` affects newly
    opened files immediately; cells already playing need Reload All, which is
    exactly upstream's model and the button's purpose.
-5. **Recovery is a state machine with a stand-in render port**: the real
+5. **The coordinator starts from neutral deinterlace defaults.** `DecodeCoordinator::new`
+   seeds the coupling with `deinterlace = off`, `mode = auto` and no picture
+   filters, because the video's own deinterlace choices belong to the `.gpls`
+   video and to the View & Playback panel (#18). A shell wiring the coordinator
+   seeds those through `coupling_mut()` (`set_deinterlace`, `set_picture_filters`,
+   `set_interlaced`) before the first `apply()`, exactly as upstream's
+   `set_deinterlace`/`set_picture` do. The tests drive that path explicitly; the
+   panel wiring is future shell work, not a hidden default.
+6. **Recovery is a state machine with a stand-in render port**: the real
    `render/source.rs` render worker owns the render context, so
    `PlayerSessionRecovery` only reloads/seeks/plays the session and documents
    that the failed context is freed by the worker. A future Path B wires the
