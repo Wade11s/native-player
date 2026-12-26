@@ -93,11 +93,13 @@ test("shell intake toolbar buttons call injected intake ports and summarize plan
   try {
     const pressFiles = app.press("id:shell-add-files").catch(() => {});
     await untilLocal(app, () => lineOf(app, "shell-status").includes("plan with 1 placement"), 15_000, "files intake summary");
+    expect(lineOf(app, "shell-status")).toContain("intent=toolbar:addFiles");
     expect(lineOf(app, "shell-probe")).toContain("intake:files");
     await Promise.race([pressFiles, localPause(2_000)]);
 
     const pressFolder = app.press("id:shell-add-folder").catch(() => {});
     await untilLocal(app, () => lineOf(app, "shell-status").includes("plan with 2 placements"), 15_000, "folder intake summary");
+    expect(lineOf(app, "shell-status")).toContain("intent=toolbar:addFolder");
     expect(lineOf(app, "shell-probe")).toContain("intake:folder");
     await Promise.race([pressFolder, localPause(2_000)]);
   } finally {
