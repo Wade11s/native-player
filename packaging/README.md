@@ -20,7 +20,7 @@ Scripts live in `scripts/`:
 | `audit_dylib_deps.sh` | Fails a Mach-O file that needs a non-system dylib (Homebrew, `/usr/local`, any developer path), lacks the target architecture, or (with `--forbid-homebrew-rpath`) keeps a developer `LC_RPATH`. |
 | `package_macos.sh` | Bundles the dylib, fixes run paths and `Info.plist`, signs inside-out, builds and mounts the DMG, and optionally notarizes. |
 | `macos_packaging.py` | The implementation of all three; also `verify-lock` and `dlopen-probe`. |
-| `test_macos_packaging.py` | 35 unit/integration tests that run real `cc`, `ar`, `codesign`, `hdiutil` and a loopback HTTP server; no credentials, no network. |
+| `test_macos_packaging.py` | 37 unit/integration tests that run real `cc`, `ar`, `codesign`, `hdiutil` and a loopback HTTP server; no credentials, no network. |
 
 ## Prerequisites
 
@@ -177,7 +177,7 @@ required, with the reason recorded in ADR 0027.
 ## Verification you can re-run locally
 
 ```sh
-/usr/bin/python3 scripts/test_macos_packaging.py -v      # 35 tests
+/usr/bin/python3 scripts/test_macos_packaging.py -v      # 37 tests
 scripts/fetch_libmpv.sh --cache-dir /tmp/mpvkit-cache --out-dir /tmp/mpvkit-out
 scripts/audit_dylib_deps.sh /tmp/mpvkit-out/libmpv.2.dylib --arch arm64
 /usr/bin/python3 scripts/macos_packaging.py dlopen-probe /tmp/mpvkit-out/libmpv.2.dylib

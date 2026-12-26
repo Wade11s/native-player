@@ -13,7 +13,7 @@ Command Line Tools, `nsh` 0.10.1, `clang`/`codesign`/`hdiutil` from the OS,
 Homebrew mpv `0.42.0_1` present but never used by the bundle.
 
 **Evidence:** `docs/spike/p3.7-packaging-verification.md` (commands, log paths
-and the measured numbers), `scripts/test_macos_packaging.py` (35 tests: real
+and the measured numbers), `scripts/test_macos_packaging.py` (37 tests: real
 `cc`/`ar`/`codesign`/`hdiutil`, a loopback HTTP server, PATH stubs for the
 credentialed path), `packaging/mpvkit.lock.json`, and the real
 `/tmp/np-i31-mpvkit-out/libmpv.2.dylib` built from all 30 locked components.

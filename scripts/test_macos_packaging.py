@@ -33,6 +33,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import uuid
 import zipfile
 from pathlib import Path
@@ -1193,6 +1194,59 @@ class AdHocEndToEndTests(TempDirTest):
             shell(["bash", SCRIPTS / "audit_dylib_deps.sh", bundled, "--arch", mp.default_arch(), "--forbid-homebrew-rpath"]),
             "audit real bundled dylib",
         )
+
+
+STRICT_FALLBACK_STUB = r"""#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as log:
+    log.write(json.dumps({"tool": "codesign", "argv": args}) + "\n")
+if "-dvv" in args:
+    sys.stderr.write("CodeDirectory flags=0x2(adhoc) hashes=1+1 location=embedded\nSignature=adhoc\n")
+    sys.exit(0)
+if "--entitlements" in args:
+    print('<plist version="1.0"><dict></dict></plist>')
+    sys.exit(0)
+if "--verify" in args and "--strict" in args and os.environ.get("STUB_STRICT_FAIL") == "1":
+    sys.stderr.write("/x.app: valid on disk\n/x.app: does not satisfy its designated Requirement\n")
+    sys.exit(3)
+sys.exit(0)
+"""
+
+
+class AdHocStrictFallbackTests(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        stub = self.bin / "codesign"
+        stub.write_text(STRICT_FALLBACK_STUB, encoding="utf-8")
+        stub.chmod(0o755)
+        self.log = self.tmp / "stub.log"
+        self.app = make_fixture_app(self.tmp / "fixture", with_icns=False)
+
+    def test_adhoc_strict_designated_requirement_falls_back(self):
+        env = {
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "STUB_LOG": str(self.log),
+            "STUB_STRICT_FAIL": "1",
+        }
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(mp.verify_signed_app(self.app, adhoc=True), "deep")
+        argv = [json.loads(line)["argv"] for line in self.log.read_text().splitlines() if line.strip()]
+        self.assertTrue(any("--strict" in entry for entry in argv))
+        self.assertTrue(any("--strict" not in entry and "--deep" in entry for entry in argv),
+                        "the fallback must verify deeply without --strict")
+
+    def test_developer_id_strict_failure_is_fatal(self):
+        env = {
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "STUB_LOG": str(self.log),
+            "STUB_STRICT_FAIL": "1",
+        }
+        with mock.patch.dict(os.environ, env):
+            with self.assertRaises(mp.PackagingError):
+                mp.verify_signed_app(self.app, adhoc=False)
 
 
 class DylibProbeTests(TempDirTest):
