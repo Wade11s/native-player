@@ -1,0 +1,326 @@
+// Pure headless tests of the integrated `AppShell` over `createMemoryShellDeps`
+// via `AppShellPreview.tsx`. All OS side-effect ports are memory ports or spies,
+// and every observation goes through rendered `<Text>` testIDs in the app VM
+// (`app.texts()` / `app.shows()`), never cross-VM spy imports.
+
+import { type App, expect, open, test } from "nsh/test";
+
+import { fileKeyOf } from "../libraryTools";
+
+const PREVIEW = "./AppShellPreview.tsx";
+
+async function openPreview(): Promise<App> {
+  return open(PREVIEW, { platform: "macos", width: 1440, height: 960 });
+}
+
+async function closePreview(app: App): Promise<void> {
+  try {
+    await app.window("shell-preview").pressClose();
+  } catch {
+    // Window already closed.
+  }
+  app.dispose();
+}
+
+const localPause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function untilLocal(app: App, cond: () => boolean, ms: number, label: string): Promise<void> {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > ms) {
+      const status = app.texts().filter((t) => t.startsWith("grid=") || t.includes("fetches=") || t.startsWith("mediaNotice=") || t.includes("dialogs="));
+      throw new Error(`timed out after ${ms}ms waiting for ${label} (status=${JSON.stringify(status)})`);
+    }
+    await localPause(25);
+  }
+}
+
+function lineOf(app: App, testId: string): string {
+  if (!app.shows(`id:${testId}`)) return "";
+  return app.texts().find((t) => matchesLine(testId, t)) ?? "";
+}
+
+function matchesLine(testId: string, text: string): boolean {
+  switch (testId) {
+    case "shell-state-details":
+      return text.includes("dialogs=");
+    case "shell-status":
+      return text.includes("intent=");
+    case "shell-decode-options":
+      return text.startsWith("decodeOptions=");
+    case "shell-probe":
+      return text.includes("fetches=");
+    case "shell-bookmark-count":
+      return text.startsWith("bookmarks=");
+    case "shell-checkup-summary":
+      return text.startsWith("checkup=");
+    case "shell-update-state":
+      return text.startsWith("updateMsg=");
+    case "shell-grid-view":
+      return text.startsWith("grid=");
+    case "shell-media-notice":
+      return text.startsWith("mediaNotice=");
+    default:
+      return false;
+  }
+}
+
+function deleteButtonId(): string {
+  const key = fileKeyOf("/tmp/np-shell-demo/movie-a.mp4");
+  return `${key}-15000`.replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+test("integrated shell mounts clean with dialogs closed, decode pool cap set and zero startup fetches", async () => {
+  const app = await openPreview();
+  try {
+    expect(app.texts()).toContain("NativePlayer");
+    expect(app.shows("id:intake-panel")).toBe(true);
+    expect(app.shows("id:shell-card")).toBe(true);
+    expect(lineOf(app, "shell-decode-options")).toContain('"hwdec":"videotoolbox-copy"');
+    expect(lineOf(app, "shell-decode-options")).toContain('"hwdec-extra-frames":"0"');
+    expect(lineOf(app, "shell-state-details")).toContain("dialogs=none");
+    expect(lineOf(app, "shell-probe")).toContain("fetches=0");
+    expect(lineOf(app, "shell-probe")).toContain("keymap:bind");
+    expect(app.enabled("id:shell-move-to-trash")).toBe(true);
+    expect(lineOf(app, "shell-bookmark-count")).toBe("bookmarks=0");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("shell intake toolbar buttons call injected intake ports and summarize plans", async () => {
+  const app = await openPreview();
+  try {
+    const pressFiles = app.press("id:shell-add-files").catch(() => {});
+    await untilLocal(app, () => lineOf(app, "shell-status").includes("plan with 1 placement"), 15_000, "files intake summary");
+    expect(lineOf(app, "shell-probe")).toContain("intake:files");
+    await Promise.race([pressFiles, localPause(2_000)]);
+
+    const pressFolder = app.press("id:shell-add-folder").catch(() => {});
+    await untilLocal(app, () => lineOf(app, "shell-status").includes("plan with 2 placements"), 15_000, "folder intake summary");
+    expect(lineOf(app, "shell-probe")).toContain("intake:folder");
+    await Promise.race([pressFolder, localPause(2_000)]);
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Settings and Checkup dialogs mount and run Checkup entirely against fakes", async () => {
+  const app = await openPreview();
+  try {
+    await app.press("id:shell-open-settings");
+    await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "Settings dialog");
+    await app.press("text:Done");
+    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "Settings closed");
+
+    await app.press("id:shell-open-checkup");
+    await untilLocal(app, () => app.shows("id:checkup-dialog"), 15_000, "Checkup dialog");
+    const before = lineOf(app, "shell-checkup-summary");
+    await app.press("id:checkup-run");
+    await untilLocal(
+      app,
+      () => lineOf(app, "shell-checkup-summary") !== before && !lineOf(app, "shell-checkup-summary").includes("Not run"),
+      15_000,
+      "Checkup summary produced by fake diagnostics",
+    );
+    await app.press("id:checkup-copy-report");
+    await untilLocal(app, () => lineOf(app, "shell-probe").includes("checkupCopy:"), 15_000, "clipboard spy called");
+    await app.press("id:checkup-close");
+    await untilLocal(app, () => !app.shows("id:checkup-dialog"), 15_000, "Checkup closed");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Bookmarks and Bookmark Library share one BookmarkController with working Add, Delete, Undo and safe Export", async () => {
+  const app = await openPreview();
+  try {
+    await app.press("id:shell-add-bookmark");
+    await untilLocal(app, () => lineOf(app, "shell-bookmark-count") === "bookmarks=1", 15_000, "bookmark added");
+
+    await app.press("id:shell-open-bookmarks");
+    await untilLocal(app, () => app.shows("id:shell-bookmarks-dialog"), 15_000, "Bookmarks dialog");
+    const delId = `id:bookmarks-delete-${deleteButtonId()}`;
+    await untilLocal(app, () => app.shows(delId), 15_000, `bookmark delete button ${delId}`);
+    await app.press(delId);
+    await untilLocal(app, () => lineOf(app, "shell-bookmark-count") === "bookmarks=0", 15_000, "bookmark deleted");
+
+    await app.press("id:bookmarks-undo");
+    await untilLocal(app, () => lineOf(app, "shell-bookmark-count") === "bookmarks=1", 15_000, "bookmark undo restored");
+    await app.press("id:bookmarks-done");
+    await untilLocal(app, () => !app.shows("id:shell-bookmarks-dialog"), 15_000, "Bookmarks closed");
+
+    await app.press("id:shell-open-bookmark-library");
+    await untilLocal(app, () => app.shows("id:bookmark-library-dialog"), 15_000, "Bookmark Library dialog");
+    // The bookmark created above is visible in the shared library dialog too.
+    expect(app.texts().some((t) => t.includes("Bookmark 1") || t.includes("movie-a"))).toBe(true);
+    await app.press("id:library-export");
+    await untilLocal(app, () => lineOf(app, "shell-probe").includes("libraryExport:"), 15_000, "export spy called");
+    await app.press("id:library-done");
+    await untilLocal(app, () => !app.shows("id:bookmark-library-dialog"), 15_000, "Bookmark Library closed");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Grid Template Manager applies a built-in preset through the real Rust planner", async () => {
+  const app = await openPreview();
+  try {
+    await app.press("id:shell-open-templates");
+    await untilLocal(app, () => app.shows("id:grid-templates-dialog"), 15_000, "Grid Templates dialog");
+    await untilLocal(app, () => app.shows("id:grid-preset-1-5"), 15_000, "1 + 5 preset visible");
+    let asked = 0;
+    app.onDialog((dialog) => {
+      asked += 1;
+      const nonCancel = dialog.buttons.find((b) => b !== "Cancel");
+      return nonCancel ?? dialog.buttons[0] ?? null;
+    });
+    try {
+      await app.press("id:grid-preset-1-5");
+      await untilLocal(app, () => lineOf(app, "shell-grid-view").includes("applyRes=1 + 5=true"), 15_000, `applyBuiltIn resolved true (asked=${asked}, line=${lineOf(app, "shell-grid-view")})`);
+    expect(lineOf(app, "shell-grid-view")).toContain("0,0,2,2");
+    } finally {
+      app.onDialog(() => null);
+    }
+    await app.press("id:grid-templates-close");
+    await untilLocal(app, () => !app.shows("id:grid-templates-dialog"), 15_000, "Grid Templates closed");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Keymap Editor filters real rows by search and unbinds store cleanly on unmount", async () => {
+  const app = await openPreview();
+  try {
+    expect(lineOf(app, "shell-probe")).toContain("keymap:bind");
+    await app.press("id:shell-open-shortcuts");
+    await untilLocal(app, () => app.shows("id:keymap-list"), 15_000, "Keymap list");
+    await untilLocal(app, () => app.count("role:button[Change]") > 3, 15_000, "keymap Change buttons rendered");
+    const beforeCount = app.count("role:button[Change]");
+    await app.type("label:Search", "volume");
+    await untilLocal(
+      app,
+      () => app.count("role:button[Change]") > 0 && app.count("role:button[Change]") < beforeCount,
+      15_000,
+      "search narrowed visible Change buttons",
+    );
+    expect(app.texts().some((t) => t.toLowerCase().includes("volume"))).toBe(true);
+    await app.press("id:keymap-done");
+    await untilLocal(app, () => !app.shows("id:keymap-list"), 15_000, "Keymap closed");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Decoding & Playback section switches hwdec to Software with extra-frames=0 and toggles Now Playing memory session", async () => {
+  const app = await openPreview();
+  try {
+    await app.press("id:shell-open-playback-decoding");
+    await untilLocal(app, () => app.shows("id:shell-playback-decoding-dialog"), 15_000, "Decoding dialog");
+
+    await app.press("id:decode-mode >> nth=0");
+    await app.waitFor("text:Software");
+    await app.press("text:Software >> nth=0");
+    await untilLocal(app, () => lineOf(app, "shell-decode-options").includes('"hwdec":"no"'), 15_000, "software hwdec options");
+    expect(lineOf(app, "shell-decode-options")).toContain('"hwdec-extra-frames":"0"');
+
+    const initiallyEnabled = lineOf(app, "shell-state-details").includes("mediaEnabled=true");
+    const afterFirst = !initiallyEnabled;
+    await app.press("label:Control playback with media keys globally");
+    await untilLocal(
+      app,
+      () => lineOf(app, "shell-state-details").includes(`mediaEnabled=${String(afterFirst)}`),
+      15_000,
+      `media session first toggle to ${String(afterFirst)}`,
+    );
+    await app.press("label:Control playback with media keys globally");
+    await untilLocal(
+      app,
+      () => lineOf(app, "shell-state-details").includes(`mediaEnabled=${String(initiallyEnabled)}`),
+      15_000,
+      `media session second toggle back to ${String(initiallyEnabled)}`,
+    );
+
+    await app.press("id:close-playback-decoding");
+    await untilLocal(app, () => !app.shows("id:shell-playback-decoding-dialog"), 15_000, "Decoding dialog closed");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Language & Updates runs a manual update check against fake fetcher and never auto-fetches at startup", async () => {
+  const app = await openPreview();
+  try {
+    expect(lineOf(app, "shell-probe")).toContain("fetches=0");
+    await app.press("id:shell-open-language-updates");
+    await untilLocal(app, () => app.shows("id:shell-language-updates-dialog"), 15_000, "Language and Updates dialog");
+    await app.press("id:update-check-now");
+    await untilLocal(app, () => lineOf(app, "shell-probe").includes("fetches=1"), 15_000, "one manual fetch made");
+    await untilLocal(app, () => lineOf(app, "shell-update-state").includes("updateOffer=0.2.0"), 15_000, "update offer parsed");
+    // Close the feature's update notice dialog if it presented one, then close shell dialog.
+    if (app.shows("id:update-later")) {
+      await app.press("id:update-later");
+      await localPause(50);
+    }
+    await app.press("id:close-language-updates");
+    await untilLocal(app, () => !app.shows("id:shell-language-updates-dialog"), 15_000, "Language dialog closed");
+    expect(lineOf(app, "shell-probe")).toContain("fetches=1");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Window close runs shell cleanup so a fresh mount starts with zero leftover state", async () => {
+  const first = await openPreview();
+  try {
+    await first.press("id:shell-add-bookmark");
+    await untilLocal(first, () => lineOf(first, "shell-bookmark-count") === "bookmarks=1", 15_000, "bookmark added in first mount");
+    expect(lineOf(first, "shell-probe")).toContain("fetches=0");
+  } finally {
+    await closePreview(first);
+  }
+
+  const second = await openPreview();
+  try {
+    expect(lineOf(second, "shell-bookmark-count")).toBe("bookmarks=0");
+    expect(lineOf(second, "shell-probe")).toContain("fetches=0");
+    expect(lineOf(second, "shell-probe")).toContain("openSettingsHandles=1");
+    expect(lineOf(second, "shell-state-details")).toContain("dialogs=none");
+    expect(lineOf(second, "shell-probe")).toContain("keymap:bind");
+  } finally {
+    await closePreview(second);
+  }
+});
+
+test("Credits dialog opens Crowdin link through injected OpenUrlPort and never opens a browser", async () => {
+  const app = await openPreview();
+  try {
+    await app.press("id:shell-open-credits");
+    await untilLocal(app, () => app.shows("id:translations-credits"), 15_000, "Credits dialog");
+    expect(app.shows("id:credits-crowdin-url")).toBe(true);
+    await app.press("text:Crowdin");
+    await untilLocal(app, () => lineOf(app, "shell-state-details").includes("url=https://crowdin.com"), 15_000, "Crowdin URL recorded in status");
+    expect(lineOf(app, "shell-probe")).toContain("openUrl:https://crowdin.com");
+    await app.press("id:translations-credits >> text:Done");
+    await untilLocal(app, () => !app.shows("id:translations-credits"), 15_000, "Credits dialog closed");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("Legacy Import manual open presents review dialog over memory port and closes cleanly", async () => {
+  const app = await openPreview();
+  try {
+    expect(app.shows("id:legacy-import-dialog")).toBe(false);
+    await app.press("id:shell-open-legacy-import");
+    await untilLocal(app, () => app.shows("id:legacy-import-dialog"), 15_000, "Legacy Import dialog visible");
+    if (app.shows("id:legacy-import-cancel")) {
+      await app.press("id:legacy-import-cancel");
+    } else if (app.shows("id:legacy-import-close")) {
+      await app.press("id:legacy-import-close");
+    }
+    await untilLocal(app, () => !app.shows("id:legacy-import-dialog"), 15_000, "Legacy Import dialog closed");
+  } finally {
+    await closePreview(app);
+  }
+});

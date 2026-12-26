@@ -1012,3 +1012,53 @@ Cloud screenshot checklist (deferred, ADR `0026` §5): the dialog pending, runni
 and completed; the Filters row with its warning hint; the playlist box ticked with
 the privacy note above it; a saved bundle with the Reveal button; and the same
 screen in light and dark.
+
+## Root application shell (ADR 0028)
+
+This section was written before the root `App.tsx` shell code. It governs the integrated window mounted by root `App.tsx` (`Window id="main"`, `1440×900` default size) through `src/features/shell/AppShell.tsx` and its dialogs.
+
+### Role, hierarchy and token contract
+
+- **Primary task**: bring local media into a grid quickly, and reach every merged player capability from one native macOS menu bar and one compact window chrome without duplicating global state.
+- **Hierarchy**: dark-capable video-first canvas (`bg-background`) → top chrome card (`bg-card`, `border-border`, `rounded-(--radius)` with a concentric control radius) with app identity, `player-core` version, appearance toggle, and grouped `ui` `Button` actions → workspace row pairing the real `<IntakePanel>` status surface with a session/transport summary card → non-blocking status footer (`text-muted-foreground`).
+- **Tokens**: semantic roles only (`bg-background`, `bg-card`, `bg-popover`, `text-foreground`, `text-popover-foreground`, `text-muted-foreground`, `border-border`, `border-input`, `text-destructive`, `rounded-(--radius)`); zero raw hex, RGB or palette classes in shell code.
+- **Control layer**: every button, switch, slider, icon and dialog shell comes from `src/ui/` (`Button`, `Switch`, `Slider`, `Icon`, `Dialog`, `showAlert`) or the feature-owned components listed in ADR `0028`; raw `nsh/base` controls are never imported by shell code.
+
+### Motion inventory — Root application shell (`Window id="main"` and shell-owned sections)
+
+Tokens come from `src/ui/motion.ts` (`instant` 120 ms, `fast` 180 ms, `base` 240 ms, `slow` 360 ms, `pressScale` 0.97, `enterRise` 8 pt, `enterScale` 0.97, `settle` curve `[0.22, 1, 0.36, 1]`).
+
+| State change | Tool and tokens (as implemented) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| Shell card first appears on launch / open | `createMotion` `enter` keyframes (`opacity` 0→1, `translateY` `enterRise` 8→0, `scale` `enterScale` 0.97→1), duration `slow` 360 ms, `easeOut`, bound via `style={enter.style}` on `testID="shell-card"` | NSH `createMotion` under reduced motion lands immediately at final values (no rise, fade or scale travel) | `App.test.tsx` reduced-motion launch test + pure headless render assertion |
+| Toolbar / card surfaces and theme toggle wash on appearance change | `transition-colors duration-[180ms]` (`motion.fast`) `ease-out` `motion-reduce:transition-none` on shell cards | `motion-reduce:transition-none` disables the transition; colours land immediately | Pure headless theme toggle test; native visual check deferred to `native-cloud` |
+| Sun ↔ moon glyph in the theme toggle | Two `ui` `Icon` layers (`name="sun"` / `name="moon"`, `size={14}`) cross-fading via `transition-opacity duration-[240ms]` (`motion.base`) `ease-in-out` `motion-reduce:transition-none` (`opacity` 1/0 swap on `colorScheme()`) | `motion-reduce:transition-none` — no cross-fade, target glyph shown at once | Pure headless `scheme-label` and `Toggle color scheme` press test |
+| Toolbar buttons (Add Files…, Settings…, Checkup…, Bookmarks…, Grid Templates…, Keyboard Shortcuts…, etc.) pressed or hovered | Owned by `src/ui/Button`: built-in hover wash (`motion.instant` 120 ms) and press scale (`pressScale` 0.97 over `motion.fast` 180 ms) inside the shared component (not re-styled per screen) | `src/ui/Button` disables transition under reduced motion | Pressed by label in pure headless tests (functionality and label state); native press-scale visual deferred |
+| Mute label (`On` ↔ `Off`) and switch thumb | Switch row uses `src/ui/Switch` (`trackClass`/`thumbClass` styled in `ui` with its own `fast` state transition); label updates through JSX binding (`On`/`Off`, `text-muted-foreground` state colour transition `fast`) | Label swap is instant; switch transition disabled by `motion-reduce` in `ui` Switch | Pure headless `Mute audio` switch press (`Off` → `On`, `80%` volume drag) |
+| Volume value label (`80%`) during slider drag | Direct signal binding `volume()` in `testID="volume-value"` — **no motion** on numeric readout (values update continuously during drag; animating a readout would lag finger/pointer) | No motion by design | Pure headless volume drag / `ui` Slider interaction test |
+| Menu bar opens/closes, checkmarks and disabled items change | Native macOS application menu (`Menu.setApplicationMenu`) — system menu rendering owned by AppKit (`buildShellApplicationMenuItems` computed in one reactive `effect`); macOS menus use native fade/checkmark behaviour | System menu behaviour is macOS-controlled; labels/checkmarks update without custom JS animation | Pure headless `app.menu()` / menu structure and pure `shellMenus` builder tests; native menu tracking deferred |
+| Shell-owned sections open or close (Updates & Language, Decoding & Playback, theme cards) | `src/ui/Dialog` (`animation="fade"`, `backdropClass` transparent on desktop, surface `bg-popover`, `transition-colors duration-[180ms]` `ease-out motion-reduce:transition-none`); open state kept in sync in `onOpenChange` | `Dialog` fade and surface transitions are reduced/instant under reduced motion (`ui` Dialog class carries `motion-reduce:transition-none`) | Pure headless open/close by button and Escape / `onOpenChange` tests |
+| Feature dialogs open/close (Settings, Checkup, Bookmarks, Bookmark Library, Grid Template Manager, Keymap Editor, Legacy Import Prompt/Dialog, Translations Credits, UpdateNoticeDialog inside UpdateCenter) | Owned by each feature component and its `Dialog` (feature `Dialog` / `ui` `Dialog` fade motion; mounting state controlled by shell signals). Shell does not add a second competing wrapper animation around a dialog body | Each feature dialog's own reduced-motion behaviour applies (mounted components unmount dialog content on close rather than lingering off-screen) | Pure headless dialog open/close smoke tests in `AppShell.test.tsx` and `App.test.tsx` |
+| Shell status footer / intake summary text updates (`intakeSummary`, last action, last opened URL, update status) | Instant signal binding text update (`text-xs text-muted-foreground` inside a plain bordered card `View` with no transition class on the text) — text content itself swaps at once without fade lag | Instant text swap (no motion) | Pure headless toolbar press tests asserting footer / status text |
+| Now Playing live metadata / timer updates (1 Hz pump while session active) | **No motion** on Now Playing readout text — `media.refresh()` / `media.tick()` run on a cleaned-up interval and Rust dedupes equal states so unchanged snapshots do not repaint | Unchanged / static text updates; reduced motion irrelevant | Memory-port controller test with fake port (no real `MPNowPlayingInfoCenter`) |
+| Grid layout changes from grid templates / Fit Shapes | Shell opens `GridTemplateManagerDialog` (feature motion) and calls controller methods (`applyBuiltIn`, `applyOwn`, etc.). Free Tiles placement motion (`TEMPLATE_MOVE_MS`, `shouldAnimateTemplate`) is owned by the feature's `GridEditBar`/surface when present, never re-animated in the shell | `shouldAnimateTemplate` / feature `reduceMotion()` gating governs placement motion | Template dialog button presses against real `GridTemplatesController` (`createRustGridTemplatePort`) in memory shell tests |
+
+Kinds with **no** dedicated shell chrome motion, stated explicitly per Design Guides:
+
+- **Selection that moves in shell chrome**: none in the shell chrome itself — the shell toolbar is a flat action group (not tabs or a sidebar of mutually exclusive pages), so no selection indicator slides. Tab/Select selection motion inside Settings, Bookmarks Library, Templates and Keymap Editor is owned by those feature components and `src/ui/Select`.
+- **Drag / swipe / throw release on shell chrome**: none on shell cards or toolbar — the only draggable shell control is the `ui` `Slider` thumb (whose press/drag state is owned by `src/ui/Slider`); real grid drag/drop and Free Tiles pan are owned by the grid surface and `Intake` drop handling, outside shell chrome.
+
+### Motion verification note (owner pure-headless rule)
+
+Each implemented line above is verified in pure headless `nsh test` for its reactive/token/press/dispose contract and `motion-reduce:transition-none` / reduced-motion class or launch behaviour. Lines that require watching pixels move in a real AppKit window are **deferred** to `native-cloud` or a maintainer VM in future/passive tense; no screenshots are fabricated on this Mac.
+
+### Finishing checklist (shell chrome)
+
+- **Radius**: largest surfaces (cards and dialogs) use `rounded-(--radius)`; controls use `src/ui` component radius tokens (no one-off radii); `rounded-full` is not used on rectangular controls.
+- **Typography**: three sizes only on shell chrome (`text-base font-semibold` headers, `text-sm` control labels, `text-xs` muted metadata/diagnostics); monospace is not used for prose; muted text uses `text-muted-foreground`.
+- **Spacing**: spacing-scale gaps only (`gap-2`, `gap-3`, `gap-4`, `p-4`, `p-5`); related controls grouped tighter (`gap-2` inside a group) than section gaps (`gap-4` between groups).
+- **Alignment**: cards align on a single leading/trailing spine (`px-4`/`p-4`); toolbar buttons wrap cleanly on narrow viewports (`flex-row flex-wrap`).
+- **Colour & contrast**: semantic tokens only; status and errors use `text-muted-foreground` / `text-destructive` rather than raw palette colours; `bg-card` and `bg-popover` surfaces follow app-scoped `setColorScheme` (`colorScheme()` binding on `scheme-label`).
+- **Hover, pressed and disabled states**: inherited from `src/ui/Button`, `src/ui/Switch`, `src/ui/Slider`; disabled Move to Trash and disabled update-check-while-checking items are expressed as `disabled` on menu items and controls up front (never callback vetoes).
+- **Accessibility**: every button has visible `<Text>` text (no raw text in `<View>`); icon-only theme toggle keeps `accessibilityLabel="Toggle color scheme"`; mute switch has `accessibilityLabel="Mute audio"`; dialogs use accessible titles and controlled `open`.
+- **Native visual verification**: deferred to `native-cloud` / maintainer VM under the owner local pure-headless rule (passive/future tense, zero fabricated images).
