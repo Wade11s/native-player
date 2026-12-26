@@ -538,6 +538,39 @@ implementation detail, and it must not grow a visual:
 Nothing above adds a motion token: the asynchronous answer reuses the toast
 surface and its transition, so the P2.6 motion inventory stays complete.
 
+## Motion inventory — Legacy Settings Import (P2.9)
+
+Written before the dialogs (`src/features/settingsImport/`, issue #24). Both
+surfaces are built from the existing project `src/ui` layer — `Dialog`,
+`Button`, `Text`, `View`, `Scroll` — so radius, typography, spacing, focus rings
+and press feedback come from one place. No new styled control, no raw hex, no
+emoji/glyph icon; the only colour classes are semantic tokens
+(`text-foreground`, `text-muted-foreground`, `text-destructive`, `border-border`,
+`border-input`, `bg-background`, `bg-card`, `bg-popover`).
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| First-launch prompt appears (Escape/backdrop dismisses) | The `ui` `Dialog`'s fade (`animation="fade"`); no slide, so nothing moves behind it | The platform's/`motion-reduce` token fade | `LegacyImportDialogs.test.tsx`: prompt opens on the button, `start-fresh` and dismiss both close it |
+| Import pressed on the prompt → summary | No staged animation: the prompt closes and the summary dialog's content is replaced in place (one scrollable body); the counts appear at once, because they are the store's answer, not an animation | Same | The prompt test waits for `legacy-import-summary-settings` and reads the imported patch |
+| Manual dialog open → review → applying → done | Content swap only; while `applying` the primary button is disabled and says "Importing…", so the same control cannot be pressed twice. No spinner (the Rust call is one atomic write) | Same | Manual test presses the review `run`, waits for the summary, asserts the backup line |
+| Skip/unmapped/summary lists | Plain `Scroll` (`max-h-*`) with `gap-1` lines; no expand/collapse animation, so the dialog's height never jumps mid-read | Same | Summary test asserts category lines, unmapped rows, dropped groups, unbound shortcuts and the collision row |
+| Error state (unreadable file, refused write) | The error text replaces the review body; no shake, no flash — the destructive token carries the meaning | Same | Failure test asserts the error id, no summary and nothing applied |
+| Choose-file / Cancel / Done / Close press | `src/ui` `Button` press scale (`motion.pressScale`, `fast` 180 ms) and `focus-visible` ring | Press feedback instant | Picker test presses *Choose*, reviews the chosen path, then *Cancel* |
+| Long source path / key names | Wrapped text in the dialog body (no truncation that would hide which file or key is meant) | Same | The source path and `Ctrl+Hyper+Z` are asserted in the summary text |
+
+Finishing checklist (P2.9 surfaces): radius (`--radius` on the dialog and every
+`ui` button) ✓, typography (`text-sm` body, `text-xs` meta/lists, one
+`font-semibold` heading per list) ✓, spacing (Tailwind scale: `gap-3` body,
+`gap-1` list lines, `p-5` dialog) ✓, alignment (label-left/value-right stat
+rows, lists full width, footer right) ✓, colour (semantic tokens only) ✓,
+hover/pressed/focus-visible (all from `src/ui`; every button has a name and a
+`testID`) ✓, states (review, applying/disabled, done summary, error, offered vs
+not) ✓, motion (this inventory; nothing decorative) ✓, reduced motion
+(`motion-reduce:transition-none` through `src/ui`) ✓. Light/dark screenshots are
+deferred to the cloud `native-cloud` VM under the temporary local headless-only
+rule (see `docs/spike/p2.9-legacy-import-verification.md`); no image is
+fabricated and no native `--target` run happened on this Mac.
+
 ## Language selector and translation credits (P3.4, issue #28)
 
 Two surfaces, both built from the existing `ui` layer and semantic tokens, so
