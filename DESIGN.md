@@ -488,3 +488,52 @@ macOS host window and are deferred to the cloud CI native VM under the
 temporary local headless-only rule; no image is fabricated
 (`docs/spike/p2.5-bookmarks-chapters-verification.md` records exactly what
 remains).
+
+## Motion inventory — Snapshot toast (P2.6)
+
+Written before the screen code (`src/features/snapshot/SnapshotToasts.tsx`).
+The toast is a new surface but **introduces no new motion token or curve**:
+the stack reuses `src/ui/motion`'s `fast` (180 ms) duration and `settle`
+curve, which are the values `ui` `Button` already carries, and it is drawn
+over the grid in `absolute` placement so the layout beneath never moves.
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| A toast appears (save, copy, folder, failure) | None: the stack's children are replaced, the new card is simply there in the same frame, so the picture and the pointer never hesitate under it | No motion to reduce | `SnapshotToasts.test.tsx`: every action presses a control and reads the new toast |
+| The card's color/border change while it lives | Border and text colors transition, `fast` (180 ms) `settle` ease-out — the same token a `ui` `Button` state change uses; the error kind is `border-destructive`, info/warning `border-border` | Instant color swap: `motion-reduce:transition-none` | The success (info) and failure (error) toasts are both raised in the test |
+| A toast leaves (Dismiss pressed) | None: the item is removed from the stack; no exit animation means nothing lingers over the video | No motion to reduce | The dismiss test presses the button and reads the message gone |
+| A toast leaves (its 6 s lifetime) | None, same as Dismiss; the timer is cancelled on `dispose`, so a closed window can never see a late toast | No motion to reduce | `app.clock.runFor(6000)` removes it; the unit test proves `dispose` cancels every timer |
+| "Show in Finder" pressed | The button's own press scale, `fast` (180 ms), from `ui` `Button`; the toast stays until its timer or a dismissal (the Finder window opening is another app's motion) | The platform's own reduced-motion behavior, instant scale | The test presses the action and reads the exact path the port recorded |
+| The toast stack takes focus | Never: the stack is `pointerEvents: "none"` and nothing is focused when a toast appears, so the video keeps the keyboard; only the card's own buttons are pressable and reachable by Tab | Same | Every control is pressed by its `testID` in the test while playback state is untouched |
+
+Finishing checklist (P2.6 surface): radius (`rounded-(--radius)` on the card) ✓,
+typography (`text-sm` message, `text-xs` detail) ✓, spacing (Tailwind scale
+only: `gap-3` card, `px-3 py-2`, `gap-2` stack) ✓, alignment (message left,
+actions right, the whole stack centered at the bottom) ✓, color (semantic
+tokens only: `bg-card`, `text-card-foreground`, `text-muted-foreground`,
+`border-border`, `border-destructive`; no raw hex) ✓, hover/pressed/focus-visible
+(the `ui` buttons carry them; every control has a role and a name) ✓, states
+(info, warning/quiet, error; action present or absent) ✓, motion (this
+inventory; no decorative motion added) ✓, reduced motion
+(`motion-reduce:transition-none` on the only transition) ✓. Light/dark
+screenshots are deferred to the cloud CI native VM under the temporary local
+headless-only rule (see `docs/spike/p2.6-snapshot-verification.md`); no image
+is fabricated. The non-modal, non-focus-stealing rule is tested: a toast can be
+raised, its action pressed and dismissed while the app keeps working, with
+nothing frozen behind a dialog.
+
+### Capture timing: the toast is the whole feedback surface
+
+The capture itself is asynchronous: `Snapshot.captureToFile` runs on NSH's
+blocking pool, so the press returns at once and the picture keeps playing while
+Rust grabs, encodes and writes the frame. That is a design decision, not an
+implementation detail, and it must not grow a visual:
+
+| Change | Motion | Reduced motion | Verified |
+|---|---|---|---|
+| A screenshot press starts | None: no spinner, no progress bar, no dimmed grid and no disabled cell — a capture takes tens of milliseconds and the picture must not look interrupted | No motion to reduce | `SnapshotToasts.test.tsx` presses `Take Screenshot` and reads the toast; the unit test proves nothing is announced before an asynchronous port answers (`an async capture port raises its toast when the worker answers`) |
+| The capture answers | The toast appears exactly as it does for a synchronous port: the same card, the same `fast` (180 ms) border/color transition, no entrance animation | Instant color swap, `motion-reduce:transition-none` | The same tests, with both port shapes |
+| The capture fails (permission, no frame, closed session) | The same card in its error kind with the failing path as its detail — never a dialog, never a modal alert | No motion to reduce | `a failed save is an error toast with the detail, never a throw` and `an async capture that rejects is a toast, never a throw` |
+
+Nothing above adds a motion token: the asynchronous answer reuses the toast
+surface and its transition, so the P2.6 motion inventory stays complete.
