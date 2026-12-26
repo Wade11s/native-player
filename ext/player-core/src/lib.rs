@@ -83,6 +83,11 @@ pub mod looping;
 /// Rust behind the `ViewPlaybackParams` nshm.
 pub mod view_playback;
 
+/// Hardware decoding on the software renderer (P2.8, issue #23): the decoder /
+/// deinterlace coupling from upstream, the `decode_mode` setting, the fallback
+/// monitors, Reload All's state preservation and the `Decoding` nshm.
+pub mod hwdec;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -133,6 +138,11 @@ fn native(registry: &mut Registry) {
     // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
     // playback/loop calls, the crop ratio math and the copy groups.
     registry.module::<view_playback::ViewPlaybackParams>();
+    // Hardware decoding (P2.8, issue #23): `Decoding` — the `decode_mode`
+    // policy, `hwdec-current` classification, the 4K copy-back budget, the
+    // Reload All plan and the recovery order. Pure and stateless: the mode is
+    // persisted through `SettingsStore`, whose schema owns the key.
+    registry.module::<hwdec::Decoding>();
 }
 
 /// The crate's version, as the shell shows it.
