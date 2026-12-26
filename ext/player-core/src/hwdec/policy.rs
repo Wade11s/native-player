@@ -30,6 +30,9 @@ use crate::platform::macos::videotoolbox;
 /// The global setting key (`settings.json`), upstream's own `player/` prefix.
 pub const DECODE_MODE_KEY: &str = "player/decode_mode";
 
+/// The option name the coupling itself sends for the decoder (`set hwdec …`).
+const HWDEC_OPTION: &str = "hwdec";
+
 /// mpv's extra hardware-decoder frame pool. Upstream sets `hwdec_extra_frames`
 /// to **0** for its (`native wid`) path (`player.py:856-941`) because every
 /// extra surface costs VRAM: `docs/findings/MPV.md:112` measured ~130 MB per
@@ -116,9 +119,54 @@ impl DecodeMode {
 /// pins to zero.
 pub fn decode_options(mode: DecodeMode) -> Vec<(&'static str, &'static str)> {
     vec![
-        ("hwdec", mode.software_render_hwdec()),
+        (HWDEC_OPTION, mode.software_render_hwdec()),
         ("hwdec-extra-frames", HWDEC_EXTRA_FRAMES),
     ]
+}
+
+/// [`decode_options`] without the decoder itself: the options a live session
+/// must carry *besides* the coupling's own `set hwdec` commands (today the
+/// extra-frame pool cap). The coupling owns `hwdec`; nothing else may set it.
+pub fn handle_options(mode: DecodeMode) -> Vec<(&'static str, &'static str)> {
+    decode_options(mode)
+        .into_iter()
+        .filter(|(name, _)| *name != HWDEC_OPTION)
+        .collect()
+}
+
+/// The per-file options a **newly created** session must be opened with, in
+/// the exact shape `PlayerEngine.create_session`'s `options_json` takes (an
+/// object of option-string pairs applied before every `loadfile`):
+/// `hwdec-extra-frames=0` is in place from the very first load, so a
+/// copy-back cell never opens with mpv's default pool.
+pub fn session_open_options(mode: DecodeMode) -> Vec<(String, String)> {
+    decode_options(mode)
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
+}
+
+/// Merge the policy's [`session_open_options`] into a caller's option list
+/// **deduped by key, with the policy authoritative**: a caller's own
+/// `hwdec-extra-frames=6` becomes `0`, a caller's duplicate key is kept once,
+/// and every unrelated option (colour management, a device, `audio-file`, …)
+/// survives untouched. The policy's pairs come last so a per-file `set` loop
+/// (`RealMpvBackend::load`) ends on them.
+pub fn merge_open_options(
+    existing: Vec<(String, String)>,
+    mode: DecodeMode,
+) -> Vec<(String, String)> {
+    let policy = session_open_options(mode);
+    let mut merged: Vec<(String, String)> = Vec::with_capacity(existing.len() + policy.len());
+    for (name, value) in existing {
+        let replaced = policy.iter().any(|(policy_name, _)| *policy_name == name)
+            || merged.iter().any(|(kept, _)| *kept == name);
+        if !replaced {
+            merged.push((name, value));
+        }
+    }
+    merged.extend(policy);
+    merged
 }
 
 /// Whether a cell of this decoded height may copy frames back while
@@ -204,6 +252,64 @@ mod tests {
             vec![("hwdec", "no"), ("hwdec-extra-frames", "0")]
         );
         assert_eq!(VD_LAVC_THREADS, "4");
+    }
+
+    #[test]
+    fn a_new_sessions_options_carry_the_pool_cap_for_both_modes() {
+        for mode in DecodeMode::ALL {
+            let options = session_open_options(*mode);
+            assert!(options.contains(&(
+                "hwdec-extra-frames".to_owned(),
+                HWDEC_EXTRA_FRAMES.to_owned()
+            )));
+            assert!(options.contains(&(
+                "hwdec".to_owned(),
+                mode.software_render_hwdec().to_owned()
+            )));
+            assert_eq!(options.len(), 2, "nothing else is a session option");
+        }
+        assert_eq!(session_open_options(DecodeMode::Auto)[1].1, "0");
+        assert_eq!(session_open_options(DecodeMode::Software)[1].1, "0");
+    }
+
+    #[test]
+    fn merging_keeps_the_policy_authoritative_and_every_other_option() {
+        let caller = vec![
+            ("hwdec-extra-frames".to_owned(), "6".to_owned()),
+            ("audio-file".to_owned(), "/tmp/other.m4a".to_owned()),
+            ("hwdec".to_owned(), "auto".to_owned()),
+            ("audio-file".to_owned(), "/tmp/duplicate.m4a".to_owned()),
+        ];
+        let merged = merge_open_options(caller, DecodeMode::Software);
+        assert_eq!(
+            merged,
+            vec![
+                ("audio-file".to_owned(), "/tmp/other.m4a".to_owned()),
+                ("hwdec".to_owned(), "no".to_owned()),
+                ("hwdec-extra-frames".to_owned(), "0".to_owned()),
+            ]
+        );
+        // Deduped by key: the pool cap appears once, with the policy's value.
+        assert_eq!(
+            merged
+                .iter()
+                .filter(|(name, _)| name == "hwdec-extra-frames")
+                .count(),
+            1
+        );
+        assert_eq!(
+            merge_open_options(Vec::new(), DecodeMode::Auto),
+            session_open_options(DecodeMode::Auto)
+        );
+    }
+
+    #[test]
+    fn the_handle_options_leave_the_decoder_to_the_coupling() {
+        for mode in DecodeMode::ALL {
+            let options = handle_options(*mode);
+            assert_eq!(options, vec![("hwdec-extra-frames", HWDEC_EXTRA_FRAMES)]);
+            assert!(!options.iter().any(|(name, _)| *name == HWDEC_OPTION));
+        }
     }
 
     #[test]

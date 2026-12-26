@@ -27,6 +27,7 @@ import type {
   NewFileMode,
   ReloadPlanWire,
   ReloadStepWire,
+  SessionOpenOptions,
   SessionSnapshotWire,
 } from "./types";
 
@@ -39,6 +40,8 @@ export interface DecodingModule {
   policy(mode: string): string;
   classifyHwdec(requested: string, current: string): string;
   applyToNewFile(mode: string, height: number, active4k: number): string;
+  sessionOpenOptions(mode: string): string;
+  mergeSessionOpenOptions(mode: string, existingJson: string): string;
   planReloadAll(sessionsJson: string, mode: string, extraJson: string): string;
   recoverySequence(): string;
 }
@@ -91,6 +94,32 @@ function modeOf(value: unknown, what: string): DecodeModeName {
     throw new Error(`${what}: ${name} is not a decode mode`);
   }
   return name;
+}
+
+/** One `sessionOpenOptions` envelope, with its `options_json` proven to be the
+ * JSON object of strings `create_session` parses. */
+function sessionOptions(envelope: Record<string, unknown>, what: string): SessionOpenOptions {
+  const optionsJson = text(envelope.options_json, "options_json", what);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(optionsJson);
+  } catch (error) {
+    throw new Error(`${what}: options_json is not JSON: ${String(error)}`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${what}: options_json is not a JSON object`);
+  }
+  for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof value !== "string") {
+      throw new Error(`${what}: options_json.${name} is not a string`);
+    }
+  }
+  return {
+    mode: modeOf(envelope.mode, what),
+    hwdec: text(envelope.hwdec, "hwdec", what),
+    hwdec_extra_frames: text(envelope.hwdec_extra_frames, "hwdec_extra_frames", what),
+    options_json: optionsJson,
+  };
 }
 
 /** The typed bridge over the real module (or a stand-in). */
@@ -167,6 +196,19 @@ export function createRustDecodingBridge(module: DecodingModule = Decoding): Dec
         is_uhd: bool(envelope.is_uhd, "is_uhd", what),
         budget_applied: bool(envelope.budget_applied, "budget_applied", what),
       };
+    },
+
+    sessionOpenOptions(mode: DecodeModeName): SessionOpenOptions {
+      const what = "Decoding.sessionOpenOptions";
+      return sessionOptions(parseEnvelope(module.sessionOpenOptions(mode), what), what);
+    },
+
+    mergeSessionOpenOptions(mode: DecodeModeName, existingJson: string): SessionOpenOptions {
+      const what = "Decoding.mergeSessionOpenOptions";
+      return sessionOptions(
+        parseEnvelope(module.mergeSessionOpenOptions(mode, existingJson), what),
+        what,
+      );
     },
 
     planReloadAll(

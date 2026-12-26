@@ -55,4 +55,7 @@ pub use reload::{
     plan_reload_all, resume_restores,
 };
 pub use bridge::Decoding;
-pub use session::{CommandSink, DecodeCoordinator, LibmpvCommandSink, PlayerSessionControl};
+pub use session::{
+    CommandSink, DecodeCoordinator, LibmpvCommandSink, OptionSink, PlayerSessionControl,
+    apply_decode_mode, apply_decode_options,
+};

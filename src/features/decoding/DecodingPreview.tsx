@@ -194,6 +194,9 @@ mount(() => (
         <Text testID="hwdec-value" class="text-xs text-foreground">
           {`hwdec: ${controller.hwdec()}`}
         </Text>
+        <Text testID="open-options" class="text-xs text-foreground">
+          {`open options: ${controller.sessionOpenOptions("auto")} | ${controller.sessionOpenOptions("software")}`}
+        </Text>
       </View>
     </View>
   </Window>

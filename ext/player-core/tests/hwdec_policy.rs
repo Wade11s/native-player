@@ -26,14 +26,16 @@ use player_core::hwdec::fallback::{
     RecoveryPort, RecoveryState, RenderContextRecovery, GRACE_MS, MIN_PLAYBACK_RATE, RATE_WINDOW_MS,
 };
 use player_core::hwdec::policy::{
-    DecodeMode, DECODE_MODE_KEY, MAX_CONCURRENT_4K_COPY_BACK, admits_copy_back, decode_options,
-    is_uhd,
+    DecodeMode, DECODE_MODE_KEY, HWDEC_EXTRA_FRAMES, MAX_CONCURRENT_4K_COPY_BACK,
+    admits_copy_back, decode_options, is_uhd,
 };
 use player_core::hwdec::reload::{
     ReloadHost, ReloadStep, SessionControl, SessionControlSnapshot, SessionPlayback,
     execute_reload_all, plan_reload_all, resume_restores,
 };
-use player_core::hwdec::session::{CommandSink, DecodeCoordinator};
+use player_core::hwdec::session::{
+    CommandSink, DecodeCoordinator, OptionSink, apply_decode_options,
+};
 use player_core::playlist::enums::{VideoDeinterlace, VideoDeinterlaceMode};
 use player_core::settings::{schema, store::Store};
 
@@ -200,6 +202,60 @@ fn a_speed_change_is_not_a_rate_drop() {
 }
 
 #[test]
+fn a_slow_motion_speed_is_not_a_rate_drop() {
+    // 0.5x slow motion advances half the wall time per tick: the monitor's
+    // normalized rate (`Δposition / (Δwall × speed)`) is still 1.0, so the
+    // other direction of the speed guard is pinned too.
+    let mut monitor = HardwareFallbackMonitor::new(DecodeMode::Auto);
+    let mut wall = 0_u64;
+    let mut position = 0.0_f64;
+    let mut decision = None;
+    for _ in 0..40 {
+        wall += 100;
+        position += 50.0;
+        decision = monitor
+            .observe(Observation {
+                hwdec_current: "videotoolbox-copy",
+                position_ms: position as i64,
+                wall_ms: wall,
+                paused: false,
+                loading: false,
+                speed: 0.5,
+                height: 2160,
+            })
+            .or(decision);
+    }
+    assert!(decision.is_none(), "a 0.5x stream is not a slow stream");
+    assert!(!monitor.has_fallen_back());
+    assert_eq!(monitor.shown_notice(), None);
+
+    // A speed change mid-stream (0.5x, then 1.0x) must not look like a drop
+    // either: every window is normalized on its own speed.
+    let mut mixed = HardwareFallbackMonitor::new(DecodeMode::Auto);
+    let mut decision = None;
+    let mut wall = 0_u64;
+    let mut position = 0.0_f64;
+    for index in 0..40_u64 {
+        let speed = if index < 20 { 0.5 } else { 1.0 };
+        wall += 100;
+        position += 100.0 * speed;
+        decision = mixed
+            .observe(Observation {
+                hwdec_current: "videotoolbox-copy",
+                position_ms: position as i64,
+                wall_ms: wall,
+                paused: false,
+                loading: false,
+                speed,
+                height: 2160,
+            })
+            .or(decision);
+    }
+    assert!(decision.is_none(), "a speed change is not a rate drop");
+    assert!(!mixed.has_fallen_back());
+}
+
+#[test]
 fn pauses_seeks_and_loading_reset_the_rate_window() {
     let mut monitor = HardwareFallbackMonitor::new(DecodeMode::Auto);
     // Fill most of a window slowly.
@@ -319,6 +375,108 @@ fn a_fallback_switch_clears_the_filter_before_changing_the_decoder() {
     // The chain is still wanted, so it stays in `vf`; what changes is the
     // decoder the choreography asks for.
     assert_eq!(coordinator.coupling().hwdec_current(), "no");
+}
+
+// -- M1: the pool cap really reaches a session's handle -------------------
+
+/// The `set <name> <value>` pairs a sink received, in order (the coupling's
+/// own `seek`/`vf` commands are skipped: they are not options).
+fn set_pairs(sent: &[MpvCommand]) -> Vec<(String, String)> {
+    sent.iter()
+        .filter(|command| command.name() == Some("set"))
+        .map(|command| {
+            (
+                command.args[1]
+                    .as_text()
+                    .expect("the option name")
+                    .to_owned(),
+                command.args[2]
+                    .as_text()
+                    .expect("the option value")
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn applying_a_decode_mode_sends_the_decoder_and_the_pool_cap() {
+    // The one production seam a caller uses to put a mode on a live session:
+    // `policy::decode_options` is applied in order, pool cap included.
+    for mode in DecodeMode::ALL {
+        let sink = RecordingSink::default();
+        apply_decode_options(&sink, *mode).expect("the options are sent");
+        let pairs = set_pairs(&sink.sent.borrow());
+        assert_eq!(
+            pairs,
+            vec![
+                (
+                    "hwdec".to_owned(),
+                    mode.software_render_hwdec().to_owned()
+                ),
+                (
+                    "hwdec-extra-frames".to_owned(),
+                    HWDEC_EXTRA_FRAMES.to_owned()
+                ),
+            ],
+            "{} must put the pool cap on the handle",
+            mode.as_str()
+        );
+        assert!(
+            !pairs.iter().any(|(_, value)| value == "videotoolbox"),
+            "the software renderer is never asked for GPU-resident frames"
+        );
+    }
+}
+
+#[test]
+fn the_coordinator_sends_the_pool_cap_and_never_overrides_the_decoder() {
+    for mode in DecodeMode::ALL {
+        let mut coordinator =
+            DecodeCoordinator::new(*mode, CouplingConfig::new(mode.software_render_hwdec()));
+        coordinator.coupling_mut().set_media_read(true);
+        let sink = RecordingSink::default();
+        coordinator.flush(&sink).expect("the first pass is sent");
+        assert_eq!(coordinator.mode(), *mode);
+
+        let pairs = set_pairs(&sink.sent.borrow());
+        assert!(
+            pairs
+                .iter()
+                .any(|(name, value)| name == "hwdec-extra-frames" && value == "0"),
+            "the pool cap reached the session for {}: {pairs:?}",
+            mode.as_str()
+        );
+        for (name, value) in &pairs {
+            assert_ne!(value, "videotoolbox", "{name} was set to the forbidden decoder");
+        }
+
+        // The pool cap is sent once per mode, not on every flush.
+        sink.sent.borrow_mut().clear();
+        coordinator.flush(&sink).expect("a second flush");
+        assert!(
+            sink.sent.borrow().is_empty(),
+            "an unchanged mode repeats nothing: {:?}",
+            sink.sent.borrow()
+        );
+
+        // A mode change puts it back on the wire (a reopened handle needs it).
+        let other = if *mode == DecodeMode::Auto {
+            DecodeMode::Software
+        } else {
+            DecodeMode::Auto
+        };
+        coordinator.set_mode(other);
+        coordinator.flush(&sink).expect("the switch is sent");
+        let pairs = set_pairs(&sink.sent.borrow());
+        assert!(
+            pairs
+                .iter()
+                .any(|(name, value)| name == "hwdec-extra-frames" && value == "0"),
+            "the pool cap follows a mode change: {pairs:?}"
+        );
+        assert_eq!(coordinator.mode(), other);
+    }
 }
 
 // -- the recovery state machine ------------------------------------------
@@ -525,11 +683,10 @@ impl SessionControl for FakeCell {
     }
 
     fn set_decode_mode(&self, mode: DecodeMode) -> Result<(), String> {
-        let mut session = self.inner.borrow_mut();
-        let value = mode.software_render_hwdec().to_owned();
-        session.hwdec = value.clone();
-        session.note(format!("hwdec {value}"));
-        Ok(())
+        // The **production** option list, not a hand-copied one: `hwdec` and
+        // then the extra-frame pool cap (M1), in `policy::decode_options`
+        // order, so this fake proves the reload path sends both.
+        apply_decode_options(self, mode)
     }
 
     fn reload(&self) -> Result<(), String> {
@@ -605,6 +762,18 @@ impl SessionControl for FakeCell {
 
     fn av_property_string(&self, name: &str) -> Result<Option<String>, String> {
         Ok(self.inner.borrow().properties.get(name).cloned())
+    }
+}
+
+impl OptionSink for FakeCell {
+    fn set_option(&self, name: &str, value: &str) -> Result<(), String> {
+        let mut session = self.inner.borrow_mut();
+        if name == "hwdec" {
+            session.hwdec = value.to_owned();
+        }
+        session.properties.insert(name.to_owned(), value.to_owned());
+        session.note(format!("option {name}={value}"));
+        Ok(())
     }
 }
 
@@ -748,7 +917,7 @@ fn a_reload_that_is_still_loading_is_deferred_not_failed() {
         let session = session.inner.borrow();
         assert_eq!(session.reloads, 1, "the reload was issued once");
         assert_eq!(session.closes, 0, "no cell was closed");
-        assert_eq!(session.log, vec!["hwdec no", "reload"], "only the pre-reload steps");
+        assert_eq!(session.log, vec!["option hwdec=no", "option hwdec-extra-frames=0", "reload"], "only the pre-reload steps");
     }
     // The pending restore keeps the steps that come after the reload.
     assert_eq!(
@@ -805,7 +974,8 @@ fn reload_all_puts_every_field_back_exactly() {
     assert_eq!(
         playing.log,
         vec![
-            "hwdec videotoolbox-copy",
+            "option hwdec=videotoolbox-copy",
+            "option hwdec-extra-frames=0",
             "reload",
             "seek 12345 exact=true",
             "play",
@@ -827,7 +997,8 @@ fn reload_all_puts_every_field_back_exactly() {
     assert_eq!(
         paused.log,
         vec![
-            "hwdec videotoolbox-copy",
+            "option hwdec=videotoolbox-copy",
+            "option hwdec-extra-frames=0",
             "reload",
             "seek 12345 exact=true",
             "pause",
@@ -838,6 +1009,81 @@ fn reload_all_puts_every_field_back_exactly() {
             "loop None None",
         ]
     );
+}
+
+#[test]
+fn a_reload_sets_the_pool_cap_before_the_file_reloads() {
+    // The plan's first step is the mode; executed through the production
+    // `SessionControl` implementation it sends the whole policy list, so a
+    // reloaded stream opens with `hwdec-extra-frames=0` too (M1).
+    for mode in DecodeMode::ALL {
+        let snapshots = [cell("a")];
+        let plan = plan_reload_all(&snapshots, *mode, &[]);
+        let host = FakeHost::new(&snapshots, true);
+        let outcome = execute_reload_all(&plan, &host);
+        assert_eq!(outcome.restored(), 1);
+
+        let session = host
+            .sessions
+            .get("a")
+            .expect("the cell")
+            .inner
+            .borrow();
+        let reload_at = session
+            .log
+            .iter()
+            .position(|entry| entry == "reload")
+            .expect("the reload ran");
+        let cap_at = session
+            .log
+            .iter()
+            .position(|entry| entry == "option hwdec-extra-frames=0")
+            .unwrap_or_else(|| {
+                panic!(
+                    "{} did not send the pool cap: {:?}",
+                    mode.as_str(),
+                    session.log
+                )
+            });
+        assert!(cap_at < reload_at, "the pool cap precedes the reload");
+        assert_eq!(
+            session.properties.get("hwdec-extra-frames").map(String::as_str),
+            Some("0"),
+            "the property the reloaded stream will read back"
+        );
+        assert_eq!(session.hwdec, mode.software_render_hwdec());
+        assert_ne!(session.hwdec, "videotoolbox");
+    }
+}
+
+#[test]
+fn a_deferred_reload_remembers_the_mode_it_was_planned_with() {
+    let snapshots = [cell("a")];
+    let plan = plan_reload_all(&snapshots, DecodeMode::Software, &[]);
+    assert_eq!(
+        plan.cell("a").expect("the cell").decode_mode,
+        DecodeMode::Software
+    );
+
+    let host = FakeHost::new(&snapshots, false);
+    let mut outcome = execute_reload_all(&plan, &host);
+    assert_eq!(outcome.pending.len(), 1);
+    assert_eq!(outcome.pending[0].decode_mode, DecodeMode::Software);
+
+    let host = FakeHost {
+        sessions: host.sessions,
+        ready: true,
+    };
+    resume_restores(&mut outcome, &host);
+    assert!(outcome.is_complete());
+    let resumed = outcome.cells.first().expect("the resumed cell");
+    assert!(resumed.ok, "{resumed:?}");
+    assert_eq!(
+        resumed.decode_mode,
+        DecodeMode::Software,
+        "a resumed cell keeps the planned mode instead of a hard-coded auto"
+    );
+    assert_eq!(resumed.position_ms, 12_345);
 }
 
 #[test]
@@ -898,9 +1144,11 @@ fn the_decode_mode_setting_round_trips_through_the_real_store() {
     // The default resolves without the key being stored.
     assert_eq!(DecodeMode::from_setting(Some(&store.get(DECODE_MODE_KEY))), DecodeMode::Auto);
     assert!(!store.get(DECODE_MODE_KEY).is_null());
-    assert_eq!(schema::kind(DECODE_MODE_KEY), schema::kind(DECODE_MODE_KEY));
+    let Some(schema::Kind::Enum(values)) = schema::kind(DECODE_MODE_KEY) else {
+        panic!("player/decode_mode must have an enum constrained kind");
+    };
+    assert_eq!(values.as_slice(), &["auto", "software"]);
     assert!(schema::is_known(DECODE_MODE_KEY));
-
     // A valid change persists and reads back.
     store
         .set(DECODE_MODE_KEY, json!("software"))
@@ -980,6 +1228,82 @@ fn the_bridge_publishes_the_policy_for_both_modes() {
 
     let unknown = parse(&Decoding::policy("hardware-only".to_owned()));
     assert_eq!(unknown["ok"], false);
+}
+
+#[test]
+fn the_bridge_answers_session_open_options_in_the_create_session_shape() {
+    // The `options_json` the shell hands to `PlayerEngine.create_session` must
+    // be the exact object-of-strings map `engine::bridge::parse_options`
+    // deserializes (a `BTreeMap<String, String>`, never an array of pairs).
+    for mode in DecodeMode::ALL {
+        let envelope = parse(&Decoding::session_open_options(mode.as_str().to_owned()));
+        assert_eq!(envelope["ok"], true);
+        assert_eq!(envelope["mode"], mode.as_str());
+        assert_eq!(envelope["hwdec"], mode.software_render_hwdec());
+        assert_eq!(envelope["hwdec_extra_frames"], "0");
+
+        let options_json = envelope["options_json"]
+            .as_str()
+            .expect("options_json is a string");
+        // Exactly what `parse_options` does with it:
+        let parsed: BTreeMap<String, String> =
+            serde_json::from_str(options_json).expect("a JSON object of strings");
+        let pairs: Vec<(String, String)> = parsed.into_iter().collect();
+        assert_eq!(
+            pairs,
+            vec![
+                (
+                    "hwdec".to_owned(),
+                    mode.software_render_hwdec().to_owned()
+                ),
+                (
+                    "hwdec-extra-frames".to_owned(),
+                    HWDEC_EXTRA_FRAMES.to_owned()
+                ),
+            ],
+            "{}'s create_session options",
+            mode.as_str()
+        );
+        // The same pairs the `options` array reports, in the same order.
+        let options = envelope["options"].as_array().expect("an options array");
+        assert_eq!(options.len(), pairs.len());
+        for (index, (name, value)) in pairs.iter().enumerate() {
+            assert_eq!(options[index]["name"], name.as_str());
+            assert_eq!(options[index]["value"], value.as_str());
+        }
+
+        let unknown = parse(&Decoding::session_open_options("hardware-only".to_owned()));
+        assert_eq!(unknown["ok"], false);
+    }
+}
+
+#[test]
+fn the_bridge_merges_a_callers_options_with_the_policy_authoritative() {
+    let envelope = parse(&Decoding::merge_session_open_options(
+        "software".to_owned(),
+        r#"{"hwdec-extra-frames":"6","audio-file":"/tmp/side.m4a"}"#.to_owned(),
+    ));
+    assert_eq!(envelope["ok"], true);
+    let options_json = envelope["options_json"]
+        .as_str()
+        .expect("options_json is a string");
+    let parsed: BTreeMap<String, String> =
+        serde_json::from_str(options_json).expect("a JSON object of strings");
+    assert_eq!(parsed.get("hwdec-extra-frames").map(String::as_str), Some("0"));
+    assert_eq!(parsed.get("hwdec").map(String::as_str), Some("no"));
+    assert_eq!(
+        parsed.get("audio-file").map(String::as_str),
+        Some("/tmp/side.m4a"),
+        "an unrelated per-file option survives"
+    );
+    assert_eq!(parsed.len(), 3, "no duplicate keys");
+
+    // A caller whose options are not an object map is refused, not guessed.
+    let bad = parse(&Decoding::merge_session_open_options(
+        "auto".to_owned(),
+        r#"[["hwdec","no"]]"#.to_owned(),
+    ));
+    assert_eq!(bad["ok"], false);
 }
 
 #[test]

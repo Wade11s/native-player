@@ -70,6 +70,10 @@ export interface DecodeController {
   reportDecoder(current: string): DecoderReport | null;
   /** The decoder value a new cell of this height gets right now. */
   decoderForNewFile(height: number, active4k: number): string;
+  /** The `options_json` a **new** cell is created with for `mode` (defaults to
+   * the current mode): pass it straight to `PlayerEngine.createSession` so the
+   * cell opens with the pool cap already on its handle. Empty on a refusal. */
+  sessionOpenOptions(mode?: DecodeModeName): string;
 }
 
 /** The state before anything is played. */
@@ -251,6 +255,15 @@ export function createDecodeController(deps: DecodeControllerDeps): DecodeContro
     }
   };
 
+  const sessionOpenOptions = (mode?: DecodeModeName): string => {
+    try {
+      return deps.bridge.sessionOpenOptions(mode ?? state().mode).options_json;
+    } catch (error) {
+      state.set({ ...state(), reloadState: "error", summary: messageOf(error) });
+      return "";
+    }
+  };
+
   return {
     state,
     hwdec,
@@ -260,6 +273,7 @@ export function createDecodeController(deps: DecodeControllerDeps): DecodeContro
     resumeReloads,
     reportDecoder,
     decoderForNewFile,
+    sessionOpenOptions,
   };
 }
 

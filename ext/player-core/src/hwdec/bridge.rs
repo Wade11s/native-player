@@ -17,6 +17,8 @@
 //! | `policy(mode)` | the decoder, extra-frame pool and thread count that mode asks for on the software renderer |
 //! | `classifyHwdec(requested, current)` | `hwdec-current` classified exactly as the decoder row does |
 //! | `applyToNewFile(mode, height, active4k)` | the mode a newly opened cell gets (4K copy-back budget) |
+//! | `sessionOpenOptions(mode)` | the per-file options a **new** session is created with (`createSession`'s `options_json`, pool cap included) |
+//! | `mergeSessionOpenOptions(mode, existingJson)` | the same options merged into a caller's own per-file options (policy authoritative, deduped by key) |
 //! | `planReloadAll(sessionsJson, mode, extraJson)` | the ordered Reload All steps per cell, plus any refusal |
 //! | `recoverySequence()` | the documented recovery command order (for the shell's own driver) |
 //!
@@ -30,7 +32,7 @@ use serde_json::{Value, json};
 use super::fallback::{RecoveryCommand, RATE_WINDOW_MS, GRACE_MS, MIN_PLAYBACK_RATE};
 use super::policy::{
     DECODE_MODE_KEY, DecodeMode, HWDEC_EXTRA_FRAMES, MAX_CONCURRENT_4K_COPY_BACK,
-    VD_LAVC_THREADS, admits_copy_back, is_uhd,
+    VD_LAVC_THREADS, admits_copy_back, is_uhd, merge_open_options, session_open_options,
 };
 use super::reload::{ReloadPlan, SessionControlSnapshot, plan_reload_all};
 
@@ -49,6 +51,26 @@ fn path_name(path: &DecodePath) -> &'static str {
         DecodePath::HardwareCopyBack => "hardware_copy_back",
         DecodePath::Other(_) => "other",
     }
+}
+
+/// `session_open_options` as the JSON object `PlayerEngine.create_session`
+/// parses (`{"hwdec":"…","hwdec-extra-frames":"0"}`, the exact shape
+/// `engine::bridge::parse_options` deserializes: a map of strings, never an
+/// array of pairs).
+fn options_object_json(pairs: &[(String, String)]) -> Result<String, String> {
+    let map: std::collections::BTreeMap<&str, &str> = pairs
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    serde_json::to_string(&map).map_err(|error| format!("the options did not serialize: {error}"))
+}
+
+/// The `options` array the envelopes carry, in `policy::decode_options` order.
+fn options_array(pairs: &[(String, String)]) -> Vec<Value> {
+    pairs
+        .iter()
+        .map(|(name, value)| json!({ "name": name, "value": value }))
+        .collect()
 }
 
 /// The decode policy's TSX-facing module.
@@ -118,6 +140,63 @@ impl Decoding {
             "rate_window_ms": RATE_WINDOW_MS,
             "min_playback_rate": MIN_PLAYBACK_RATE,
             "options": options,
+        })
+        .to_string()
+    }
+
+    /// The per-file options a **newly created** session must be opened with:
+    /// `hwdec` (the decoder this mode asks for) and `hwdec-extra-frames=0`
+    /// (the pool cap), in the exact `options_json` shape
+    /// `PlayerEngine.create_session(uri, options_json)` takes — so a copy-back
+    /// cell never opens with mpv's default extra-frame pool.
+    pub fn session_open_options(mode: String) -> String {
+        let Some(mode) = DecodeMode::parse(&mode) else {
+            return failure(format!("not a decode mode: {mode:?}"));
+        };
+        let pairs = session_open_options(mode);
+        let options_json = match options_object_json(&pairs) {
+            Ok(json) => json,
+            Err(error) => return failure(error),
+        };
+        json!({
+            "ok": true,
+            "mode": mode.as_str(),
+            "hwdec": mode.software_render_hwdec(),
+            "hwdec_extra_frames": HWDEC_EXTRA_FRAMES,
+            "options": options_array(&pairs),
+            "options_json": options_json,
+        })
+        .to_string()
+    }
+
+    /// The same options merged into a caller's own per-file options (a JSON
+    /// object of strings): policy values win, keys are deduped and every
+    /// unrelated option the caller passed survives.
+    pub fn merge_session_open_options(mode: String, existing_json: String) -> String {
+        let Some(mode) = DecodeMode::parse(&mode) else {
+            return failure(format!("not a decode mode: {mode:?}"));
+        };
+        let existing: std::collections::BTreeMap<String, String> =
+            match serde_json::from_str(&existing_json) {
+                Ok(existing) => existing,
+                Err(error) => {
+                    return failure(format!(
+                        "per-file options must be a JSON object of strings: {error}"
+                    ));
+                }
+            };
+        let pairs = merge_open_options(existing.into_iter().collect(), mode);
+        let options_json = match options_object_json(&pairs) {
+            Ok(json) => json,
+            Err(error) => return failure(error),
+        };
+        json!({
+            "ok": true,
+            "mode": mode.as_str(),
+            "hwdec": mode.software_render_hwdec(),
+            "hwdec_extra_frames": HWDEC_EXTRA_FRAMES,
+            "options": options_array(&pairs),
+            "options_json": options_json,
         })
         .to_string()
     }

@@ -59,6 +59,18 @@ export interface DecoderReport {
   notice: string;
 }
 
+/** `Decoding.sessionOpenOptions(mode)` / `mergeSessionOpenOptions(...)`: the
+ * per-file options a **newly created** session is opened with (`hwdec` and the
+ * `hwdec-extra-frames=0` pool cap). */
+export interface SessionOpenOptions {
+  mode: DecodeModeName;
+  hwdec: string;
+  hwdec_extra_frames: string;
+  /** Exactly what `PlayerEngine.create_session(uri, optionsJson)` takes: a JSON
+   * **object** of option strings (`{"hwdec":"…","hwdec-extra-frames":"0"}`). */
+  options_json: string;
+}
+
 /** `Decoding.applyToNewFile(...)`: the mode a newly opened cell gets. */
 export interface NewFileMode {
   requested: DecodeModeName;
@@ -159,6 +171,10 @@ export interface DecodingBridge {
   policy(mode: DecodeModeName): DecodePolicy;
   classifyHwdec(requested: string, current: string): DecoderReport;
   applyToNewFile(mode: DecodeModeName, height: number, active4k: number): NewFileMode;
+  /** The `options_json` a new session is created with (pool cap included). */
+  sessionOpenOptions(mode: DecodeModeName): SessionOpenOptions;
+  /** The same options merged into a caller's own per-file options JSON. */
+  mergeSessionOpenOptions(mode: DecodeModeName, existingJson: string): SessionOpenOptions;
   planReloadAll(
     sessions: SessionSnapshotWire[],
     mode: DecodeModeName,

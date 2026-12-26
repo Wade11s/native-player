@@ -96,6 +96,36 @@ choice globally too) has exactly two values:
 surface — copy-back has nothing to pool on the GPU anyway), and
 `vd-lavc-threads=4` stays as `render::source::playback_options` already had it.
 
+The pool cap reaches **real production handles by two seams**, and both are
+real code, not prose:
+
+1. **A new session is created with it.** `policy::session_open_options(mode)`
+   returns `[("hwdec", …), ("hwdec-extra-frames", "0")]` in exactly the shape
+   `PlayerEngine.create_session(uri, options_json)` parses (a JSON **object** of
+   option strings, `engine/bridge.rs`'s `parse_options`). It fills
+   `MediaSource.options`, which `RealMpvBackend::load` applies before every
+   `loadfile` (`engine/real.rs:215-222`), so a copy-back cell never opens with
+   mpv's default `hwdec-extra-frames=auto` pool. `policy::merge_open_options`
+   merges it into a caller's own per-file options (deduped by key, policy
+   authoritative, unrelated options preserved); the `Decoding` bridge exposes
+   both as `sessionOpenOptions(mode)` / `mergeSessionOpenOptions(mode, json)`.
+2. **A live session gets it without being reopened.**
+   `PlayerSessionControl::set_decode_mode` (the Reload All port) and
+   `session::apply_decode_mode` apply the whole `policy::decode_options` list
+   through `PlayerSession::set_av_property`, and
+   `DecodeCoordinator::flush` sends `policy::handle_options` (the pool cap) to
+   the session's sink — while `hwdec` itself stays the coupling's alone.
+
+The readback proof is the real libmpv test
+`the_production_session_handle_reads_the_pool_cap_back_as_zero`
+(`ext/player-core/tests/hwdec_real_session.rs`): it opens a real `PlayerSession`
+with `session_open_options`, reads `hwdec-extra-frames="0"` (and
+`hwdec="videotoolbox-copy"`) back off the same handle, applies
+`DecodeMode::Software` through `PlayerSessionControl`, reads
+`hwdec-extra-frames="0"` / `hwdec="no"` back again, and confirms the handle
+still decodes (printed as `POOL CAP readback hwdec-extra-frames="0"` in
+`/tmp/np-i23-fix-real-nocapture.log`).
+
 `render/source.rs` is **untouched**: `playback_options(silent, has_zimg)` keeps
 `hwdec=no` as its safe default for direct callers, and the decode mode reaches a
 playing cell through its session (`set_av_property("hwdec", …)`) — the same
@@ -198,7 +228,11 @@ other 11 011 cases are unaffected: each is built on a fresh recorder list.
 Guards that make it deterministic instead of flaky: a pause, a load, a seek
 (negative or far-forward jump) or a zero-length tick resets the window and none
 of them can trigger; the grace window counts only time actually playing; a
-speed change is divided out so 1.5× is not mistaken for a slow stream; and
+speed change is divided out so neither 1.5× nor 0.5× slow motion is mistaken for
+a slow stream (both directions are unit-tested:
+`a_speed_change_is_not_a_rate_drop` at 1.5× and
+`a_slow_motion_speed_is_not_a_rate_drop` at 0.5×, plus 0.5× → 1.0× mid-stream);
+and
 **once an episode falls back, nobody retries** — the latch clears only when the
 user changes `decode_mode` (`reset_episode`) while a reload only restarts the
 measurement (`reset_after_reload`). Notices are emitted once per episode
@@ -263,9 +297,16 @@ position is zero. So Reload All is:
    (`PendingRestore`, its remaining steps), never closed and never failed, and
    `resume_restores` finishes it when the file is ready — the shell's pump calls
    it, so nothing blocks the UI thread;
-3. `hwdec` is set **before** the reload, so the new stream opens with the new
-   decoder, and the coordinator's coupling state is updated with it so the next
-   deinterlace pass agrees with mpv.
+3. The mode's **whole policy list** is set **before** the reload —
+   `hwdec` *and* `hwdec-extra-frames=0` (`PlayerSessionControl::set_decode_mode`
+   applies `policy::decode_options`) — so the new stream opens with the new
+   decoder and the pool cap, and the coordinator's coupling state is updated
+   with it so the next deinterlace pass agrees with mpv.
+
+A deferred cell carries the mode it was planned with (`PendingRestore::decode_mode`)
+and a finished one reports it (`CellReloadOutcome::decode_mode`), so a resumed
+restore no longer claims a hard-coded `auto`
+(`a_deferred_reload_remembers_the_mode_it_was_planned_with`).
 
 **Aspect ratio.** Placement is the renderer's (ADR `0014` Decision 1: geometry,
 not `video-aspect-override`), so a reload cannot lose it. The planner still
@@ -294,7 +335,24 @@ const controller = createDecodeController({
   extraRestore: [],                                 // ("sync-offset", …) after #19
 });
 <DecodeSettingsSection controller={controller} translate={t} />
+
+// (a) A NEW cell opens with the pool cap already on its handle. The string is
+// exactly what `create_session`'s `options_json` parses (a JSON object of
+// option strings — `engine/bridge.rs::parse_options`):
+const optionsJson = controller.sessionOpenOptions();  // current mode
+// → {"hwdec":"videotoolbox-copy","hwdec-extra-frames":"0"}   (auto)
+// → {"hwdec":"no","hwdec-extra-frames":"0"}                  (software)
+await PlayerEngine.createSession(uri, optionsJson);
+
+// (b) A LIVE cell follows the setting through Reload All: the plan's
+// `SetDecodeMode` step applies `hwdec` and `hwdec-extra-frames=0` before the
+// reload (PlayerSessionControl), and the coordinator's own apply path sends the
+// pool cap to the session sink as well.
 ```
+
+`mergeSessionOpenOptions(mode, json)` is the same options merged into a
+caller's own per-file options (policy values win, keys deduped, unrelated
+options preserved), for a cell that also needs e.g. an `audio-file`.
 
 `player/decode_mode` is persisted through the existing `SettingsStore` handle:
 the schema validates `auto`/`software`, so nothing here needs a second handle
@@ -305,8 +363,8 @@ map, and no test path can reach the user's real `settings.json`.
 | what | command | result |
 | --- | --- | --- |
 | oracle replay | `cargo test --locked --test hwdec_oracle` | 9 tests, 15 + 464 + 10 472 + 60 + 800 cases replayed (4 000 steps) |
-| policy / fallback / reload / recovery / store | `cargo test --locked --test hwdec_policy` | 30 tests |
-| real libmpv, silent, no window | `cargo test --locked --test hwdec_real_session -- --nocapture --test-threads=1` | 6 tests: software, copy-back, FFV1 fallback, BGRA channel order, 100-cycle churn, CPU/RSS table |
+| policy / fallback / reload / recovery / store / pool cap | `cargo test --locked --test hwdec_policy` | 37 tests |
+| real libmpv, silent, no window | `cargo test --locked --test hwdec_real_session -- --nocapture --test-threads=1` | 7 tests: software, copy-back, FFV1 fallback, BGRA channel order, 100-cycle churn, CPU/RSS table, **pool-cap readback on a real `PlayerSession`** |
 | whole crate | `cargo test --locked` | see the spike doc's totals |
 | types and tests | `nsh check`, `nsh test` | zero warnings, all pass |
 | CI gate | `./scripts/ci-verify.sh` | `OK:`, zero warnings |
@@ -333,7 +391,10 @@ repository.
    fallback switch on a file VideoToolbox cannot take.
 4. **`hwdec` is applied at file open.** Changing `decode_mode` affects newly
    opened files immediately; cells already playing need Reload All, which is
-   exactly upstream's model and the button's purpose.
+   exactly upstream's model and the button's purpose. (The `hwdec-extra-frames=0`
+   pool cap is *not* deferred: it is on every new session's option list and is
+   also re-sent to a live handle by the coordinator and by the Reload All port,
+   §3.1.)
 5. **The coordinator starts from neutral deinterlace defaults.** `DecodeCoordinator::new`
    seeds the coupling with `deinterlace = off`, `mode = auto` and no picture
    filters, because the video's own deinterlace choices belong to the `.gpls`

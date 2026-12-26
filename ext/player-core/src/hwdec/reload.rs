@@ -314,6 +314,9 @@ pub fn plan_reload_all(
 pub struct CellReloadOutcome {
     /// The session's id.
     pub id: String,
+    /// The decode mode the cell's reload was planned with, so a resumed cell
+    /// reports the mode it is really in (ADR `0023` §6).
+    pub decode_mode: DecodeMode,
     /// Whether every step ran.
     pub ok: bool,
     /// The position the plan restored (or would have).
@@ -328,6 +331,10 @@ pub struct CellReloadOutcome {
 pub struct PendingRestore {
     /// The session's id.
     pub id: String,
+    /// The mode the cell's reload was planned with, carried so a resumed cell
+    /// reports the mode it is really in rather than a hard-coded default (the
+    /// remaining steps never contain `SetDecodeMode`: it already ran).
+    pub decode_mode: DecodeMode,
     /// The steps left, in order.
     pub steps: Vec<ReloadStep>,
 }
@@ -393,7 +400,7 @@ pub fn resume_restores(outcome: &mut ReloadOutcome, host: &dyn ReloadHost) {
             .unwrap_or(0);
         let plan = CellReloadPlan {
             id: cell.id.clone(),
-            decode_mode: DecodeMode::Auto,
+            decode_mode: cell.decode_mode,
             position_ms,
             steps: cell.steps,
         };
@@ -408,6 +415,7 @@ fn run_cell(cell: &CellReloadPlan, host: &dyn ReloadHost, outcome: &mut ReloadOu
     let Some(session) = host.session(&cell.id) else {
         outcome.cells.push(CellReloadOutcome {
             id: cell.id.clone(),
+            decode_mode: cell.decode_mode,
             ok: false,
             position_ms: cell.position_ms,
             error: Some(format!("no session {}", cell.id)),
@@ -421,6 +429,7 @@ fn run_cell(cell: &CellReloadPlan, host: &dyn ReloadHost, outcome: &mut ReloadOu
         if let Err(error) = apply_step(session, step) {
             outcome.cells.push(CellReloadOutcome {
                 id: cell.id.clone(),
+                decode_mode: cell.decode_mode,
                 ok: false,
                 position_ms: cell.position_ms,
                 error: Some(error),
@@ -433,6 +442,7 @@ fn run_cell(cell: &CellReloadPlan, host: &dyn ReloadHost, outcome: &mut ReloadOu
                 Some(false) => {
                     outcome.pending.push(PendingRestore {
                         id: cell.id.clone(),
+                        decode_mode: cell.decode_mode,
                         steps: cell.steps[index + 1..].to_vec(),
                     });
                     return;
@@ -440,6 +450,7 @@ fn run_cell(cell: &CellReloadPlan, host: &dyn ReloadHost, outcome: &mut ReloadOu
                 None => {
                     outcome.cells.push(CellReloadOutcome {
                         id: cell.id.clone(),
+                        decode_mode: cell.decode_mode,
                         ok: false,
                         position_ms: cell.position_ms,
                         error: Some(format!("session {} closed during the reload", cell.id)),
@@ -453,6 +464,7 @@ fn run_cell(cell: &CellReloadPlan, host: &dyn ReloadHost, outcome: &mut ReloadOu
 
     outcome.cells.push(CellReloadOutcome {
         id: cell.id.clone(),
+        decode_mode: cell.decode_mode,
         ok: true,
         position_ms: cell.position_ms,
         error: None,

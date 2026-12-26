@@ -141,6 +141,26 @@ test("reload all preserves every cell's state and survives the load gap", async 
   }
 });
 
+test("a new cell's create-session options carry the pool cap", async () => {
+  if (!decodingAvailable()) return;
+  const app = await openSection();
+
+  const line = app.texts().find((text) => text.startsWith("open options: "));
+  if (line === undefined) throw new Error("no open options line");
+  const [autoJson, softwareJson] = line.slice("open options: ".length).split(" | ");
+  const auto = JSON.parse(autoJson) as Record<string, string>;
+  const software = JSON.parse(softwareJson) as Record<string, string>;
+
+  // The exact `options_json` shape `PlayerEngine.create_session` parses: an
+  // object of strings, with the pool cap in place from the first load.
+  expect(Object.keys(auto).sort()).toEqual(["hwdec", "hwdec-extra-frames"]);
+  expect(auto["hwdec-extra-frames"]).toBe("0");
+  expect(auto["hwdec"]).toBe("videotoolbox-copy");
+  expect(software["hwdec-extra-frames"]).toBe("0");
+  expect(software["hwdec"]).toBe("no");
+  expect(Object.values(auto).some((value) => value === "videotoolbox")).toBe(false);
+});
+
 test("the reload keeps a paused cell paused and reports the decoder once", async () => {
   if (!decodingAvailable()) return;
   const app = await openSection();

@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 use crate::engine::model::{PlaybackState, SessionSnapshot, SessionStatus};
 use crate::engine::session::PlayerSession;
 
-use super::coupling::{CommandArg, CouplingState, MpvCommand};
+use super::coupling::{CommandArg, CommandOp, CouplingState, MpvCommand};
 use super::fallback::{
     FallbackDecision, HardwareFallbackMonitor, Observation, RecoveryPort, RECOVERY_WAIT,
 };
-use super::policy::DecodeMode;
+use super::policy::{DecodeMode, decode_options, handle_options};
 use super::reload::{SessionControl, SessionControlSnapshot, SessionPlayback};
 
 /// Where the coupling's commands go. The replay test never needs one (it
@@ -40,6 +40,19 @@ impl<'session> LibmpvCommandSink<'session> {
     pub fn new(session: &'session PlayerSession) -> Self {
         Self { session }
     }
+}
+
+/// A `set <name> <value>` command, the exact shape the coupling itself sends
+/// (`coupling.rs`'s `set_option`), so a sink cannot tell the two apart.
+fn set_command(name: &str, value: &str) -> MpvCommand {
+    MpvCommand::new(
+        CommandOp::Async,
+        vec![
+            CommandArg::from("set"),
+            CommandArg::from(name),
+            CommandArg::from(value),
+        ],
+    )
 }
 
 fn args_as_strings(command: &MpvCommand) -> Vec<String> {
@@ -80,6 +93,43 @@ impl CommandSink for LibmpvCommandSink<'_> {
     }
 }
 
+/// Where the policy's decode options go: one `set` per option pair. The
+/// blanket implementation forwards to [`CommandSink`], so a coordinator's sink
+/// is an [`OptionSink`] for free, and [`PlayerSessionControl`] implements it
+/// over the real session.
+pub trait OptionSink {
+    /// Set one mpv option/property on the handle.
+    fn set_option(&self, name: &str, value: &str) -> Result<(), String>;
+}
+
+impl<T: CommandSink + ?Sized> OptionSink for T {
+    fn set_option(&self, name: &str, value: &str) -> Result<(), String> {
+        self.send(&set_command(name, value))
+    }
+}
+
+/// Send `mode`'s decode options ([`super::policy::decode_options`]: `hwdec` and
+/// `hwdec-extra-frames=0`) through `sink`, in that order.
+///
+/// This is the one production seam that puts the extra-frame pool cap on a
+/// **live** session's mpv handle: an existing `PlayerSession` gets it without
+/// being reopened. The decoder itself still arrives through the coupling in
+/// production ([`DecodeCoordinator`]); this list is what a caller applying a
+/// mode directly uses.
+pub fn apply_decode_options(sink: &dyn OptionSink, mode: DecodeMode) -> Result<(), String> {
+    for (name, value) in decode_options(mode) {
+        sink.set_option(name, value)?;
+    }
+    Ok(())
+}
+
+/// Apply `mode`'s decode options to a live session's handle through its own
+/// typed `set_av_property` (the session's command lock, the `is_closing` check
+/// and the generation guard all included).
+pub fn apply_decode_mode(session: &PlayerSession, mode: DecodeMode) -> Result<(), String> {
+    apply_decode_options(&PlayerSessionControl::new(session), mode)
+}
+
 /// One cell's decoder state: the coupling plus its fallback monitor.
 ///
 /// The two share an owner because they share a fact: the monitor may decide
@@ -88,6 +138,10 @@ impl CommandSink for LibmpvCommandSink<'_> {
 pub struct DecodeCoordinator {
     coupling: CouplingState,
     fallback: HardwareFallbackMonitor,
+    mode: DecodeMode,
+    /// Whether the mode's non-decoder handle options (the extra-frame pool
+    /// cap) have been sent since the last mode change.
+    handle_options_applied: bool,
 }
 
 impl DecodeCoordinator {
@@ -106,6 +160,8 @@ impl DecodeCoordinator {
         Self {
             coupling,
             fallback: HardwareFallbackMonitor::new(mode),
+            mode,
+            handle_options_applied: false,
         }
     }
 
@@ -124,17 +180,43 @@ impl DecodeCoordinator {
         &self.fallback
     }
 
-    /// Send every pending coupling command to `sink`.
+    /// The mode this coordinator was opened with (or last switched to).
+    pub fn mode(&self) -> DecodeMode {
+        self.mode
+    }
+
+    /// Send every pending coupling command to `sink`, then the mode's
+    /// non-decoder handle options (the pool cap) once.
     pub fn flush(&mut self, sink: &dyn CommandSink) -> Result<(), String> {
         for command in self.coupling.take_commands() {
             sink.send(&command)?;
         }
+        self.ensure_handle_options(sink)
+    }
+
+    /// Send the mode's [`super::policy::handle_options`] (the extra-frame pool
+    /// cap) to `sink`, once per mode change. `hwdec` is deliberately **not**
+    /// here: the coupling is the only thing allowed to change the decoder, so
+    /// a coordinator's command stream cannot contradict it.
+    pub fn ensure_handle_options(&mut self, sink: &dyn CommandSink) -> Result<(), String> {
+        if self.handle_options_applied {
+            return Ok(());
+        }
+        for (name, value) in handle_options(self.mode) {
+            sink.send(&set_command(name, value))?;
+        }
+        self.handle_options_applied = true;
         Ok(())
     }
 
     /// The user changed the decode mode: both halves follow, and the coupling
     /// re-runs its pass for the new decoder.
     pub fn set_mode(&mut self, mode: DecodeMode) {
+        self.mode = mode;
+        // The pool cap does not depend on the mode, but a new mode is the
+        // natural point to put the handle's options back on the wire (a
+        // reopened handle needs them again).
+        self.handle_options_applied = false;
         self.fallback.set_mode(mode);
         self.coupling
             .set_base_hwdec(mode.software_render_hwdec());
@@ -221,9 +303,11 @@ impl SessionControl for PlayerSessionControl<'_> {
     }
 
     fn set_decode_mode(&self, mode: DecodeMode) -> Result<(), String> {
-        self.session
-            .set_av_property("hwdec", mode.software_render_hwdec())
-            .map_err(|error| error.to_string())
+        // The whole policy list, so the reloaded stream also opens with the
+        // extra-frame pool capped (`hwdec-extra-frames=0`), not just the
+        // decoder. `hwdec` is first, exactly as `policy::decode_options`
+        // orders it.
+        apply_decode_options(self, mode)
     }
 
     fn reload(&self) -> Result<(), String> {
@@ -285,6 +369,14 @@ impl SessionControl for PlayerSessionControl<'_> {
     fn av_property_string(&self, name: &str) -> Result<Option<String>, String> {
         self.session
             .av_property_string(name)
+            .map_err(|error| error.to_string())
+    }
+}
+
+impl OptionSink for PlayerSessionControl<'_> {
+    fn set_option(&self, name: &str, value: &str) -> Result<(), String> {
+        self.session
+            .set_av_property(name, value)
             .map_err(|error| error.to_string())
     }
 }

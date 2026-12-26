@@ -37,7 +37,14 @@ use std::process::Command;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use player_core::ffi::{abi, LoadedLibmpv, MpvRenderContext, RenderParams};
+use player_core::engine::{MediaSource, MpvBackend, PlayerSession, RealMpvBackend};
+use player_core::ffi::{
+    HOMEBREW_APPLE_SILICON, HOMEBREW_INTEL, LibLoadError, LoadedLibmpv, MpvRenderContext,
+    RenderParams, abi, bundle_dylib_path, env_override_path,
+};
+use player_core::hwdec::policy::{DecodeMode, session_open_options};
+use player_core::hwdec::reload::SessionControl;
+use player_core::hwdec::session::PlayerSessionControl;
 use player_core::platform::macos::videotoolbox::{self, DecodePath};
 use player_core::render::pixels::{AlignedBuffer, BYTES_PER_PIXEL};
 use player_core::render::source::playback_options;
@@ -66,24 +73,58 @@ const TABLE_HEIGHT: u32 = 1080;
 /// hanging CI.
 const PROBE_STAGE_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Load libmpv, or report that this machine simply has none.
+///
+/// The canonical rule (the one `bookmarks_real_session.rs` and
+/// `real_session.rs` follow): **a machine that has libmpv installed and fails
+/// to load it is a real defect, not a reason to skip**. So an install at a
+/// default Homebrew location or the app bundle, and any explicit
+/// `NATIVEPLAYER_LIBMPV` override, must panic with the loader's own message.
+/// Only a genuinely missing library skips — a GitHub macOS runner has none.
 fn libmpv_available(test_name: &str) -> bool {
     match LoadedLibmpv::load() {
         Ok(_) => true,
         Err(error) => {
-            eprintln!("SKIP {test_name}: libmpv unavailable ({error})");
+            let default_installed = [HOMEBREW_APPLE_SILICON, HOMEBREW_INTEL]
+                .iter()
+                .any(|path| Path::new(path).exists())
+                || bundle_dylib_path().is_some_and(|path| path.exists());
+            if default_installed && env_override_path().is_none() {
+                panic!("{test_name}: libmpv is installed but failed to load: {error}");
+            }
+            if env_override_path().is_some() {
+                // An explicit override that does not work must never be
+                // silently skipped: the caller asked for that library.
+                panic!(
+                    "{test_name}: NATIVEPLAYER_LIBMPV is set but the library failed to load: {error}"
+                );
+            }
+            assert!(
+                matches!(
+                    error,
+                    LibLoadError::LibraryNotFound { .. } | LibLoadError::LibraryLoadFailed { .. }
+                ),
+                "{test_name}: unexpected load failure: {error:?}"
+            );
+            eprintln!(
+                "SKIP {test_name}: libmpv unavailable ({}): {error}",
+                error.problem_kind()
+            );
             false
         }
     }
 }
 
-fn ffmpeg_available() -> bool {
-    Command::new("ffmpeg")
-        .arg("-version")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+/// Whether `ffmpeg` is on PATH (the clips are generated with it); a machine
+/// without it skips the test with a reason instead of failing.
+fn ffmpeg_available(test_name: &str) -> bool {
+    match Command::new("ffmpeg").arg("-version").output() {
+        Ok(output) if output.status.success() => true,
+        _ => {
+            eprintln!("SKIP {test_name}: ffmpeg is not on PATH (no test clip can be generated)");
+            false
+        }
+    }
 }
 
 /// A scratch directory of generated clips, removed when the test ends.
@@ -560,13 +601,46 @@ fn average_rgb(pixels: &AlignedBuffer, stride: usize, x: usize, y: usize) -> (u8
 
 // -- the tests -----------------------------------------------------------
 
+/// A paused, silent, **window-less** production session on `source`.
+///
+/// This is the `PlayerSession` seam the shell uses: `MediaSource` (whose
+/// `options` the real backend applies before every `loadfile`), the real
+/// backend, and the session's own command lock. `vo=null` keeps it entirely
+/// off screen — the pool cap is an option on the handle, not something the
+/// software renderer owns.
+fn open_production_session(id: &str, source: MediaSource) -> std::sync::Arc<PlayerSession> {
+    let backend = RealMpvBackend::open_with_options(
+        &source,
+        &[
+            ("ao", "null"),
+            ("vo", "null"),
+            ("mute", "yes"),
+            ("config", "no"),
+            ("load-scripts", "no"),
+        ],
+    )
+    .expect("the real backend");
+    let dirty = std::sync::Arc::new(|| {});
+    PlayerSession::open(
+        id.to_owned(),
+        source,
+        backend as std::sync::Arc<dyn MpvBackend>,
+        dirty,
+        false,
+    )
+    .expect("open the production session")
+}
+
 #[test]
 fn software_mode_decodes_on_the_cpu_and_advances() {
+    let test_name = "software_mode_decodes_on_the_cpu_and_advances";
     let _guard = serial();
-    if !libmpv_available("software_mode_decodes_on_the_cpu_and_advances") {
+    if !libmpv_available(test_name) {
         return;
     }
-    assert!(ffmpeg_available(), "ffmpeg is required to generate the clip");
+    if !ffmpeg_available(test_name) {
+        return;
+    }
     let clips = Clips::new("software");
     let clip = clips.h264();
     let library = LoadedLibmpv::load().expect("libmpv");
@@ -599,13 +673,118 @@ fn software_mode_decodes_on_the_cpu_and_advances() {
     );
 }
 
+/// Poll one property until it reads `expected`, answering the last value seen.
+///
+/// The production backend's `set` is `mpv_command_async` (fire and forget), so
+/// an option applied through `MediaSource.options` or `set_av_property` is
+/// visible on the handle a moment later — never in the same instruction.
+fn wait_property_string(session: &PlayerSession, name: &str, expected: &str) -> String {
+    let deadline = Instant::now() + PROBE_STAGE_TIMEOUT;
+    let mut last = String::new();
+    while Instant::now() < deadline {
+        if let Ok(Some(value)) = session.av_property_string(name) {
+            last = value;
+            if last == expected {
+                return last;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    last
+}
+
 #[test]
-fn copy_back_engages_videotoolbox_and_never_asks_for_gpu_frames() {
+fn the_production_session_handle_reads_the_pool_cap_back_as_zero() {
+    let test_name = "the_production_session_handle_reads_the_pool_cap_back_as_zero";
     let _guard = serial();
-    if !libmpv_available("copy_back_engages_videotoolbox_and_never_asks_for_gpu_frames") {
+    if !libmpv_available(test_name) {
         return;
     }
-    assert!(ffmpeg_available(), "ffmpeg is required to generate the clip");
+    if !ffmpeg_available(test_name) {
+        return;
+    }
+    let clips = Clips::new("poolcap");
+    let clip = clips.h264();
+
+    // The production open seam: what `PlayerEngine.create_session(uri,
+    // options_json)` fills in is exactly `policy::session_open_options`, and
+    // `RealMpvBackend::load` applies those options before the first
+    // `loadfile`.
+    let mode = DecodeMode::Auto;
+    let source =
+        MediaSource::with_options(clip.to_string_lossy().as_ref(), session_open_options(mode))
+            .expect("a local source with the decode options");
+    let session = open_production_session("poolcap-auto", source);
+
+    let opened = wait_property_string(&session, "hwdec-extra-frames", "0");
+    println!(
+        "POOL CAP readback hwdec-extra-frames={opened:?} mode={} (create_session options_json)",
+        mode.as_str()
+    );
+    assert_eq!(opened, "0", "a new production session carries the pool cap");
+
+    let decoder = wait_property_string(&session, "hwdec", "videotoolbox-copy");
+    assert_eq!(
+        decoder, "videotoolbox-copy",
+        "auto asks the software renderer for copy-back, never `videotoolbox`: {decoder}"
+    );
+
+    // The production Reload All port applies a mode to the **live** handle:
+    // the decoder and the pool cap, through the session's typed setters.
+    let control = PlayerSessionControl::new(&session);
+    control
+        .set_decode_mode(DecodeMode::Software)
+        .expect("the production session control applies the mode");
+    let after_mode = wait_property_string(&session, "hwdec-extra-frames", "0");
+    let after_hwdec = wait_property_string(&session, "hwdec", "no");
+    println!(
+        "POOL CAP readback hwdec-extra-frames={after_mode:?} hwdec={after_hwdec:?} mode=software (live Reload All port)"
+    );
+    assert_eq!(
+        after_mode, "0",
+        "a live session keeps the pool cap after a mode change"
+    );
+    assert_eq!(after_hwdec, "no", "software mode decodes on the CPU");
+
+    // The shell's one-call live seam agrees.
+    player_core::hwdec::apply_decode_mode(&session, DecodeMode::Auto)
+        .expect("apply the mode directly");
+    assert_eq!(
+        wait_property_string(&session, "hwdec-extra-frames", "0"),
+        "0"
+    );
+
+    // The handle still decodes after the option work.
+    session.play().expect("play");
+    let deadline = Instant::now() + PROBE_STAGE_TIMEOUT;
+    let mut position_ms = 0;
+    while Instant::now() < deadline {
+        position_ms = session.live_position_ms();
+        if position_ms > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    println!("POOL CAP decode advanced to position_ms={position_ms}");
+    assert!(
+        position_ms > 0,
+        "the session decoded and advanced: {position_ms} ms"
+    );
+
+    // Only this test's own session is closed (never a global shutdown).
+    session.close();
+}
+
+#[test]
+fn copy_back_engages_videotoolbox_and_never_asks_for_gpu_frames() {
+    let test_name = "copy_back_engages_videotoolbox_and_never_asks_for_gpu_frames";
+    let _guard = serial();
+    if !libmpv_available(test_name) {
+        return;
+    }
+    if !ffmpeg_available(test_name) {
+        return;
+    }
     let clips = Clips::new("copyback");
     let clip = clips.h264();
     let library = LoadedLibmpv::load().expect("libmpv");
@@ -653,11 +832,14 @@ fn copy_back_engages_videotoolbox_and_never_asks_for_gpu_frames() {
 
 #[test]
 fn an_unsupported_codec_falls_back_without_hanging() {
+    let test_name = "an_unsupported_codec_falls_back_without_hanging";
     let _guard = serial();
-    if !libmpv_available("an_unsupported_codec_falls_back_without_hanging") {
+    if !libmpv_available(test_name) {
         return;
     }
-    assert!(ffmpeg_available(), "ffmpeg is required to generate the clip");
+    if !ffmpeg_available(test_name) {
+        return;
+    }
     let clips = Clips::new("ffv1");
     let clip = clips.ffv1();
     let library = LoadedLibmpv::load().expect("libmpv");
@@ -696,11 +878,14 @@ fn an_unsupported_codec_falls_back_without_hanging() {
 
 #[test]
 fn the_bgra_channel_order_is_identical_on_both_paths() {
+    let test_name = "the_bgra_channel_order_is_identical_on_both_paths";
     let _guard = serial();
-    if !libmpv_available("the_bgra_channel_order_is_identical_on_both_paths") {
+    if !libmpv_available(test_name) {
         return;
     }
-    assert!(ffmpeg_available(), "ffmpeg is required to generate the clip");
+    if !ffmpeg_available(test_name) {
+        return;
+    }
     let clips = Clips::new("colour");
     let clip = clips.quadrants();
     let library = LoadedLibmpv::load().expect("libmpv");
@@ -742,11 +927,14 @@ fn the_bgra_channel_order_is_identical_on_both_paths() {
 
 #[test]
 fn a_hundred_open_close_cycles_return_rss_near_the_baseline() {
+    let test_name = "a_hundred_open_close_cycles_return_rss_near_the_baseline";
     let _guard = serial();
-    if !libmpv_available("a_hundred_open_close_cycles_return_rss_near_the_baseline") {
+    if !libmpv_available(test_name) {
         return;
     }
-    assert!(ffmpeg_available(), "ffmpeg is required to generate the clip");
+    if !ffmpeg_available(test_name) {
+        return;
+    }
     let clips = Clips::new("churn");
     let clip = clips.h264();
     let library = LoadedLibmpv::load().expect("libmpv");
@@ -785,11 +973,14 @@ fn a_hundred_open_close_cycles_return_rss_near_the_baseline() {
 
 #[test]
 fn the_offscreen_cpu_rss_table_is_measured() {
+    let test_name = "the_offscreen_cpu_rss_table_is_measured";
     let _guard = serial();
-    if !libmpv_available("the_offscreen_cpu_rss_table_is_measured") {
+    if !libmpv_available(test_name) {
         return;
     }
-    assert!(ffmpeg_available(), "ffmpeg is required to generate the clip");
+    if !ffmpeg_available(test_name) {
+        return;
+    }
     let clips = Clips::new("cpu");
     let h264 = clips.h264_1080p();
     let hevc = clips.hevc_1080p();
