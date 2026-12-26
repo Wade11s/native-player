@@ -100,6 +100,12 @@ pub mod sync;
 /// manager, the menus and the bar's ticks.
 pub mod bookmarks;
 
+/// The legacy GridPlayer settings import (P2.9, issue #24): Qt `QSettings`
+/// INI and plist reading, upstream's legacy-key migrations, the validated
+/// mapping onto this build's settings schema, the one-time first-launch offer
+/// and the manual import's backup — pure Rust behind the `LegacyImport` nshm.
+pub mod settings_import;
+
 /// Hardware decoding on the software renderer (P2.8, issue #23): the decoder /
 /// deinterlace coupling from upstream, the `decode_mode` setting, the fallback
 /// monitors, Reload All's state preservation and the `Decoding` nshm.
@@ -164,6 +170,10 @@ fn native(registry: &mut Registry) {
     // `Bookmarks` — one handle per data directory, the playlist registry, the
     // confirmation query, and a session's chapters.
     registry.module::<bookmarks::Bookmarks>();
+    // The legacy GridPlayer settings import (P2.9, issue #24):
+    // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
+    // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
+    registry.module::<settings_import::bridge::LegacyImport>();
     // Hardware decoding (P2.8, issue #23): `Decoding` — the `decode_mode`
     // policy, `hwdec-current` classification, the 4K copy-back budget, the
     // Reload All plan and the recovery order. Pure and stateless: the mode is
