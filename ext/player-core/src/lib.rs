@@ -141,6 +141,12 @@ pub mod grid_templates;
 /// through macOS's own `NSFileManager` — never a permanent delete.
 pub mod media_lists;
 
+/// Diagnostics (P3.6, issue #30): the Checkup screen's checks, the rotating
+/// file log and its panic hook, and the support bundle — the pure upstream
+/// rules the Checkup oracle proves, plus the probes over isolated libmpv
+/// handles, behind the `Diagnostics` nshm.
+pub mod diagnostics;
+
 /// What the nshm exports to TSX, imported from `player-core`.
 #[native_module("player-core")]
 fn native(registry: &mut Registry) {
@@ -233,6 +239,11 @@ fn native(registry: &mut Registry) {
     // issue #29): `MediaLists.parse_m3u_local`, `.export_m3u`,
     // `.sort_list_items`, `.move_to_trash` and the bookmark backup pair.
     registry.module::<media_lists::MediaLists>();
+    // Diagnostics (P3.6, issue #30): `Diagnostics` — the Checkup rows and
+    // probes, the plain-text report, the rotating file log and the support
+    // bundle. Every blocking probe runs on NSH's blocking pool; nothing here
+    // is on the UI thread or touches playback.
+    registry.module::<diagnostics::bridge::Diagnostics>();
 }
 
 /// The crate's version, as the shell shows it.

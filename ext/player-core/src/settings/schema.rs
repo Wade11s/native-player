@@ -99,6 +99,7 @@ const APP_DEFAULTS: &[(&str, &str)] = &[
     ("misc/mouse_hide_timeout", "5"),
     ("player/ask_before_delete", "true"),
     ("player/color_scheme", "\"system\""),
+    ("player/debug_logging", "false"),
     ("player/decode_mode", "\"auto\""),
     ("player/grid_templates", "[]"),
     ("player/delete_mode", "\"trash\""),
@@ -196,6 +197,7 @@ fn constrained_kind(key: &str) -> Option<Kind> {
         // App
         "player/grid_templates" => Kind::Array,
         "player/language" => Kind::Text,
+        "player/debug_logging" => Kind::Bool,
         "player/color_scheme" => values(&["system", "dark", "light"]),
         "player/decode_mode" => values(&["auto", "software"]),
         "player/ask_before_delete" => Kind::Bool,

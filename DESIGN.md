@@ -967,3 +967,48 @@ here animates by design) ✓. Light/dark screenshots of the three dialogs and th
 alert need a real macOS host window and are deferred to the cloud CI native VM
 under the temporary local headless-only rule; no image is fabricated
 (`docs/spike/p3.5-library-trash-verification.md` records exactly what remains).
+
+## Diagnostics — Checkup, report and support bundle (P3.6, issue #30)
+
+The Checkup is a **list of facts**, not a wizard: eleven rows in three groups
+(Environment, Playback, Storage), each a status tag and one line, with the
+"what to do about it" hint under the rows that have one. Nothing pulses, nothing
+spins: progress is the text `k/11 - m:ss` (upstream's own format) and the row
+that is running says `Checking…` (ADR `0026`).
+
+| element | motion / state | token |
+|---|---|---|
+| status tag (`[ ok ]`, `[warn]`, `[fail]`, `[skip]`, `[ -- ]`) | replaces in place when its row answers; monospaced so the column never shifts | `text-muted-foreground` (passed/skipped), `text-foreground` (warning), `text-destructive` (failed) |
+| row title | static; always the report's own label so the copy and the list read the same | `text-foreground` |
+| row summary | `Not run` → `Checking…` → the result; replaces in place, no spinner | `text-muted-foreground` / tone per status |
+| row hint | one line per hint line, under the summary; appears with the answer | `text-muted-foreground` |
+| group heading | static, uppercase, letter-spaced | `text-muted-foreground` |
+| progress text | ticks twice a second while a run is in flight; a fixed-width read so the line does not jump | `text-muted-foreground` |
+| summary line (`All good`, `Nothing failed, 1 to look at`, `N failed`) | appears when the run ends; replaces in place | `text-foreground` |
+| Run Checks / Run Again | label flips once a run has started; dimmed to 50 % while a run is in flight | `motion.fast`, `motion.pressScale`, `bg-primary` |
+| Copy Report / Open Logs Folder / Open Data Folder | hover recolours, press takes the press scale; no confirmation | `motion.fast`, `motion.pressScale` |
+| privacy notice | static, above the checkbox: logs and settings may contain local file paths | `text-muted-foreground` |
+| Include current playlist checkbox | **off** on open; the thumb travels on the shared switch transition, reduced motion jumps | `motion.fast`, `bg-input` → `bg-primary` |
+| Export Support Bundle… | dimmed while the panel is open or the archive is being written | `motion.fast`, `bg-background`/`border-input` |
+| bundle status (`Saved <path>`, `Export cancelled.`, `The bundle could not be written: …`) | one line, replacing in place; the failure line is the only destructive tone on the screen | `text-foreground` / `text-destructive` |
+| Reveal in Finder | appears only after a bundle is written; a ghost button beside Export | `motion.fast` |
+
+Semantic tokens only (`text-foreground`, `text-muted-foreground`,
+`text-destructive`, `border-border`, `bg-primary`, `text-primary-foreground`,
+`bg-accent`, `ring`); no hex or palette classes, and status is never colour
+alone — the tag text carries it, which is also what the copied report prints.
+Controls: the dialog is a controlled `Dialog` (Escape and a backdrop press
+close it), the run button's label is its own text, the checkbox's
+`accessibilityLabel` is its visible label, and every button is reachable and
+operable by keyboard with the layer's `focus-visible` ring.
+
+Motion inventory: **no** new animation is introduced. The only motion is the
+shared dialog fade, the switch thumb and the buttons' press scale, all of which
+respect `reduceMotion`. A running check changes text, never layout: the row's
+height is fixed by its three lines, and the hint lines appear under a summary
+that is already there.
+
+Cloud screenshot checklist (deferred, ADR `0026` §5): the dialog pending, running
+and completed; the Filters row with its warning hint; the playlist box ticked with
+the privacy note above it; a saved bundle with the Reveal button; and the same
+screen in light and dark.
