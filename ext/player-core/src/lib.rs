@@ -83,6 +83,12 @@ pub mod looping;
 /// Rust behind the `ViewPlaybackParams` nshm.
 pub mod view_playback;
 
+/// Multi-video synchronization (P2.4, issue #19): the offset/hold machine,
+/// upstream's seek-sync rules across cells, the one `SyncCoordinator` with its
+/// broadcast-token anti-feedback guard, and the `Sync` nshm module — pure Rust,
+/// proved against the committed upstream oracle.
+pub mod sync;
+
 /// The legacy GridPlayer settings import (P2.9, issue #24): Qt `QSettings`
 /// INI and plist reading, upstream's legacy-key migrations, the validated
 /// mapping onto this build's settings schema, the one-time first-launch offer
@@ -139,6 +145,10 @@ fn native(registry: &mut Registry) {
     // `ViewPlaybackParams` — the parameters value, the one `vf` chain, the
     // playback/loop calls, the crop ratio math and the copy groups.
     registry.module::<view_playback::ViewPlaybackParams>();
+    // Multi-video synchronization (P2.4, issue #19): `Sync` — one coordinator
+    // per handle, its cells, the viewer's actions as planned session commands,
+    // and the offset helpers.
+    registry.module::<sync::Sync>();
     // The legacy GridPlayer settings import (P2.9, issue #24):
     // `LegacyImport.discover(...)`, `.analyze(path)`, `.applyImport(...)`,
     // `.markOffered(...)`, `.offeredState(...)`, `.settingsExists(...)`.
