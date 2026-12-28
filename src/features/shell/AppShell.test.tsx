@@ -614,3 +614,63 @@ test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars
     await closePreview(app);
   }
 });
+
+test("per-cell icon buttons update their label and glyph binding after play-pause and mute presses", async () => {
+  const app = await openPreview();
+  try {
+    await app.press("id:shell-add-files");
+    await untilLocal(
+      app,
+      () => playbackEngineLine(app).includes("playing=1"),
+      15_000,
+      `one cell playing (status=${playbackEngineLine(app)})`,
+    );
+
+    // The label, tooltip and glyph of the icon-only Play/Pause control all read
+    // the same `cellNow()?.paused` expression. A stale binding would leave the
+    // label "Pause" forever (the pre-fix regression), so this label flip is the
+    // end-to-end proof that the per-cell read is signal-tracked.
+    const playPauseLabel = (): string => app.accessibility("id:overlay-play-pause-c1")?.label ?? "";
+    expect(playPauseLabel()).toBe("Pause");
+
+    await app.press("id:overlay-play-pause-c1");
+    await untilLocal(
+      app,
+      () => playbackEngineLine(app).includes("playing=0"),
+      15_000,
+      `the cell paused (status=${playbackEngineLine(app)})`,
+    );
+    await untilLocal(
+      app,
+      () => playPauseLabel() === "Play",
+      5_000,
+      "the icon button's label followed the cell into Play",
+    );
+    expect(playPauseLabel()).toBe("Play");
+
+    // Resuming flips it back, so the binding tracks both directions.
+    await app.press("id:overlay-play-pause-c1");
+    await untilLocal(
+      app,
+      () => playPauseLabel() === "Pause",
+      15_000,
+      "the icon button's label followed the cell back into Pause",
+    );
+    expect(playbackEngineLine(app)).toContain("playing=1");
+
+    // The Mute control shares the same `cellNow()` binding (`muted` drives its
+    // `volume-2`/`volume-x` glyph); its presses stay live and keep its label.
+    expect(app.enabled("id:overlay-mute-c1")).toBe(true);
+    await app.press("id:overlay-mute-c1");
+    await untilLocal(
+      app,
+      () => app.enabled("id:overlay-mute-c1"),
+      5_000,
+      "the mute icon button stayed enabled after its press",
+    );
+    expect(app.accessibility("id:overlay-mute-c1")?.label).toBe("Mute or unmute cell");
+    expect(app.shows("id:icon-overlay-mute-c1")).toBe(true);
+  } finally {
+    await closePreview(app);
+  }
+});

@@ -140,6 +140,39 @@ Unchanged on purpose, because the redesign must not cost behaviour:
 - the stage, `shell-main-column`, the `Scroll`, the footer and every dialog
   (ADR 0030 §8's containment is byte-identical).
 
+## 5.1 Reactive per-cell state (review r1)
+
+`PlaybackController.cellView` used to read only the controller's plain `Map`
+(`cells.get(cellId)`), which NSH's reactivity cannot see; a per-cell binding
+therefore subscribed to nothing of its own. It now reads the published `state`
+signal once before mapping the record:
+
+```ts
+function cellView(cellId: string): PlaybackCellView | undefined {
+  state(); // subscribe the caller's binding to the published view
+  const cell = cells.get(cellId);
+  return cell === undefined ? undefined : toView(cell);
+}
+```
+
+That makes every per-cell read a real subscription: the Play/Pause and Mute
+glyphs, their `accessibilityLabel`s and `tooltip`s, the cell title, the `m:ss`
+readout and the seek `Slider` all re-run when `publish()` publishes a changed
+signature (`paused`, `muted`, `positionMs`, title, list place, …), independent
+of the `Each` row plumbing. `publish()` itself never calls `cellView`, so the
+read cannot recurse into the publish path.
+
+Control experiment, recorded because it changes what the tests can claim: with
+the `state()` read **reverted**, the appended label-flip test still passed in
+pure headless (`/tmp/np-i81-fix1-red.log`). The keyed `Each` row re-makes the
+cell element whenever its published item changes, so the cell's prop bindings
+already refreshed in that engine. The explicit read is therefore defensive
+rather than a reproduction of a visible stale glyph: it removes the dependence
+on `Each` re-making the element (and on the item's `PartialEq`), which is the
+part the review could not verify statically and which a future lazy-row or
+identity change could silently break. The regression tests assert the visible
+behaviour either way, and the native capture proves the glyphs swap.
+
 ## 6. Alternatives rejected
 
 - **`nsh add nsh-icon`** — fails today (§2); a duplicate `nsh-core` in one
@@ -163,10 +196,15 @@ Unchanged on purpose, because the redesign must not cost behaviour:
   2875 TS tests passed, 0 failed; 77 Cargo suites passed, 0 failed, 0 ignored;
   explicit scan `SCAN EXIT:0`.
 - `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw
-  ui/Icon glyphs while icon-only cell bars still take presses` (17/17 in the
+  ui/Icon glyphs while icon-only cell bars still take presses` (18/18 in the
   file) proves the glyphs render, the `Appearance:` label still flips, and the
   icon-only Play/Pause and Close still reach the engine (`playing=0`,
   `cells=0`).
+- `src/features/shell/AppShell.test.tsx :: per-cell icon buttons update their
+  label and glyph binding after play-pause and mute presses` reads the
+  icon-only button's `accessibilityLabel` back off the accessibility tree and
+  asserts it flips `Pause → Play → Pause` with the cell, so the same
+  `cellNow()?.paused` expression that picks the glyph is proven live on screen.
 - `src/ui/gallery.test.tsx` (4/4), `App.test.tsx` (9/9), `App.stubs.test.tsx`
   (1/1), `src/features/playback/playbackController.test.ts` (11/11),
   `handleLifecycle.headless.test.tsx` (1/1) unchanged.
@@ -190,5 +228,10 @@ pixels:   (orchestrator fills: sizes, light/dark luma check, no overlap at bar b
 Independent review:
 
 ```text
-r1:       (orchestrator fills: reviewer model, round, verdict, findings fixed)
+r1:       zhipu/glm-5.3-flash — CHANGES_REQUIRED (0 critical, 1 high, 0 medium,
+          1 low). H1 (per-cell bindings reported non-reactive) fixed by the
+          explicit `state()` read in `cellView` plus label-flip regression
+          assertions; the control experiment above records that the stale
+          glyph did not reproduce in pure headless. L1 fixed by raising the
+          native test's own budget to 240 s. r2 pending.
 ```

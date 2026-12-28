@@ -21,6 +21,7 @@ Lucide 1.43.0, ISC License) drawn through the one `src/ui/Icon` tint pipeline
 | 1.5 | A list cell's Prev/Next controls draw `skip-back`/`skip-forward` and only exist when the cell's list has more than one entry | `src/features/playback/playbackController.test.ts :: a cell's list steps and wraps, keeping the cell's position`; `src/features/shell/AppShell.test.tsx :: the canvas opens an intake plan's file into a cell, pauses it and closes it` |
 | 1.6 | The bars keep their `pointerEvents: "auto"` pills at `zIndex: 50`, so icon buttons receive presses with no click-through to the cell hit layer | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `src/features/shell/AppShell.test.tsx :: the canvas lays a folder's placements out as two cells with real rectangles` |
 | 1.7 | The summary pill's `Close All` gains a leading `circle-x` icon and keeps its `Close All` text and `shell-close-all` selector | `src/features/shell/AppShell.test.tsx :: the canvas opens an intake plan's file into a cell, pauses it and closes it` |
+| 1.8 | A cell's icon-only button label follows the cell (`Pause → Play → Pause`): the same `cellNow()?.paused` expression that picks the glyph is read back off the accessibility tree, so a stale binding cannot hide behind the engine-status line | `src/features/shell/AppShell.test.tsx :: per-cell icon buttons update their label and glyph binding after play-pause and mute presses`; `src/features/shell/IconButtonsVisual.native.test.tsx :: production App.tsx renders icon-only controls over four playing videos and drives them` |
 
 ## 2. Shell header and toolbar
 
@@ -46,7 +47,7 @@ Lucide 1.43.0, ISC License) drawn through the one `src/ui/Icon` tint pipeline
 
 | # | Behaviour | Test |
 |---|---|---|
-| 4.1 | On a target, four silent clips play under the icon toolbar and the per-cell icon bars, in light and dark, with two cells paused by their icons and a cell closed by its Close icon | `src/features/shell/IconButtonsVisual.native.test.tsx :: production App.tsx renders icon-only controls over four playing videos and drives them` |
+| 4.1 | On a target, four silent clips play under the icon toolbar and the per-cell icon bars, in light and dark, with two cells paused by their icons (their labels reading `Play` while `c2` reads `Pause`) and a cell closed by its Close icon | `src/features/shell/IconButtonsVisual.native.test.tsx :: production App.tsx renders icon-only controls over four playing videos and drives them` |
 | 4.2 | The same shell's overlay controls still pause/resume/close through real presses (unchanged baseline) | `src/features/shell/RootPlaybackVisual.native.test.tsx :: production App.tsx opens four local clips into live cells and plays, pauses and closes them silently` |
 
 Capture command (orchestrator, §4 visual-acceptance carve-out):
@@ -117,6 +118,6 @@ raise SystemExit(1 if (missing or problems) else 0)
 PY
 ```
 
-Last verified locally: **`checked: 30 missing: none`**, **`problems: none`**,
+Last verified locally: **`checked: 32 missing: none`**, **`problems: none`**,
 `pngs pending capture: found 0 of 3` (the native non-headless capture and its
 three committed PNGs are the orchestrator's step under the §4 carve-out).

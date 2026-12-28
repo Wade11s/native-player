@@ -1202,3 +1202,17 @@ Kinds with **no** motion, stated explicitly:
   on a target (four silent clips); the orchestrator reviews, optimises and
   commits curated copies under `docs/screenshots/nsh-icon-buttons/`. Pure
   headless runs never open the app in that file.
+
+### Per-cell icon state is a real subscription (issue #81 review r1)
+
+`PlaybackController.cellView` now reads the published `state` signal before it
+maps a cell record (ADR 0031 §5.1), so every per-cell binding — the Play/Pause
+and Mute glyphs, their `accessibilityLabel`s and `tooltip`s, the title, the
+`m:ss` readout and the seek slider — subscribes to the same publish that the
+engine-status line reads. The behaviour the surfaces already showed (a glyph
+that swaps with the cell) is now independent of how `<Each>` re-makes a keyed
+row; the regression test `per-cell icon buttons update their label and glyph
+binding after play-pause and mute presses` asserts the label flips
+`Pause → Play → Pause` on screen, and `IconButtonsVisual.native.test.tsx` does
+the same on the real host around `icon-paused-icons.png`. No motion change: the
+swap stays instant (a glyph is state, not an animation).

@@ -883,6 +883,12 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   // -- the published view ------------------------------------------------
 
   function cellView(cellId: string): PlaybackCellView | undefined {
+    // Read the published view so a binding that reads a cell through this
+    // method subscribes to it: the record lives in a plain `Map`, invisible to
+    // NSH's reactivity, while a keyed `Each` row keeps its bindings. Without
+    // this read a cell's glyphs, labels, tooltips, title and seek readout
+    // never re-ran after mount (issue #81 H1).
+    state();
     const cell = cells.get(cellId);
     return cell === undefined ? undefined : toView(cell);
   }

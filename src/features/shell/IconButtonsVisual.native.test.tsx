@@ -200,7 +200,9 @@ test("production App.tsx renders icon-only controls over four playing videos and
     await capture(app, "icon-canvas-light.png");
 
     // Pausing two cells by their Play/Pause icons shows `play` triangles on
-    // `c1`/`c3` beside `pause` bars on `c2`/`c4`.
+    // `c1`/`c3` beside `pause` bars on `c2`/`c4`. The label of each icon-only
+    // button is bound to the same `cellNow()?.paused` as its glyph, so reading
+    // it back proves the glyph flipped on screen.
     await app.press("id:overlay-play-pause-c1");
     await app.press("id:overlay-play-pause-c3");
     await untilLocal(
@@ -209,9 +211,18 @@ test("production App.tsx renders icon-only controls over four playing videos and
       20_000,
       `the first and third cells paused (status=${engineStatus(app)})`,
     );
+    await untilLocal(
+      app,
+      () => app.accessibility("id:overlay-play-pause-c1")?.label === "Play",
+      10_000,
+      "the first cell's Play/Pause glyph followed it into Play",
+    );
+    expect(app.accessibility("id:overlay-play-pause-c1")?.label).toBe("Play");
+    expect(app.accessibility("id:overlay-play-pause-c3")?.label).toBe("Play");
+    expect(app.accessibility("id:overlay-play-pause-c2")?.label).toBe("Pause");
     await capture(app, "icon-paused-icons.png");
 
-    // The same icons resume them.
+    // The same icons resume them, and the label follows back.
     await app.press("id:overlay-play-pause-c1");
     await app.press("id:overlay-play-pause-c3");
     await untilLocal(
@@ -220,6 +231,13 @@ test("production App.tsx renders icon-only controls over four playing videos and
       20_000,
       `the first and third cells resumed (status=${engineStatus(app)})`,
     );
+    await untilLocal(
+      app,
+      () => app.accessibility("id:overlay-play-pause-c1")?.label === "Pause",
+      10_000,
+      "the first cell's Play/Pause glyph followed it back into Pause",
+    );
+    expect(app.accessibility("id:overlay-play-pause-c1")?.label).toBe("Pause");
 
     // Dark: the theme toggle's icon swapped to the moon and the shell repainted.
     await app.press("label:Toggle color scheme");
@@ -252,4 +270,4 @@ test("production App.tsx renders icon-only controls over four playing videos and
     await closeWindow(app, "main");
     await localPause(200);
   }
-}, 120_000);
+}, 240_000);
