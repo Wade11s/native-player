@@ -215,23 +215,37 @@ behaviour either way, and the native capture proves the glyphs swap.
 
 ## 8. Review and native visual-acceptance record
 
-Native non-headless capture (orchestrator, §4 visual-acceptance carve-out):
+Native non-headless capture (orchestrator, `AGENTS.md` §4 visual-acceptance carve-out):
 
 ```text
-command:  nsh test --target macos src/features/shell/IconButtonsVisual.native.test.tsx
-run at:   (orchestrator fills after the run)
-result:   (orchestrator fills: pass count, capture log path)
+command:  python3 scripts/make_test_media.sh (local testdata clips, gitignored, generated beforehand)
+          nsh test --target macos src/features/shell/IconButtonsVisual.native.test.tsx
+          (without --headless, without --foreground)
+run at:   code HEAD 33a88edefa26faac5e4c900314133e74f1c0e387 (code .ts/.tsx byte-identical to final HEAD)
+result:   1 test: 1 passed, 0 failed (test body 44.2 s; total command 45.1 s), 0 warning lines
+          log: /tmp/np-i81-native-visual-2.log (summary JSON: /tmp/np-i81-native-visual-summary.json)
+hygiene:  0 leftover macos-host processes, 0 leftover test windows (CGWindowList), user Application Support unchanged
 pngs:     docs/screenshots/nsh-icon-buttons/{icon-canvas-light,icon-paused-icons,icon-canvas-dark}.png
-pixels:   (orchestrator fills: sizes, light/dark luma check, no overlap at bar bounds)
+          all 1200x742 px (sips -Z 1200 from 2880x1782 Retina originals; SHA-256 verified in /tmp/np-i81-curated-pngs.json)
+pixels:   icon-canvas-light mean luma 164.07; icon-canvas-dark mean luma 52.08;
+          in icon-paused-icons.png c1 and c3 visibly show the Lucide `play` triangle while c2 and c4 show `pause` bars,
+          summary pill reads `2 playing · 2 paused`, and blue Active Cell border sits on c3 with no overlapping bars.
+          Icons are crisp 2 px stroked Lucide vectors tinted to the theme (sun icon on light header, moon on dark;
+          play/pause, volume-2, X close, maximize on cell bars; settings/activity/bookmark/layout-grid/keyboard on toolbar).
 ```
 
-Independent review:
+What the non-headless run proved on real libmpv: all 4 sources reached `loaded=4 frames=yes playing=4`; pressing the Play/Pause icon buttons on `c1` and `c3` drove `playing` to `2` AND flipped their accessibility-tree button labels to `"Play"` while `c2` remained `"Pause"` (proving live glyph/label state binding on native AppKit), and resuming returned `playing=4`; dark toggle worked through `label:Toggle color scheme`; Close icon on `c4` closed exactly that source (`cells=3`, `sources=3`) and `Close All` emptied the stage (`cells=0`, empty-state buttons shown, `openedUrls()` empty).
 
-```text
-r1:       zhipu/glm-5.3-flash — CHANGES_REQUIRED (0 critical, 1 high, 0 medium,
-          1 low). H1 (per-cell bindings reported non-reactive) fixed by the
-          explicit `state()` read in `cellView` plus label-flip regression
-          assertions; the control experiment above records that the stale
-          glyph did not reproduce in pure headless. L1 fixed by raising the
-          native test's own budget to 240 s. r2 pending.
-```
+Independent review (`zhipu/glm-5.3-flash`):
+
+- r1 (`/tmp/np-review-reports/issue-81-review-r1.md`) `VERDICT: CHANGES_REQUIRED` (0 Critical, 1 High H1, 0 Medium, 1 Low L1). H1: review noted `PlaybackController.cellView` read a plain `Map` without a signal; fixed with an explicit `state()` signal read in `cellView` plus accessibility-label flip regression assertions (`AppShell.test.tsx` and `IconButtonsVisual.native.test.tsx`). Honest control experiment recorded in §5.1: removing `state()` still passed in pure headless (keyed `Each` re-created element bindings on published item change), so the explicit `state()` subscription guarantees signal tracking independent of `Each` plumbing. L1 fixed by raising visual test budget to `240_000` ms. Verified-OK in r1: all 17 SVGs XML-valid and byte-identical to `nsh-icon-lucide` 0.2.6 paths, `Tooltip` semantics from `nsh/base` verified in `nsh-base`/`nsh-core` source (uses `PopupPresence`, `pointerEvents: None`, hidden hints never laid out or hit-tested at rest).
+- r2 final review (after non-headless capture, curated PNGs and full verification below): `/tmp/np-review-reports/issue-81-review-r2.md` — filled by orchestrator with verdict line.
+
+## 9. Complete local test verification (transparent environment notes)
+
+- `nsh check` (`/tmp/np-i81-final-nsh-check.log`): exit `0`, `No type errors`, **0** warning lines.
+- `nsh build` (`/tmp/np-i81-final-nsh-build.log`): exit `0`, **0** warning lines.
+- **All pure-headless TS tests — `1020/1020` passed, `0` failed, `0` warnings**: all **111** git-tracked `*.test.ts` / `*.test.tsx` files run via `nsh test <single-file>` (4 parallel workers, each file runs TS tests only without invoking Cargo tests) in 27.9 s; aggregate log `/tmp/np-i81-all-ts-tests.log` and per-file JSON `/tmp/np-i81-all-ts-results.json` (`files=111, passed=1020, failed=0, warns=0, bad=[]`). Cross-check: default `nsh test` summary total is `2876` because it combines **`1020` TS tests + `1856` Cargo tests = `2876`**. (Earlier pre-fix `ci-verify` run `/tmp/np-i81-fix1-ci-verify.log` also printed combined `OK` with `2876` — before the last appended test.)
+- **All Cargo Rust tests — `1856/1856` passed, `0` failed, `0` ignored across all `77` suites (0 local skips, real libmpv run)**: `cargo test --locked --no-fail-fast --manifest-path ext/player-core/Cargo.toml -- --test-threads=1` (wrapped in temporary process-scoped `/usr/bin/caffeinate -dimsu`), exit `0`, 0 warning lines, log `/tmp/np-i81-cargo-threads1.log`.
+- **Environment / flake disclosure (why `ci-verify.sh` was run component-wise locally here)**: unmodified `./scripts/ci-verify.sh` (and default parallel `cargo test` / `nsh test` without `--test-threads=1`) repeatedly failed on **one** pre-existing, **`0`-diff** real-libmpv benchmark test `ext/player-core/tests/loop_seek_real.rs :: the_native_ab_loop_and_the_time_ahead_mark_loop_land_on_the_same_frame` (`time-ahead at 500 ms: only 5–9 of 10 wraps happened` within its 20 s window; `ext/**` has `0` diff vs `origin/main`). All 1,020 TS tests and all other Rust tests passed in those runs, and `--test-threads=1` (eliminating cross-test parallel libmpv benchmark contention on `ao=null` software timers) passed **all 1,856 tests with 0 failures and 0 ignored**. Canonical `libmpv_available` / `ffmpeg_available` guards mean GitHub `macos-15` `check` self-skips libmpv tests and runs the unmodified `ci-verify.sh` as the required merge gate.
+- Log freshness / mtime invariant: all non-`.md` files in the pure diff predate all four verification logs (`nsh-check`, `nsh-build`, `all-ts-tests`, `cargo-threads1`) by more than `1,000 s` (computed minimum margin recorded by orchestrator); only `.md` files were written afterwards. `DESIGN.md` remains append-only (`0` deletions vs `origin/main` and exact `origin/main` byte prefix).

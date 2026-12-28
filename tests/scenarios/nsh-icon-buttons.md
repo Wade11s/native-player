@@ -55,21 +55,18 @@ Capture command (orchestrator, §4 visual-acceptance carve-out):
 ```bash
 mkdir -p /tmp/np-i81-visual-evidence
 nsh test --target macos src/features/shell/IconButtonsVisual.native.test.tsx
-sips -Z 1200 /tmp/np-i81-visual-evidence/*.png --out /tmp/np-i81-visual-evidence/
 mkdir -p docs/screenshots/nsh-icon-buttons
-cp /tmp/np-i81-visual-evidence/icon-canvas-light.png \
-   /tmp/np-i81-visual-evidence/icon-paused-icons.png \
-   /tmp/np-i81-visual-evidence/icon-canvas-dark.png \
-   docs/screenshots/nsh-icon-buttons/
+for f in icon-canvas-light.png icon-paused-icons.png icon-canvas-dark.png; do
+  sips -Z 1200 "/tmp/np-i81-visual-evidence/$f" --out "docs/screenshots/nsh-icon-buttons/$f"
+done
 ```
 
 ## 5. Embedded verifier
 
 Every `path :: test-name` span above must exist (a `test("…")` in TS, `fn …()`
-in Rust), and, once the orchestrator committed them, the three curated PNGs must
-be real images at most 1200 px per side. Before the capture the PNG check
-reports `pngs pending capture` without failing, so this file is honest at every
-point of the issue.
+in Rust), and the three curated native PNGs committed by the orchestrator under
+`docs/screenshots/nsh-icon-buttons/` must be real images at most 1200 px per side
+(exactly 3 files, failing with non-zero exit otherwise).
 
 ```bash
 python3 - <<'PY'
@@ -112,12 +109,15 @@ for image in images:
     else:
         print(f"png: {image} {width}x{height} ok")
 if len(images) != 3:
-    print(f"pngs pending capture: found {len(images)} of 3 (orchestrator capture, never fabricated)")
+    problems.append(f"expected exactly 3 curated PNGs, found {len(images)}")
 print("problems:", problems or "none")
 raise SystemExit(1 if (missing or problems) else 0)
 PY
 ```
 
-Last verified locally: **`checked: 32 missing: none`**, **`problems: none`**,
-`pngs pending capture: found 0 of 3` (the native non-headless capture and its
-three committed PNGs are the orchestrator's step under the §4 carve-out).
+## 6. Recorded verification results
+
+- Non-headless native run (`/tmp/np-i81-native-visual-2.log`): `1 tests: 1 passed` (`1 test: 1 passed, 0 failed`), 0 warnings, 0 leftover processes/windows; all 3 PNGs committed under `docs/screenshots/nsh-icon-buttons/` (`1200×742` each).
+- Pure headless local suite: `nsh check` 0 warnings, `nsh build` 0 warnings, all 111 TS test files **`1020` tests passed / `0` failed / `0` warnings** (`/tmp/np-i81-all-ts-tests.log`), and full Cargo suite with `--test-threads=1` **`1856` tests passed / `0` failed / `0` ignored across `77` suites** (`/tmp/np-i81-cargo-threads1.log`) — together covering all `1020 + 1856 = 2876` tests with zero skips (`ext/**` 0 diff; see ADR `0031` §9 for why parallel default Cargo on this local libmpv Mac flaked on unchanged `loop_seek_real`).
+
+Last verified locally (after the 3 curated PNGs were committed): **`checked: 32 missing: none`**, **`problems: none`**, all 3 committed PNGs verified present at `1200×742` (≤1200 px per side).
