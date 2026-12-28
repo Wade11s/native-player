@@ -1,5 +1,5 @@
-import type { JSX } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+import { type JSX, Text } from "nsh";
+import { Button as BaseButton, Tooltip } from "nsh/base";
 import { motion } from "./motion";
 
 /** What a `Button` means, not how it looks. */
@@ -61,6 +61,9 @@ export type ButtonProps = {
   children?: JSX.Element;
   /** The button was pressed. */
   onPress?: () => void;
+  /** A hover hint for the desktop pointer, especially useful on an
+   * icon-only button whose glyph may need a word. */
+  tooltip?: string;
 } & (
   | {
       /** Its size (default `md`). */
@@ -76,6 +79,18 @@ export type ButtonProps = {
     }
 );
 
+/** The hint an element's `tooltip` shows: a `nsh/base` `Tooltip` element,
+ * because the host takes an element and never text (text would show nothing).
+ * Called inside the JSX expression so a bound `tooltip` updates it. */
+function tooltipElement(props: ButtonProps): JSX.Element | undefined {
+  if (props.tooltip === undefined) return undefined;
+  return (
+    <Tooltip class="rounded-(--radius) border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-lg">
+      <Text>{props.tooltip}</Text>
+    </Tooltip>
+  );
+}
+
 export function Button(props: ButtonProps) {
   return (
     <BaseButton
@@ -83,6 +98,7 @@ export function Button(props: ButtonProps) {
       accessibilityLabel={props.accessibilityLabel}
       testID={props.testID}
       onPress={props.onPress}
+      tooltip={tooltipElement(props)}
       class={buttonClass(props)}
     >
       {props.children}

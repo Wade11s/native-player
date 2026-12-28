@@ -18,7 +18,7 @@
 
 import { gpuView, Text, token, View } from "nsh";
 
-import { Button, Slider, type SliderValue } from "../../ui";
+import { Button, Icon, Slider, type SliderValue } from "../../ui";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
 import type { PlaybackController } from "./PlaybackController";
 
@@ -201,23 +201,25 @@ function CanvasCell(props: {
           <If when={(cellNow()?.listLength ?? 1) > 1}>
             <Button
               variant="secondary"
-              size="sm"
-              class="h-5 px-1.5"
+              size="icon"
+              class="size-6"
               accessibilityLabel="Previous file"
+              tooltip="Previous file"
               testID={`overlay-previous-${props.cellId}`}
               onPress={() => actions.onPrevious()}
             >
-              <Text>Prev</Text>
+              <Icon name="skip-back" size={14} testID={`icon-overlay-previous-${props.cellId}`} />
             </Button>
             <Button
               variant="secondary"
-              size="sm"
-              class="h-5 px-1.5"
+              size="icon"
+              class="size-6"
               accessibilityLabel="Next file"
+              tooltip="Next file"
               testID={`overlay-next-${props.cellId}`}
               onPress={() => actions.onNext()}
             >
-              <Text>Next</Text>
+              <Icon name="skip-forward" size={14} testID={`icon-overlay-next-${props.cellId}`} />
             </Button>
           </If>
         </View>
@@ -228,23 +230,29 @@ function CanvasCell(props: {
         >
           <Button
             variant="secondary"
-            size="sm"
-            class="h-5 px-1.5"
+            size="icon"
+            class="size-6"
             accessibilityLabel="Mute or unmute cell"
+            tooltip={cellNow()?.muted ? "Unmute" : "Mute"}
             testID={`overlay-mute-${props.cellId}`}
             onPress={() => actions.onMuteToggle()}
           >
-            <Text>{cellNow()?.muted ? "Unmute" : "Mute"}</Text>
+            <Icon
+              name={cellNow()?.muted ? "volume-x" : "volume-2"}
+              size={14}
+              testID={`icon-overlay-mute-${props.cellId}`}
+            />
           </Button>
           <Button
             variant="secondary"
-            size="sm"
-            class="h-5 px-1.5"
+            size="icon"
+            class="size-6"
             accessibilityLabel="Close cell"
+            tooltip="Close"
             testID={`overlay-close-${props.cellId}`}
             onPress={() => actions.onClose()}
           >
-            <Text>Close</Text>
+            <Icon name="close" size={14} testID={`icon-overlay-close-${props.cellId}`} />
           </Button>
         </View>
       </View>
@@ -256,13 +264,18 @@ function CanvasCell(props: {
       >
         <Button
           variant="secondary"
-          size="sm"
-          class="h-5 px-1.5"
+          size="icon"
+          class="size-6"
           accessibilityLabel={cellNow()?.paused ? "Play" : "Pause"}
+          tooltip={cellNow()?.paused ? "Play" : "Pause"}
           testID={`overlay-play-pause-${props.cellId}`}
           onPress={() => actions.onPlayPause()}
         >
-          <Text>{cellNow()?.paused ? "Play" : "Pause"}</Text>
+          <Icon
+            name={cellNow()?.paused ? "play" : "pause"}
+            size={14}
+            testID={`icon-overlay-play-pause-${props.cellId}`}
+          />
         </Button>
         <View class="min-w-24 flex-1">
           <Slider
@@ -281,13 +294,14 @@ function CanvasCell(props: {
         </Text>
         <Button
           variant="secondary"
-          size="sm"
-          class="h-5 px-1.5"
+          size="icon"
+          class="size-6"
           accessibilityLabel="Toggle single mode for cell"
+          tooltip="Single mode"
           testID={`overlay-single-${props.cellId}`}
           onPress={() => actions.onSingleMode()}
         >
-          <Text>Single</Text>
+          <Icon name="maximize" size={14} testID={`icon-overlay-single-${props.cellId}`} />
         </Button>
       </View>
     </View>
@@ -373,6 +387,7 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
             accessibilityLabel="Close All Videos"
             onPress={() => props.controller.closeAll()}
           >
+            <Icon name="circle-x" size={14} testID="icon-shell-close-all" />
             <Text>Close All</Text>
           </Button>
         </View>
