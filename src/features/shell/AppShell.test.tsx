@@ -542,3 +542,75 @@ test("closing the window with cells open leaves a fresh mount with an empty canv
     await closePreview(second);
   }
 });
+
+// -- icon-only controls (issue #81) ----------------------------------------
+//
+// The same controls as above, now drawn as `src/ui` `Icon` glyphs inside
+// icon-only buttons. Every row keeps its old `testID`, `accessibilityLabel`
+// and press handler, and this test presses them for real, so it proves the
+// glyph swap did not cost a control its semantics or its hit area.
+
+test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses", async () => {
+  const app = await openPreview();
+  try {
+    // The theme toggle is one icon-only button; its visible scheme label stays.
+    for (const id of [
+      "icon-theme-toggle",
+      "icon-shell-open-settings",
+      "icon-shell-open-checkup",
+      "icon-shell-add-bookmark",
+      "icon-shell-open-templates",
+      "icon-shell-open-shortcuts",
+      "icon-shell-add-files",
+      "icon-shell-add-folder",
+      "icon-shell-open-playlist",
+    ]) {
+      expect(app.shows(`id:${id}`)).toBe(true);
+    }
+    expect(app.enabled("id:shell-open-settings")).toBe(true);
+    expect(app.enabled("id:theme-toggle")).toBe(true);
+
+    const schemeNow = (): string => app.texts().find((text) => text.startsWith("Appearance: ")) ?? "";
+    const before = schemeNow();
+    expect(["Appearance: Light", "Appearance: Dark"]).toContain(before);
+    const flipped = before === "Appearance: Light" ? "Appearance: Dark" : "Appearance: Light";
+    await app.press("id:theme-toggle");
+    await untilLocal(app, () => schemeNow() === flipped, 15_000, `the scheme label flipped to ${flipped}`);
+    await app.press("id:theme-toggle");
+    await untilLocal(app, () => schemeNow() === before, 15_000, `the scheme label flipped back to ${before}`);
+
+    // A cell's bars are icon-only too, and their presses still reach the engine.
+    await app.press("id:shell-add-files");
+    await untilLocal(
+      app,
+      () => activeCellLine(app).includes("cells=1"),
+      15_000,
+      `one canvas cell (active=${activeCellLine(app)})`,
+    );
+    for (const id of [
+      "icon-overlay-play-pause-c1",
+      "icon-overlay-mute-c1",
+      "icon-overlay-close-c1",
+      "icon-overlay-single-c1",
+    ]) {
+      expect(app.shows(`id:${id}`)).toBe(true);
+    }
+    await app.press("id:overlay-play-pause-c1");
+    await untilLocal(
+      app,
+      () => playbackEngineLine(app).includes("playing=0"),
+      15_000,
+      `the cell paused from its Play icon (status=${playbackEngineLine(app)})`,
+    );
+    await app.press("id:overlay-close-c1");
+    await untilLocal(
+      app,
+      () => activeCellLine(app).includes("cells=0"),
+      15_000,
+      `the cell closed from its Close icon (active=${activeCellLine(app)})`,
+    );
+    expect(app.shows("id:canvas-open-files")).toBe(true);
+  } finally {
+    await closePreview(app);
+  }
+});

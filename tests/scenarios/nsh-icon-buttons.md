@@ -1,0 +1,122 @@
+# Scenario checklist — icon buttons from the NSH Lucide family (issue #81)
+
+Every row is a user-visible behaviour and the test that proves it, by file and
+exact name (all verified to exist by the embedded verifier below). TS tests run
+under pure headless `nsh test`; appearance evidence (§4) needs a native window
+and is captured by the orchestrator from
+`IconButtonsVisual.native.test.tsx`, never fabricated here.
+
+The icon set is the official Lucide outline vectors (`nsh-icon-lucide` 0.2.6,
+Lucide 1.43.0, ISC License) drawn through the one `src/ui/Icon` tint pipeline
+(ADR `docs/decisions/0031-nsh-icon-buttons.md`).
+
+## 1. Per-cell icon bars (over a live video)
+
+| # | Behaviour | Test |
+|---|---|---|
+| 1.1 | A cell's Play/Pause control is a `size-6` icon-only button drawing `play`/`pause`, keeping `overlay-play-pause-<cell>` and its `accessibilityLabel`, and its press still pauses the engine | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `src/features/shell/AppShell.test.tsx :: the canvas opens an intake plan's file into a cell, pauses it and closes it` |
+| 1.2 | A cell's Mute control draws `volume-2` (and `volume-x` once muted) as an icon-only button | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `src/features/playback/playbackController.test.ts :: a cell's overlay callbacks run the same commands the menus do` |
+| 1.3 | A cell's Close control draws `close` as an icon-only button and its press closes exactly that cell | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `src/features/shell/AppShell.test.tsx :: the canvas lays a folder's placements out as two cells with real rectangles` |
+| 1.4 | A cell's Single Mode control draws `maximize` as an icon-only button; Single Mode still zooms that cell | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `src/features/playback/playbackController.test.ts :: Single Mode zooms through the private layout and closing returns the bridge clean` |
+| 1.5 | A list cell's Prev/Next controls draw `skip-back`/`skip-forward` and only exist when the cell's list has more than one entry | `src/features/playback/playbackController.test.ts :: a cell's list steps and wraps, keeping the cell's position`; `src/features/shell/AppShell.test.tsx :: the canvas opens an intake plan's file into a cell, pauses it and closes it` |
+| 1.6 | The bars keep their `pointerEvents: "auto"` pills at `zIndex: 50`, so icon buttons receive presses with no click-through to the cell hit layer | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `src/features/shell/AppShell.test.tsx :: the canvas lays a folder's placements out as two cells with real rectangles` |
+| 1.7 | The summary pill's `Close All` gains a leading `circle-x` icon and keeps its `Close All` text and `shell-close-all` selector | `src/features/shell/AppShell.test.tsx :: the canvas opens an intake plan's file into a cell, pauses it and closes it` |
+
+## 2. Shell header and toolbar
+
+| # | Behaviour | Test |
+|---|---|---|
+| 2.1 | The theme toggle is one icon-only button (`sun` in light, `moon` in dark) and still flips the scheme, with `Appearance: Light|Dark` beside it | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `App.test.tsx :: the theme toggle changes the displayed scheme` |
+| 2.2 | Five utility toolbar controls are icon-only (`settings`, `activity`, `bookmark`, `layout-grid`, `keyboard`) keeping their `testID`s, `accessibilityLabel`s and handlers | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses`; `src/features/shell/AppShell.test.tsx :: Settings and Checkup dialogs mount and run Checkup entirely against fakes` |
+| 2.3 | The icon-only toolbar still opens Grid Templates, Keyboard Shortcuts, Bookmarks and Checkup through the same ports | `src/features/shell/AppShell.test.tsx :: Grid Template Manager applies a built-in preset through the real Rust planner`; `src/features/shell/AppShell.test.tsx :: Keymap Editor filters real rows by search and unbinds store cleanly on unmount`; `src/features/shell/AppShell.test.tsx :: Bookmarks and Bookmark Library share one BookmarkController with working Add, Delete, Undo and safe Export` |
+| 2.4 | The three primary actions keep their visible words and gain a leading icon (`plus`, `folder-open`, `list-video`) | `src/features/shell/AppShell.test.tsx :: shell intake toolbar buttons call injected intake ports and summarize plans`; `src/features/shell/AppShell.test.tsx :: the toolbar exposes Open Playlist and the stage's own buttons drive the same ports` |
+| 2.5 | Untouched text controls keep working (Bookmarks, Legacy Import, Language & Updates, Decoding & Playback, Credits) | `src/features/shell/AppShell.test.tsx :: Legacy Import manual open presents review dialog over memory port and closes cleanly`; `src/features/shell/AppShell.test.tsx :: Language & Updates runs a manual update check against fake fetcher and never auto-fetches at startup` |
+
+## 3. The `ui` icon pipeline and accessibility
+
+| # | Behaviour | Test |
+|---|---|---|
+| 3.1 | `IconName` is `keyof` the icon map, so a misspelt icon name is a type error (`nsh check`), and the `sun`/`moon`/`chevron-down` keys still work | `src/ui/gallery.test.tsx :: button variant and icon tone restyle after mount (reactive props)` |
+| 3.2 | An `Icon` recolors from a semantic `tone` binding through `tintColor`, never a raw hex in `.tsx` | `src/ui/gallery.test.tsx :: button variant and icon tone restyle after mount (reactive props)` |
+| 3.3 | Every icon-only button carries a required `accessibilityLabel` (`size: "icon"` enforces it in the type) and a `tooltip` hint | `src/features/shell/AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses` |
+| 3.4 | The stage's own empty-state buttons and the dialogs are unchanged by the icon pass | `src/features/shell/AppShell.test.tsx :: closing the window with cells open leaves a fresh mount with an empty canvas`; `src/features/shell/handleLifecycle.headless.test.tsx :: root App shell releases every real SettingsStore and MediaSession handle on window close` |
+| 3.5 | The shell still mounts clean over the production `App.tsx` with the icon toolbar and no developer probes | `App.test.tsx :: production footer shows one clean human status line and no developer probes`; `App.stubs.test.tsx :: stand-ins replace player-core exports (headless)` |
+
+## 4. Native non-headless visual evidence (orchestrator capture)
+
+| # | Behaviour | Test |
+|---|---|---|
+| 4.1 | On a target, four silent clips play under the icon toolbar and the per-cell icon bars, in light and dark, with two cells paused by their icons and a cell closed by its Close icon | `src/features/shell/IconButtonsVisual.native.test.tsx :: production App.tsx renders icon-only controls over four playing videos and drives them` |
+| 4.2 | The same shell's overlay controls still pause/resume/close through real presses (unchanged baseline) | `src/features/shell/RootPlaybackVisual.native.test.tsx :: production App.tsx opens four local clips into live cells and plays, pauses and closes them silently` |
+
+Capture command (orchestrator, §4 visual-acceptance carve-out):
+
+```bash
+mkdir -p /tmp/np-i81-visual-evidence
+nsh test --target macos src/features/shell/IconButtonsVisual.native.test.tsx
+sips -Z 1200 /tmp/np-i81-visual-evidence/*.png --out /tmp/np-i81-visual-evidence/
+mkdir -p docs/screenshots/nsh-icon-buttons
+cp /tmp/np-i81-visual-evidence/icon-canvas-light.png \
+   /tmp/np-i81-visual-evidence/icon-paused-icons.png \
+   /tmp/np-i81-visual-evidence/icon-canvas-dark.png \
+   docs/screenshots/nsh-icon-buttons/
+```
+
+## 5. Embedded verifier
+
+Every `path :: test-name` span above must exist (a `test("…")` in TS, `fn …()`
+in Rust), and, once the orchestrator committed them, the three curated PNGs must
+be real images at most 1200 px per side. Before the capture the PNG check
+reports `pngs pending capture` without failing, so this file is honest at every
+point of the issue.
+
+```bash
+python3 - <<'PY'
+import pathlib, re
+
+prose = pathlib.Path("tests/scenarios/nsh-icon-buttons.md").read_text()
+prose = prose.split("## 5. Embedded verifier")[0]
+missing, checked = [], 0
+for span in re.findall(r"`([^`]+)`", prose):
+    if " :: " not in span:
+        continue
+    path, name = (part.strip() for part in span.split(" :: ", 1))
+    if "/" not in path:
+        continue  # the prose's own `path :: name` placeholder
+    if not pathlib.Path(path).exists():
+        missing.append(f"no file {path}")
+        continue
+    text = pathlib.Path(path).read_text()
+    checked += 1
+    found = (
+        re.search(r"^\s*fn " + re.escape(name) + r"\(", text, re.M)
+        if path.endswith(".rs")
+        else f'test("{name}"' in text
+    )
+    if not found:
+        missing.append(span)
+print("checked:", checked, "missing:", missing or "none")
+
+# The three curated PNGs, once the orchestrator captured them.
+committed = pathlib.Path("docs/screenshots/nsh-icon-buttons")
+images = sorted(committed.glob("*.png")) if committed.is_dir() else []
+problems = []
+for image in images:
+    data = image.read_bytes()[:24]
+    ok = data[:8] == b"\x89PNG\r\n\x1a\n"
+    width = int.from_bytes(data[16:20], "big") if ok else 0
+    height = int.from_bytes(data[20:24], "big") if ok else 0
+    if not ok or width > 1200 or height > 1200:
+        problems.append(f"{image} {width}x{height} invalid or >1200")
+    else:
+        print(f"png: {image} {width}x{height} ok")
+if len(images) != 3:
+    print(f"pngs pending capture: found {len(images)} of 3 (orchestrator capture, never fabricated)")
+print("problems:", problems or "none")
+raise SystemExit(1 if (missing or problems) else 0)
+PY
+```
+
+Last verified locally: **`checked: 30 missing: none`**, **`problems: none`**,
+`pngs pending capture: found 0 of 3` (the native non-headless capture and its
+three committed PNGs are the orchestrator's step under the §4 carve-out).

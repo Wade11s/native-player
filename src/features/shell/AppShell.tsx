@@ -554,48 +554,38 @@ export function AppShell(props: AppShellProps) {
             </Text>
             <Button
               variant="outline"
-              size="sm"
+              size="icon"
               accessibilityLabel="Toggle color scheme"
+              tooltip="Toggle color scheme"
               testID="theme-toggle"
               onPress={() => setSchemeDirect(dark() ? "light" : "dark")}
             >
-              <View class="relative size-4">
-                <View
-                  class={`absolute inset-0 items-center justify-center transition-opacity duration-[240ms] ease-in-out motion-reduce:transition-none`}
-                  style={{ opacity: dark() ? 0 : 1 }}
-                >
-                  <Icon name="sun" size={14} />
-                </View>
-                <View
-                  class={`absolute inset-0 items-center justify-center transition-opacity duration-[240ms] ease-in-out motion-reduce:transition-none`}
-                  style={{ opacity: dark() ? 1 : 0 }}
-                >
-                  <Icon name="moon" size={14} />
-                </View>
-              </View>
-              <Text>{dark() ? "Light" : "Dark"}</Text>
+              <Icon name={dark() ? "moon" : "sun"} size={16} testID="icon-theme-toggle" />
             </Button>
           </View>
         </View>
 
         <View class="flex-row flex-wrap gap-2">
           <Button size="sm" variant="primary" testID="shell-add-files" accessibilityLabel="Add Files…" onPress={() => void openFiles()}>
+            <Icon name="plus" size={14} testID="icon-shell-add-files" />
             <Text>Add Files…</Text>
           </Button>
           <Button size="sm" variant="outline" testID="shell-add-folder" accessibilityLabel="Add Folder…" onPress={() => void openFolder()}>
+            <Icon name="folder-open" size={14} testID="icon-shell-add-folder" />
             <Text>Add Folder…</Text>
           </Button>
           <Button size="sm" variant="outline" testID="shell-open-playlist" accessibilityLabel="Open Playlist" onPress={() => { lastIntent.set("toolbar:openPlaylist"); void playlistSession.open(); }}>
+            <Icon name="list-video" size={14} testID="icon-shell-open-playlist" />
             <Text>Open Playlist…</Text>
           </Button>
-          <Button size="sm" variant="outline" testID="shell-open-settings" accessibilityLabel="Open Settings" onPress={() => { lastIntent.set("toolbar:settings"); settingsOpen.set(true); }}>
-            <Text>Settings…</Text>
+          <Button size="icon" variant="outline" testID="shell-open-settings" accessibilityLabel="Open Settings" tooltip="Settings…" onPress={() => { lastIntent.set("toolbar:settings"); settingsOpen.set(true); }}>
+            <Icon name="settings" size={16} testID="icon-shell-open-settings" />
           </Button>
-          <Button size="sm" variant="outline" testID="shell-open-checkup" accessibilityLabel="Open Checkup" onPress={() => { lastIntent.set("toolbar:checkup"); checkupOpen.set(true); }}>
-            <Text>Checkup…</Text>
+          <Button size="icon" variant="outline" testID="shell-open-checkup" accessibilityLabel="Open Checkup" tooltip="Checkup…" onPress={() => { lastIntent.set("toolbar:checkup"); checkupOpen.set(true); }}>
+            <Icon name="activity" size={16} testID="icon-shell-open-checkup" />
           </Button>
-          <Button size="sm" variant="outline" testID="shell-add-bookmark" accessibilityLabel="Add Bookmark" onPress={() => { lastIntent.set("toolbar:addBookmark"); bookmarks.addBookmark(); }}>
-            <Text>Add Bookmark</Text>
+          <Button size="icon" variant="outline" testID="shell-add-bookmark" accessibilityLabel="Add Bookmark" tooltip="Add Bookmark" onPress={() => { lastIntent.set("toolbar:addBookmark"); bookmarks.addBookmark(); }}>
+            <Icon name="bookmark" size={16} testID="icon-shell-add-bookmark" />
           </Button>
           <Button size="sm" variant="outline" testID="shell-open-bookmarks" accessibilityLabel="Open Bookmarks" onPress={openBookmarks}>
             <Text>Bookmarks…</Text>
@@ -603,11 +593,11 @@ export function AppShell(props: AppShellProps) {
           <Button size="sm" variant="outline" testID="shell-open-bookmark-library" accessibilityLabel="Open Bookmark Library" onPress={() => { lastIntent.set("toolbar:library"); libraryOpen.set(true); }}>
             <Text>Bookmark Library…</Text>
           </Button>
-          <Button size="sm" variant="outline" testID="shell-open-templates" accessibilityLabel="Open Grid Templates" onPress={() => { lastIntent.set("toolbar:templates"); syncTemplates(); templatesOpen.set(true); }}>
-            <Text>Grid Templates…</Text>
+          <Button size="icon" variant="outline" testID="shell-open-templates" accessibilityLabel="Open Grid Templates" tooltip="Grid Templates…" onPress={() => { lastIntent.set("toolbar:templates"); syncTemplates(); templatesOpen.set(true); }}>
+            <Icon name="layout-grid" size={16} testID="icon-shell-open-templates" />
           </Button>
-          <Button size="sm" variant="outline" testID="shell-open-shortcuts" accessibilityLabel="Open Keyboard Shortcuts" onPress={() => { lastIntent.set("toolbar:shortcuts"); shortcutsOpen.set(true); }}>
-            <Text>Keyboard Shortcuts…</Text>
+          <Button size="icon" variant="outline" testID="shell-open-shortcuts" accessibilityLabel="Open Keyboard Shortcuts" tooltip="Keyboard Shortcuts…" onPress={() => { lastIntent.set("toolbar:shortcuts"); shortcutsOpen.set(true); }}>
+            <Icon name="keyboard" size={16} testID="icon-shell-open-shortcuts" />
           </Button>
           <Button size="sm" variant="outline" testID="shell-open-legacy-import" accessibilityLabel="Import Legacy Settings" onPress={() => { lastIntent.set("toolbar:legacy"); legacyImport.openManual(); }}>
             <Text>Import from GridPlayer…</Text>

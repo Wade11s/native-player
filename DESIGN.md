@@ -1138,3 +1138,67 @@ fall-through measurement that motivated it). The final rows for this screen:
 | A cell's top and bottom control bars (title, Prev/Next, Mute, Close, Play/Pause, seek slider, time, Single Mode) | **No show/hide fade or timer** — bars stay mounted while the cell exists, inside `pointerEvents: "auto"` `bg-overlay-surface` pills above the picture; button press/hover and slider states come from `src/ui/Button` and `src/ui/Slider` | `src/ui` controls disable their own transitions under `motion-reduce`; bars never animate opacity | `AppShell.test.tsx` (`overlay-play-pause-c1`, `overlay-close-c1` presses); `RootPlaybackVisual.native.test.tsx` (non-headless capture and overlay presses) |
 | Seek slider thumb and `m:ss` time readout on a cell | Direct signal bindings updated from the 500 ms status poll (no animation on numeric readouts); dragging emits an exact seek through `actions.onSeek` | Instant (no motion on numbers) | `RootPlaybackVisual.native.test.tsx` (times advance across frames) |
 | Loading / error note on a cell before frames or on failure | Plain `text-overlay-text` line on the non-video surface (`Surface` component), no spinner animation | Instant (no motion) | `playbackController.test.ts` (cell states) |
+
+## Icon buttons and nsh-icon Lucide family (issue #81, ADR 0031)
+
+The shell's transport and utility controls are icon buttons over the official
+Lucide outline vectors (extracted verbatim from `nsh-icon-lucide` 0.2.6, Lucide
+1.43.0, ISC License — `src/assets/icons/LICENSE-lucide.txt`), drawn through the
+one `src/ui/Icon` tint pipeline. `src/ui/Icon` is unchanged in behaviour: an
+`<Image>` whose `tintColor` is `token(tone)` (default `foreground`). The SVG
+sources are monochrome tint masks (`stroke="#000"`), never presentation colors;
+rendered color is always the semantic token.
+
+| State change | Tool and tokens (final implementation) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| The theme toggle's glyph swaps between `sun` and `moon` | **No cross-fade wrapper.** One icon-only `Button` (`variant="outline"`, `size="icon"`) whose `Icon`'s `name` is the reactive binding `dark() ? "moon" : "sun"`; the glyph swaps in one frame, and the `Appearance: Light|Dark` label beside it is a direct text binding (this supersedes the earlier sun/moon 240 ms cross-fade row for the toolbar theme control) | Instant (no motion by design) | `AppShell.test.tsx :: the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses` (label flips both ways); `AppShellVisual.native.test.tsx`, `RootPlaybackVisual.native.test.tsx` (light/dark captures) |
+| Pressing a Play/Pause icon on a cell | `src/ui/Button` press feedback: scale to `pressScaleIcon` (`0.95`) inside `size="icon"`, over `motion.fast` (`180 ms`) with the app's settle curve; the glyph swaps `pause` ↔ `play` in one frame from `cellNow()?.paused` | `src/ui/Button` carries `motion-reduce:transition-none` | `AppShell.test.tsx` (press ⇒ `playing=0`); `IconButtonsVisual.native.test.tsx` (`icon-paused-icons.png`: play triangles on two cells, pause bars on two) |
+| Hovering an icon-only button with the pointer | The variant's hover wash (`hover:bg-secondary/80`, `hover:bg-accent`) over the same `180 ms` transition; no size or position change, so an icon never shifts under the pointer | `motion-reduce:transition-none` disables the wash transition | `src/ui/gallery.test.tsx` (button states); native capture on hover |
+| A tooltip appears over an icon-only control | `src/ui/Button`'s `tooltip` wraps the word in a `nsh/base` `Tooltip` styled with `bg-popover` / `text-popover-foreground` / `border-border` / `rounded-(--radius)` / `text-xs` / `shadow-lg`; the host shows it after its own 500 ms pointer delay and at once when the keyboard moves focus there | The tooltip is a hint, not a motion the app runs; no app transition to reduce | `IconButtonsVisual.native.test.tsx` (icon buttons carry `tooltip`); `src/ui` `Button` type |
+
+Kinds with **no** motion, stated explicitly:
+
+- **Icon glyph swaps** (play/pause, mute/unmute, sun/moon): instant, because the
+  glyph is the control's state, read from the same snapshot as its
+  `accessibilityLabel` and `tooltip`; a fade would show a state the engine is
+  not in.
+- **Toolbar re-layout** when the icon-only buttons replace long labels: instant,
+  with no layout tween — the toolbar is a wrap row and the icons simply occupy
+  less of it.
+
+### Finishing checklist (icon buttons)
+
+- **Radius**: icon buttons use the shared `rounded-(--radius)`; the tooltip
+  bubble uses the same token. No one-off radii.
+- **Typography**: only the tooltip and the retained visible labels carry text
+  (`text-xs` in the tooltip, the existing `text-sm`/`text-xs` labels in the
+  toolbar, the unchanged `Appearance: Light|Dark` at `text-sm`).
+- **Spacing**: `size-6` (24 pt) bars on cells and the default `size-8` (32 pt)
+  toolbar buttons keep the 8-pt scale; the toolbar's `gap-2`, the cell pills'
+  `gap-1.5` and the bottom bar's `gap-2 px-2 py-1` are unchanged, so the seek
+  bar keeps its width.
+- **Alignment**: every glyph is centred by `src/ui/Button`'s
+  `items-center justify-center`; the leading icons on `Add Files…`, `Add
+  Folder…` and `Open Playlist…` sit on the label's baseline row with the shared
+  `gap-2`/`gap-1.5`.
+- **Colour & contrast**: an `Icon` draws in `token("foreground")` by default;
+  on `secondary`/`outline` buttons that is the button's own text color, so the
+  glyph keeps the button's contrast in both appearances. No hex in `.tsx`;
+  `#000` lives only inside the SVG tint masks (AGENTS.md §5), and `tintColor`
+  supplies the rendered color.
+- **Hover, pressed, focus and disabled states**: all inherited from `src/ui`
+  `Button` (`hover:` wash, `active:scale-[0.95]`, `focus-visible:outline-2
+  outline-ring`, `disabled:opacity-50`) — an icon button is a `Button`, so it
+  gets the same states as a text one.
+- **Accessibility**: every icon-only button keeps a visible `accessibilityLabel`
+  (`Play`/`Pause`, `Mute or unmute cell`, `Close cell`, `Previous file`, `Next
+  file`, `Toggle single mode for cell`, `Toggle color scheme`, `Open Settings`,
+  `Open Checkup`, `Add Bookmark`, `Open Grid Templates`, `Open Keyboard
+  Shortcuts`) and adds a matching `tooltip`; `size: "icon"` makes the label
+  required **by the type**. The icon-only controls keep their old `testID`s, so
+  the shell's existing selector contracts are unchanged.
+- **Native visual verification**: `IconButtonsVisual.native.test.tsx` captures
+  `/tmp/np-i81-visual-evidence/{icon-canvas-light,icon-paused-icons,icon-canvas-dark}.png`
+  on a target (four silent clips); the orchestrator reviews, optimises and
+  commits curated copies under `docs/screenshots/nsh-icon-buttons/`. Pure
+  headless runs never open the app in that file.
