@@ -56,6 +56,10 @@ import { rustPlaylistPort, rustSettingsPort } from "../settings/settingsBridge";
 import { createNativeUnsavedPrompt } from "../settings/unsavedPrompt";
 import type { PlaylistPanelPort, UnsavedPrompt } from "../settings/types";
 
+import { InMemoryPlaybackBridge } from "../playback/InMemoryPlaybackBridge";
+import type { PlaybackBridge } from "../playback/PlaybackBridge";
+import { RustPlaybackBridge } from "../playback/RustPlaybackBridge";
+
 import type { ShellLaunchOverrides } from "./shellLaunch";
 import { readShellLaunchConfig, type ResolvedShellLaunchConfig } from "./shellLaunch";
 import {
@@ -72,6 +76,21 @@ export type AudioActionsPort = {
   setMuted: (muted: boolean) => void;
   setVolumePercent: (percent: number) => void;
 };
+
+/**
+ * The playback canvas's mount-fixed configuration.
+ *
+ * `silent` is what every automated run passes: `ao=null` + `mute=yes`. A
+ * production launch leaves it `false`, so the user hears real audio.
+ */
+export interface PlaybackConfig {
+  /** Open every source inaudibly (`ao=null`, `mute=yes`). */
+  silent: boolean;
+  /** Open this many generated test clips on launch (`0`: none, no libmpv). */
+  autoOpenTestClips: number;
+  /** Open this `.gpls` on launch (`null`: none). */
+  autoOpenPlaylistPath: string | null;
+}
 
 export interface ShellDeps {
   dataDir: string;
@@ -116,6 +135,14 @@ export interface ShellDeps {
   installLogging: (dataDir: string) => void;
   logStartup: (dataDir: string, decodeMode: string) => void;
   intake: IntakeActionsPort;
+  /**
+   * The playback canvas's bridge. Optional so an external `ShellDeps` literal
+   * keeps compiling; a missing one falls back to the in-memory simulation,
+   * never to the real bridge (a test must never spawn an mpv core by accident).
+   */
+  playback?: PlaybackBridge;
+  /** The canvas's mount-fixed configuration. */
+  playbackConfig?: PlaybackConfig;
   seekAbsolute: (cellId: string, positionMs: number, exact: boolean) => void;
   audio: AudioActionsPort;
   engine: Partial<ActionEngine>;
@@ -290,6 +317,14 @@ export function createProductionShellDeps(
       : () => {},
 
     intake,
+    // The real bridge is chosen by the launch flag only: constructing it loads
+    // no libmpv, and an idle shell (zero cells) never opens a source.
+    playback: launch.nativePlayback ? new RustPlaybackBridge() : new InMemoryPlaybackBridge(),
+    playbackConfig: {
+      silent: launch.playbackSilent,
+      autoOpenTestClips: launch.autoOpenTestClips,
+      autoOpenPlaylistPath: launch.autoOpenPlaylistPath,
+    },
     seekAbsolute: (cellId, positionMs, exact) => engineCommands.seekAbsolute(cellId, positionMs, exact),
     audio: {
       setMuted: (muted: boolean) => {

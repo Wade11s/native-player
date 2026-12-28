@@ -1,0 +1,272 @@
+# ADR 0030: The root playback canvas — real multi-video cells on `VideoGrid`
+
+Status: accepted (issue #79, on the shell of ADR 0028/0029 and the loop rule of
+ADR 0002).
+
+## 1. Context
+
+Up to PR #78 the integrated root shell (`src/features/shell/AppShell.tsx`)
+rendered toolbar, intake, audio/session and dialogs, but the window had **no
+video**: `App.tsx` opened no player, the `gpuView("nativeplayer/video")` renderer
+was only driven by the P1.4 spike hosts (`GridGpuViewApp.tsx`,
+`WindowPreview.tsx`), and the action registry's engine adapter still resolved
+`cell-…` ids against `PlayerEngine` sessions nothing created. Issue #79 asks for
+the user-visible outcome: local files, folders and `.gpls` playlists open into a
+real multi-video grid inside the root window, with transport, layout and the
+already shipped per-cell overlay.
+
+The two candidate foundations were not equivalent:
+
+| | `PlayerEngine` (`engine/bridge.rs`) | `VideoGrid` (`render/mod.rs`) |
+|---|---|---|
+| Frame path | none — sessions have no render context | `VideoGpuRenderer` draws `SourceRegistry` sources |
+| `gpuView` binding | no | yes (`sourceId`, `cells`, `visible`) |
+| Threads | own `mpv_wait_event` loop per session | own event thread **and** render worker per source |
+| Options | `pre_init_options` + session options | `playback_options` + pre-init options |
+
+Attaching a `VideoSource` event thread to a `PlayerEngine` handle would put two
+event threads on one mpv core, which SPEC §7.3.3 forbids, and a
+`PlayerEngine` session could still not draw. A second unrendered engine pool next
+to the drawn one would also mean two owners for one cell.
+
+## 2. Decision: the canvas is `VideoGrid`, extended in place
+
+`VideoGrid` / `SourceRegistry` / `VideoSource` gain the control plane a shell
+needs, with **every existing method, signature and default kept byte-compatible**
+(`GridGpuView.test.tsx`, `SpikeScreen.tsx`, `bench/` and `videoSession.ts` call
+them):
+
+- `open_source(path, silent)` — unchanged; it now delegates to the same
+  options-aware constructor with `PlaybackOpenOptions { silent }`, and
+  `render::source_control::default_options_keep_the_exact_legacy_option_set`
+  proves the produced option vector is identical to the old `playback_options`.
+- `open_source_with_options(path, options_json)` — new. The JSON is
+  `PlaybackOpenOptions` (`silent`, `hwdec`, `hwdecExtraFrames`, `loopFile`,
+  `volumePercent`, `muted`, `volumeMaxPercent`), validated before any handle is
+  created (unknown `hwdec`, non-numeric or out-of-range `hwdec-extra-frames`, an
+  unsupported `loop-file`, a non-finite volume → `Err`). The shell's canvas fills
+  `volume-max=200` when it names none.
+- `statuses()` — new, `Vec<SourceStatus>` read from cached atomics only.
+- Transport: `play`, `pause`, `toggle_pause`, `stop_source`, `seek_absolute`,
+  `seek_relative`, `set_volume_percent`, `set_muted`, `toggle_mute`, `set_rate`,
+  `select_track`, `set_loop_range`, `clear_loop`, `set_source_property`,
+  `run_source_command`.
+
+`SourceStatus` is a **separate** `JsObject` from `SourceMetrics`: external
+`SourceMetrics { … }` struct literals exist, so adding fields to it would break
+them. `.nsh/types` exposes `SourceStatus` exactly as `{ id, path, sourceWidth,
+sourceHeight, timePosMs, durationMs, paused, muted, volumePercent, rate, loaded,
+eof, framesRendered, error }` (JS object fields are camelCased by the bridge),
+which is what `SourceStatusWire` and `RustPlaybackBridge` use verbatim.
+
+### 2.1 The JS thread never blocks on mpv
+
+Every control method follows the one non-blocking path `engine/real.rs` proved:
+
+```rust
+if self.shared.closing.load(SeqCst) { return false; }      // inside the lock order
+let Some(handle) = self.handle() else { return false };     // Mutex clone
+handle.command_async(0, &["set", "pause", "yes"])           // and ["seek", secs, flags]
+```
+
+- `seek` uses `"absolute"`, `"absolute+exact"`, `"relative"` or `"relative+exact"`
+  with `format!("{:.3}", ms as f64 / 1000.0)`.
+- Property writes are `["set", name, value]` (one uniform async route).
+- Nothing is called from the render worker or from a callback; `statuses()`
+  reads atomics, so a 2 Hz poll per cell is free.
+
+`set_source_property` and `run_source_command` are **allowlisted** — a named
+picture property (`video-aspect-override`, `panscan`, `video-pan-x`/`y`,
+`video-zoom`, `video-rotate`, `brightness`, `contrast`) or the one command
+`["sub-add", path]`. The shell never forwards an arbitrary string to libmpv.
+
+### 2.2 Optimistic, then observed
+
+`play`/`pause`/`toggle_pause`/`set_muted`/`toggle_mute`/`set_volume_percent`/
+`set_rate` store the new value in the cached atomics **before** the command is
+queued, and `toggle_*` flips with `fetch_xor`. The `pause`/`mute`/`volume`/
+`speed` observers confirm within one event tick, so a poll that runs in between
+sees the value the user just chose rather than the previous one (which would
+flip a toggle back on screen). The TS controller mirrors the same rule with a
+1.2 s `optimisticUntil` window.
+
+### 2.3 New observations always take the next id
+
+`event_worker` keeps `time-pos` 1, `pause` 2, `width` 3, `height` 4 and adds
+`duration` 5, `mute` 6, `volume` 7, `speed` 8. Renumbering 1–4 would make a
+hot-reloaded shell read a duration as a position.
+
+## 3. A-B looping: never `ab-loop-*`, never a JS timer (ADR 0002)
+
+`src/looping/mod.rs` and ADR 0002 forbid libmpv's native `ab-loop-a`/`ab-loop-b`
+and any `setTimeout` loop. The canvas obeys both:
+
+- `set_loop_range`/`clear_loop` only store bounds on a per-source `LoopShared`
+  (`enabled`, `start_ms`, `end_ms`, `next_allowed_jump_ms`) and wake a worker.
+- The worker (`loop_worker`, spawned lazily on the first range and joined in
+  `shutdown`) sleeps on a `Condvar` with a bounded timeout, reads the cached
+  `time_pos_ms` atomic (never a blocking `mpv_get_property`) and asks the pure
+  `source_control::decide_loop` whether to `Wait { timeout_ms }` or
+  `Jump { target_ms }`.
+- A jump is exactly one **non-blocking** `command_async(["seek", secs,
+  "absolute+exact"])` to the range's start, then a 250 ms cooldown
+  (`LOOP_JUMP_COOLDOWN_MS`): one end position can never fire a burst of seeks.
+- `decide_loop` is deterministic and unit-tested (`source_control.rs`): jump
+  within 40 ms of the end, jump forward when the position is more than 500 ms
+  before the range, otherwise sleep at most 100 ms.
+- `ext/player-core/tests/render_transport.rs ::
+  the_a_b_loop_wraps_by_seeking_and_never_touches_ab_loop` proves the wrap on a
+  real 30 fps clip (`ao=null`), and `grep -rn "ab-loop" ext/player-core/src`
+  finds no setter anywhere.
+
+## 4. The TypeScript seam: one port, two bridges
+
+`src/features/playback/`:
+
+| File | Role |
+|---|---|
+| `PlaybackBridge.ts` | The port: `nativeViews`, `testMedia`, open/close/status, the transport set, the loop set, `setProperty`/`command`; plus `isLocalPlaybackPath`/`toLocalPath`. |
+| `RustPlaybackBridge.ts` | `player-core`'s `VideoGrid`; maps `SourceStatus` → `SourceStatusWire`; converts `file://` to a path and refuses any other scheme. |
+| `InMemoryPlaybackBridge.ts` | A pure TS simulation (no `player-core`, no file, no mpv) that records every call in `log` and keeps a complete simulated status, so overlay/transport behaviour is genuinely testable. |
+| `PlaybackController.ts` | The one owner of the cells, the private layout, the polls and the active-cell store. |
+| `PlaybackCanvas.tsx` | The stage: `gpuView` cells (real bridge only), hit layers, `CellOverlay`s, the empty state and the summary pill. |
+
+`InMemoryPlaybackBridge` is a **second implementation of the port**, not a
+`memoryPorts`/`fakes` test double: `createProductionShellDeps` instantiates it for
+`nativePlayback: false` (an embedding host that owns the video), and
+`createMemoryShellDeps` gives the preview host the same class. ADR 0028 §2's rule
+(production modules never import `memoryPorts`/`fakes`) is therefore intact.
+
+## 5. The controller's contracts
+
+- **A private layout handle.** `createPlaybackController` takes a `GridLayoutPort`
+  (default: the real `GridEngine` with `gridStore.ts`'s settings defaults) and
+  creates **its own** handle. `src/features/grid/gridStore.ts`'s module handle is
+  never touched, so the canvas and the P1.4 spike host can coexist. The handle is
+  created on the **first cell** — an idle mount calls no `GridEngine` method at
+  all — and destroyed in `dispose()`.
+- **Deterministic cell ids** `c1`, `c2`, … so `canvas-cell-c1`,
+  `canvas-hit-c1`, `overlay-play-pause-c1` are stable selectors.
+- **Batched opens.** A real `openSource` creates an mpv core, a render context and
+  two threads; opens therefore run one per macrotask (`setTimeout(…, 0)` chain)
+  behind a generation token, so `Close All`, `dispose` or a second intake cancels
+  what has not opened yet.
+- **One status poll (500 ms) while cells exist**, cleared when the last cell
+  closes and on `dispose`. It merges cached statuses, reports the video's shape to
+  the layout (`setShape`) and mirrors each cell into `activeCellStore`
+  (`setCells`, `onCellLoaded`, `onCellClosed`, `setActiveCell`,
+  `setCellActionState`). The store is reset (`resetActionStore`) only when the
+  **last** mounted canvas unmounts, so a test host that mounts two windows cannot
+  wipe the other one.
+- **Only owned sources are closed** (`bridge.closeSource(id)` per cell); the
+  controller never calls `bridge.closeAll()`, which would close another mount's
+  sources.
+- **Intake plan mapping** (`applyIntakePlan`, defensive over `unknown`):
+  1. a placement whose `cell_id` names an existing cell replaces that cell;
+  2. placements sharing a `group_index` while `is_list` is true become one cell's
+     list, in placement order, opening at the first placement's `list_index`;
+  3. every other placement becomes its own new cell, in placement order;
+  4. a non-local `uri` is dropped before it reaches a bridge;
+  5. `null`/`undefined`/`{}`/no-placements is a no-op (a cancelled picker).
+- **`.gpls` open** adopts the file's `gridState` on the private layout, opens its
+  local videos in order, skips remote entries, and reads `rate`/`volume`/`muted`
+  per entry when present.
+- **Document sync**: structural changes call the shell's `onDocumentChange`
+  (`playlistSession.setVideos` + `setGridState`), so Save writes what is on
+  screen. An **idle** mount writes nothing, and opening a `.gpls` does not mark it
+  dirty (the session resets its fingerprint baseline right after `applyPlaylist`;
+  ADR 0012).
+
+### 5.1 Overlay controllers: created once, pushed into, never written in an effect
+
+`PlaybackCanvas` renders one `CanvasCell` per cell (`<Each of={cells()}
+key={(cell) => cell.cellId}>`). Each `CanvasCell` creates **one**
+`createCellOverlayController` in its body, pushes the shell state in from the
+controller's change callback (`controller.onUpdate`), and disposes it in
+`cleanup`. Nothing writes overlay signals from an `effect`, so no write can
+re-fire its own dependency. The `CellOverlay` component, its textures, its
+`DEFAULT_SETTINGS` rules and its `overlay-*` test ids are reused unchanged.
+
+## 6. Launch flags and safe test launches
+
+`ShellLaunchOverrides` gains four documented fields (defaults in parentheses):
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `nativePlayback` | `true` | Open real libmpv sources for the canvas (`false` → the in-memory bridge, used by every OS-behaviour test). |
+| `playbackSilent` | `false` | `ao=null` + `mute=yes` for every source (every automated run passes `true`). **A production launch leaves it `false`, so the user hears real CoreAudio output; `ao` is not overridden.** |
+| `autoOpenTestClips` | `0` | Open that many `VideoGrid.testMedia()` clips on launch, numerically sorted (`clip-2` before `clip-10`). `0` enumerates no clip and never loads libmpv. |
+| `autoOpenPlaylistPath` | `null` | Open that `.gpls` through `playlistSession.openPath` on launch. |
+
+`App.test.tsx`'s and `AppShellVisual.native.test.tsx`'s `safeLaunch` and test 4 of
+`NativeOsBehavior.native.test.tsx` add `nativePlayback: false, playbackSilent:
+true`, so no existing suite can spawn an mpv core by accident.
+
+`RootPlaybackVisual.native.test.tsx` is the one file that needs the opposite. It
+detects the target **before** opening anything:
+
+```ts
+function isTargetHost(): boolean {            // no libmpv, no file, no window
+  try { GridEngine.defaults(); return false; } // pure headless: a native module works
+  catch (error) {
+    if (String(error).includes("is not available in the test file under --target")) return true;
+    throw error;
+  }
+}
+```
+
+On pure headless it returns before `open`, so `Libmpv` is never loaded and no clip
+is enumerated; on a target it opens `App.tsx` with `autoOpenTestClips: 4` (or the
+playlist fixture) and writes PNGs to `/tmp/np-playback-visual-evidence/`.
+
+### 6.1 The decode policy a cell opens with
+
+The canvas reads the decoding dialog's own policy (`decodeController.
+sessionOpenOptions()`) so a cell decodes like a `PlayerEngine` session, but only
+the policies that end in system memory are usable with the software render
+context: `no`, `auto-safe`, `auto-copy`, `videotoolbox-copy`. Anything else
+(a GPU-resident `videotoolbox`) falls back to `hwdec=no` rather than black-screen a
+cell.
+
+## 7. What this ADR does **not** claim
+
+Honest limits, so no reader thinks the canvas is further than it is:
+
+- `setVolumeMax` per cell is a no-op: the cap is an open-time option
+  (`volume-max`), and changing it would need a reopen. The menu records nothing.
+- Picture transforms: the aspect override, `video-zoom` and the 90° rotations are
+  applied; horizontal/vertical flips are recorded in `CellActionState` (so the menu
+  checkmark is honest) but no `vf` chain is added.
+- End actions: every canvas source opens `loop-file=inf` (upstream's default), so
+  the `next_file`/`pause` end actions are not auto-run; **Next/Previous** and the
+  list stepping are manual and wrap.
+- Track lists are not published: `audioTracks`/`subtitleTracks` stay empty (the
+  overlay/Rust status has no track list), and `select_track` is best-effort.
+- Drag-and-drop onto the stage is not wired (`IntakePanel` and the toolbar remain
+  the intake paths); the hit layer's `onFileDrop` is deliberately absent.
+- The trash action stays disabled (`trashActionState` is the production
+  hardcoded `false`), as ADR 0028 shipped it.
+
+## 8. Layout budget
+
+`AppShell` is one column: header card → **`PlaybackCanvas` (`flex-1`)** → a
+bounded workspace `Scroll` (`max-h-44` = 176 pt) holding `IntakePanel` and the
+`Audio and session` card → footer → dialogs. The canvas therefore owns the
+remaining height (≈376 pt at 1280×800, ≈470 pt at 1440×900 for the current header
+wrap) and the cards can never overlap it. All fourteen existing toolbar buttons
+stay visible; `shell-open-playlist` is added as the fifteenth.
+
+## 9. Verification
+
+- `ext/player-core/tests/render_transport.rs` — eight real-libmpv tests
+  (`ao=null`, generated clip, self-skip without libmpv/ffmpeg, serialized with a
+  mutex because `SourceRegistry` is process-wide).
+- `render/source_control.rs` unit tests — options, allowlists, `decide_loop`.
+- `src/features/playback/playbackController.test.ts` — nine tests over the real
+  `GridEngine` and the in-memory bridge.
+- `src/features/shell/AppShell.test.tsx` — four additive tests over the preview
+  host (canvas cell, folder plan, toolbar/canvas buttons, clean remount).
+- `src/features/shell/RootPlaybackVisual.native.test.tsx` — the two native visual
+  cases (four clips, a `.gpls` with a skipped remote entry).
+- `tests/scenarios/playback-canvas.md` — the behaviour/test citation checklist and
+  the evidence PNG checks.

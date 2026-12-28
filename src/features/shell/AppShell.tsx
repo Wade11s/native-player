@@ -21,7 +21,8 @@ import { Button, Dialog, Icon, Slider, Switch, motion } from "../../ui";
 import { dispatchAction } from "../../runtime/actions";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
 import { keystrokeLabel } from "../../runtime/actionKeymap";
-import type { ActionContext } from "../../runtime/actionTypes";
+import { showCellContextMenu } from "../../runtime/actionMenus";
+import type { ActionContext, ActionEngine } from "../../runtime/actionTypes";
 
 import {
   BookmarksDialog,
@@ -38,6 +39,9 @@ import {
   tSource,
 } from "../i18n";
 import { IntakePanel } from "../intake/IntakePanel";
+import { InMemoryPlaybackBridge } from "../playback/InMemoryPlaybackBridge";
+import { PlaybackCanvas } from "../playback/PlaybackCanvas";
+import { createPlaybackController, type PlaybackController } from "../playback/PlaybackController";
 import { BookmarkLibraryDialog, deleteActionEnabled } from "../libraryTools";
 import { MediaSessionToggle, createMediaSessionController } from "../mediaSession";
 import { GridTemplateManagerDialog, createGridTemplatesController } from "../gridTemplates";
@@ -175,7 +179,48 @@ export function AppShell(props: AppShellProps) {
     applyLocale: deps.applyLocale,
   });
 
-  // 2. Playlist document session (dirty guard, Open/Save/Save As intents).
+  // 2. Decoding controller: its policy is what the canvas opens a source with
+  //    (`hwdec`, `hwdec-extra-frames`), the same values a `PlayerEngine`
+  //    session gets, so a cell decodes exactly as the options dialog says.
+  const decodeController = createDecodeController({
+    bridge: deps.decodeBridge,
+    settings: jsonSettingsPort(deps.settingsPort, settings.state().handle),
+    sessions: deps.decodeSessions,
+  });
+
+  // 3. The playback canvas's controller: the ONE owner of the root window's
+  //    cells (issue #79). Created before the playlist session, which applies an
+  //    opened `.gpls` to it; the action context it dispatches from is assigned
+  //    late (`actionContextRef`), because the context itself needs this
+  //    controller's engine adapter.
+  let actionContextRef: ActionContext | null = null;
+  const playbackConfig = deps.playbackConfig ?? {
+    silent: false,
+    autoOpenTestClips: 0,
+    autoOpenPlaylistPath: null,
+  };
+  const decodePolicy = readDecodePolicy(decodeController);
+  const playback: PlaybackController = createPlaybackController({
+    // A `ShellDeps` without a bridge gets the simulation, never the real one:
+    // a test host must never spawn an mpv core through a missing field.
+    bridge: deps.playback ?? new InMemoryPlaybackBridge(),
+    config: {
+      silent: playbackConfig.silent,
+      volumePercent: Math.round(settings.number("video_defaults/volume", 1) * 100),
+      volumeMaxPercent: settings.number("video_defaults/volume_max", 100),
+      muted: false,
+      ...decodePolicy,
+    },
+    onContextMenu: (cellId, at) => {
+      const context = actionContextRef;
+      if (context !== null) showCellContextMenu(cellId, at, context);
+    },
+    onDocumentChange: () => syncPlaylistDocument(),
+    notify: (message) => note(message),
+  });
+  cleanup(() => playback.dispose());
+
+  // 4. Playlist document session (dirty guard, Open/Save/Save As intents).
   const playlistSession: PlaylistSession = createPlaylistSession({
     panel: deps.playlistPanel,
     playlistPort: deps.playlistPort,
@@ -187,7 +232,11 @@ export function AppShell(props: AppShellProps) {
     applyPlaylist: (result) => {
       lastPlaylistPath.set(result.path);
       note(`Playlist opened: ${result.path}`);
+      // The canvas adopts the file's grid state and opens its local videos;
+      // a remote entry is skipped, never handed to mpv (SPEC §10.5).
+      playback.loadPlaylist(result);
     },
+    snapshotPositions: () => playback.positionByUri(),
     quit: () => deps.quitApp(),
   });
 
@@ -203,10 +252,12 @@ export function AppShell(props: AppShellProps) {
   updateController.startAutoChecks();
   cleanup(() => updateController.dispose());
 
-  // 4. One ActionContext (state, engine adapter, settings + shell intents, i18n).
+  // 5. One ActionContext (state, engine adapter, settings + shell intents,
+  //    canvas intents, i18n). Canvas cells win over `deps.engine`; anything
+  //    else still reaches the injected engine adapter unchanged.
   const localizedActionContext: ActionContext = createLocalizedActionContext({
     state: actionStateSnapshot,
-    engine: deps.engine,
+    engine: routeEngine(playback, deps.engine),
     intents: {
       ...createSettingsActionIntents({ session: playlistSession, openSettings: () => settingsOpen.set(true) }),
       ...shellExtraIntents(deps, () => {
@@ -214,8 +265,20 @@ export function AppShell(props: AppShellProps) {
         void updateController.checkNowManual();
       }),
       openAbout: () => creditsOpen.set(true),
+      // The canvas intents come last: they own the cells that are playing.
+      closeCell: (cellId) => playback.closeCell(cellId),
+      closeAllCells: () => {
+        deps.closeAllCells();
+        playback.closeAll();
+      },
+      nextFile: (cellId) => playback.nextFile(cellId),
+      previousFile: (cellId) => playback.previousFile(cellId),
+      applyLayout: (actionJson) => playback.applyLayout(actionJson),
+      setSingleMode: (cellId) => playback.setSingleMode(cellId),
+      setCellPicture: (cellId, patch) => playback.setPicture(cellId, patch),
     },
   });
+  actionContextRef = localizedActionContext;
 
   // 5. Keymap store: the ONLY live keymap binding owner.
   const keymapStore = createKeymapStore({
@@ -229,13 +292,8 @@ export function AppShell(props: AppShellProps) {
   keymapStore.load();
   keymapStore.applyLive();
 
-  // 6. Decoding controller and media session controller.
-  const decodeController = createDecodeController({
-    bridge: deps.decodeBridge,
-    settings: jsonSettingsPort(deps.settingsPort, settings.state().handle),
-    sessions: deps.decodeSessions,
-  });
-
+  // 7. Media session controller (the decoding controller was created with the
+  //    playback stage, which reads its policy).
   const media = createMediaSessionController({
     port: deps.mediaSessionPort,
     native: deps.mediaSessionNative,
@@ -309,6 +367,22 @@ export function AppShell(props: AppShellProps) {
     onNotice: (_kind, message) => note(message),
   });
   if (deps.startLegacyImportOnLaunch) legacyImport.start();
+
+  // A launch that asked for test clips or a playlist opens it once, after the
+  // first layout pass. An idle mount (both empty) schedules nothing at all, so
+  // no clip is enumerated and libmpv is never loaded (the lazy rule).
+  if (playbackConfig.autoOpenTestClips > 0 || playbackConfig.autoOpenPlaylistPath !== null) {
+    const startup = setTimeout(() => {
+      playback.runStartupAutoOpen({
+        testClips: playbackConfig.autoOpenTestClips,
+        playlistPath: playbackConfig.autoOpenPlaylistPath,
+        openPlaylist: (path) => {
+          void playlistSession.openPath(path);
+        },
+      });
+    }, 0);
+    cleanup(() => clearTimeout(startup));
+  }
 
   // 10. Checkup controller (never runs probes until user presses Run).
   const checkup = createCheckupController({
@@ -420,6 +494,9 @@ export function AppShell(props: AppShellProps) {
     lastIntent.set("toolbar:addFiles");
     const outcome = await deps.intake.openFiles();
     intakeSummary.set(describeIntakeOutcome(outcome));
+    // A cancelled plan (`null`) is a no-op; a real one becomes cells on the
+    // canvas, opened one per tick by the controller (issue #79).
+    playback.applyIntakePlan(outcome);
     // The shipped footer shows `statusNotice()` only, so intake outcomes are
     // surfaced as one clean human sentence (ADR 0029 §2.1), never a key=value dump.
     note(`Open files: ${describeIntakeOutcome(outcome)}`);
@@ -429,6 +506,7 @@ export function AppShell(props: AppShellProps) {
     lastIntent.set("toolbar:addFolder");
     const outcome = await deps.intake.openFolder();
     intakeSummary.set(describeIntakeOutcome(outcome));
+    playback.applyIntakePlan(outcome);
     note(`Open folder: ${describeIntakeOutcome(outcome)}`);
   };
 
@@ -502,6 +580,9 @@ export function AppShell(props: AppShellProps) {
           <Button size="sm" variant="outline" testID="shell-add-folder" accessibilityLabel="Add Folder…" onPress={() => void openFolder()}>
             <Text>Add Folder…</Text>
           </Button>
+          <Button size="sm" variant="outline" testID="shell-open-playlist" accessibilityLabel="Open Playlist" onPress={() => { lastIntent.set("toolbar:openPlaylist"); void playlistSession.open(); }}>
+            <Text>Open Playlist…</Text>
+          </Button>
           <Button size="sm" variant="outline" testID="shell-open-settings" accessibilityLabel="Open Settings" onPress={() => { lastIntent.set("toolbar:settings"); settingsOpen.set(true); }}>
             <Text>Settings…</Text>
           </Button>
@@ -552,7 +633,18 @@ export function AppShell(props: AppShellProps) {
         </View>
       </View>
 
-      <Scroll testID="shell-workspace-scroll" class="flex-1" contentClass="gap-4">
+      {/* The video stage: as tall as the window leaves it. */}
+      <PlaybackCanvas
+        controller={playback}
+        nativeViews={playback.nativeViews}
+        onOpenFiles={() => void openFiles()}
+        onOpenFolder={() => void openFolder()}
+        onOpenPlaylist={() => void playlistSession.open()}
+      />
+
+      {/* The workspace cards below the stage, bounded so the grid never
+          shrinks under the cards as dialogs come and go (ADR 0030 §8). */}
+      <Scroll testID="shell-workspace-scroll" class="max-h-44" contentClass="gap-3">
         <View class="flex-row flex-wrap items-start gap-4">
           <IntakePanel />
           <View class="min-w-72 flex-1 gap-4 rounded-(--radius) border border-border bg-card p-4 transition-colors duration-[180ms] ease-out motion-reduce:transition-none">
@@ -567,6 +659,7 @@ export function AppShell(props: AppShellProps) {
                 onChange={({ checked }) => {
                   muted.set(checked);
                   deps.audio.setMuted(checked);
+                  playback.setActiveMuted(checked);
                 }}
                 accessibilityLabel="Mute audio"
                 testID="switch-mute"
@@ -593,6 +686,7 @@ export function AppShell(props: AppShellProps) {
                   const next = typeof value === "number" ? value : value[1];
                   volume.set(next);
                   deps.audio.setVolumePercent(next);
+                  playback.setActiveVolume(next);
                 }}
               />
             </View>
@@ -602,6 +696,14 @@ export function AppShell(props: AppShellProps) {
               <Text testID="shell-active-cell" class="text-xs text-muted-foreground">
                 {`active=${actionStateSnapshot().activeCellId ?? "none"} · cells=${actionStateSnapshot().order.length}`}
               </Text>
+              <Text testID="playback-summary" class="text-xs text-muted-foreground">
+                {playback.view().summaryText}
+              </Text>
+              <If when={playback.view().cells.length > 0}>
+                <Text testID="playback-engine-status" class="text-xs text-muted-foreground">
+                  {playback.view().engineStatus}
+                </Text>
+              </If>
             </View>
           </View>
         </View>
@@ -795,6 +897,33 @@ export function AppShell(props: AppShellProps) {
     </View>
   );
 
+  /** Mirror the canvas into the playlist document, so Save writes what plays.
+   *
+   * An idle shell writes nothing: with no cells and no open file there is no
+   * document to change. Opening a `.gpls` is not a change either — the session
+   * resets its baseline right after `applyPlaylist` returns (ADR 0012). */
+  function syncPlaylistDocument(): void {
+    const cells = playback.view().cells;
+    const document = playlistSession.state();
+    // An idle shell writes nothing: no cells, no open file and no recorded
+    // videos is nothing to change. (Closing the last cell of an untitled
+    // document does clear it, so Save never writes a video that is gone.)
+    if (cells.length === 0 && document.currentPath === null && document.videos.length === 0) {
+      return;
+    }
+    playlistSession.setVideos(cells.map((cell) => ({ uri: cell.uri, title: cell.title })));
+    const gridState = playback.gridStateJson();
+    if (gridState === null) return;
+    try {
+      const parsed = JSON.parse(gridState) as unknown;
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        playlistSession.setGridState(parsed as Record<string, unknown>);
+      }
+    } catch {
+      // A layout whose JSON cannot be read leaves the document's grid alone.
+    }
+  }
+
   function setSchemeDirect(next: "light" | "dark"): void {
     deps.applyColorScheme(next);
   }
@@ -831,5 +960,64 @@ export function AppShell(props: AppShellProps) {
       playbackDecodingOpen() ? "playbackDecoding" : "",
     ].filter((s) => s !== "");
     return openList.length > 0 ? openList.join(",") : "none";
+  }
+}
+
+/**
+ * Route every engine command: a canvas cell is played by the canvas, anything
+ * else reaches the injected `deps.engine` adapter unchanged (so an embedding
+ * host keeps its own engine, and the memory host keeps its recording spies).
+ */
+function routeEngine(
+  playback: PlaybackController,
+  fallback: Partial<ActionEngine> | undefined,
+): Partial<ActionEngine> {
+  const canvas = playback.actionEngine;
+  const pick = (id: string): Partial<ActionEngine> | undefined =>
+    playback.hasCell(id) ? canvas : fallback;
+  return {
+    play: (id) => pick(id)?.play?.(id),
+    pause: (id) => pick(id)?.pause?.(id),
+    togglePause: (id) => pick(id)?.togglePause?.(id),
+    stop: (id) => pick(id)?.stop?.(id),
+    seekRelative: (id, deltaMs) => pick(id)?.seekRelative?.(id, deltaMs),
+    setVolumePercent: (id, percent) => pick(id)?.setVolumePercent?.(id, percent),
+    setVolumeMax: (id, percent) => pick(id)?.setVolumeMax?.(id, percent),
+    setMuted: (id, muted) => pick(id)?.setMuted?.(id, muted),
+    toggleMute: (id) => pick(id)?.toggleMute?.(id),
+    setRate: (id, rate) => pick(id)?.setRate?.(id, rate),
+    setLoopRange: (id, startMs, endMs) => pick(id)?.setLoopRange?.(id, startMs, endMs),
+    clearLoop: (id) => pick(id)?.clearLoop?.(id),
+    setEndAction: (id, action) => pick(id)?.setEndAction?.(id, action),
+    selectTrack: (id, kind, trackId) => pick(id)?.selectTrack?.(id, kind, trackId),
+  };
+}
+
+/**
+ * The decode policy a canvas source opens with: exactly the values the
+ * decoding dialog's policy gives a `PlayerEngine` session (`hwdec` and its
+ * extra-frames pool), read from the one controller that owns that setting.
+ */
+function readDecodePolicy(controller: {
+  sessionOpenOptions(mode?: string): string;
+}): { hwdec?: string; hwdecExtraFrames?: string } {
+  // The software render context draws frames from system memory, so only the
+  // policies that end in one are usable here: a decode mode that keeps frames
+  // on the GPU (`videotoolbox` without `-copy`) would black-screen a cell, and
+  // falls back to the software decoder instead of showing nothing.
+  const canvasSafe = new Set(["no", "auto-safe", "auto-copy", "videotoolbox-copy"]);
+  try {
+    const parsed = JSON.parse(controller.sessionOpenOptions()) as unknown;
+    if (typeof parsed !== "object" || parsed === null) return {};
+    const record = parsed as Record<string, unknown>;
+    const hwdec = record["hwdec"];
+    const extra = record["hwdec-extra-frames"];
+    return {
+      hwdec: typeof hwdec === "string" && canvasSafe.has(hwdec) ? hwdec : "no",
+      ...(typeof extra === "string" && extra !== "" ? { hwdecExtraFrames: extra } : {}),
+    };
+  } catch {
+    // No policy answer: the Rust default option set (`hwdec=no`) stays in force.
+    return {};
   }
 }
