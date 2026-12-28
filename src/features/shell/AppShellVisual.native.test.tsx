@@ -82,6 +82,8 @@ function safeLaunch(tag: string): Record<string, string | boolean> {
     installLogging: false,
     nativeIntake: false,
     allowQuit: false,
+    nativePlayback: false,
+    playbackSilent: true,
   };
 }
 

@@ -1062,3 +1062,79 @@ Each implemented line above is verified in pure headless `nsh test` for its reac
 - **Hover, pressed and disabled states**: inherited from `src/ui/Button`, `src/ui/Switch`, `src/ui/Slider`; disabled Move to Trash and disabled update-check-while-checking items are expressed as `disabled` on menu items and controls up front (never callback vetoes).
 - **Accessibility**: every button has visible `<Text>` text (no raw text in `<View>`); icon-only theme toggle keeps `accessibilityLabel="Toggle color scheme"`; mute switch has `accessibilityLabel="Mute audio"`; dialogs use accessible titles and controlled `open`.
 - **Native visual verification**: deferred to `native-cloud` / maintainer VM under the owner local pure-headless rule (passive/future tense, zero fabricated images).
+
+## Playback canvas — the root window's video stage (issue #79, ADR 0030)
+
+The stage is the first surface in the shell that shows **video**, so its motion
+rules are stated per layer. Everything is `src/ui` controls and semantic tokens;
+no raw colour, no one-off radius, no new timing token.
+
+### Motion inventory — playback stage, cells and the per-cell overlay
+
+Tokens from `src/ui/motion.ts` (`instant` 120 ms, `fast` 180 ms, `base` 240 ms,
+`slow` 360 ms, `pressScale` 0.97) and the overlay's own rules
+(`overlay_delayed` 300 ms, `overlay_timeout` 3 s, `overlay_fade` 180 ms).
+
+| State change | Tool and tokens (as implemented) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| The stage's surface and border wash on an appearance change | `transition-colors duration-[180ms] ease-out motion-reduce:transition-none` on `testID="playback-canvas"` (`bg-video-bg`, `border-border`) | `motion-reduce:transition-none` lands the colours at once | Pure headless render assertions; native light/dark capture in `RootPlaybackVisual.native.test.tsx` |
+| A cell appears when a file opens | **No custom animation.** The cell frame is the layout snapshot's rectangle (`position: absolute`, `left/top/width/height`), so it is on the stage at its final geometry in one frame; a fade would compete with the video's first frame | Nothing to reduce (no motion by design) | `playbackController.test.ts` (cell count/rects), `AppShell.test.tsx :: the canvas opens an intake plan's file into a cell, pauses it and closes it` |
+| The layout moves/resizes cells (mode change, Single Mode zoom, a closed cell) | **No layout tween in the shell.** The new rectangles come from `GridEngine` in one snapshot, as the P1.4 grid surface already does; a tween would desynchronise the `gpuView`'s own aspect fit | No motion by design | `playbackController.test.ts :: Single Mode zooms through the private layout and closing returns the bridge clean` |
+| The Active Cell's border appears/moves | Instant `borderWidth` 0→2 swap with `token("primary")` in the cell's own style binding (no transition): the border must mark the cell the *next* press will act on, not chase the pointer | Instant (no motion) | `AppShell.test.tsx` (pressing a cell makes it `active=c1`); overlay `isActive` push in `playbackController.test.ts` |
+| Summary pill and `Close All` appear when the first cell opens, and leave with the last | Instant mount/unmount (`<If when={cells().length > 0}>`); no fade, so the pill never floats over the video while fading | Instant (no motion) | `AppShell.test.tsx :: the canvas opens an intake plan's file into a cell…` (pill text and `shell-close-all`); `:: the canvas lays a folder's placements out as two cells…` |
+| The empty state (title, subtitle, three `Open …` buttons) appears and disappears | Instant mount/unmount of a `bg-card` panel over the stage; its buttons inherit `src/ui/Button`'s hover wash (`instant` 120 ms) and press scale (`pressScale` 0.97 over `fast` 180 ms) | `src/ui/Button` disables its transitions under reduced motion | `AppShell.test.tsx` (empty state visible at 0 cells, gone at 1, back after Close All) |
+| A cell's overlay chrome shows, fades and settles | **Inherited unchanged** from `CellOverlay`/`CellOverlayController`: `overlay_show` (`pointer`/`always`/`never`), `overlay_delayed` 300 ms, `overlay_timeout` 3 s, `overlay_fade` 180 ms opacity, `overlay_opacity` 70 %, `pointerEvents` `none` while away | `CellOverlay` reads `reduceMotion()` and sets the fade duration to 0 | `src/features/overlay/Overlay.test.tsx`, `Overlay.native.test.tsx`; pressed through the canvas in `AppShell.test.tsx` and `RootPlaybackVisual.native.test.tsx` |
+| Buffering spinner, loading chip, error panel and notice over a cell | **Inherited unchanged** from `OverlayStatus` (the Rust stall reducer schedules the deadline; one `setTimeout` per cell) | Inherited from the overlay controller | `src/features/overlay/Overlay.test.tsx`; the canvas passes its state in (`playbackController.test.ts` asserts `mode` loading → video → error → stopped) |
+| Play/pause, volume, seek and mute controls pressed on a cell | `src/ui/Button` / `src/ui/Slider` own press/hover/drag states; the shell adds no motion, and the status line and progress text are direct signal bindings (a numeric readout never animates) | `src/ui` controls carry `motion-reduce` themselves | `AppShell.test.tsx` (play/pause through the overlay, `playing=1`→`0`), `playbackController.test.ts` (transport routing) |
+| Toast/notice copy for an intake outcome (`Open files: plan with 1 placement`) | Instant text swap in the footer / `shell-status` line (no transition class on the text) | Instant (no motion) | `AppShell.test.tsx`, `App.test.tsx` |
+
+Kinds with **no** stage motion, stated explicitly per Design Guides:
+
+- **Selection that moves on the stage**: none. The Active Cell is shown by its
+  border appearing at once (no sliding indicator), because the cells are a
+  free-form grid rather than a tab strip.
+- **Drag / swipe / throw on the stage**: none. The hit layer owns click, wheel,
+  pinch, pan and context-menu events; the only draggable control over a cell is
+  the overlay's seek bar and volume bar (`src/ui/Slider`), and tile dragging
+  remains the grid surface's own feature.
+
+### Finishing checklist (playback stage)
+
+- **Radius**: the stage and every cell use `rounded-(--radius)`; the summary pill
+  and the empty-state panel use the same token; no one-off radii.
+- **Typography**: `text-base font-semibold` for the empty state's title,
+  `text-sm` for its description and control labels, `text-xs` for the summary and
+  the `playback-engine-status` line; over a video the overlay keeps its own
+  `text-overlay-text` tokens.
+- **Spacing**: `gap-2`/`gap-3`/`p-6` on the empty state, `gap-2`/`px-2 py-1.5` on
+  the pill, `top-2 left-2` placement — spacing-scale steps only.
+- **Alignment**: the pill aligns to the stage's leading edge (`left-2`), the empty
+  state centres in the stage; both sit inside the canvas's border, never over the
+  cards below.
+- **Colour & contrast**: `bg-video-bg` for the stage, `bg-card` + `text-foreground`
+  for the empty state and the pill (so the text keeps the standard contrast on a
+  dark video surface), `token("primary")` for the Active Cell's border; the overlay
+  keeps `bg-overlay-surface`/`text-overlay-text`.
+- **Hover, pressed and disabled states**: inherited from `src/ui/Button`
+  (`Close All`, the three empty-state buttons) and the overlay's own controls;
+  disabled `Prev`/`Next` on a single-file cell come from the overlay controller.
+- **Accessibility**: every new button has visible `<Text>` and an
+  `accessibilityLabel` (`Open Videos`, `Open Video Folder`, `Open Playlist`,
+  `Close All Videos`); the cell's hit layer is the existing overlay input surface;
+  `playback-summary` is prose and `playback-engine-status` is the one machine line.
+- **Native visual verification**: `RootPlaybackVisual.native.test.tsx` captures
+  `/tmp/np-playback-visual-evidence/*.png` on a target (four clips light/dark, a
+  three-video playlist); the orchestrator reviews, optimises and commits the
+  curated copies under `docs/screenshots/playback-canvas/`. Pure headless runs
+  never open the app in that file.
+### Playback stage control bars — final implementation note (supersedes the two CellOverlay rows above)
+
+Visual acceptance on native AppKit replaced the root stage's `<CellOverlay>`
+mount with direct per-cell `src/ui` control bars (see ADR 0030 §5.1 for the click
+fall-through measurement that motivated it). The final rows for this screen:
+
+| State change | Tool and tokens (final implementation) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| A cell's top and bottom control bars (title, Prev/Next, Mute, Close, Play/Pause, seek slider, time, Single Mode) | **No show/hide fade or timer** — bars stay mounted while the cell exists, inside `pointerEvents: "auto"` `bg-overlay-surface` pills above the picture; button press/hover and slider states come from `src/ui/Button` and `src/ui/Slider` | `src/ui` controls disable their own transitions under `motion-reduce`; bars never animate opacity | `AppShell.test.tsx` (`overlay-play-pause-c1`, `overlay-close-c1` presses); `RootPlaybackVisual.native.test.tsx` (non-headless capture and overlay presses) |
+| Seek slider thumb and `m:ss` time readout on a cell | Direct signal bindings updated from the 500 ms status poll (no animation on numeric readouts); dragging emits an exact seek through `actions.onSeek` | Instant (no motion on numbers) | `RootPlaybackVisual.native.test.tsx` (times advance across frames) |
+| Loading / error note on a cell before frames or on failure | Plain `text-overlay-text` line on the non-video surface (`Surface` component), no spinner animation | Instant (no motion) | `playbackController.test.ts` (cell states) |

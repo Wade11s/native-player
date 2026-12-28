@@ -28,6 +28,8 @@ import type { SettingsPort } from "../settings/settingsBridge";
 
 import { createRustUpdateBridge, MemoryOpenUrlPort, MemoryUpdateSettingsPort } from "../updates";
 
+import { InMemoryPlaybackBridge } from "../playback/InMemoryPlaybackBridge";
+
 import type { KeymapBindingPort, KeymapFileDialogs } from "../shortcuts";
 
 import type { ShellDeps } from "./shellDeps";
@@ -237,6 +239,9 @@ export function createMemoryShellDeps(): ShellDeps {
         return { placements: [{ uri: DEMO_CELLS[0].uri }, { uri: DEMO_CELLS[1].uri }], notices: [] };
       },
     },
+    // The canvas's simulation: no `player-core` import, no file, no mpv.
+    playback: new InMemoryPlaybackBridge(),
+    playbackConfig: { silent: true, autoOpenTestClips: 0, autoOpenPlaylistPath: null },
     seekAbsolute: (cellId: string, positionMs: number, exact: boolean) => {
       record(`seek:${cellId}@${positionMs}:${exact ? "exact" : "fast"}`);
     },

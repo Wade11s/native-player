@@ -359,3 +359,186 @@ test("preview host opts into the diagnostics footer, keeps all nine probe lines 
     await closePreview(app);
   }
 });
+
+// -- the playback canvas (issue #79) ---------------------------------------
+//
+// Appended additive tests: they read the stage through the rendered
+// `playback-*` lines, so nothing here touches the in-memory bridge directly
+// (an app VM's modules are not the test VM's).
+
+/** The `playback-engine-status` line (`sources=1 loaded=1 frames=yes playing=1`). */
+function playbackEngineLine(app: App): string {
+  return app.texts().find((text) => text.startsWith("sources=")) ?? "";
+}
+
+/** The `shell-active-cell` line (`active=c1 · cells=1`). */
+function activeCellLine(app: App): string {
+  return app.texts().find((text) => text.startsWith("active=")) ?? "";
+}
+
+test("the canvas opens an intake plan's file into a cell, pauses it and closes it", async () => {
+  const app = await openPreview();
+  try {
+    // The empty stage offers the three ways in, and no cell exists yet.
+    expect(app.shows("id:playback-canvas")).toBe(true);
+    expect(app.shows("id:canvas-open-files")).toBe(true);
+    expect(app.shows("id:canvas-open-folder")).toBe(true);
+    expect(app.shows("id:canvas-open-playlist")).toBe(true);
+    expect(activeCellLine(app)).toContain("cells=0");
+    expect(playbackEngineLine(app)).toBe("");
+
+    await app.press("id:shell-add-files");
+    await untilLocal(
+      app,
+      () => activeCellLine(app).includes("cells=1"),
+      15_000,
+      `one canvas cell (active=${activeCellLine(app)})`,
+    );
+    // The cell is on the stage and the empty state is gone.
+    expect(app.shows("id:canvas-cell-c1")).toBe(true);
+    expect(app.shows("id:canvas-hit-c1")).toBe(true);
+    expect(app.shows("id:canvas-open-files")).toBe(false);
+    // The active-cell line names the cell the cell id says.
+    expect(activeCellLine(app)).toContain("active=c1");
+
+    // The engine status line reports one loaded, playing source (the memory
+    // bridge reports a complete simulated status, so this is not vacuous).
+    await untilLocal(
+      app,
+      () => playbackEngineLine(app).includes("loaded=1"),
+      15_000,
+      `a loaded source (status=${playbackEngineLine(app)})`,
+    );
+    expect(playbackEngineLine(app)).toContain("sources=1");
+    expect(playbackEngineLine(app)).toContain("frames=yes");
+    expect(playbackEngineLine(app)).toContain("playing=1");
+    expect(app.texts()).toContain("1 video playing");
+
+    // Play/pause: the pointer arrives on the cell (the overlay's own show
+    // rule), then its Play/Pause control is pressed.
+    await app.hover("id:canvas-hit-c1");
+    await app.wait(450);
+    if (app.shows("id:overlay-play-pause-c1")) {
+      await app.press("id:overlay-play-pause-c1");
+    } else {
+      await app.press("id:canvas-hit-c1");
+    }
+    await untilLocal(
+      app,
+      () => playbackEngineLine(app).includes("playing=0"),
+      15_000,
+      `the cell paused (status=${playbackEngineLine(app)})`,
+    );
+    expect(app.texts()).toContain("1 video paused");
+
+    // Close All empties the stage again.
+    await app.press("id:shell-close-all");
+    await untilLocal(
+      app,
+      () => activeCellLine(app).includes("cells=0"),
+      15_000,
+      `no cells (active=${activeCellLine(app)})`,
+    );
+    expect(app.shows("id:canvas-open-files")).toBe(true);
+    expect(app.shows("id:canvas-cell-c1")).toBe(false);
+    expect(playbackEngineLine(app)).toBe("");
+    // The status line still reports the intake outcome as one clean sentence.
+    expect(lineOf(app, "shell-status")).toContain("Open files: plan with 1 placement");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("the canvas lays a folder's placements out as two cells with real rectangles", async () => {
+  const app = await openPreview();
+  try {
+    await app.press("id:shell-add-folder");
+    await untilLocal(
+      app,
+      () => activeCellLine(app).includes("cells=2"),
+      15_000,
+      `two canvas cells (active=${activeCellLine(app)})`,
+    );
+    expect(app.shows("id:canvas-cell-c1")).toBe(true);
+    expect(app.shows("id:canvas-cell-c2")).toBe(true);
+    // Both sources are open and playing, and the summary counts them.
+    await untilLocal(
+      app,
+      () => playbackEngineLine(app).includes("playing=2"),
+      15_000,
+      `both cells playing (status=${playbackEngineLine(app)})`,
+    );
+    expect(playbackEngineLine(app)).toContain("sources=2");
+    expect(playbackEngineLine(app)).toContain("loaded=2");
+    expect(app.texts()).toContain("2 videos playing");
+
+    // Closing one cell leaves the other playing. The pointer arrives first, so
+    // the cell's overlay is up and its Close is the control the press lands on.
+    await app.hover("id:canvas-hit-c1");
+    await app.wait(450);
+    await app.press("id:overlay-close-c1");
+    await untilLocal(
+      app,
+      () => activeCellLine(app).includes("cells=1"),
+      15_000,
+      `one cell after closing the first (active=${activeCellLine(app)})`,
+    );
+    expect(app.shows("id:canvas-cell-c1")).toBe(false);
+    expect(app.shows("id:canvas-cell-c2")).toBe(true);
+    expect(playbackEngineLine(app)).toContain("sources=1");
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("the toolbar exposes Open Playlist and the stage's own buttons drive the same ports", async () => {
+  const app = await openPreview();
+  try {
+    expect(app.shows("id:shell-open-playlist")).toBe(true);
+    expect(app.enabled("id:shell-open-playlist")).toBe(true);
+
+    // The stage's Open Folder button runs the same intake port as the toolbar.
+    await app.press("id:canvas-open-folder");
+    await untilLocal(
+      app,
+      () => lineOf(app, "shell-probe").includes("intake:folder"),
+      15_000,
+      "the canvas's Open Folder reached the intake port",
+    );
+    await untilLocal(
+      app,
+      () => activeCellLine(app).includes("cells=2"),
+      15_000,
+      `two cells from the canvas button (active=${activeCellLine(app)})`,
+    );
+  } finally {
+    await closePreview(app);
+  }
+});
+
+test("closing the window with cells open leaves a fresh mount with an empty canvas", async () => {
+  const first = await openPreview();
+  try {
+    await first.press("id:shell-add-files");
+    await untilLocal(
+      first,
+      () => activeCellLine(first).includes("cells=1"),
+      15_000,
+      "one cell in the first mount",
+    );
+  } finally {
+    await closePreview(first);
+  }
+
+  const second = await openPreview();
+  try {
+    // A clean store: no active cell, no slots, and the empty stage.
+    expect(activeCellLine(second)).toBe("active=none · cells=0");
+    expect(second.shows("id:canvas-open-files")).toBe(true);
+    expect(second.shows("id:canvas-cell-c1")).toBe(false);
+    expect(playbackEngineLine(second)).toBe("");
+    expect(lineOf(second, "shell-probe")).toContain("openSettingsHandles=1");
+  } finally {
+    await closePreview(second);
+  }
+});

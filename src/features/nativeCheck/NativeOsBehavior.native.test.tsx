@@ -181,6 +181,8 @@ test("integrated root App.tsx renders native light and dark windows, closes Sett
         installLogging: false,
         nativeIntake: false,
         allowQuit: false,
+        nativePlayback: false,
+        playbackSilent: true,
       },
     },
   });

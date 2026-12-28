@@ -34,6 +34,10 @@ use super::pixels::{
     render_target_bytes, sanitize_render_size, software_format, stride_for_width,
 };
 use super::ring::{Frame, FrameRing};
+use super::source_control::{
+    LOOP_JUMP_COOLDOWN_MS, LOOP_MAX_WAIT_MS, LoopDecision, MAX_VOLUME_PERCENT,
+    PlaybackOpenOptions, decide_loop, parse_sub_add,
+};
 
 /// How long a divider drag may keep changing the render size before the
 /// software buffer is reallocated (upstream's 150 ms quiet period, SPEC §8.5).
@@ -139,6 +143,45 @@ pub struct SourceMetrics {
     pub error: String,
 }
 
+/// What the shell reads about one source: playback state, every field of it a
+/// cached atomic or an immutable string, so reading a status **never** touches
+/// libmpv from the JS thread.
+///
+/// Deliberately separate from [`SourceMetrics`]: the benchmark's struct is a
+/// stable public shape external `SourceMetrics { … }` literals depend on, and
+/// adding fields to it would break them.
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
+pub struct SourceStatus {
+    /// The id the view binds with (`gpuView`'s `sourceId`).
+    pub id: String,
+    /// The file being played.
+    pub path: String,
+    /// The video's own width in pixels, `0` before the file loaded.
+    pub source_width: u32,
+    /// The video's own height in pixels.
+    pub source_height: u32,
+    /// mpv's `time-pos` in milliseconds (the event thread's latest report).
+    pub time_pos_ms: i64,
+    /// The file's duration in milliseconds, `0` until mpv reports one.
+    pub duration_ms: i64,
+    /// Whether mpv reported `pause`.
+    pub paused: bool,
+    /// Whether mpv reported `mute`.
+    pub muted: bool,
+    /// mpv's `volume` in percent (rounded).
+    pub volume_percent: i64,
+    /// mpv's `speed`.
+    pub rate: f64,
+    /// Whether mpv reported `file-loaded`.
+    pub loaded: bool,
+    /// Whether mpv reached the end of the file.
+    pub eof: bool,
+    /// Frames the render worker rendered and published.
+    pub frames_rendered: u64,
+    /// The first structured error of the source, empty when healthy.
+    pub error: String,
+}
+
 /// What the render worker and the view share besides the ring.
 struct Shared {
     closing: AtomicBool,
@@ -150,6 +193,15 @@ struct Shared {
     frames_skipped: AtomicU64,
     seq: AtomicU64,
     time_pos_ms: AtomicI64,
+    /// The file's duration, from the event thread's `duration` observer.
+    duration_ms: AtomicI64,
+    /// mpv's `mute`, from the event thread's `mute` observer.
+    muted: AtomicBool,
+    /// mpv's `volume` in percent, from the event thread's `volume` observer.
+    volume_percent: AtomicI64,
+    /// mpv's `speed` times 10 000, from the event thread's `speed` observer
+    /// (an `AtomicI64` keeps the cache lock free and the rounding explicit).
+    speed_x10000: AtomicI64,
     source_width: AtomicU32,
     source_height: AtomicU32,
     paused: AtomicBool,
@@ -172,6 +224,10 @@ impl Shared {
             frames_skipped: AtomicU64::new(0),
             seq: AtomicU64::new(0),
             time_pos_ms: AtomicI64::new(0),
+            duration_ms: AtomicI64::new(0),
+            muted: AtomicBool::new(false),
+            volume_percent: AtomicI64::new(100),
+            speed_x10000: AtomicI64::new(10_000),
             source_width: AtomicU32::new(0),
             source_height: AtomicU32::new(0),
             paused: AtomicBool::new(false),
@@ -267,6 +323,69 @@ pub struct VideoSource {
     /// bounds `shutdown`'s wait (SPEC §7.3: never freeze the app on a stuck
     /// GPU driver call).
     worker_done: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    /// The A-B loop's input and its lazily spawned jump worker (ADR `0002`).
+    loops: Arc<LoopShared>,
+    loop_worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// The A-B loop's commands and its worker's wakeup.
+///
+/// libmpv's native `ab-loop-a`/`ab-loop-b` is never set (ADR `0002`): the
+/// worker is the loop. It reads the cached `time-pos` atomic, decides with
+/// [`super::source_control::decide_loop`] and sends **one** non-blocking exact
+/// seek, never a JS timer and never a blocking mpv call.
+struct LoopShared {
+    /// Whether a loop range is set.
+    enabled: AtomicBool,
+    /// The range's start and end, in milliseconds.
+    start_ms: AtomicI64,
+    end_ms: AtomicI64,
+    /// The earliest time (the worker's own monotonic clock) the next jump may
+    /// fire: the cooldown that stops a burst of seeks at one end position.
+    next_allowed_jump_ms: AtomicI64,
+    wake: Mutex<bool>,
+    wake_cv: Condvar,
+}
+
+impl LoopShared {
+    fn new() -> Self {
+        Self {
+            enabled: AtomicBool::new(false),
+            start_ms: AtomicI64::new(0),
+            end_ms: AtomicI64::new(0),
+            next_allowed_jump_ms: AtomicI64::new(0),
+            wake: Mutex::new(false),
+            wake_cv: Condvar::new(),
+        }
+    }
+
+    /// Tell the worker its input changed (or the source is closing).
+    fn notify(&self) {
+        let mut dirty = self
+            .wake
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *dirty = true;
+        self.wake_cv.notify_all();
+    }
+
+    /// Sleep up to `timeout_ms`, waking early on a change. A `notify` that
+    /// arrived before the call makes this return at once (the flag is the
+    /// predicate `wait_timeout` itself never checks).
+    fn wait(&self, timeout_ms: u64) {
+        let mut dirty = self
+            .wake
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if !*dirty {
+            let (guard, _) = self
+                .wake_cv
+                .wait_timeout(dirty, Duration::from_millis(timeout_ms))
+                .unwrap_or_else(|error| error.into_inner());
+            dirty = guard;
+        }
+        *dirty = false;
+    }
 }
 
 impl std::fmt::Debug for VideoSource {
@@ -281,6 +400,9 @@ impl std::fmt::Debug for VideoSource {
 impl VideoSource {
     /// Create the mpv handle, its software render context and both threads,
     /// then load `path`.
+    ///
+    /// `silent` uses `ao=null` (required for automated runs); the option set is
+    /// exactly the one `playback_options` has always produced.
     pub fn open(
         library: &LoadedLibmpv,
         has_zimg: bool,
@@ -288,12 +410,38 @@ impl VideoSource {
         path: String,
         silent: bool,
     ) -> Result<Self, String> {
+        let options = PlaybackOpenOptions {
+            silent: Some(silent),
+            ..PlaybackOpenOptions::default()
+        };
+        Self::open_with(library, has_zimg, id, path, &options)
+    }
+
+    /// Create the source with the shell's option set (decode policy, initial
+    /// volume and mute, `loop-file`, `volume-max`).
+    pub fn open_with(
+        library: &LoadedLibmpv,
+        has_zimg: bool,
+        id: String,
+        path: String,
+        options: &PlaybackOpenOptions,
+    ) -> Result<Self, String> {
+        // Local playback only: a streaming URL must never reach libmpv
+        // (SPEC §10.5, ADR 0002's scope). `file://` is resolved by the shell
+        // before it gets here, so any other scheme is refused loudly.
+        if path.contains("://") {
+            return Err("streaming URLs are not supported (local files only)".to_owned());
+        }
         if !std::path::Path::new(&path).is_file() {
             return Err(format!("no such file: {path}"));
         }
-        let options = playback_options(silent, has_zimg);
+        let options = options.options(has_zimg);
         let handle = library
-            .create_initialized_handle(options)
+            .create_initialized_handle(
+                options
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str())),
+            )
             .map_err(|error| format!("mpv_initialize: {error}"))?;
         let handle = Arc::new(handle);
         let shared = Arc::new(Shared::new());
@@ -380,6 +528,8 @@ impl VideoSource {
             worker: Mutex::new(opening.worker.take()),
             events: Mutex::new(opening.events.take()),
             worker_done: Mutex::new(opening.worker_done.take()),
+            loops: Arc::new(LoopShared::new()),
+            loop_worker: Mutex::new(None),
         })
     }
 
@@ -484,6 +634,240 @@ impl VideoSource {
         }
     }
 
+    /// This source's playback status (id, position, duration, pause/mute,
+    /// volume, rate, load state, frames and error).
+    ///
+    /// Every field is a cached atomic or an owned string: the JS thread can
+    /// read this at 2 Hz per cell without ever calling libmpv.
+    pub fn status(&self) -> SourceStatus {
+        SourceStatus {
+            id: self.id.clone(),
+            path: self.path.clone(),
+            source_width: self.shared.source_width.load(Ordering::SeqCst),
+            source_height: self.shared.source_height.load(Ordering::SeqCst),
+            time_pos_ms: self.shared.time_pos_ms.load(Ordering::SeqCst),
+            duration_ms: self.shared.duration_ms.load(Ordering::SeqCst),
+            paused: self.shared.paused.load(Ordering::SeqCst),
+            muted: self.shared.muted.load(Ordering::SeqCst),
+            volume_percent: self.shared.volume_percent.load(Ordering::SeqCst),
+            rate: self.shared.speed_x10000.load(Ordering::SeqCst) as f64 / 10_000.0,
+            loaded: self.shared.loaded.load(Ordering::SeqCst),
+            eof: self.shared.eof.load(Ordering::SeqCst),
+            frames_rendered: self.shared.frames_rendered.load(Ordering::SeqCst),
+            error: self
+                .shared
+                .failed
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone()
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Whether this source is shutting down: checked inside the command lock
+    /// before any handle is touched (SPEC §7.3).
+    fn is_closing(&self) -> bool {
+        self.shared.closing.load(Ordering::SeqCst)
+    }
+
+    /// Send one `command_async` argument array, or answer `false` when the
+    /// source is closing or gone. Never blocks (SPEC §7.3, AGENTS.md §5).
+    fn run_async(&self, args: &[&str]) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        let Some(handle) = self.handle() else {
+            return false;
+        };
+        handle.command_async(0, args).is_ok()
+    }
+
+    /// `["set", name, value]` through the same non-blocking path every other
+    /// property write uses (`engine/real.rs`): one uniform async route, no
+    /// blocking `mpv_set_property` on the JS thread.
+    fn set_async(&self, name: &str, value: &str) -> bool {
+        self.run_async(&["set", name, value])
+    }
+
+    /// Start or resume playback.
+    ///
+    /// The cached `paused` flag is set **before** the command is queued: the
+    /// overlay and the status line must react at once, and the `pause`
+    /// observer confirms the authoritative value within one event tick. A
+    /// poll in between therefore sees the new value, never a stale one.
+    pub fn play(&self) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        self.shared.paused.store(false, Ordering::SeqCst);
+        self.set_async("pause", "no")
+    }
+
+    /// Pause playback.
+    pub fn pause(&self) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        self.shared.paused.store(true, Ordering::SeqCst);
+        self.set_async("pause", "yes")
+    }
+
+    /// Flip pause, optimistically storing the value the command sets.
+    pub fn toggle_pause(&self) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        let was_paused = self.shared.paused.fetch_xor(true, Ordering::SeqCst);
+        self.set_async("pause", if was_paused { "no" } else { "yes" })
+    }
+
+    /// Stop playback, keeping the file loaded (`keep-open=always`).
+    pub fn stop(&self) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        self.shared.paused.store(false, Ordering::SeqCst);
+        self.run_async(&["stop"])
+    }
+
+    /// `seek absolute` (or `absolute+exact`) to `position_ms`.
+    pub fn seek_absolute(&self, position_ms: i64, exact: bool) -> bool {
+        let seconds = format!("{:.3}", position_ms.max(0) as f64 / 1000.0);
+        let flags = if exact { "absolute+exact" } else { "absolute" };
+        self.run_async(&["seek", seconds.as_str(), flags])
+    }
+
+    /// `seek relative` (or `relative+exact`) by `delta_ms`.
+    pub fn seek_relative(&self, delta_ms: i64, exact: bool) -> bool {
+        let seconds = format!("{:.3}", delta_ms as f64 / 1000.0);
+        let flags = if exact { "relative+exact" } else { "relative" };
+        self.run_async(&["seek", seconds.as_str(), flags])
+    }
+
+    /// Set the volume in percent, clamped to what the app allows.
+    pub fn set_volume_percent(&self, percent: i64) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        let percent = percent.clamp(0, MAX_VOLUME_PERCENT);
+        self.shared.volume_percent.store(percent, Ordering::SeqCst);
+        self.set_async("volume", &percent.to_string())
+    }
+
+    /// Mute or unmute.
+    pub fn set_muted(&self, muted: bool) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        self.shared.muted.store(muted, Ordering::SeqCst);
+        self.set_async("mute", if muted { "yes" } else { "no" })
+    }
+
+    /// Flip mute, optimistically storing the value the command sets.
+    pub fn toggle_mute(&self) -> bool {
+        if self.is_closing() {
+            return false;
+        }
+        let was_muted = self.shared.muted.fetch_xor(true, Ordering::SeqCst);
+        self.set_async("mute", if was_muted { "no" } else { "yes" })
+    }
+
+    /// Set the playback speed (`0.2`–`12.0`, as the engine clamps it).
+    pub fn set_rate(&self, rate: f64) -> bool {
+        if self.is_closing() || !rate.is_finite() {
+            return false;
+        }
+        let rate = rate.clamp(0.2, 12.0);
+        self.shared
+            .speed_x10000
+            .store((rate * 10_000.0).round() as i64, Ordering::SeqCst);
+        self.set_async("speed", &format!("{rate:.4}"))
+    }
+
+    /// Select an audio or subtitle track (`track_id` `None` turns it off).
+    pub fn select_track(&self, kind: &str, track_id: Option<i64>) -> bool {
+        let property = match kind {
+            "audio" => "aid",
+            "subtitle" => "sid",
+            _ => return false,
+        };
+        match track_id {
+            Some(track_id) if track_id >= 0 => self.set_async(property, &track_id.to_string()),
+            _ => self.set_async(property, "no"),
+        }
+    }
+
+    /// Write one picture property from the shell's allowlist.
+    pub fn set_source_property(&self, name: &str, value: &str) -> bool {
+        if !super::source_control::is_allowed_property(name) {
+            return false;
+        }
+        self.set_async(name, value)
+    }
+
+    /// Run the shell's one allowed command (`["sub-add", path]`).
+    pub fn run_source_command(&self, args_json: &str) -> bool {
+        let Ok(args) = parse_sub_add(args_json) else {
+            return false;
+        };
+        let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.run_async(&borrowed)
+    }
+
+    /// Set the A-B loop range, in milliseconds; `null` on either side clears
+    /// it (ADR `0002`).
+    ///
+    /// The range is enforced by the background worker's exact seeks: libmpv's
+    /// `ab-loop-a`/`ab-loop-b` is never touched, and no JS timer drives it.
+    pub fn set_loop_range(&self, start_ms: Option<i64>, end_ms: Option<i64>) -> bool {
+        let (Some(start), Some(end)) = (start_ms, end_ms) else {
+            return self.clear_loop();
+        };
+        if start < 0 || end <= start || self.is_closing() {
+            return false;
+        }
+        self.loops.start_ms.store(start, Ordering::SeqCst);
+        self.loops.end_ms.store(end, Ordering::SeqCst);
+        self.loops.next_allowed_jump_ms.store(0, Ordering::SeqCst);
+        self.loops.enabled.store(true, Ordering::SeqCst);
+        self.loops.notify();
+        self.ensure_loop_worker();
+        true
+    }
+
+    /// Stop enforcing the A-B loop (normal playback continues).
+    pub fn clear_loop(&self) -> bool {
+        self.loops.enabled.store(false, Ordering::SeqCst);
+        self.loops.next_allowed_jump_ms.store(0, Ordering::SeqCst);
+        self.loops.notify();
+        true
+    }
+
+    /// Spawn the loop worker on first use, never at open: a cell that never
+    /// loops runs no extra thread.
+    fn ensure_loop_worker(&self) {
+        let mut worker = self
+            .loop_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if worker.is_some() || self.is_closing() {
+            return;
+        }
+        let Some(handle) = self.handle() else {
+            return;
+        };
+        let shared = Arc::clone(&self.shared);
+        let loops = Arc::clone(&self.loops);
+        let name = format!("mpv-loop-{}", self.id);
+        match std::thread::Builder::new()
+            .name(name)
+            .spawn(move || loop_worker(handle, shared, loops))
+        {
+            Ok(spawned) => *worker = Some(spawned),
+            Err(error) => eprintln!("nativeplayer: cannot spawn the A-B loop worker: {error}"),
+        }
+    }
+
     /// Stop both threads, free the render context (on the render worker, as
     /// libmpv requires) and terminate the core on a background thread with a
     /// bounded wait (SPEC §7.3 close order).
@@ -499,7 +883,20 @@ impl VideoSource {
             .ok()
             .and_then(|mut done| done.take());
         let events = self.events.lock().ok().and_then(|mut events| events.take());
+        // The A-B loop worker wakes on this flag too; it holds no render
+        // context, so it can be stopped before or after the others.
+        self.loops.enabled.store(false, Ordering::SeqCst);
+        self.loops.notify();
         let stopped = stop_threads(&handle, &self.shared, worker, worker_done, events);
+        if let Some(loop_worker) = self
+            .loop_worker
+            .lock()
+            .ok()
+            .and_then(|mut worker| worker.take())
+        {
+            // It waits at most `LOOP_MAX_WAIT_MS`, so this join cannot hang.
+            let _ = loop_worker.join();
+        }
         self.ring.clear();
         self.wakers().clear();
         // The threads are joined and the render context freed, so this is the
@@ -558,6 +955,8 @@ impl Drop for VideoSource {
         // is `shutdown`'s.
         self.shared.closing.store(true, Ordering::SeqCst);
         self.shared.signal.notify();
+        self.loops.enabled.store(false, Ordering::SeqCst);
+        self.loops.notify();
         if let Some(handle) = self.handle.lock().ok().and_then(|handle| handle.clone()) {
             handle.wakeup();
         }
@@ -850,6 +1249,52 @@ fn note_error(shared: &Shared, last: &mut String, message: &str) {
     }
 }
 
+/// The A-B loop's one worker (ADR `0002`): it never uses libmpv's
+/// `ab-loop-a`/`ab-loop-b`, never runs a JS timer, and never calls a blocking
+/// mpv function. It reads the cached `time-pos`/`duration` atomics, asks the
+/// pure [`decide_loop`] what to do, and sends **one** non-blocking exact seek
+/// per jump with a cooldown between jumps.
+fn loop_worker(handle: Arc<MpvHandle>, shared: Arc<Shared>, loops: Arc<LoopShared>) {
+    let started = Instant::now();
+    while !shared.closing.load(Ordering::SeqCst) {
+        if !loops.enabled.load(Ordering::SeqCst) {
+            loops.wait(LOOP_MAX_WAIT_MS as u64);
+            continue;
+        }
+
+        let now_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+        let decision = decide_loop(
+            shared.time_pos_ms.load(Ordering::SeqCst),
+            loops.start_ms.load(Ordering::SeqCst),
+            loops.end_ms.load(Ordering::SeqCst),
+            now_ms,
+            loops.next_allowed_jump_ms.load(Ordering::SeqCst),
+        );
+
+        match decision {
+            LoopDecision::Wait { timeout_ms } => loops.wait(timeout_ms),
+            LoopDecision::Jump { target_ms } => {
+                loops.next_allowed_jump_ms.store(
+                    now_ms.saturating_add(LOOP_JUMP_COOLDOWN_MS),
+                    Ordering::SeqCst,
+                );
+                if shared.closing.load(Ordering::SeqCst) {
+                    break;
+                }
+                let seconds = format!("{:.3}", target_ms.max(0) as f64 / 1000.0);
+                if let Err(error) =
+                    handle.command_async(0, &["seek", seconds.as_str(), "absolute+exact"])
+                {
+                    eprintln!("nativeplayer: A-B loop seek failed: {error}");
+                }
+                // The cooldown sleep is the burst guard: this position can
+                // never fire a second seek inside it.
+                loops.wait(LOOP_JUMP_COOLDOWN_MS as u64);
+            }
+        }
+    }
+}
+
 /// The single `mpv_wait_event` caller for this source (SPEC §7.3.3): it turns
 /// the observed properties into the metrics the UI and the benchmark read.
 fn event_worker(handle: Arc<MpvHandle>, shared: Arc<Shared>) {
@@ -857,12 +1302,22 @@ fn event_worker(handle: Arc<MpvHandle>, shared: Arc<Shared>) {
     const PAUSE: u64 = 2;
     const WIDTH: u64 = 3;
     const HEIGHT: u64 = 4;
+    // New observations always take the next id: renumbering 1..4 would make a
+    // hot-reloaded shell read a duration as a position.
+    const DURATION: u64 = 5;
+    const MUTE: u64 = 6;
+    const VOLUME: u64 = 7;
+    const SPEED: u64 = 8;
     // Failures here are not fatal: the metrics stay at 0 rather than the
     // source refusing to open, and libmpv reported the reason.
     let _ = handle.observe_property(TIME_POS, "time-pos", abi::format::DOUBLE);
     let _ = handle.observe_property(PAUSE, "pause", abi::format::FLAG);
     let _ = handle.observe_property(WIDTH, "width", abi::format::INT64);
     let _ = handle.observe_property(HEIGHT, "height", abi::format::INT64);
+    let _ = handle.observe_property(DURATION, "duration", abi::format::DOUBLE);
+    let _ = handle.observe_property(MUTE, "mute", abi::format::FLAG);
+    let _ = handle.observe_property(VOLUME, "volume", abi::format::DOUBLE);
+    let _ = handle.observe_property(SPEED, "speed", abi::format::DOUBLE);
 
     while !shared.closing.load(Ordering::SeqCst) {
         let event = handle.wait_event(0.1);
@@ -905,9 +1360,37 @@ fn read_property(event: &MpvEventSnapshot, shared: &Shared) {
                         .store((seconds * 1000.0).round() as i64, Ordering::SeqCst);
                 }
             }
+            abi::format::DOUBLE if property.name == "duration" => {
+                let seconds = *(property.data.cast::<f64>());
+                if seconds.is_finite() && seconds >= 0.0 {
+                    shared
+                        .duration_ms
+                        .store((seconds * 1000.0).round() as i64, Ordering::SeqCst);
+                }
+            }
+            abi::format::DOUBLE if property.name == "volume" => {
+                let percent = *(property.data.cast::<f64>());
+                if percent.is_finite() {
+                    shared
+                        .volume_percent
+                        .store(percent.clamp(0.0, 200.0).round() as i64, Ordering::SeqCst);
+                }
+            }
+            abi::format::DOUBLE if property.name == "speed" => {
+                let rate = *(property.data.cast::<f64>());
+                if rate.is_finite() {
+                    shared
+                        .speed_x10000
+                        .store((rate * 10_000.0).round() as i64, Ordering::SeqCst);
+                }
+            }
             abi::format::FLAG if property.name == "pause" => {
                 let paused = *(property.data.cast::<std::ffi::c_int>()) != 0;
                 shared.paused.store(paused, Ordering::SeqCst);
+            }
+            abi::format::FLAG if property.name == "mute" => {
+                let muted = *(property.data.cast::<std::ffi::c_int>()) != 0;
+                shared.muted.store(muted, Ordering::SeqCst);
             }
             abi::format::INT64 if property.name == "width" => {
                 let width = *(property.data.cast::<i64>());
@@ -976,6 +1459,37 @@ mod tests {
         assert!(!signal.wait(Duration::ZERO), "and cleared when read");
         // SAFETY: the matching `into_raw`.
         unsafe { drop(Arc::from_raw(raw)) };
+    }
+
+    #[test]
+    fn a_fresh_source_reports_the_documented_default_status_values() {
+        // The status a cell reads before mpv has said anything: no duration,
+        // no mute, 100 % volume, normal speed. Nothing here may be left at 0
+        // by accident (a rate of 0 would show as a stuck cell).
+        let shared = Shared::new();
+        assert_eq!(shared.duration_ms.load(Ordering::SeqCst), 0);
+        assert!(!shared.muted.load(Ordering::SeqCst));
+        assert!(!shared.paused.load(Ordering::SeqCst));
+        assert_eq!(shared.volume_percent.load(Ordering::SeqCst), 100);
+        assert_eq!(shared.speed_x10000.load(Ordering::SeqCst), 10_000);
+    }
+
+    #[test]
+    fn the_loop_state_starts_disabled_and_wakes_on_demand() {
+        let loops = LoopShared::new();
+        assert!(!loops.enabled.load(Ordering::SeqCst));
+        assert_eq!(loops.start_ms.load(Ordering::SeqCst), 0);
+        assert_eq!(loops.end_ms.load(Ordering::SeqCst), 0);
+        // A notify makes the next wait return at once (not after its timeout):
+        // `clear_loop` relies on this when a source is closing.
+        loops.enabled.store(true, Ordering::SeqCst);
+        loops.notify();
+        let started = Instant::now();
+        loops.wait(5_000);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "a pending notify must not sleep for the whole timeout"
+        );
     }
 
     /// Load the real library, or skip where there is none (CI).

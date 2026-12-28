@@ -24,6 +24,16 @@ export interface ShellLaunchOverrides {
   installLogging?: boolean;
   nativeIntake?: boolean;
   allowQuit?: boolean;
+  /** Open real libmpv sources for the playback canvas (default `true`). */
+  nativePlayback?: boolean;
+  /** Open every canvas source with `ao=null` + `mute=yes` (default `false`:
+   * a user's playback is audible). */
+  playbackSilent?: boolean;
+  /** Open this many generated test clips into the canvas on launch (default
+   * `0`, which touches no clip and loads no libmpv). */
+  autoOpenTestClips?: number;
+  /** Open this `.gpls` playlist into the canvas on launch (default `null`). */
+  autoOpenPlaylistPath?: string;
 }
 
 /** Fully resolved launch flags consumed by `createProductionShellDeps`. */
@@ -36,10 +46,21 @@ export interface ResolvedShellLaunchConfig {
   installLogging: boolean;
   nativeIntake: boolean;
   allowQuit: boolean;
+  nativePlayback: boolean;
+  playbackSilent: boolean;
+  autoOpenTestClips: number;
+  autoOpenPlaylistPath: string | null;
 }
 
 function optBool(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
+}
+
+/** A non-negative whole number, or `fallback` (a launch count). */
+function optNumber(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.floor(value))
+    : fallback;
 }
 
 function optString(value: unknown): string | null {
@@ -62,5 +83,9 @@ export function readShellLaunchConfig(
     installLogging: optBool(p.installLogging, true),
     nativeIntake: optBool(p.nativeIntake, true),
     allowQuit: optBool(p.allowQuit, true),
+    nativePlayback: optBool(p.nativePlayback, true),
+    playbackSilent: optBool(p.playbackSilent, false),
+    autoOpenTestClips: optNumber(p.autoOpenTestClips, 0),
+    autoOpenPlaylistPath: optString(p.autoOpenPlaylistPath),
   };
 }
