@@ -428,12 +428,24 @@ fn picture_properties_and_a_subtitle_add_reach_an_open_source() {
         status_of(&id).is_some_and(|status| status.loaded)
     });
 
-    // A picture property from the allowlist is accepted; one outside it is
-    // refused (the refusal is decided before any mpv call).
+    // A picture property from the allowlist is accepted (real mpv names:
+    // `video-aspect-override`, `video-rotate`); one outside it is refused
+    // before any mpv call.
     assert!(VideoGrid::set_source_property(
         id.clone(),
-        "aspect".to_owned(),
+        "video-aspect-override".to_owned(),
         "16:9".to_owned()
+    ));
+    assert!(VideoGrid::set_source_property(
+        id.clone(),
+        "video-rotate".to_owned(),
+        "90".to_owned()
+    ));
+    // An upstream spelling that is not an mpv property is refused.
+    assert!(!VideoGrid::set_source_property(
+        id.clone(),
+        "rotate".to_owned(),
+        "90".to_owned()
     ));
     assert!(VideoGrid::set_source_property(
         id.clone(),

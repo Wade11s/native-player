@@ -147,10 +147,14 @@ export interface PlaybackOpenEntry {
   list?: string[];
   /** Which list entry to start on. */
   listIndex?: number;
-  /** Per-entry settings from a `.gpls` (`rate`, `volume`, `muted`). */
+  /** Per-entry settings from a `.gpls` (`rate`, `volume`, `muted`,
+   * `end_action`). */
   rate?: number;
   volumePercent?: number;
   muted?: boolean;
+  /** The entry's `end_action` string (`loop_file` unless the file says
+   * otherwise). */
+  endAction?: string;
 }
 
 /** What the controller is created with. */
@@ -214,7 +218,25 @@ interface CellRecord {
   optimisticUntil: number;
   /** The `w:h` shape already reported to the layout (avoids re-applying it). */
   shapeKey: string;
+  /** The end-of-file action the cell opened with, and the one the menu changes.
+   * `loop_file` opens the source with `loop-file=inf`; anything else opens it
+   * with `loop-file=no` (the canvas runs no automatic list navigation). */
+  endAction: string;
+  /** The volume cap this cell enforces (`video_defaults/volume_max`, or the
+   * value the Maximum Volume menu set), 100–200. */
+  volumeMaxPercent: number;
 }
+
+/** The end actions a `.gpls` entry may carry (`VideoEndAction`'s strings). */
+const END_ACTIONS = new Set([
+  "loop_file",
+  "next_file",
+  "previous_file",
+  "shuffle_file",
+  "pause",
+  "stop",
+  "close",
+]);
 
 /** How many canvases are mounted: the store is reset only on the last one. */
 let liveCanvases = 0;
@@ -323,6 +345,10 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   let nextSerial = 0;
   let layoutHandle: string | null = null;
   let gridSnapshot: GridSnapshot | null = null;
+  /** A `.gpls` `grid_state` this controller adopted before it had a layout
+   * handle. The next `createLayout` consumes it, so opening a playlist as the
+   * **first** action still adopts the file's saved layout (H1). */
+  let pendingGridStateJson: string | null = null;
   let containerWidth = 0;
   let containerHeight = 0;
   let statusTimer: number | null = null;
@@ -382,7 +408,12 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   // -- the layout ------------------------------------------------------
 
   function createLayout(gridStateJson: string | null): string {
-    layoutHandle = layout.create(gridStateJson);
+    // A saved grid state adopted before the first cell is what the first
+    // layout is built from; it is consumed exactly once (the rule ADR 0030 §5
+    // records), so a later user layout action starts from the layout in force.
+    const initial = gridStateJson ?? pendingGridStateJson;
+    pendingGridStateJson = null;
+    layoutHandle = layout.create(initial);
     const handle = layoutHandle;
     if (containerWidth > 0 && containerHeight > 0) {
       layout.apply(handle, {
@@ -487,6 +518,13 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       }
       cell.sourceId = "";
     }
+    // The end action chosen for this cell (or the one it opened with) is what
+    // the new source opens with: `loop_file` repeats, everything else stops at
+    // the end. This also applies an end action picked before the open.
+    cell.options = {
+      ...cell.options,
+      loopFile: cell.endAction === "loop_file" ? "inf" : "no",
+    };
     cell.loading = true;
     cell.error = null;
     cell.loaded = false;
@@ -555,6 +593,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         sourceId: "",
         options: {
           ...baseOptions,
+          loopFile: (entry.endAction ?? "loop_file") === "loop_file" ? "inf" : "no",
           ...(entry.volumePercent !== undefined
             ? { volumePercent: entry.volumePercent }
             : {}),
@@ -576,6 +615,8 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         framesRendered: 0,
         optimisticUntil: 0,
         shapeKey: "",
+        endAction: entry.endAction ?? "loop_file",
+        volumeMaxPercent,
       };
       cells.set(cellId, record);
       order.push(cellId);
@@ -768,7 +809,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
 
   function setVolume(cellId: string, percent: number): void {
     withSource(cellId, (sourceId, cell) => {
-      const next = Math.round(Math.min(Math.max(percent, 0), volumeMaxPercent));
+      const next = Math.round(Math.min(Math.max(percent, 0), cell.volumeMaxPercent));
       deps.bridge.setVolumePercent(sourceId, next);
       cell.volumePercent = next;
       markOptimistic(cell);
@@ -1014,6 +1055,9 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         json = null;
       }
     }
+    // Kept for the layout the first cell creates (a playlist opened on a fresh
+    // shell has no handle yet); `null` clears a state adopted earlier.
+    pendingGridStateJson = json;
     lastSignature = "";
     if (order.length > 0) createLayout(json);
     refresh();
@@ -1183,12 +1227,6 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       });
     },
     setVolumePercent: (id, percent) => setVolume(id, percent),
-    setVolumeMax: (id) => {
-      if (!cells.has(id)) return;
-      // The cap is fixed for a canvas at open time (`volume-max`); a per-cell
-      // cap change would need a reopen, so this records nothing and never
-      // claims the cap changed (ADR `0030` §7).
-    },
     setMuted: (id, muted) => setMuted(id, muted),
     toggleMute: (id) => toggleMute(id),
     setRate: (id, rate) => setRate(id, rate),
@@ -1207,10 +1245,34 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       });
     },
     setEndAction: (id, action) => {
-      if (!cells.has(id)) return;
-      deps.bridge.setEndAction(cells.get(id)?.sourceId ?? "", action);
-      setCellActionState(id, { endAction: action });
+      const cell = cells.get(id);
+      if (cell === undefined) return;
+      cell.endAction = END_ACTIONS.has(action) ? action : "loop_file";
+      cell.options = {
+        ...cell.options,
+        loopFile: cell.endAction === "loop_file" ? "inf" : "no",
+      };
+      // A live source gets the property at once; a cell that has not opened
+      // yet carries the choice into its own `openSource` options instead (never
+      // an empty source id — the reason this is a `withSource` call).
+      withSource(id, (sourceId) => deps.bridge.setEndAction(sourceId, cell.endAction));
+      syncStore();
       refresh();
+    },
+    setVolumeMax: (id, percent) => {
+      const cell = cells.get(id);
+      if (cell === undefined) return;
+      // The cap the shell enforces is this one: mpv's own `volume-max` is an
+      // open-time option fixed at 200, and every volume set is clamped to the
+      // cell's cap. Lowering it below the current volume brings the volume down
+      // with it, so the menu's checkmark and what is heard always agree.
+      cell.volumeMaxPercent = Math.round(Math.min(Math.max(percent, 100), 200));
+      if (cell.volumePercent > cell.volumeMaxPercent) {
+        setVolume(id, cell.volumeMaxPercent);
+      } else {
+        syncStore();
+        refresh();
+      }
     },
     selectTrack: (id, kind, trackId) => {
       withSource(id, (sourceId) => deps.bridge.selectTrack(sourceId, kind, trackId));
@@ -1357,7 +1419,11 @@ function actionStateFor(cell: CellRecord): Parameters<typeof setCellActionState>
     positionMs: cell.positionMs,
     rate: cell.rateNow,
     volumePercent: cell.volumePercent,
+    volumeMaxPercent: cell.volumeMaxPercent,
     muted: cell.muted,
+    // The cell really opened with `loop-file=inf` unless its end action says
+    // otherwise, so the Loop menu's checkmark is true from the first render.
+    endAction: cell.endAction,
     error: cell.error,
   };
 }
@@ -1423,6 +1489,10 @@ function playlistEntry(video: PlaylistVideoEntry): PlaybackOpenEntry | null {
   const volume = clampedNumber(video["volume"], 0, 200);
   if (volume !== null) entry.volumePercent = volume;
   if (typeof video["muted"] === "boolean") entry.muted = video["muted"];
+  const endAction = video["end_action"];
+  if (typeof endAction === "string" && END_ACTIONS.has(endAction)) {
+    entry.endAction = endAction;
+  }
   return entry;
 }
 

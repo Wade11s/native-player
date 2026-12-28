@@ -100,12 +100,11 @@ export class RustPlaybackBridge implements PlaybackBridge {
   }
 
   setEndAction(id: string, action: string): void {
-    // `loop-file` is the only end action a canvas source can carry as an mpv
-    // option; the rest belong to the shell's list navigation (`nextFile`),
-    // which it runs itself. Refused values are ignored by the option parser,
-    // so an unknown action is simply not applied here.
-    void id;
-    void action;
+    // `loop-file` is the one end action a canvas source expresses as an mpv
+    // property: `inf` repeats the file, `no` lets it stop at the end. The list
+    // navigation actions (`next_file`, …) are not auto-run by the canvas yet
+    // (ADR 0030 §7), so they all mean "do not loop".
+    VideoGrid.setSourceProperty(id, "loop-file", action === "loop_file" ? "inf" : "no");
   }
 
   selectTrack(id: string, kind: "audio" | "subtitle", trackId: number | null): void {

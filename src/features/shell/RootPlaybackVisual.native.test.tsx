@@ -22,6 +22,10 @@
 //   enumerated, nothing is asserted and no PNG is written.
 // - The captures go to `/tmp` (never into the repository): the orchestrator
 //   reviews them and commits curated copies under `docs/screenshots/`.
+// - The playlist case needs `python3 scripts/make_playback_visual_fixture.py`
+//   first (it writes `/tmp/np-playback-visual/fixture-playlist.gpls`); a missing
+//   or unreadable fixture fails the case with the app's own notice in the
+//   message instead of passing quietly.
 
 import { type App, expect, open, test } from "nsh/test";
 import { GridEngine } from "player-core";
@@ -29,6 +33,8 @@ import { GridEngine } from "player-core";
 const EVIDENCE_DIR = "/tmp/np-playback-visual-evidence";
 /** `scripts/make_playback_visual_fixture.py` writes this file. */
 const PLAYLIST_FIXTURE = "/tmp/np-playback-visual/fixture-playlist.gpls";
+/** A real canvas screenshot is far larger than this; a blank frame is not. */
+const MIN_PNG_BYTES = 10_000;
 
 /**
  * Whether this run is a native `--target` one.
@@ -80,9 +86,14 @@ function safeLaunch(tag: string): Record<string, string | boolean> {
   };
 }
 
-/** The `playback-engine-status` line, with diagnostics on failure. */
+/** The `playback-engine-status` line. */
 function engineStatus(app: App): string {
   return app.texts().find((text) => text.startsWith("sources=")) ?? "";
+}
+
+/** The `shell-active-cell` line (`active=c1 · cells=4`). */
+function activeLine(app: App): string {
+  return app.texts().find((text) => text.startsWith("active=")) ?? "";
 }
 
 async function untilLocal(app: App, cond: () => boolean, ms: number, label: string): Promise<void> {
@@ -100,6 +111,27 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
     }
     await localPause(50);
   }
+}
+
+/**
+ * Put the pointer on a cell so its overlay chrome is up (the overlay's own
+ * `overlay_show: pointer` rule plus its 300 ms delay), then press one of its
+ * controls.
+ *
+ * A hover immediately before **every** press is deliberate: the chrome hides
+ * after `overlay_timeout` (3 s), and a status wait may outlast that window, so a
+ * press must never assume the controls are still up.
+ */
+async function pressOverlayControl(app: App, cellId: string, control: string): Promise<void> {
+  await app.hover(`id:canvas-hit-${cellId}`);
+  await app.wait(450);
+  await app.press(`id:overlay-${control}-${cellId}`);
+}
+
+/** Capture one evidence PNG and prove it is a real image, not a blank frame. */
+async function capture(app: App, name: string): Promise<void> {
+  const png = await app.screenshot(`${EVIDENCE_DIR}/${name}`);
+  expect(png.length).toBeGreaterThan(MIN_PNG_BYTES);
 }
 
 async function closeWindow(app: App, id: string): Promise<void> {
@@ -145,8 +177,7 @@ test("production App.tsx opens four local clips into live cells and plays, pause
     expect(app.shows("id:playback-canvas")).toBe(true);
     expect(app.shows("id:shell-footer-status")).toBe(true);
     expect(app.shows("id:shell-diagnostics")).toBe(false);
-    const activeLine = app.texts().find((text) => text.startsWith("active=")) ?? "";
-    expect(activeLine).toContain("cells=4");
+    expect(activeLine(app)).toContain("cells=4");
     expect(engineStatus(app)).toContain("playing=4");
     expect(app.texts()).toContain("4 videos playing");
 
@@ -157,10 +188,10 @@ test("production App.tsx opens four local clips into live cells and plays, pause
     await app.waitFor("text:Appearance: Light");
     await app.hover("id:canvas-hit-c1");
     await app.wait(450);
-    await app.screenshot(`${EVIDENCE_DIR}/root-4-videos-light.png`);
+    await capture(app, "root-4-videos-light.png");
 
     // The transport really pauses one playing source and resumes it.
-    await app.press("id:overlay-play-pause-c1");
+    await pressOverlayControl(app, "c1", "play-pause");
     await untilLocal(
       app,
       () => engineStatus(app).includes("playing=3"),
@@ -168,7 +199,7 @@ test("production App.tsx opens four local clips into live cells and plays, pause
       `the first cell paused (status=${engineStatus(app)})`,
     );
     expect(app.texts()).toContain("3 playing · 1 paused");
-    await app.press("id:overlay-play-pause-c1");
+    await pressOverlayControl(app, "c1", "play-pause");
     await untilLocal(
       app,
       () => engineStatus(app).includes("playing=4"),
@@ -181,19 +212,17 @@ test("production App.tsx opens four local clips into live cells and plays, pause
     await app.waitFor("text:Appearance: Dark");
     await app.hover("id:canvas-hit-c2");
     await app.wait(450);
-    await app.screenshot(`${EVIDENCE_DIR}/root-4-videos-dark.png`);
+    await capture(app, "root-4-videos-dark.png");
 
     // Closing one cell closes exactly its source.
-    await app.hover("id:canvas-hit-c4");
-    await app.wait(450);
-    await app.press("id:overlay-close-c4");
+    await pressOverlayControl(app, "c4", "close");
     await untilLocal(
       app,
       () => engineStatus(app).includes("sources=3"),
       20_000,
       `the fourth cell closed (status=${engineStatus(app)})`,
     );
-    expect(app.texts().find((text) => text.startsWith("active=")) ?? "").toContain("cells=3");
+    expect(activeLine(app)).toContain("cells=3");
 
     // Close All empties the stage and closes the remaining three sources.
     await app.press("id:shell-close-all");
@@ -232,33 +261,23 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
     if (!(await nativeHost(app))) return;
     await app.waitFor("id:shell-card");
 
-    // The fixture is written by `scripts/make_playback_visual_fixture.py`. When
-    // it is missing the app says so (a clean failure notice); that is a
-    // documented precondition, not a defect in the canvas, so the test reports
-    // and leaves instead of failing every machine without the fixture.
-    const deadline = Date.now();
-    let opened = false;
-    while (Date.now() - deadline < 45_000) {
-      const status = engineStatus(app);
-      if (status.includes("sources=3") && status.includes("loaded=3")) {
-        opened = true;
-        break;
-      }
-      const refused = app.texts().some((text) => text.includes("could not be opened"));
-      if (refused) {
-        console.error(
-          `SKIP: ${PLAYLIST_FIXTURE} is missing or unreadable; run scripts/make_playback_visual_fixture.py first`,
-        );
-        return;
-      }
-      await localPause(50);
-    }
-    expect(opened).toBe(true);
+    // The fixture is written by `scripts/make_playback_visual_fixture.py` before
+    // this run. Its three local entries must load and render: a missing or
+    // malformed fixture fails here, with the app's own notice in the message
+    // (`untilLocal` prints the texts that mention a failure).
+    await untilLocal(
+      app,
+      () => {
+        const status = engineStatus(app);
+        return status.includes("sources=3") && status.includes("loaded=3") && status.includes("frames=yes");
+      },
+      45_000,
+      `the playlist's three local videos loaded (run scripts/make_playback_visual_fixture.py first; fixture=${PLAYLIST_FIXTURE})`,
+    );
 
     // Three local entries loaded; the playlist's `https://` entry was skipped,
     // so three — never four — sources exist.
-    expect(engineStatus(app)).toContain("frames=yes");
-    expect(app.texts().find((text) => text.startsWith("active=")) ?? "").toContain("cells=3");
+    expect(activeLine(app)).toContain("cells=3");
     expect(app.texts().some((text) => text.includes("Playlist opened"))).toBe(true);
     expect(app.shows("id:canvas-cell-c1")).toBe(true);
     expect(app.shows("id:canvas-cell-c3")).toBe(true);
@@ -270,7 +289,7 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
     await app.waitFor("text:Appearance: Light");
     await app.hover("id:canvas-hit-c1");
     await app.wait(450);
-    await app.screenshot(`${EVIDENCE_DIR}/playlist-3-videos-light.png`);
+    await capture(app, "playlist-3-videos-light.png");
 
     await app.press("id:shell-close-all");
     await untilLocal(

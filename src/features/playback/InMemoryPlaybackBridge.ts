@@ -51,7 +51,9 @@ export class InMemoryPlaybackBridge implements PlaybackBridge {
   openSource(path: string, options: PlaybackOpenOptions): string {
     const id = `mem-src-${this.nextSource + 1}`;
     this.nextSource += 1;
-    this.log.push(`open:${id}:${path}:silent=${String(options.silent === true)}`);
+    this.log.push(
+      `open:${id}:${path}:silent=${String(options.silent === true)}:loopFile=${options.loopFile ?? "none"}`,
+    );
     this.sources.set(id, {
       id,
       path,

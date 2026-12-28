@@ -42,12 +42,17 @@ orchestrator, not fabricated here.
 | 3.6 | The shell's own `VideoGrid.open_source` option vector is unchanged by the new options path | `ext/player-core/src/render/source_control.rs :: default_options_keep_the_exact_legacy_option_set`; `ext/player-core/src/render/source.rs :: playback_options_never_pick_a_null_video_output` |
 | 3.7 | Unmounting with cells open releases every source, the layout handle and the active-cell store | `src/features/shell/AppShell.test.tsx :: closing the window with cells open leaves a fresh mount with an empty canvas`; `src/features/playback/playbackController.test.ts :: seeking records a saveable position by URI, and dispose releases everything`; `src/features/shell/handleLifecycle.headless.test.tsx :: root App shell releases every real SettingsStore and MediaSession handle on window close` |
 | 3.8 | Properties and commands are allowlisted (a picture property, `sub-add`), everything else refused | `ext/player-core/tests/render_transport.rs :: picture_properties_and_a_subtitle_add_reach_an_open_source`; `ext/player-core/src/render/source_control.rs :: only_named_picture_properties_are_settable`; `:: only_sub_add_may_be_run` |
+| 3.9 | Rotation, aspect and zoom are sent as the real mpv properties (`video-rotate`, `video-aspect-override`, `video-zoom`), and an upstream spelling is refused | `ext/player-core/src/render/source_control.rs :: the_allowlist_names_mpv_properties_not_their_upstream_spellings`; `ext/player-core/tests/render_transport.rs :: picture_properties_and_a_subtitle_add_reach_an_open_source`; `src/features/playback/playbackController.test.ts :: the end action and the volume cap stay truthful, and rotation reaches the allowlisted property` |
+| 3.10 | The end action writes `loop-file` to the live source, is remembered for the cell's next open, and the Loop File checkmark is true from the first render | `src/features/playback/playbackController.test.ts :: the end action and the volume cap stay truthful, and rotation reaches the allowlisted property`; `:: an end action chosen before a cell opened is what its source opens with` |
+| 3.11 | The Maximum Volume cap is mirrored into the cell state and clamps every volume set (lowering it lowers the volume) | `src/features/playback/playbackController.test.ts :: the end action and the volume cap stay truthful, and rotation reaches the allowlisted property` |
+| 3.12 | The Rust boundary admits only copy-back hardware decoding (a GPU-resident mode is refused before a handle exists) | `ext/player-core/src/render/source_control.rs :: only_copy_back_hardware_decoding_is_accepted` |
 
 ## 4. `.gpls`, launch flags and native evidence
 
 | # | Behaviour | Test |
 |---|---|---|
-| 4.1 | A `.gpls` opens its local videos in order, skips its remote entries and adopts its grid state | `src/features/playback/playbackController.test.ts :: a playlist opens its local videos, skips remote entries and adopts its grid state` |
+| 4.1 | A `.gpls` opens its local videos in order, skips its remote entries and adopts its grid state — including when the playlist is the **first** action on a fresh shell (`auto_cols`, not the layout default) | `src/features/playback/playbackController.test.ts :: a playlist opens its local videos, skips remote entries and adopts its grid state` |
+| 4.1b | A `.gpls` entry's own `end_action` becomes its cell's end action (and its `loop-file`) | `src/features/playback/playbackController.test.ts :: an end action chosen before a cell opened is what its source opens with` |
 | 4.2 | The launch flags default to real, audible playback and clamp a launch clip count | `src/features/shell/shellLaunch.test.ts :: readShellLaunchConfig defaults to full native behaviour when params are absent`; `:: readShellLaunchConfig clamps launch counts and refuses bad playback flags` |
 | 4.3 | A native target opens four real clips into four live cells and pauses/resumes/closes them silently | `src/features/shell/RootPlaybackVisual.native.test.tsx :: production App.tsx opens four local clips into live cells and plays, pauses and closes them silently` |
 | 4.4 | A native target opens a `.gpls` into three live cells and never the fourth (`https://`) entry | `src/features/shell/RootPlaybackVisual.native.test.tsx :: production App.tsx opens a .gpls playlist's local videos and skips its remote entry` |
@@ -117,7 +122,7 @@ for directory in ("/tmp/np-playback-visual-evidence", "docs/screenshots/playback
 PY
 ```
 
-Last verified: **42 citations, none missing** (every `path :: name` above exists:
+Last verified: **49 citations, none missing** (every `path :: name` above exists:
 a Rust `fn`, or a TypeScript `test("…")`); the evidence directories reported
 `none yet` on this pure-headless branch, which is expected until the
 orchestrator's native capture round runs.

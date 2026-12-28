@@ -76,9 +76,15 @@ handle.command_async(0, &["set", "pause", "yes"])           // and ["seek", secs
   reads atomics, so a 2 Hz poll per cell is free.
 
 `set_source_property` and `run_source_command` are **allowlisted** — a named
-picture property (`video-aspect-override`, `panscan`, `video-pan-x`/`y`,
-`video-zoom`, `video-rotate`, `brightness`, `contrast`) or the one command
-`["sub-add", path]`. The shell never forwards an arbitrary string to libmpv.
+property in its **real mpv spelling** (`video-aspect-override`, `panscan`,
+`video-pan-x`/`y`, `video-zoom`, `video-rotate`, `brightness`, `contrast`, and
+`loop-file` for a cell's end action) or the one command `["sub-add", path]`. The
+shell never forwards an arbitrary string to libmpv, and an upstream spelling
+that is not an mpv property (`rotate`, `aspect`) is refused —
+`the_allowlist_names_mpv_properties_not_their_upstream_spellings` proves both
+halves. The volume **cap** is deliberately not an mpv property here: mpv's
+`volume-max` is fixed at 200 at open time and the shell enforces the user's cap
+itself (§7).
 
 ### 2.2 Optimistic, then observed
 
@@ -169,8 +175,14 @@ and any `setTimeout` loop. The canvas obeys both:
   4. a non-local `uri` is dropped before it reaches a bridge;
   5. `null`/`undefined`/`{}`/no-placements is a no-op (a cancelled picker).
 - **`.gpls` open** adopts the file's `gridState` on the private layout, opens its
-  local videos in order, skips remote entries, and reads `rate`/`volume`/`muted`
-  per entry when present.
+  local videos in order, skips remote entries, and reads `rate`/`volume`/
+  `muted`/`end_action` per entry when present. Opening a playlist as the **first**
+  action still adopts its layout: the parsed state is kept in
+  `pendingGridStateJson` and the next `createLayout` (the one the first cell
+  triggers) passes it to `GridEngine.create(json, settingsJson)`. The rule is
+  *consume once*: the first layout creation clears it, so a later user layout
+  action starts from the layout in force; a subsequent `applyGridState(null)`
+  clears a state adopted earlier.
 - **Document sync**: structural changes call the shell's `onDocumentChange`
   (`playlistSession.setVideos` + `setGridState`), so Save writes what is on
   screen. An **idle** mount writes nothing, and opening a `.gpls` does not mark it
@@ -228,24 +240,56 @@ context: `no`, `auto-safe`, `auto-copy`, `videotoolbox-copy`. Anything else
 (a GPU-resident `videotoolbox`) falls back to `hwdec=no` rather than black-screen a
 cell.
 
+The same four values are what the **Rust boundary** admits:
+`render::source_control::ALLOWED_HWDEC` is exactly that set, so
+`VideoGrid.open_source_with_options` refuses `auto`, `videotoolbox`, `vaapi`,
+`cuda` and any other GPU-resident mode before a handle is created — the shell's
+clamp is a convenience, not the guarantee
+(`only_copy_back_hardware_decoding_is_accepted`).
+
 ## 7. What this ADR does **not** claim
 
 Honest limits, so no reader thinks the canvas is further than it is:
 
-- `setVolumeMax` per cell is a no-op: the cap is an open-time option
-  (`volume-max`), and changing it would need a reopen. The menu records nothing.
-- Picture transforms: the aspect override, `video-zoom` and the 90° rotations are
-  applied; horizontal/vertical flips are recorded in `CellActionState` (so the menu
-  checkmark is honest) but no `vf` chain is added.
-- End actions: every canvas source opens `loop-file=inf` (upstream's default), so
-  the `next_file`/`pause` end actions are not auto-run; **Next/Previous** and the
-  list stepping are manual and wrap.
-- Track lists are not published: `audioTracks`/`subtitleTracks` stay empty (the
-  overlay/Rust status has no track list), and `select_track` is best-effort.
-- Drag-and-drop onto the stage is not wired (`IntakePanel` and the toolbar remain
-  the intake paths); the hit layer's `onFileDrop` is deliberately absent.
-- The trash action stays disabled (`trashActionState` is the production
+- **End actions.** A cell opens with `loop-file=inf` unless its `.gpls` entry
+  says another `end_action`; the menu's change writes `loop-file` (`inf` for
+  `loop_file`, `no` for every other action) to the live source and is remembered
+  for that cell's next open (`nextFile`/`previousFile` re-open in place). The
+  state mirrored into `CellActionState.endAction` starts at `loop_file`, so the
+  Loop File checkmark is true from the first render. The list-navigation actions
+  (`next_file`, `previous_file`, `shuffle_file`) and `pause`/`stop`/`close` are
+  **not auto-run** by the canvas yet: they all mean "do not loop", and
+  **Next/Previous** and the list stepping stay manual and wrap.
+- **Volume cap.** `setVolumeMax` updates the cell's own cap (clamped 100–200) and
+  every volume set is clamped to it, so the Maximum Volume checkmark and what is
+  heard always agree; lowering the cap below the current volume brings the volume
+  down with it. mpv's own `volume-max` stays at the 200 it opened with (it is an
+  open-time option), which is why the cap is enforced by the shell rather than by
+  a property write. The overlay's own volume slider is created with the
+  **mount-wide** cap (`PlaybackController.volumeMaxPercent`), so after a per-cell
+  cap change the slider can still be dragged past the cap — the value then snaps
+  back to the cap.
+- **Picture transforms.** The aspect override (`video-aspect-override`), the zoom
+  (`video-zoom`) and the 90°/180°/270° rotations (`video-rotate`) are applied to
+  the live source. Horizontal/vertical flips are recorded in `CellActionState`
+  (so the menu checkmark is honest) but no `vf` chain is added yet.
+- **Track lists.** `audioTracks`/`subtitleTracks` stay empty (the Rust status has
+  no track list), and `select_track` is best-effort.
+- **Drag and drop.** Not wired onto the stage (`IntakePanel` and the toolbar
+  remain the intake paths); the hit layer has no `onFileDrop`.
+- **Trash.** The action stays disabled (`trashActionState` is the production
   hardcoded `false`), as ADR 0028 shipped it.
+- **One accepted, bounded race (L1).** `VideoSource::run_async` checks
+  `closing` and then clones the `Arc<MpvHandle>` under the mutex; a command that
+  races `shutdown` between those two steps can hold a transient clone while
+  `Arc::try_unwrap` runs, in which case the core is logged
+  (`nativeplayer: a handle reference outlived its threads`) and left to that
+  thread instead of being destroyed under it. The window is microseconds, the
+  behaviour matches the pool's pre-existing stuck-worker allowance, and no
+  `nativeplayer:` line appeared across any full `cargo test` run on this branch.
+  Holding the mutex across the check and the clone would close the window at the
+  cost of a lock the render thread shares; the accepted trade-off is recorded
+  here.
 
 ## 8. Layout budget
 
@@ -262,8 +306,11 @@ stay visible; `shell-open-playlist` is added as the fifteenth.
   (`ao=null`, generated clip, self-skip without libmpv/ffmpeg, serialized with a
   mutex because `SourceRegistry` is process-wide).
 - `render/source_control.rs` unit tests — options, allowlists, `decide_loop`.
-- `src/features/playback/playbackController.test.ts` — nine tests over the real
-  `GridEngine` and the in-memory bridge.
+- `src/features/playback/playbackController.test.ts` — eleven tests over the real
+  `GridEngine` and the in-memory bridge, including the saved-grid-state adoption
+  on a fresh first open (`auto_cols`, which fails without the fix), the
+  end-action/`loop-file` pair (live and before-open), the volume cap mirror, and
+  the real property names rotation/aspect/zoom are sent as.
 - `src/features/shell/AppShell.test.tsx` — four additive tests over the preview
   host (canvas cell, folder plan, toolbar/canvas buttons, clean remount).
 - `src/features/shell/RootPlaybackVisual.native.test.tsx` — the two native visual

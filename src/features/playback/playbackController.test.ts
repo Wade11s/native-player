@@ -70,7 +70,7 @@ test("an intake plan's placements become cells: one per file, one per list", asy
     expect(opens[0]).toContain("/tmp/np-canvas/a.mp4");
     expect(opens[1]).toContain("/tmp/np-canvas/c.mp4");
     expect(bridge.log.some((entry) => entry.includes("example.com"))).toBe(false);
-    expect(opens.every((entry) => entry.endsWith("silent=true"))).toBe(true);
+    expect(opens.every((entry) => entry.includes("silent=true"))).toBe(true);
 
     // The active-cell store mirrors the slots: both have a video, c1 is active.
     const state = actionStateSnapshot();
@@ -266,6 +266,91 @@ test("Single Mode zooms through the private layout and closing returns the bridg
   }
 });
 
+test("the end action and the volume cap stay truthful, and rotation reaches the allowlisted property", async () => {
+  const { bridge, controller } = make({ volumeMaxPercent: 150 });
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    await settle();
+    const cellId = controller.view().cells[0].cellId;
+    const source = controller.view().cells[0].sourceId;
+
+    // A fresh cell really opened with `loop-file=inf`, and the store says so
+    // before any menu item was touched (the Loop File checkmark is truthful).
+    expect(actionStateSnapshot().cells[cellId]?.endAction).toBe("loop_file");
+    expect(bridge.log.find((entry) => entry.startsWith("open:")) ?? "").toContain(
+      "loopFile=inf",
+    );
+
+    // Choosing another end action reaches the live source as `loop-file=no`
+    // and updates the mirrored state.
+    controller.actionEngine.setEndAction?.(cellId, "pause");
+    expect(bridge.log).toContain(`setEndAction:${source}:pause`);
+    expect(actionStateSnapshot().cells[cellId]?.endAction).toBe("pause");
+    controller.actionEngine.setEndAction?.(cellId, "loop_file");
+    expect(bridge.log).toContain(`setEndAction:${source}:loop_file`);
+
+    // The per-cell cap is what the Maximum Volume menu shows, and what a
+    // volume set is clamped to.
+    expect(actionStateSnapshot().cells[cellId]?.volumeMaxPercent).toBe(150);
+    controller.actionEngine.setVolumeMax?.(cellId, 200);
+    expect(actionStateSnapshot().cells[cellId]?.volumeMaxPercent).toBe(200);
+    controller.actionEngine.setVolumePercent?.(cellId, 180);
+    expect(controller.view().cells[0].volumePercent).toBe(180);
+    controller.actionEngine.setVolumeMax?.(cellId, 100);
+    expect(actionStateSnapshot().cells[cellId]?.volumeMaxPercent).toBe(100);
+    // Lowering the cap brings the volume down with it.
+    expect(controller.view().cells[0].volumePercent).toBe(100);
+
+    // The picture properties the controller sends are the mpv names the Rust
+    // allowlist carries (a wrong spelling would be a silent refusal).
+    controller.setPicture(cellId, { transform: "rotate_90" });
+    expect(bridge.log).toContain(`setProperty:${source}:video-rotate=90`);
+    controller.setPicture(cellId, { aspectRatio: "16:9" });
+    expect(bridge.log).toContain(`setProperty:${source}:video-aspect-override=16:9`);
+    controller.setPicture(cellId, { scale: 2 });
+    expect(bridge.log).toContain(`setProperty:${source}:video-zoom=1`);
+    controller.setPicture(cellId, { aspectRatio: null });
+    expect(bridge.log).toContain(`setProperty:${source}:video-aspect-override=no`);
+    expect(actionStateSnapshot().cells[cellId]?.transform).toBe("rotate_90");
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("an end action chosen before a cell opened is what its source opens with", async () => {
+  // The intent may arrive while the cell is still queued (the menu acts on a
+  // cell the batch has not reached yet): it must not reach a source with an
+  // empty id (L2), and the open itself must carry the choice.
+  const { bridge, controller } = make();
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    // The open chain has not run yet: no source exists.
+    expect(controller.view().cells[0].sourceId).toBe("");
+    controller.actionEngine.setEndAction?.("c1", "pause");
+    expect(bridge.log.filter((entry) => entry.startsWith("setEndAction:")).length).toBe(0);
+    await settle();
+    expect(controller.view().cells[0].sourceId).not.toBe("");
+    expect(actionStateSnapshot().cells["c1"]?.endAction).toBe("pause");
+    // The source itself opened with `loop-file=no`, not merely the state.
+    expect(bridge.log.find((entry) => entry.startsWith("open:")) ?? "").toContain(
+      "loopFile=no",
+    );
+
+    // A `.gpls` entry's own `end_action` is carried into its cell too.
+    const playlist = playlistResult("/tmp/np-canvas", ["/tmp/np-canvas/b.mp4"]);
+    playlist.videos = [{ uri: "/tmp/np-canvas/b.mp4", end_action: "next_file" }];
+    controller.loadPlaylist(playlist);
+    await settle();
+    const opened = controller.view().cells[0];
+    expect(opened.uri).toBe("/tmp/np-canvas/b.mp4");
+    expect(actionStateSnapshot().cells[opened.cellId]?.endAction).toBe("next_file");
+    const openEntry = bridge.log.findLast((entry) => entry.startsWith("open:")) ?? "";
+    expect(openEntry).toContain("loopFile=no");
+  } finally {
+    controller.dispose();
+  }
+});
+
 test("seeking records a saveable position by URI, and dispose releases everything", async () => {
   const { bridge, controller } = make();
   try {
@@ -297,6 +382,10 @@ test("seeking records a saveable position by URI, and dispose releases everythin
 });
 
 test("a playlist opens its local videos, skips remote entries and adopts its grid state", async () => {
+  // A **fresh** controller: the playlist is the first thing it ever does, so
+  // no cell (and therefore no layout handle) exists when the grid state
+  // arrives. `auto_cols` is deliberately not the layout default (`auto_rows`):
+  // a state that is dropped would be visible here (H1).
   const { bridge, controller } = make();
   try {
     controller.loadPlaylist(playlistResult("/tmp/np-canvas", [
@@ -304,7 +393,7 @@ test("a playlist opens its local videos, skips remote entries and adopts its gri
       "/tmp/np-canvas/clip-2.mp4",
       "https://example.com/skip.m3u8",
       "/tmp/np-canvas/clip-3.mp4",
-    ]));
+    ], { mode: "auto_cols" }));
     await settle(80);
 
     const view = controller.view();
@@ -316,10 +405,11 @@ test("a playlist opens its local videos, skips remote entries and adopts its gri
     expect(opens.some((entry) => entry.includes("example.com"))).toBe(false);
     expect(view.cells[0].title).toBe("clip-1.mp4");
 
-    // The `.gpls` grid state was adopted by the private layout (a fresh handle
-    // with the file's mode).
+    // The `.gpls` grid state was adopted by the private layout, even though the
+    // layout only existed after the first cell opened.
     expect(view.grid).not.toBeNull();
-    expect(typeof view.grid?.mode).toBe("string");
+    expect(view.grid?.mode).toBe("auto_cols");
+    expect(view.grid?.resolvedMode).toBe("auto_cols");
 
     // A refused open (a path the real bridge would throw for) becomes a cell
     // error, never a crash of the shell.
@@ -420,7 +510,11 @@ test("the startup auto-open enumerates no clip when it was asked for none", asyn
 });
 
 /** A playlist open result with the given URIs (the shape Rust answers). */
-function playlistResult(baseDir: string, uris: readonly string[]): PlaylistOpenResult {
+function playlistResult(
+  baseDir: string,
+  uris: readonly string[],
+  gridState: Record<string, unknown> = { mode: "auto_rows" },
+): PlaylistOpenResult {
   return {
     ok: true,
     path: `${baseDir}/fixture.gpls`,
@@ -428,7 +522,7 @@ function playlistResult(baseDir: string, uris: readonly string[]): PlaylistOpenR
     overrides: {},
     videos: uris.map((uri) => ({ uri })),
     preserved: [],
-    gridState: { mode: "auto_rows" },
+    gridState,
     bookmarks: [],
     lists: [],
     windowState: null,

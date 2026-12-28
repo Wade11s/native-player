@@ -67,9 +67,13 @@ pub struct PlaybackOpenOptions {
 }
 
 impl PlaybackOpenOptions {
-    /// Read the shell's JSON. `None` and an empty string are the defaults; a
-    /// string that is not an object of the documented fields is an error
-    /// (never silently ignored: the caller asked for something specific).
+    /// Read the shell's JSON. `None` and an empty string are the defaults.
+    ///
+    /// Malformed JSON, a non-object value and any documented field carrying an
+    /// unsupported value are errors (never silently ignored: the caller asked
+    /// for something specific). **Unknown keys are ignored** — serde's default,
+    /// with no `deny_unknown_fields` — so a newer shell may send an option this
+    /// build does not know yet and still open its sources.
     pub fn from_json(json: Option<&str>) -> Result<Self, String> {
         let Some(text) = json.map(str::trim).filter(|text| !text.is_empty()) else {
             return Ok(Self::default());
@@ -175,16 +179,14 @@ pub const MAX_VOLUME_PERCENT: i64 = 200;
 /// upstream's playlist never goes below 100).
 pub const MIN_VOLUME_MAX_PERCENT: i64 = 100;
 
-/// The `hwdec` values the shell may ask for, matching `DecodeMode`'s set.
-pub const ALLOWED_HWDEC: [&str; 7] = [
-    "no",
-    "auto",
-    "auto-safe",
-    "auto-copy",
-    "videotoolbox",
-    "videotoolbox-copy",
-    "vaapi",
-];
+/// The `hwdec` values a **software render context** can consume.
+///
+/// Only the policies that copy decoded frames back to system memory: `vo=libmpv`
+/// with `mpv_render_*` draws from a CPU buffer, so a GPU-resident decoder
+/// (`videotoolbox` without `-copy`, `vaapi`, `cuda`, an unfiltered `auto`) can
+/// never feed it and would black-screen a cell. Narrowed here, at the module
+/// boundary, and not only in the shell that happens to clamp it today.
+pub const ALLOWED_HWDEC: [&str; 4] = ["no", "auto-safe", "auto-copy", "videotoolbox-copy"];
 
 /// Whether `loop-file` is a value libmpv accepts.
 pub fn is_valid_loop_file(value: &str) -> bool {
@@ -251,15 +253,15 @@ pub fn decide_loop(
 /// never an arbitrary string from outside the app, so nothing here can become
 /// `script-message` or a file-writing option.
 pub const ALLOWED_PROPERTIES: [&str; 9] = [
-    "aspect",
     "video-aspect-override",
     "panscan",
     "video-pan-x",
     "video-pan-y",
     "video-zoom",
-    "rotate",
+    "video-rotate",
     "brightness",
     "contrast",
+    "loop-file",
 ];
 
 /// Whether `name` is a property the shell may set.
@@ -437,6 +439,39 @@ mod tests {
         }
         for name in ["", "script-message", "sub-file", "aid", "smb://x", "..", "volume"] {
             assert!(!is_allowed_property(name), "{name} must be refused");
+        }
+    }
+
+    #[test]
+    fn the_allowlist_names_mpv_properties_not_their_upstream_spellings() {
+        // `rotate` and `aspect` are *not* mpv properties; `video-rotate` and
+        // `video-aspect-override` are. The shell sends the real names, so the
+        // allowlist must carry them (a wrong name is a silent refusal).
+        assert!(is_allowed_property("video-rotate"));
+        assert!(is_allowed_property("video-aspect-override"));
+        assert!(is_allowed_property("video-zoom"));
+        assert!(is_allowed_property("loop-file"));
+        for name in ["rotate", "aspect", "volume-max"] {
+            assert!(!is_allowed_property(name), "{name} must be refused");
+        }
+    }
+
+    #[test]
+    fn only_copy_back_hardware_decoding_is_accepted() {
+        // A software render context draws from system memory: the four
+        // copy-safe policies pass and every GPU-resident one is refused before
+        // a handle exists.
+        for value in ["no", "auto-safe", "auto-copy", "videotoolbox-copy"] {
+            let json = format!(r#"{{"hwdec":"{value}"}}"#);
+            let options = PlaybackOpenOptions::from_json(Some(&json))
+                .unwrap_or_else(|error| panic!("{value} must be accepted: {error}"));
+            assert_eq!(options.hwdec.as_deref(), Some(value));
+        }
+        for value in ["auto", "videotoolbox", "vaapi", "cuda", "nvdec", "auto-unsafe"] {
+            let json = format!(r#"{{"hwdec":"{value}"}}"#);
+            let error = PlaybackOpenOptions::from_json(Some(&json))
+                .expect_err(&format!("{value} must be refused"));
+            assert!(error.contains("unsupported hwdec"), "{value}: {error}");
         }
     }
 
