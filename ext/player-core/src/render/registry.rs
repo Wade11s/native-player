@@ -14,7 +14,8 @@ use nsh_core::prelude::*;
 use crate::ffi::LoadedLibmpv;
 
 use super::pixels::software_format;
-use super::source::{SourceMetrics, VideoSource};
+use super::source::{SourceMetrics, SourceStatus, VideoSource};
+use super::source_control::PlaybackOpenOptions;
 
 /// What this machine's libmpv is: the Checkup row and the benchmark's
 /// hardware note read it (`VideoGrid.engine()`).
@@ -132,17 +133,36 @@ impl SourceRegistry {
     /// `silent` uses `ao=null`: every automated run plays up to 16 sources and
     /// must be inaudible (AGENTS.md §4.2). P1.1 owns audio routing.
     pub fn open(&self, path: &str, silent: bool) -> Result<String, String> {
+        let options = PlaybackOpenOptions {
+            silent: Some(silent),
+            ..PlaybackOpenOptions::default()
+        };
+        self.open_with_options(path, &options)
+    }
+
+    /// Open `path` with the shell's option set (issue #79's playback canvas).
+    ///
+    /// The local-only rule is checked before libmpv is even loaded, so a
+    /// streaming URL is refused identically on a machine without mpv.
+    pub fn open_with_options(
+        &self,
+        path: &str,
+        options: &PlaybackOpenOptions,
+    ) -> Result<String, String> {
+        if path.contains("://") {
+            return Err("streaming URLs are not supported (local files only)".to_owned());
+        }
         let engine = self.engine()?;
         let id = format!(
             "source-{}",
             self.next_id.fetch_add(1, Ordering::Relaxed) + 1
         );
-        let source = VideoSource::open(
+        let source = VideoSource::open_with(
             &engine.library,
             engine.has_zimg,
             id.clone(),
             path.to_owned(),
-            silent,
+            options,
         )?;
         self.sources
             .lock()
@@ -209,6 +229,17 @@ impl SourceRegistry {
             .unwrap_or_else(|error| error.into_inner())
             .iter()
             .map(|(_, source)| source.metrics())
+            .collect()
+    }
+
+    /// Every open source's playback status, in open order. Cached atomics
+    /// only, so this is safe to call from the JS thread at any rate.
+    pub fn statuses(&self) -> Vec<SourceStatus> {
+        self.sources
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .map(|(_, source)| source.status())
             .collect()
     }
 
@@ -392,6 +423,25 @@ mod tests {
             .open("/nonexistent/definitely-not-a-video.mp4", true)
             .expect_err("a missing file must not open");
         assert!(error.contains("no such file"), "{error}");
+    }
+
+    #[test]
+    fn a_streaming_url_is_refused_before_any_mpv_call() {
+        // The local-only rule (SPEC §10.5) is checked before the engine is
+        // loaded, so this holds on a machine without libmpv too.
+        for url in [
+            "https://example.com/live.m3u8",
+            "rtmp://example.com/live",
+            "ftp://example.com/a.mp4",
+        ] {
+            let error = sources()
+                .open(url, true)
+                .expect_err("a streaming URL must not open");
+            assert!(
+                error.contains("streaming URLs are not supported"),
+                "{url}: {error}"
+            );
+        }
     }
 
     #[test]
