@@ -40,7 +40,7 @@ import {
 } from "../i18n";
 import { IntakePanel } from "../intake/IntakePanel";
 import { InMemoryPlaybackBridge } from "../playback/InMemoryPlaybackBridge";
-import { PlaybackCanvas } from "../playback/PlaybackCanvas";
+import { PlaybackCanvasStage } from "../playback/PlaybackCanvas";
 import { createPlaybackController, type PlaybackController } from "../playback/PlaybackController";
 import { BookmarkLibraryDialog, deleteActionEnabled } from "../libraryTools";
 import { MediaSessionToggle, createMediaSessionController } from "../mediaSession";
@@ -524,7 +524,12 @@ export function AppShell(props: AppShellProps) {
   const settingsLabels = () => settings.text("player/language");
 
   return (
-    <View class="flex-1 gap-4 bg-background p-5 transition-colors duration-[180ms] ease-out motion-reduce:transition-none">
+    <View class="relative h-full flex-1 bg-background">
+      <View
+        testID="shell-main-column"
+        class="h-full gap-4 bg-background p-5 transition-colors duration-[180ms] ease-out motion-reduce:transition-none"
+        style={{ height: "100%", flexShrink: 0 }}
+      >
       <View
         testID="shell-card"
         style={enter.style}
@@ -634,65 +639,70 @@ export function AppShell(props: AppShellProps) {
       </View>
 
       {/* The video stage: as tall as the window leaves it. */}
-      <PlaybackCanvas
-        controller={playback}
-        nativeViews={playback.nativeViews}
-        onOpenFiles={() => void openFiles()}
-        onOpenFolder={() => void openFolder()}
-        onOpenPlaylist={() => void playlistSession.open()}
-      />
+      <View
+        testID="playback-canvas"
+        class="relative flex-1 overflow-hidden rounded-(--radius) border border-border bg-video-bg transition-colors duration-[180ms] ease-out motion-reduce:transition-none"
+        onLayout={(event) =>
+          playback.setContainerSize(event.bounds.size.width, event.bounds.size.height)
+        }
+      >
+        <PlaybackCanvasStage
+          controller={playback}
+          nativeViews={playback.nativeViews}
+          onOpenFiles={() => void openFiles()}
+          onOpenFolder={() => void openFolder()}
+          onOpenPlaylist={() => void playlistSession.open()}
+        />
+      </View>
 
       {/* The workspace cards below the stage, bounded so the grid never
           shrinks under the cards as dialogs come and go (ADR 0030 §8). */}
       <Scroll testID="shell-workspace-scroll" class="max-h-44" contentClass="gap-3">
-        <View class="flex-row flex-wrap items-start gap-4">
+        <View class="flex-row flex-wrap items-start gap-3">
           <IntakePanel />
-          <View class="min-w-72 flex-1 gap-4 rounded-(--radius) border border-border bg-card p-4 transition-colors duration-[180ms] ease-out motion-reduce:transition-none">
-            <Text role="header" class="text-sm font-semibold text-foreground">
-              Audio and session
-            </Text>
-
-            <View class="flex-row items-center justify-between gap-3">
-              <Text class="text-sm text-foreground">Mute audio</Text>
-              <Switch
-                checked={muted()}
-                onChange={({ checked }) => {
-                  muted.set(checked);
-                  deps.audio.setMuted(checked);
-                  playback.setActiveMuted(checked);
-                }}
-                accessibilityLabel="Mute audio"
-                testID="switch-mute"
-              />
-            </View>
-            <Text testID="mute-value" class="text-xs text-muted-foreground">
-              {muted() ? "On" : "Off"}
-            </Text>
-
-            <View class="gap-2">
-              <View class="flex-row items-center justify-between gap-3">
-                <Text class="text-sm text-foreground">Volume</Text>
-                <Text testID="volume-value" class="text-xs text-muted-foreground">
-                  {`${volume()}%`}
+          <View class="min-w-72 flex-1 gap-2 rounded-(--radius) border border-border bg-card p-3 transition-colors duration-[180ms] ease-out motion-reduce:transition-none">
+            <View class="flex-row flex-wrap items-center justify-between gap-3">
+              <Text role="header" class="text-sm font-semibold text-foreground">
+                Audio and session
+              </Text>
+              <View class="flex-row items-center gap-2">
+                <Text class="text-sm text-foreground">Mute audio</Text>
+                <Switch
+                  checked={muted()}
+                  onChange={({ checked }) => {
+                    muted.set(checked);
+                    deps.audio.setMuted(checked);
+                    playback.setActiveMuted(checked);
+                  }}
+                  accessibilityLabel="Mute audio"
+                  testID="switch-mute"
+                />
+                <Text testID="mute-value" class="text-xs text-muted-foreground">
+                  {muted() ? "On" : "Off"}
                 </Text>
               </View>
-              <Slider
-                value={volume()}
-                min={0}
-                max={100}
-                accessibilityLabel="Volume"
-                testID="slider-volume"
-                onChange={({ value }) => {
-                  const next = typeof value === "number" ? value : value[1];
-                  volume.set(next);
-                  deps.audio.setVolumePercent(next);
-                  playback.setActiveVolume(next);
-                }}
-              />
             </View>
 
-            <View class="gap-1 rounded-(--radius) border border-border p-3">
-              <Text class="text-sm text-foreground">Active session</Text>
+            <View class="flex-row flex-wrap items-center gap-3">
+              <Text class="text-sm text-foreground">Volume</Text>
+              <View class="w-40">
+                <Slider
+                  value={volume()}
+                  min={0}
+                  max={100}
+                  accessibilityLabel="Volume"
+                  testID="slider-volume"
+                  onChange={({ value }) => {
+                    const next = typeof value === "number" ? value : value[1];
+                    volume.set(next);
+                    deps.audio.setVolumePercent(next);
+                    playback.setActiveVolume(next);
+                  }}
+                />
+              </View>
+              <Text testID="volume-value" class="text-xs text-muted-foreground">
+                {`${volume()}%`}
+              </Text>
               <Text testID="shell-active-cell" class="text-xs text-muted-foreground">
                 {`active=${actionStateSnapshot().activeCellId ?? "none"} · cells=${actionStateSnapshot().order.length}`}
               </Text>
@@ -749,6 +759,8 @@ export function AppShell(props: AppShellProps) {
           </Text>
         </View>
       )}
+
+      </View>
 
       <SettingsDialog
         open={settingsOpen()}

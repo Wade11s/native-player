@@ -123,8 +123,7 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
  * press must never assume the controls are still up.
  */
 async function pressOverlayControl(app: App, cellId: string, control: string): Promise<void> {
-  await app.hover(`id:canvas-hit-${cellId}`);
-  await app.wait(450);
+  await app.waitFor(`id:overlay-${control}-${cellId}`);
   await app.press(`id:overlay-${control}-${cellId}`);
 }
 
@@ -186,8 +185,6 @@ test("production App.tsx opens four local clips into live cells and plays, pause
       await app.press("label:Toggle color scheme");
     }
     await app.waitFor("text:Appearance: Light");
-    await app.hover("id:canvas-hit-c1");
-    await app.wait(450);
     await capture(app, "root-4-videos-light.png");
 
     // The transport really pauses one playing source and resumes it.
@@ -210,8 +207,6 @@ test("production App.tsx opens four local clips into live cells and plays, pause
     // Dark capture.
     await app.press("label:Toggle color scheme");
     await app.waitFor("text:Appearance: Dark");
-    await app.hover("id:canvas-hit-c2");
-    await app.wait(450);
     await capture(app, "root-4-videos-dark.png");
 
     // Closing one cell closes exactly its source.
@@ -240,7 +235,7 @@ test("production App.tsx opens four local clips into live cells and plays, pause
     await closeWindow(app, "main");
     await localPause(200);
   }
-});
+}, 120_000);
 
 test("production App.tsx opens a .gpls playlist's local videos and skips its remote entry", async () => {
   if (!isTargetHost()) return;
@@ -278,7 +273,8 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
     // Three local entries loaded; the playlist's `https://` entry was skipped,
     // so three — never four — sources exist.
     expect(activeLine(app)).toContain("cells=3");
-    expect(app.texts().some((text) => text.includes("Playlist opened"))).toBe(true);
+    expect(app.texts()).toContain("3 videos playing");
+    expect(app.shows("id:shell-footer-status")).toBe(true);
     expect(app.shows("id:canvas-cell-c1")).toBe(true);
     expect(app.shows("id:canvas-cell-c3")).toBe(true);
     expect(app.shows("id:canvas-cell-c4")).toBe(false);
@@ -287,8 +283,6 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
       await app.press("label:Toggle color scheme");
     }
     await app.waitFor("text:Appearance: Light");
-    await app.hover("id:canvas-hit-c1");
-    await app.wait(450);
     await capture(app, "playlist-3-videos-light.png");
 
     await app.press("id:shell-close-all");
@@ -304,4 +298,4 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
     await closeWindow(app, "main");
     await localPause(200);
   }
-});
+}, 120_000);

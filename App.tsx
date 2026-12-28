@@ -29,7 +29,7 @@ function App() {
 
 mount(() => (
   <Window id="main" title="NativePlayer" defaultSize={{ width: 1440, height: 900 }}>
-    <View class="flex-1 bg-background">
+    <View class="h-full flex-1 bg-background">
       <App />
     </View>
   </Window>

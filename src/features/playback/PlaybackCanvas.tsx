@@ -1,51 +1,34 @@
 // The root shell's multi-video playback canvas (issue #79).
 //
-// It draws the cells `PlaybackController` owns and nothing else: the video
-// surface, the hit layer and the real `CellOverlay` every cell has had since
-// P1.6. The layout rectangles come from the controller's private Rust grid, so
-// a Single Mode zoom or a mode change moves the cells without restarting a
-// single source.
-//
 // Layering per cell (the arrangement `docs/spike/p0.4-input-and-overlay.md`
-// measured, and `CellOverlay`'s own header documents):
+// measured):
 //
 // ```text
 // cell (absolute, rounded, overflow-hidden)
 // ├── gpuView("nativeplayer/video")   absolute inset-0  (real bridge only)
-// ├── hit layer                        absolute inset-0  (input)
-// └── <CellOverlay>                    absolute inset-0  (the controls)
+// ├── hit layer                        absolute inset-0  (focus, context menu)
+// └── cell overlay bars                absolute, pointerEvents: "auto", zIndex 50
 // ```
 //
-// A pure-headless run renders a plain surface instead of the `gpuView`: the
-// view factory is reached only when `nativeViews` is true, so no native view is
-// ever created there.
+// The control bars sit in explicit `pointerEvents: "auto"` boxes above the hit
+// layer and `gpuView` (the arrangement proven by `SpikeScreen`'s `CellControls`
+// on native targets), using `src/ui` controls only and semantic tokens only.
+// A pure-headless run renders a plain surface instead of the `gpuView`: the view
+// factory is reached only when `nativeViews` is true.
 
-import { cleanup, gpuView, signal, Text, token, View } from "nsh";
+import { gpuView, Text, token, View } from "nsh";
 
-import { Button } from "../../ui";
+import { Button, Slider, type SliderValue } from "../../ui";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
-import {
-  CellOverlay,
-  createCellOverlayController,
-  DEFAULT_SETTINGS,
-  type CellOverlayState,
-} from "../overlay";
 import type { PlaybackController } from "./PlaybackController";
 
-/** The `gpuView` renderer `player-core` registers (`RENDERER_NAME`). */
 type VideoGpuProps = {
   sourceId: string;
   cells: { id: string; x: number; y: number; w: number; h: number }[];
   visible: boolean;
 };
 
-/**
- * The view factory, created at most once for the app's life.
- *
- * `gpuView` registers a native component: calling it per render (or per cell)
- * would create a new component type every time, so it is cached here and
- * reached only when `nativeViews` is true.
- */
+/** The view factory, created at most once for the app's life (lazy). */
 let cachedVideoView: ReturnType<typeof gpuView<VideoGpuProps, {}>> | undefined;
 
 function videoView(): ReturnType<typeof gpuView<VideoGpuProps, {}>> {
@@ -64,25 +47,6 @@ export interface PlaybackCanvasProps {
   onOpenPlaylist: () => void;
 }
 
-/** The modifiers a pan needs (NSH's `PanEvent` carries none). */
-let lastModifiers = { control: false, alt: false, shift: false, meta: false };
-
-/** NSH's `Modifiers` as the overlay controller's held-modifier shape. */
-function heldModifiers(modifiers: {
-  control: boolean;
-  alt: boolean;
-  shift: boolean;
-  platform: boolean;
-}): typeof lastModifiers {
-  return {
-    control: modifiers.control,
-    alt: modifiers.alt,
-    shift: modifiers.shift,
-    meta: modifiers.platform,
-  };
-}
-
-/** A cell's rectangle and stacking, from the layout snapshot. */
 function cellRect(
   controller: PlaybackController,
   cellId: string,
@@ -98,27 +62,21 @@ function cellRect(
       zIndex: match.zIndex,
     };
   }
-  // The layout has not produced this cell yet (the first draw after a drop):
-  // place it proportionally so nothing stacks at the origin.
   const count = Math.max(view.cells.length, 1);
-  const index = Math.max(
-    view.cells.findIndex((cell) => cell.cellId === cellId),
-    0,
-  );
+  const index = Math.max(view.cells.findIndex((cell) => cell.cellId === cellId), 0);
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
   const rows = Math.max(1, Math.ceil(count / columns));
-  const width = view.grid?.width ?? 0;
-  const height = view.grid?.height ?? 0;
+  const width = view.grid?.width ?? columns * 320;
+  const height = view.grid?.height ?? rows * 180;
   return {
-    x: ((width > 0 ? width : columns * 320) / columns) * (index % columns),
-    y: ((height > 0 ? height : rows * 180) / rows) * Math.floor(index / columns),
-    w: (width > 0 ? width : columns * 320) / columns,
-    h: (height > 0 ? height : rows * 180) / rows,
+    x: (width / columns) * (index % columns),
+    y: (height / rows) * Math.floor(index / columns),
+    w: width / columns,
+    h: height / rows,
     zIndex: 0,
   };
 }
 
-/** A cell's absolute frame, with the active cell's border. */
 function cellStyle(controller: PlaybackController, cellId: string): {
   position: "absolute";
   left: number;
@@ -143,7 +101,13 @@ function cellStyle(controller: PlaybackController, cellId: string): {
   };
 }
 
-/** The surface a cell draws when there is no real video view to mount. */
+function formatClock(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
 function Surface(props: { testID: string; title: string; note: string }) {
   return (
     <View testID={props.testID} class="absolute inset-0 items-center justify-center gap-1 bg-video-bg p-2">
@@ -153,51 +117,37 @@ function Surface(props: { testID: string; title: string; note: string }) {
   );
 }
 
-/**
- * One cell: its frame, its picture, its hit layer and its overlay.
- *
- * The overlay controller is created once, per mount, and disposed when the
- * cell goes away (`cleanup`). Its state is pushed from the playback
- * controller's own change callbacks — never written inside a reactive `effect`
- * that would re-fire on its own write.
- */
+function cellErrorNote(controller: PlaybackController, cellId: string): string {
+  const cell = controller.cellView(cellId);
+  if (cell === undefined) return "";
+  if (cell.error !== null) return cell.error;
+  if (cell.loading || !cell.loaded) return "Loading…";
+  return `${cell.sourceWidth}×${cell.sourceHeight}`;
+}
+
+/** One cell: picture, hit layer and always-live overlay controls (no hide timers). */
 function CanvasCell(props: {
   controller: PlaybackController;
   cellId: string;
   nativeViews: boolean;
 }) {
   const cellNow = () => props.controller.cellView(props.cellId);
+  // Reuse the controller's already unit-tested per-cell action callbacks.
+  const actions = props.controller.overlayActions(props.cellId);
 
-  const overlayCell = signal<CellOverlayState>(props.controller.overlayState(props.cellId));
-  const overlay = createCellOverlayController({
-    settings: { ...DEFAULT_SETTINGS },
-    actions: props.controller.overlayActions(props.cellId),
-    input: { volumeMax: props.controller.volumeMaxPercent, zoomToCursor: false },
-    onBridgeError: () => {
-      // The overlay's Rust reducer is the same module the rest of the app
-      // uses; a refusal here would be a defect, not a user-facing condition.
-    },
-  });
-
-  const push = (): void => {
-    const state = props.controller.overlayState(props.cellId);
-    overlayCell.set(state);
-    overlay.setCell(state);
+  const seekChanged = (value: SliderValue): void => {
+    const percent = typeof value === "number" ? value : value[0];
+    const cell = cellNow();
+    if (!cell || cell.durationMs <= 0) return;
+    const targetMs = (percent / 100) * cell.durationMs;
+    actions.onSeek(targetMs);
   };
-  push();
-  const unsubscribe = props.controller.onUpdate(push);
-
-  cleanup(() => {
-    unsubscribe();
-    overlay.dispose();
-  });
 
   return (
     <View
       testID={`canvas-cell-${props.cellId}`}
       class="absolute overflow-hidden rounded-(--radius) bg-video-bg"
       style={cellStyle(props.controller, props.cellId)}
-      onLayout={(event) => overlay.setSize(event.bounds.size.width, event.bounds.size.height)}
     >
       <If
         when={props.nativeViews && (cellNow()?.sourceId ?? "") !== ""}
@@ -223,77 +173,135 @@ function CanvasCell(props: {
         }}
       </If>
 
-      {/* The hit layer: one interactive surface, exactly as P0.4 measured it
-          over a `gpuView`. */}
+      {/* Hit layer: selects the active cell and opens its context menu. */}
       <View
         testID={`canvas-hit-${props.cellId}`}
         class="absolute inset-0"
-        onMouseEnter={(event) => {
-          lastModifiers = heldModifiers(event.modifiers);
-          overlay.pointerEnter(event.pagePosition);
-        }}
-        onMouseMove={(event) => {
-          lastModifiers = heldModifiers(event.modifiers);
-          overlay.pointerMove(event.pagePosition);
-        }}
-        onMouseLeave={() => overlay.pointerLeave()}
-        onPress={(event) => {
-          lastModifiers = heldModifiers(event.modifiers);
+        onPress={() => {
           props.controller.focusCell(props.cellId);
-          overlay.press(event.clickCount);
         }}
-        onWheel={(event) => {
-          lastModifiers = heldModifiers(event.modifiers);
-          overlay.wheel({
-            delta: event.delta,
-            deltaMode: event.deltaMode,
-            modifiers: event.modifiers,
-            position: event.position,
-          });
+        onContextMenu={(event) => {
+          props.controller.focusCell(props.cellId);
+          actions.onContextMenu?.({ x: event.pagePosition.x, y: event.pagePosition.y });
         }}
-        onPinch={(event) =>
-          overlay.pinch({ delta: event.delta, position: event.position })
-        }
-        onPanStart={(event) =>
-          overlay.panStart({ origin: event.origin, modifiers: lastModifiers })
-        }
-        onPanEnd={(event) =>
-          overlay.panEnd({ cancelled: event.cancelled, translation: event.translation })
-        }
-        onContextMenu={(event) => overlay.contextMenu({ position: event.pagePosition })}
-        onAuxClick={(event) =>
-          overlay.aux({ button: event.button, position: event.position })
-        }
       />
 
-      <CellOverlay controller={overlay} cell={() => overlayCell()} testID={props.cellId} />
+      {/* Top bar: title / list position + Prev/Next, Mute and Close. */}
+      <View
+        class="absolute top-1 right-1 left-1 flex-row items-center justify-between gap-2"
+        style={{ pointerEvents: "box-none", zIndex: 50 }}
+      >
+        <View
+          class="flex-row items-center gap-1.5 rounded-(--radius) bg-overlay-surface px-2 py-0.5"
+          style={{ pointerEvents: "auto", zIndex: 50 }}
+        >
+          <Text class="line-clamp-1 max-w-36 text-xs text-overlay-text">
+            {cellNow()?.title ?? ""}
+          </Text>
+          <If when={(cellNow()?.listLength ?? 1) > 1}>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="h-5 px-1.5"
+              accessibilityLabel="Previous file"
+              testID={`overlay-previous-${props.cellId}`}
+              onPress={() => actions.onPrevious()}
+            >
+              <Text>Prev</Text>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="h-5 px-1.5"
+              accessibilityLabel="Next file"
+              testID={`overlay-next-${props.cellId}`}
+              onPress={() => actions.onNext()}
+            >
+              <Text>Next</Text>
+            </Button>
+          </If>
+        </View>
+
+        <View
+          class="flex-row items-center gap-1.5 rounded-(--radius) bg-overlay-surface px-1.5 py-0.5"
+          style={{ pointerEvents: "auto", zIndex: 50 }}
+        >
+          <Button
+            variant="secondary"
+            size="sm"
+            class="h-5 px-1.5"
+            accessibilityLabel="Mute or unmute cell"
+            testID={`overlay-mute-${props.cellId}`}
+            onPress={() => actions.onMuteToggle()}
+          >
+            <Text>{cellNow()?.muted ? "Unmute" : "Mute"}</Text>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            class="h-5 px-1.5"
+            accessibilityLabel="Close cell"
+            testID={`overlay-close-${props.cellId}`}
+            onPress={() => actions.onClose()}
+          >
+            <Text>Close</Text>
+          </Button>
+        </View>
+      </View>
+
+      {/* Bottom bar: Play/Pause, seek bar, time and Single Mode. */}
+      <View
+        class="absolute right-1 bottom-1 left-1 flex-row items-center gap-2 rounded-(--radius) bg-overlay-surface px-2 py-1"
+        style={{ pointerEvents: "auto", zIndex: 50 }}
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          class="h-5 px-1.5"
+          accessibilityLabel={cellNow()?.paused ? "Play" : "Pause"}
+          testID={`overlay-play-pause-${props.cellId}`}
+          onPress={() => actions.onPlayPause()}
+        >
+          <Text>{cellNow()?.paused ? "Play" : "Pause"}</Text>
+        </Button>
+        <View class="min-w-24 flex-1">
+          <Slider
+            value={cellNow() && (cellNow()?.durationMs ?? 0) > 0
+              ? Math.min(100, Math.max(0, ((cellNow()?.positionMs ?? 0) / (cellNow()?.durationMs ?? 1)) * 100))
+              : 0}
+            min={0}
+            max={100}
+            accessibilityLabel="Seek cell position"
+            testID={`overlay-seek-${props.cellId}`}
+            onChange={({ value }) => seekChanged(value)}
+          />
+        </View>
+        <Text testID={`overlay-time-${props.cellId}`} class="text-[10px] text-overlay-text">
+          {`${formatClock(cellNow()?.positionMs ?? 0)}/${formatClock(cellNow()?.durationMs ?? 0)}`}
+        </Text>
+        <Button
+          variant="secondary"
+          size="sm"
+          class="h-5 px-1.5"
+          accessibilityLabel="Toggle single mode for cell"
+          testID={`overlay-single-${props.cellId}`}
+          onPress={() => actions.onSingleMode()}
+        >
+          <Text>Single</Text>
+        </Button>
+      </View>
     </View>
   );
 }
 
-/** The small note a non-native surface shows (loading, error or the size). */
-function cellErrorNote(controller: PlaybackController, cellId: string): string {
-  const cell = controller.cellView(cellId);
-  if (cell === undefined) return "";
-  if (cell.error !== null) return cell.error;
-  if (cell.loading || !cell.loaded) return "Loading…";
-  return `${cell.sourceWidth}×${cell.sourceHeight}`;
-}
-
 /**
- * The canvas itself: the video stage, the empty state, and the summary pill
- * with `Close All`.
+ * The stage body rendered inside `AppShell`'s own `flex-1` wrapper `View` (a
+ * direct JSX child of the root column so `flex-1` stretches it cleanly).
  */
-export function PlaybackCanvas(props: PlaybackCanvasProps) {
+export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
   const cells = () => props.controller.view().cells;
   return (
-    <View
-      testID="playback-canvas"
-      class="relative flex-1 overflow-hidden rounded-(--radius) border border-border bg-video-bg transition-colors duration-[180ms] ease-out motion-reduce:transition-none"
-      onLayout={(event) =>
-        props.controller.setContainerSize(event.bounds.size.width, event.bounds.size.height)
-      }
-    >
+    <View class="absolute inset-0 bg-video-bg">
       <Each of={cells()} key={(cell) => cell.cellId}>
         {(cell) => (
           <CanvasCell
@@ -305,8 +313,11 @@ export function PlaybackCanvas(props: PlaybackCanvasProps) {
       </Each>
 
       <If when={cells().length === 0}>
-        <View class="absolute inset-0 items-center justify-center p-6">
-          <View class="w-96 max-w-full gap-3 rounded-(--radius) border border-border bg-card p-6">
+        <View class="absolute inset-0 items-center justify-center bg-video-bg p-6">
+          <View
+            class="w-96 max-w-full gap-3 rounded-(--radius) border border-border bg-card p-6"
+            style={{ pointerEvents: "auto", zIndex: 50 }}
+          >
             <Text role="header" class="text-base font-semibold text-foreground">
               Watch local videos
             </Text>
@@ -347,13 +358,17 @@ export function PlaybackCanvas(props: PlaybackCanvasProps) {
       </If>
 
       <If when={cells().length > 0}>
-        <View class="absolute top-2 left-2 flex-row items-center gap-2 rounded-(--radius) border border-border bg-card px-2 py-1.5">
+        <View
+          class="absolute top-12 left-2 flex-row items-center gap-2 rounded-(--radius) border border-border bg-card px-2 py-1"
+          style={{ pointerEvents: "auto", zIndex: 60 }}
+        >
           <Text testID="playback-canvas-summary" class="text-xs text-foreground">
             {props.controller.view().summaryText}
           </Text>
           <Button
             variant="outline"
             size="sm"
+            class="h-5 px-1.5"
             testID="shell-close-all"
             accessibilityLabel="Close All Videos"
             onPress={() => props.controller.closeAll()}
@@ -362,6 +377,27 @@ export function PlaybackCanvas(props: PlaybackCanvasProps) {
           </Button>
         </View>
       </If>
+    </View>
+  );
+}
+
+/** Standalone wrapper when a host mounts `PlaybackCanvas` directly. */
+export function PlaybackCanvas(props: PlaybackCanvasProps) {
+  return (
+    <View
+      testID="playback-canvas"
+      class="relative flex-1 overflow-hidden rounded-(--radius) border border-border bg-video-bg"
+      onLayout={(event) =>
+        props.controller.setContainerSize(event.bounds.size.width, event.bounds.size.height)
+      }
+    >
+      <PlaybackCanvasStage
+        controller={props.controller}
+        nativeViews={props.nativeViews}
+        onOpenFiles={props.onOpenFiles}
+        onOpenFolder={props.onOpenFolder}
+        onOpenPlaylist={props.onOpenPlaylist}
+      />
     </View>
   );
 }
