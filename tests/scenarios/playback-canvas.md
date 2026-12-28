@@ -26,7 +26,7 @@ orchestrator, not fabricated here.
 | 2.2 | Pause, play, toggle, exact and relative seeks, volume, mute, rate, track selection all reach mpv asynchronously | `ext/player-core/tests/render_transport.rs :: transport_commands_change_what_the_status_reports` |
 | 2.3 | The engine status line reports `sources=… loaded=… frames=… playing=…` and the summary says it in prose | `src/features/shell/AppShell.test.tsx :: the canvas opens an intake plan's file into a cell, pauses it and closes it`; `src/features/shell/AppShell.test.tsx :: the canvas lays a folder's placements out as two cells with real rectangles` |
 | 2.4 | An idle mount (0 cells) never opens a source, never enumerates clips and never loads libmpv | `src/features/playback/playbackController.test.ts :: the startup auto-open enumerates no clip when it was asked for none`; `App.test.tsx :: production footer shows one clean human status line and no developer probes`; `App.stubs.test.tsx :: stand-ins replace player-core exports (headless)` |
-| 2.5 | The overlay's play/pause, seek, volume, mute, next/previous, single-click and double-click callbacks run the engine commands | `src/features/playback/playbackController.test.ts :: a cell's overlay callbacks run the same commands the menus do` |
+| 2.5 | The per-cell control actions' play/pause, seek, volume, mute, next/previous and single-mode callbacks run the engine commands (reused by the stage's direct `src/ui` bars) | `src/features/playback/playbackController.test.ts :: a cell's overlay callbacks run the same commands the menus do` |
 | 2.6 | A relative seek moves the cached position (Save writes what plays) | `src/features/playback/playbackController.test.ts :: seeking records a saveable position by URI, and dispose releases everything` |
 | 2.7 | An unknown source id answers `false`, never a panic or a throw | `ext/player-core/tests/render_transport.rs :: the_allowlists_guard_the_property_and_command_paths` |
 
@@ -68,13 +68,24 @@ The two cases above write PNGs inside the native host:
 /tmp/np-playback-visual-evidence/playlist-3-videos-light.png
 ```
 
-They are captured with `app.screenshot(path)`, reviewed by reading the image and
-checked with pixel statistics, optimised with `sips` to **≤1200 px** wide, and
-committed under `docs/screenshots/playback-canvas/` by the orchestrator's
-non-headless visual-acceptance round (AGENTS.md §4). The playlist case needs
-`python3 scripts/make_playback_visual_fixture.py` first: it writes
-`/tmp/np-playback-visual/fixture-playlist.gpls` from this checkout's
-`testdata/clip-1..3.mp4` plus one `https://` entry the canvas must skip.
+They were captured on this Mac by the orchestrator with
+`nsh test --target macos src/features/shell/RootPlaybackVisual.native.test.tsx`
+(without `--headless`, without `--foreground`, all sources silent `ao=null`) under
+the **AGENTS.md §4 visual-acceptance carve-out**, visually inspected and
+pixel-verified, optimised with `sips -Z 1200`, and committed under
+`docs/screenshots/playback-canvas/` (`1200×742` each, ≤1200 px per side).
+The playlist case needed `python3 scripts/make_playback_visual_fixture.py`
+first: it wrote `/tmp/np-playback-visual/fixture-playlist.gpls` from this
+checkout's `testdata/clip-1..3.mp4` plus one `https://` entry that the canvas
+skipped (`sources=3`, footer shows `"info: 1 network/streaming entries were skipped — local playback only."`).
+
+Final non-headless result (`/tmp/np-i79-native-playback-visual-r4.log`): **2
+tests: 2 passed, 0 failed** (`46.4 s` total; case bodies `32.5 s` and `13.9 s`), 0
+warnings, 0 leftover `macos-host` processes, 0 leftover test windows. Fresh
+default `./scripts/ci-verify.sh` afterwards (`/tmp/np-i79-final-ci-verify.log`):
+`OK: no warnings, all checks and tests passed`, TS **2873/2873** passed, Cargo
+**1856 passed / 0 failed across 77 suites**, 0 local skips, scan `SCAN EXIT:0`,
+minimum non-`.md` mtime margin **+217.9 s**.
 
 ## 5. Verifying the names and images in this file
 
@@ -106,23 +117,22 @@ for span in re.findall(r"`([^`]+)`", prose):
         missing.append(span)
 print("checked:", checked, "missing:", missing or "none")
 
-# Evidence PNGs: each must be a real PNG at most 1200 px wide (AGENTS.md §4).
-for directory in ("/tmp/np-playback-visual-evidence", "docs/screenshots/playback-canvas"):
-    base = pathlib.Path(directory)
-    images = sorted(base.glob("*.png")) if base.is_dir() else []
-    if not images:
-        print(f"pngs: {directory}: none yet")
-        continue
-    for image in images:
-        data = image.read_bytes()[:24]
-        ok = data[:8] == b"\x89PNG\r\n\x1a\n"
-        width = int.from_bytes(data[16:20], "big") if ok else 0
-        height = int.from_bytes(data[20:24], "big") if ok else 0
-        print(f"png: {image} {width}x{height} {'ok' if ok and width <= 1200 else 'FAIL'}")
+# Evidence PNGs: exactly the three committed curated PNGs at <=1200x1200.
+committed = pathlib.Path("docs/screenshots/playback-canvas")
+images = sorted(committed.glob("*.png")) if committed.is_dir() else []
+problems = [] if len(images) == 3 else [f"expected 3 curated PNGs, found {len(images)}"]
+for image in images:
+    data = image.read_bytes()[:24]
+    ok = data[:8] == b"\x89PNG\r\n\x1a\n"
+    width = int.from_bytes(data[16:20], "big") if ok else 0
+    height = int.from_bytes(data[20:24], "big") if ok else 0
+    if not ok or width > 1200 or height > 1200:
+        problems.append(f"{image} {width}x{height} invalid or >1200")
+    else:
+        print(f"png: {image} {width}x{height} ok")
+print("problems:", problems or "none")
+raise SystemExit(1 if (missing or problems) else 0)
 PY
 ```
 
-Last verified: **49 citations, none missing** (every `path :: name` above exists:
-a Rust `fn`, or a TypeScript `test("…")`); the evidence directories reported
-`none yet` on this pure-headless branch, which is expected until the
-orchestrator's native capture round runs.
+Last verified: **`checked: 49 missing: none`**, **`problems: none`** across all 3 curated PNGs in `docs/screenshots/playback-canvas/` (each 1200×742, ≤1200 px per side).

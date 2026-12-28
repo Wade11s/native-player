@@ -135,7 +135,7 @@ and any `setTimeout` loop. The canvas obeys both:
 | `RustPlaybackBridge.ts` | `player-core`'s `VideoGrid`; maps `SourceStatus` → `SourceStatusWire`; converts `file://` to a path and refuses any other scheme. |
 | `InMemoryPlaybackBridge.ts` | A pure TS simulation (no `player-core`, no file, no mpv) that records every call in `log` and keeps a complete simulated status, so overlay/transport behaviour is genuinely testable. |
 | `PlaybackController.ts` | The one owner of the cells, the private layout, the polls and the active-cell store. |
-| `PlaybackCanvas.tsx` | The stage: `gpuView` cells (real bridge only), hit layers, `CellOverlay`s, the empty state and the summary pill. |
+| `PlaybackCanvas.tsx` | The stage body: `gpuView` cells (real bridge only), hit layers, direct per-cell control bars (`src/ui` `Button`/`Slider` in `pointerEvents: "auto"` layers above hit and `gpuView`), the empty state and the summary pill. |
 
 `InMemoryPlaybackBridge` is a **second implementation of the port**, not a
 `memoryPorts`/`fakes` test double: `createProductionShellDeps` instantiates it for
@@ -189,15 +189,36 @@ and any `setTimeout` loop. The canvas obeys both:
   dirty (the session resets its fingerprint baseline right after `applyPlaylist`;
   ADR 0012).
 
-### 5.1 Overlay controllers: created once, pushed into, never written in an effect
+### 5.1 Per-cell control bars: direct `src/ui` controls over the picture, no hide timers
 
-`PlaybackCanvas` renders one `CanvasCell` per cell (`<Each of={cells()}
-key={(cell) => cell.cellId}>`). Each `CanvasCell` creates **one**
-`createCellOverlayController` in its body, pushes the shell state in from the
-controller's change callback (`controller.onUpdate`), and disposes it in
-`cleanup`. Nothing writes overlay signals from an `effect`, so no write can
-re-fire its own dependency. The `CellOverlay` component, its textures, its
-`DEFAULT_SETTINGS` rules and its `overlay-*` test ids are reused unchanged.
+`PlaybackCanvasStage` renders one `CanvasCell` per cell (`<Each of={cells()}
+key={(cell) => cell.cellId}>`). Each `CanvasCell` draws:
+
+1. the `gpuView` (`sourceId` from the live source; a plain `bg-video-bg` surface
+   when `nativeViews` is false);
+2. a hit layer (`testID="canvas-hit-<id>"`) for focusing the Active Cell and
+   opening its context menu (`onContextMenu` with `event.pagePosition`);
+3. **top and bottom control bars** built directly from `src/ui` `Button` and
+   `Slider` inside `pointerEvents: "auto"` boxes (`zIndex` 50) above both:
+   - top bar: file title and Prev/Next (only for a list with > 1 entry),
+     Mute/Unmute and Close;
+   - bottom bar: Play/Pause, a seek `Slider` (maps 0–100 % to `onSeek`), the live
+     `m:ss` time pair, and a Single Mode toggle.
+
+Buttons invoke the cell's `controller.overlayActions(cellId)` callbacks — the
+same controller callbacks unit-tested in `playbackController.test.ts` and wired
+to the menus and shortcuts — and keep the `overlay-play-pause-<id>` and
+`overlay-close-<id>` test ids. Bars stay visible while a cell is open (no
+3 s auto-hide timer racing input or screenshots). Clicking a bar button never
+falls through to the hit layer.
+
+**Why not `CellOverlay` inside the root canvas.** During local non-headless
+visual acceptance we measured that `<CellOverlay>`'s `pointerEvents: "box-none"`
+wrapper chain let AppKit clicks fall through to the hit layer below (pressing
+`overlay-close-c4` focused `c4` and paused it instead of closing it), and its
+`overlay_timeout` hide cycle raced status waits. `PlaybackController`'s
+`overlayState`/`overlayActions` methods and their unit tests are retained, but
+the root stage renders its own direct `src/ui` bars.
 
 ## 6. Launch flags and safe test launches
 
@@ -262,13 +283,15 @@ Honest limits, so no reader thinks the canvas is further than it is:
   **Next/Previous** and the list stepping stay manual and wrap.
 - **Volume cap.** `setVolumeMax` updates the cell's own cap (clamped 100–200) and
   every volume set is clamped to it, so the Maximum Volume checkmark and what is
-  heard always agree; lowering the cap below the current volume brings the volume
-  down with it. mpv's own `volume-max` stays at the 200 it opened with (it is an
-  open-time option), which is why the cap is enforced by the shell rather than by
-  a property write. The overlay's own volume slider is created with the
-  **mount-wide** cap (`PlaybackController.volumeMaxPercent`), so after a per-cell
-  cap change the slider can still be dragged past the cap — the value then snaps
-  back to the cap.
+  heard agree; lowering the cap below the current volume brings the volume down
+  with it. The cell bars have no separate volume slider (cell Mute is on the top
+  bar; volume is on the shell's `Audio and session` card). Open-time mpv
+  `volume-max` is set from the launch settings cap (`video_defaults/volume_max`,
+  default 100): raising a cell's cap via the menu above that setting's open-time
+  value lets the shell send values mpv still caps until the cell reopens (status
+  polling corrects the displayed volume within one tick). Recorded from review
+  r2 L-b; enforcing `volume-max=200` unconditionally at open is a future small
+  refinement.
 - **Picture transforms.** The aspect override (`video-aspect-override`), the zoom
   (`video-zoom`) and the 90°/180°/270° rotations (`video-rotate`) are applied to
   the live source. Horizontal/vertical flips are recorded in `CellActionState`
@@ -291,14 +314,41 @@ Honest limits, so no reader thinks the canvas is further than it is:
   cost of a lock the render thread shares; the accepted trade-off is recorded
   here.
 
-## 8. Layout budget
+## 8. Layout budget and stage containment
 
-`AppShell` is one column: header card → **`PlaybackCanvas` (`flex-1`)** → a
-bounded workspace `Scroll` (`max-h-44` = 176 pt) holding `IntakePanel` and the
-`Audio and session` card → footer → dialogs. The canvas therefore owns the
-remaining height (≈376 pt at 1280×800, ≈470 pt at 1440×900 for the current header
-wrap) and the cards can never overlap it. All fourteen existing toolbar buttons
-stay visible; `shell-open-playlist` is added as the fifteenth.
+`AppShell` renders an outer full-height wrapper (`relative h-full flex-1
+bg-background`) containing:
+
+1. **`shell-main-column`** — the visible column (`height: "100%"`,
+   `flexShrink: 0` set inline so Yoga never computes its basis from siblings),
+   holding only: header card `shell-card` → the direct JSX stage wrapper
+   `<View testID="playback-canvas" class="relative flex-1 ...">` (`onLayout`
+   reporting container size) → the bounded workspace `Scroll` (`max-h-44`
+   holding `IntakePanel` and the compact single-row `Audio and session` card) →
+   the footer (`shell-footer-status` in production, `shell-diagnostics` in the
+   preview host);
+2. **the dialog components as siblings after `shell-main-column`** (inside the
+   outer wrapper, outside the body flex column).
+
+Both structural rules were verified by native layout probes during visual
+acceptance:
+
+- A closed `<Dialog>`'s host wrapper carried flex growth and silently consumed
+  **half** of the remaining free height below the footer (`231.5 pt` = `463 / 2`)
+  when dialogs sat inside the same column after the footer. Moving dialogs
+  outside `shell-main-column` and giving that column explicit `height: "100%"`
+  with `flexShrink: 0` eliminated the competition.
+- Rendering the `flex-1` stage wrapper **directly in `AppShell`'s JSX** (rather
+  than as `PlaybackCanvas`'s own root `flex-1` under a component wrapper) made
+  the stage absorb all remaining window height cleanly. `h-full` on `App.tsx`'s
+  window content wrapper keeps the chain explicit.
+
+Measured on native `1440×900` (`contentBounds` height `891 pt`): `shell-card`
+`y=20 h≈178`, 2×2 four-cell stage occupying the central body (~470 pt tall),
+compact cards ~110 pt below it without clipping `shell-active-cell` or
+`playback-engine-status`, and `shell-footer-status` pinned near the bottom with
+only normal root bottom padding below it. All fourteen existing toolbar buttons
+stay visible; `shell-open-playlist` is the fifteenth (wrapping inside two rows).
 
 ## 9. Verification
 
@@ -317,3 +367,19 @@ stay visible; `shell-open-playlist` is added as the fifteenth.
   cases (four clips, a `.gpls` with a skipped remote entry).
 - `tests/scenarios/playback-canvas.md` — the behaviour/test citation checklist and
   the evidence PNG checks.
+
+## 10. Review and native visual-acceptance record
+
+- **Independent code review (`zhipu/glm-5.3-flash`)**:
+  - r1 (`/tmp/np-review-reports/issue-79-review-r1.md`) `VERDICT: CHANGES_REQUIRED` on 1 High (fresh first-open `.gpls` `gridState` dropped before layout handle existed) and 4 Medium (rotation allowlist name, end-action `loop-file` no-op/untruthful state, `volumeMaxPercent` state mirror, GPU-resident `hwdec` in Rust allowlist) plus 4 Low.
+  - All fixed in `b4ca9ed` with red-probe proof on H1 (`auto_cols` adoption test fails `expected "auto_rows" to be "auto_cols"` without the fix); r2 (`/tmp/np-review-reports/issue-79-review-r2.md`) **`VERDICT: CLEAN`** (8/8 closed, 25/25 files reviewed, 0 Critical/High/Medium).
+- **Orchestrator native visual-acceptance round (`AGENTS.md` §4 visual-acceptance carve-out)**:
+  - Prebuilt `nsh-app-player-core-macos-host` and `-describe` externally (rc 0, 220.2 s) so NSH's internal build cap was never touched; ran `python3 scripts/make_playback_visual_fixture.py` to write `/tmp/np-playback-visual/fixture-playlist.gpls` (3 local `testdata/clip-1..3.mp4` + 1 `https://` entry).
+  - Ran `nsh test --target macos src/features/shell/RootPlaybackVisual.native.test.tsx` **without `--headless` and without `--foreground`** (`ao=null` silent via `playbackSilent: true`, unique `/tmp` `dataDir`, all eight safe `ShellLaunchOverrides`).
+  - Two rounds of findings fixed directly by the orchestrator and re-reviewed: (1) default NSH per-test 30 s budget was shorter than real four-clip open + pause/resume + close flow (test body ran 32.5 s — added explicit 120 s `test` budget), and playlist status notice assertion was message-order fragile (replaced with deterministic `3 videos playing` summary + `shell-footer-status` visibility); (2) replaced `CellOverlay` with direct `src/ui` control bars after click-through probe, and fixed the main-column layout containment described in §8. Existing shell tests still pass unchanged.
+  - Final non-headless run (`/tmp/np-i79-native-playback-visual-r4.log`): **`2 tests: 2 passed, 0 failed` in `46.4 s`** (case 1 `32.5 s`, case 2 `13.9 s`), **0** warning lines. Post-run OS checks: **0** leftover `macos-host` processes, **0** leftover test windows (`CGWindowList`), user `~/Library/Application Support` unchanged.
+- **Real curated screenshots** in `docs/screenshots/playback-canvas/` (originals `2880×1782` 2x Retina, visually inspected and pixel-verified, resized with `sips -Z 1200`):
+  - `root-4-videos-light.png` (1200×742): 2×2 real four-video grid with blue Active Cell border on `c1`, top bars (`clip-N.mp4`, `Mute`, `Close`), bottom bars (`Pause`, seek slider, live time, `Single`), summary pill `4 videos playing` + `Close All`, compact cards and clean `ready` footer. Four quadrant saturated-colour pixel fractions: **67.2 %, 64.5 %, 73.0 %, 67.1 %** (mean luma `164.82`).
+  - `root-4-videos-dark.png` (1200×742): dark appearance with the same 2×2 grid and live bars; times advanced independently across cells. Four quadrant saturated-colour fractions: **67.3 %, 64.6 %, 73.2 %, 67.2 %** (mean luma `54.42`).
+  - `playlist-3-videos-light.png` (1200×742): the playlist's 3 local videos playing (`sources=3 loaded=3 frames=yes`), remote entry skipped and footer notice `"info: 1 network/streaming entries were skipped — local playback only."`. Three sampled-region colour fractions: **59.3 %, 59.5 %, 58.8 %**.
+- **Fresh unmodified `./scripts/ci-verify.sh`** run **after** all non-`.md` edits and curated PNGs (`/tmp/np-i79-final-ci-verify.log`, explicit scan `/tmp/np-i79-final-ci-verify-scan.log` with `SCAN EXIT:0`): exit `0`, `OK: no warnings, all checks and tests passed`, **0** warning lines, TS **2873 tests: 2873 passed, 0 failed**, Cargo **1856 passed / 0 failed / 0 ignored across 77 suites** (0 local skips, 0 mpv-leak `nativeplayer:` lines). Minimum non-`.md` mtime margin before the `ci-verify` log is **+217.9 s**; only `.md` files were written after it.

@@ -1127,3 +1127,14 @@ Kinds with **no** stage motion, stated explicitly per Design Guides:
   three-video playlist); the orchestrator reviews, optimises and commits the
   curated copies under `docs/screenshots/playback-canvas/`. Pure headless runs
   never open the app in that file.
+### Playback stage control bars — final implementation note (supersedes the two CellOverlay rows above)
+
+Visual acceptance on native AppKit replaced the root stage's `<CellOverlay>`
+mount with direct per-cell `src/ui` control bars (see ADR 0030 §5.1 for the click
+fall-through measurement that motivated it). The final rows for this screen:
+
+| State change | Tool and tokens (final implementation) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| A cell's top and bottom control bars (title, Prev/Next, Mute, Close, Play/Pause, seek slider, time, Single Mode) | **No show/hide fade or timer** — bars stay mounted while the cell exists, inside `pointerEvents: "auto"` `bg-overlay-surface` pills above the picture; button press/hover and slider states come from `src/ui/Button` and `src/ui/Slider` | `src/ui` controls disable their own transitions under `motion-reduce`; bars never animate opacity | `AppShell.test.tsx` (`overlay-play-pause-c1`, `overlay-close-c1` presses); `RootPlaybackVisual.native.test.tsx` (non-headless capture and overlay presses) |
+| Seek slider thumb and `m:ss` time readout on a cell | Direct signal bindings updated from the 500 ms status poll (no animation on numeric readouts); dragging emits an exact seek through `actions.onSeek` | Instant (no motion on numbers) | `RootPlaybackVisual.native.test.tsx` (times advance across frames) |
+| Loading / error note on a cell before frames or on failure | Plain `text-overlay-text` line on the non-video surface (`Surface` component), no spinner animation | Instant (no motion) | `playbackController.test.ts` (cell states) |
