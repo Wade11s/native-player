@@ -120,6 +120,36 @@ async function capture(app: App, name: string): Promise<void> {
   expect(png.length).toBeGreaterThan(MIN_PNG_BYTES);
 }
 
+/**
+ * Reveal the canvas's global control bar (issue #89): the summary sentence, the
+ * two group toggles and Close All live in it, and it is mounted only while the
+ * pointer is in the canvas's top band.
+ */
+async function revealTopControls(app: App): Promise<void> {
+  await app.hover("id:canvas-top-hover-zone");
+  await app.wait(40);
+}
+
+/**
+ * Wait until the revealed bar's summary says exactly this.
+ *
+ * The bar is hidden at rest, so each look reveals it first (and the pointer is
+ * parked on a cell for the captures, which hides it again).
+ */
+async function untilSummary(app: App, want: string, ms: number, label: string): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    await revealTopControls(app);
+    if (app.texts().includes(want)) return;
+    if (Date.now() - start > ms) {
+      throw new Error(
+        `timed out after ${ms}ms for ${label} (texts=${JSON.stringify(app.texts().slice(-8))})`,
+      );
+    }
+    await localPause(50);
+  }
+}
+
 async function closeWindow(app: App, id: string): Promise<void> {
   try {
     await app.window(id).pressClose();
@@ -222,9 +252,9 @@ test("production window is the player only and the Settings Hub holds every opti
   try {
     if (!(await nativeHost(app))) return;
     await app.waitFor("id:playback-canvas");
-    await untilLocal(
+    await untilSummary(
       app,
-      () => app.texts().includes("4 videos playing"),
+      "4 videos playing",
       45_000,
       "four real libmpv sources playing",
     );
@@ -250,7 +280,16 @@ test("production window is the player only and the Settings Hub holds every opti
       expect(status.y + status.height).toBeLessThanOrEqual(canvas.y + canvas.height);
     }
 
-    // The global controls the owner asked for are on the canvas itself.
+    // The global controls the owner asked for are in the top bar, which is
+    // hidden at rest and revealed by reaching the canvas's top band
+    // (issue #89): before the hover nothing of it is in the tree, so no
+    // invisible capsule sits over the videos.
+    await parkPointer(app, "canvas");
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
+    expect(app.shows("id:canvas-toggle-all-playback")).toBe(false);
+    expect(app.shows("id:canvas-toggle-all-mute")).toBe(false);
+    expect(app.shows("id:shell-close-all")).toBe(false);
+    await revealTopControls(app);
     expect(app.shows("id:playback-summary-pill")).toBe(true);
     expect(app.shows("id:canvas-toggle-all-playback")).toBe(true);
     expect(app.shows("id:canvas-toggle-all-mute")).toBe(true);
@@ -299,9 +338,9 @@ test("production window is the player only and the Settings Hub holds every opti
     for (const cellId of ["c1", "c2", "c3", "c4"]) {
       expect(app.shows(`id:canvas-cell-${cellId}`)).toBe(true);
     }
-    await untilLocal(
+    await untilSummary(
       app,
-      () => app.texts().includes("4 videos playing"),
+      "4 videos playing",
       20_000,
       "all four cells still playing after the Hub closed",
     );

@@ -132,6 +132,35 @@ async function capture(app: App, name: string): Promise<void> {
   expect(png.length).toBeGreaterThan(MIN_PNG_BYTES);
 }
 
+/**
+ * Reveal the canvas's global control bar (issue #89): the summary sentence
+ * lives in it, and it is mounted only while the pointer is in the top band.
+ */
+async function revealTopControls(app: App): Promise<void> {
+  await app.hover("id:canvas-top-hover-zone");
+  await app.wait(40);
+}
+
+/**
+ * Wait until the revealed bar's summary says exactly this.
+ *
+ * A drop parks the pointer where the drop landed, so the bar is hidden then;
+ * each look reveals it first, which is the only way to read the sentence.
+ */
+async function untilSummary(app: App, want: string, ms: number, label: string): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    await revealTopControls(app);
+    if (app.texts().includes(want)) return;
+    if (Date.now() - start > ms) {
+      throw new Error(
+        `timed out after ${ms}ms for ${label} (texts=${JSON.stringify(app.texts().slice(-8))})`,
+      );
+    }
+    await localPause(50);
+  }
+}
+
 async function closeWindow(app: App, id: string): Promise<void> {
   try {
     await app.window(id).pressClose();
@@ -199,9 +228,9 @@ test("Finder drops on the production canvas open real clips, and a drop on a cel
       clipUrl("clip-2.mp4"),
       clipUrl("clip-3.mp4"),
     ]);
-    await untilLocal(
+    await untilSummary(
       app,
-      () => app.texts().includes("3 videos playing"),
+      "3 videos playing",
       45_000,
       "three real libmpv sources playing after the drop",
     );
@@ -215,15 +244,16 @@ test("Finder drops on the production canvas open real clips, and a drop on a cel
     // The overlay cleared on the drop; the trailing FileDragLeave is a no-op.
     expect(app.shows("id:canvas-drop-overlay")).toBe(false);
     expect(app.shows("id:canvas-drop-label")).toBe(false);
+    // The summary sentence is in the top bar, which is up right now.
     expect(app.shows("id:playback-canvas-summary")).toBe(true);
     await parkPointer(app);
     await capture(app, "after-drop-3-videos-light.png");
 
     // --- 3. a fourth file dropped on cell c1 adds a cell --------------------
     await app.dropFiles("id:canvas-hit-c1", [clipUrl("clip-4.mp4")]);
-    await untilLocal(
+    await untilSummary(
       app,
-      () => app.texts().includes("4 videos playing"),
+      "4 videos playing",
       45_000,
       "four real libmpv sources playing after the cell drop",
     );
@@ -241,9 +271,9 @@ test("Finder drops on the production canvas open real clips, and a drop on a cel
     await closeHub(app);
     // Closing the Hub never restarts playback: the same four cells still play.
     expect(app.shows("id:canvas-cell-c4")).toBe(true);
-    await untilLocal(
+    await untilSummary(
       app,
-      () => app.texts().includes("4 videos playing"),
+      "4 videos playing",
       15_000,
       "four sources still playing after the Hub closed",
     );

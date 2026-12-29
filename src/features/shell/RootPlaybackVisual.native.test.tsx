@@ -104,6 +104,38 @@ function summaryText(app: App): string {
   return app.texts().filter((text) => /^\d+ playing/.test(text)).join(" / ");
 }
 
+/**
+ * Reveal the canvas's global control bar (issue #89): the summary sentence
+ * lives in it, and it is mounted only while the pointer is in the top band.
+ * The pointer stays there until another pointer step moves it.
+ */
+async function revealTopControls(app: App): Promise<void> {
+  await app.hover("id:canvas-top-hover-zone");
+  await app.wait(40);
+}
+
+/**
+ * Wait until the revealed bar's summary says exactly this.
+ *
+ * Each look reveals the bar first (the previous step may have parked the
+ * pointer on a cell, which hides it), so a group command can be observed even
+ * though the bar is normally hidden at rest.
+ */
+async function untilSummary(app: App, want: string, ms: number, label: string): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    await revealTopControls(app);
+    if (showsSummary(app, want)) return;
+    if (Date.now() - start > ms) {
+      const lines = app.texts().filter((text) => text.includes("video") || text.includes("Error"));
+      throw new Error(
+        `timed out after ${ms}ms for ${label} (summary=${summaryText(app)}, lines=${JSON.stringify(lines)})`,
+      );
+    }
+    await localPause(50);
+  }
+}
+
 async function untilLocal(app: App, cond: () => boolean, ms: number, label: string): Promise<void> {
   const start = Date.now();
   while (!cond()) {
@@ -210,10 +242,11 @@ test("production App.tsx opens four local clips into live cells and plays, pause
     if (!(await nativeHost(app))) return;
     await app.waitFor("id:playback-canvas");
 
-    // All four real sources load, and the stage's summary says so.
-    await untilLocal(
+    // All four real sources load, and the revealed bar's summary says so.
+    await revealTopControls(app);
+    await untilSummary(
       app,
-      () => showsSummary(app, "4 videos playing"),
+      "4 videos playing",
       45_000,
       `four real libmpv sources playing (summary=${summaryText(app)})`,
     );
@@ -235,16 +268,16 @@ test("production App.tsx opens four local clips into live cells and plays, pause
 
     // The transport really pauses one playing source and resumes it.
     await pressOverlayControl(app, "c1", "play-pause");
-    await untilLocal(
+    await untilSummary(
       app,
-      () => showsSummary(app, "3 playing · 1 paused"),
+      "3 playing · 1 paused",
       15_000,
       `the first cell paused (summary=${summaryText(app)})`,
     );
     await pressOverlayControl(app, "c1", "play-pause");
-    await untilLocal(
+    await untilSummary(
       app,
-      () => showsSummary(app, "4 videos playing"),
+      "4 videos playing",
       15_000,
       `the first cell resumed (summary=${summaryText(app)})`,
     );
@@ -264,7 +297,9 @@ test("production App.tsx opens four local clips into live cells and plays, pause
     );
     expect(app.shows("id:canvas-cell-c1")).toBe(true);
 
-    // Close All empties the stage and closes the remaining three sources.
+    // Close All (in the revealed top bar) empties the stage and closes the
+    // remaining three sources.
+    await revealTopControls(app);
     await app.press("id:shell-close-all");
     await untilLocal(
       app,
@@ -304,9 +339,9 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
     // this run. Its three local entries must load and render: a missing or
     // malformed fixture fails here, with the app's own notice in the message
     // (`untilLocal` prints the texts that mention a failure).
-    await untilLocal(
+    await untilSummary(
       app,
-      () => showsSummary(app, "3 videos playing"),
+      "3 videos playing",
       45_000,
       `the playlist's three local videos played (run scripts/make_playback_visual_fixture.py first; fixture=${PLAYLIST_FIXTURE})`,
     );
@@ -321,6 +356,7 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
     await raiseOverlay(app, "c1");
     await capture(app, "playlist-3-videos-light.png");
 
+    await revealTopControls(app);
     await app.press("id:shell-close-all");
     await untilLocal(app, () => app.shows("id:canvas-open-files"), 20_000, "the playlist's cells to close");
     expect(app.openedUrls()).toEqual([]);

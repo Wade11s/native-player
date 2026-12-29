@@ -193,6 +193,33 @@ async function capture(app: App, name: string): Promise<void> {
   expect(png.length).toBeGreaterThan(MIN_PNG_BYTES);
 }
 
+/**
+ * Reveal the canvas's global control bar (issue #89): the two group toggles and
+ * Close All live in it, and it is mounted only while the pointer is in the
+ * canvas's top band.
+ */
+async function revealTopControls(app: App): Promise<void> {
+  await app.hover("id:canvas-top-hover-zone");
+  await app.wait(40);
+}
+
+/**
+ * Wait until the revealed bar's summary says exactly this (issue #89: the bar is
+ * hidden at rest, so each look reveals it first).
+ */
+async function untilSummary(app: App, want: string, ms: number, label: string): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    await revealTopControls(app);
+    if (app.texts().includes(want)) return;
+    if (Date.now() - start > ms) {
+      const lines = app.texts().filter((text) => text.includes("video") || text.includes("Error"));
+      throw new Error(`timed out after ${ms}ms for ${label} (lines=${JSON.stringify(lines)})`);
+    }
+    await localPause(50);
+  }
+}
+
 async function closeWindow(app: App, id: string): Promise<void> {
   try {
     await app.window(id).pressClose();
@@ -221,17 +248,24 @@ test("production App.tsx renders icon-only controls over four playing videos and
     if (!(await nativeHost(app))) return;
     await app.waitFor("id:playback-canvas");
 
-    // Four real sources load and the stage's own summary says all four play.
-    await untilLocal(
+    // Four real sources load and the revealed bar's summary says all four play.
+    await untilSummary(
       app,
-      () => app.texts().includes("4 videos playing"),
+      "4 videos playing",
       45_000,
       "four real libmpv sources playing",
     );
 
-    // Light first: the canvas's global icon controls over four live cells.
+    // Light first: the canvas's global icon controls over four live cells. They
+    // sit in the top bar, so the pointer reaches the top band first (issue #89);
+    // at rest none of them is in the tree at all.
     await setAppearance(app, "Light");
     await localPause(700);
+    await parkPointer(app, "canvas");
+    for (const id of CANVAS_ICONS) {
+      expect(app.shows(`id:${id}`)).toBe(false);
+    }
+    await revealTopControls(app);
     for (const id of CANVAS_ICONS) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
@@ -268,9 +302,9 @@ test("production App.tsx renders icon-only controls over four playing videos and
     // it back proves the glyph flipped on screen.
     await app.press("id:overlay-play-pause-c1");
     await app.press("id:overlay-play-pause-c3");
-    await untilLocal(
+    await untilSummary(
       app,
-      () => app.texts().includes("2 playing · 2 paused"),
+      "2 playing · 2 paused",
       20_000,
       "the first and third cells paused",
     );
@@ -289,9 +323,9 @@ test("production App.tsx renders icon-only controls over four playing videos and
     // The same icons resume them, and the label follows back.
     await app.press("id:overlay-play-pause-c1");
     await app.press("id:overlay-play-pause-c3");
-    await untilLocal(
+    await untilSummary(
       app,
-      () => app.texts().includes("4 videos playing"),
+      "4 videos playing",
       20_000,
       "the first and third cells resumed",
     );
@@ -317,7 +351,8 @@ test("production App.tsx renders icon-only controls over four playing videos and
       "the fourth cell to close",
     );
 
-    // Close All empties the stage.
+    // Close All (in the revealed top bar) empties the stage.
+    await revealTopControls(app);
     await app.press("id:shell-close-all");
     await untilLocal(
       app,
