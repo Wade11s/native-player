@@ -17,7 +17,8 @@
 import { type App, type OpenOptions, expect, open, test } from "nsh/test";
 import { pathToFileURL } from "url";
 
-function safeLaunch(tag: string): Record<string, string | boolean> {  return {
+function safeLaunch(tag: string): Record<string, string | boolean> {
+  return {
     dataDir: `/tmp/np-app-root-${tag}-${crypto.randomUUID()}`,
     nativeMediaSession: false,
     nativeLegacyImport: false,

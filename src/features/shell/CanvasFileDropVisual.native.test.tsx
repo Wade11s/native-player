@@ -154,6 +154,9 @@ async function closeHub(app: App): Promise<void> {
   await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
 }
 
+// A 240 s budget, like every native visual file here: two real-libmpv drop
+// rounds (3 then 4 silent sources), two Hub round-trips and three captures far
+// exceed NSH's 30 s default.
 test("Finder drops on the production canvas open real clips, and a drop on a cell adds one", async () => {
   // Pure headless: never open the app, so no libmpv source is created.
   if (!isTargetHost()) return;
@@ -243,4 +246,4 @@ test("Finder drops on the production canvas open real clips, and a drop on a cel
     await closeWindow(app, "main");
     await localPause(200);
   }
-});
+}, 240_000);
