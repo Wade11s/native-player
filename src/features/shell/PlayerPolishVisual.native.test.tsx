@@ -54,22 +54,22 @@ const MIN_PNG_BYTES = 10_000;
  *
  * ```text
  * openFourClips   30_000 x 2  =  60_000   two `untilLocal` over 4 real sources
- * playbackGroup   10_000 x 8  =  80_000   both Space rounds, both group-button
+ * playbackGroup   10_000 x 7  =  70_000   both Space rounds, both group-button
  *                                         rounds, after-appearance, after-Hub,
  *                                         and the dark pause (revealed summary)
  * muteGroup        6_000 x 2  =  12_000   unmute all, mute all
- * topBar           1_500 x 7  =  10_500   the hide grace after each park (7 parks)
- * hubOpen          8_000 x 2  =  16_000   one `setAppearance`, one explicit open
- * hubClose         8_000 x 2  =  16_000   the same two closings
+ * topBar           1_500 x 4  =   6_000   4 `untilTopControlsGone` waits
+ * hubOpen          8_000 x 3  =  24_000   two `setAppearance`s + one explicit open
+ * hubClose         8_000 x 3  =  24_000   the same three closings
  * hubPage          6_000 x 2  =  12_000   the library page, then General again
- * appearance       6_000 x 1  =   6_000   Dark (a signal repaint); Light reuses
- *                                         the found appearance
- *                     total   = 212_500   < 240_000 timeout
+ * appearance       6_000 x 2  =  12_000   worst case: both Light and Dark flip
+ *                     total   = 220_000   < 240_000 timeout
+ *                                         (214_000 if Light already active)
  * ```
  *
- * The five `parkPointer` calls add 5 x 600 ms of fixed `app.wait`, and the
- * screenshot/`layout` IPC happens between steps, so the real worst case stays
- * comfortably inside the outer budget.
+ * The six `parkPointer` calls add 6 x 600 ms = 3_600 ms of fixed `app.wait`
+ * (worst case 223_600 ms < 240_000 ms, ~16.4 s headroom before IPC overhead;
+ * measured native body run was 1m28s). Verified by independent review L1.
  */
 const BUDGET = {
   /** One drop opening four real `libmpv` sources, and the summary that says so. */
