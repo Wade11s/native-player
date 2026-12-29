@@ -35,7 +35,7 @@ test("root App shell releases every real SettingsStore and MediaSession handle o
     },
   });
   try {
-    expect(app.shows("id:shell-card")).toBe(true);
+    expect(app.shows("id:playback-canvas")).toBe(true);
     expect(SettingsStore.count()).toBeGreaterThan(storeBase);
     expect(MediaSession.count()).toBeGreaterThan(mediaBase);
   } finally {

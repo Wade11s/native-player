@@ -65,6 +65,24 @@ function matchesLine(testId: string, text: string): boolean {
   }
 }
 
+/** Open the Settings Hub from the transport strip's gear and wait for it. */
+async function openHub(app: App): Promise<void> {
+  await app.press("id:shell-open-settings");
+  await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "Settings Hub");
+}
+
+/** Open the Hub on one page through its index button. */
+async function openHubPage(app: App, page: string): Promise<void> {
+  await openHub(app);
+  await app.press(`id:settings-nav-${page}`);
+}
+
+/** Close the Hub with its one primary action. */
+async function closeHub(app: App): Promise<void> {
+  await app.press("id:settings-hub-done");
+  await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "Settings Hub closed");
+}
+
 function deleteButtonId(): string {
   const key = fileKeyOf("/tmp/np-shell-demo/movie-a.mp4");
   return `${key}-15000`.replace(/[^A-Za-z0-9._-]/g, "_");
@@ -73,16 +91,26 @@ function deleteButtonId(): string {
 test("integrated shell mounts clean with dialogs closed, decode pool cap set and zero startup fetches", async () => {
   const app = await openPreview();
   try {
-    expect(app.texts()).toContain("NativePlayer");
-    expect(app.shows("id:intake-panel")).toBe(true);
-    expect(app.shows("id:shell-card")).toBe(true);
+    // The shipped window is the player only (ADR 0032): no header card, no
+    // option toolbar, no intake card — those live in the Settings Hub.
+    expect(app.shows("id:playback-canvas")).toBe(true);
+    expect(app.shows("id:player-transport-bar")).toBe(true);
+    expect(app.shows("id:shell-card")).toBe(false);
+    expect(app.shows("id:intake-panel")).toBe(false);
+    expect(app.shows("id:shell-move-to-trash")).toBe(false);
+    // The developer probes stay readable in the test host's overlay.
     expect(lineOf(app, "shell-decode-options")).toContain('"hwdec":"videotoolbox-copy"');
     expect(lineOf(app, "shell-decode-options")).toContain('"hwdec-extra-frames":"0"');
     expect(lineOf(app, "shell-state-details")).toContain("dialogs=none");
     expect(lineOf(app, "shell-probe")).toContain("fetches=0");
     expect(lineOf(app, "shell-probe")).toContain("keymap:bind");
-    expect(app.enabled("id:shell-move-to-trash")).toBe(true);
     expect(lineOf(app, "shell-bookmark-count")).toBe("bookmarks=0");
+
+    // The Library page owns intake and the (here enabled) Trash action.
+    await openHubPage(app, "library");
+    await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "intake panel inside the Hub");
+    expect(app.enabled("id:shell-move-to-trash")).toBe(true);
+    await closeHub(app);
   } finally {
     await closePreview(app);
   }
@@ -110,13 +138,15 @@ test("shell intake toolbar buttons call injected intake ports and summarize plan
 test("Settings and Checkup dialogs mount and run Checkup entirely against fakes", async () => {
   const app = await openPreview();
   try {
-    await app.press("id:shell-open-settings");
-    await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "Settings dialog");
-    await app.press("text:Done");
-    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "Settings closed");
+    await openHub(app);
+    await closeHub(app);
 
+    // Checkup is the Diagnostics page's action: the Hub closes first.
+    await openHubPage(app, "system");
+    await untilLocal(app, () => app.shows("id:shell-open-checkup"), 15_000, "Checkup button on the system page");
     await app.press("id:shell-open-checkup");
     await untilLocal(app, () => app.shows("id:checkup-dialog"), 15_000, "Checkup dialog");
+    expect(app.shows("id:settings-dialog")).toBe(false);
     const before = lineOf(app, "shell-checkup-summary");
     await app.press("id:checkup-run");
     await untilLocal(
@@ -137,11 +167,16 @@ test("Settings and Checkup dialogs mount and run Checkup entirely against fakes"
 test("Bookmarks and Bookmark Library share one BookmarkController with working Add, Delete, Undo and safe Export", async () => {
   const app = await openPreview();
   try {
+    // A quick action: adding a bookmark keeps the Hub open, and the probe
+    // outside the Hub updates while it is.
+    await openHubPage(app, "library");
     await app.press("id:shell-add-bookmark");
     await untilLocal(app, () => lineOf(app, "shell-bookmark-count") === "bookmarks=1", 15_000, "bookmark added");
+    expect(app.shows("id:settings-dialog")).toBe(true);
 
     await app.press("id:shell-open-bookmarks");
     await untilLocal(app, () => app.shows("id:shell-bookmarks-dialog"), 15_000, "Bookmarks dialog");
+    expect(app.shows("id:settings-dialog")).toBe(false);
     const delId = `id:bookmarks-delete-${deleteButtonId()}`;
     await untilLocal(app, () => app.shows(delId), 15_000, `bookmark delete button ${delId}`);
     await app.press(delId);
@@ -152,6 +187,7 @@ test("Bookmarks and Bookmark Library share one BookmarkController with working A
     await app.press("id:bookmarks-done");
     await untilLocal(app, () => !app.shows("id:shell-bookmarks-dialog"), 15_000, "Bookmarks closed");
 
+    await openHubPage(app, "library");
     await app.press("id:shell-open-bookmark-library");
     await untilLocal(app, () => app.shows("id:bookmark-library-dialog"), 15_000, "Bookmark Library dialog");
     // The bookmark created above is visible in the shared library dialog too.
@@ -168,6 +204,7 @@ test("Bookmarks and Bookmark Library share one BookmarkController with working A
 test("Grid Template Manager applies a built-in preset through the real Rust planner", async () => {
   const app = await openPreview();
   try {
+    await openHubPage(app, "grid");
     await app.press("id:shell-open-templates");
     await untilLocal(app, () => app.shows("id:grid-templates-dialog"), 15_000, "Grid Templates dialog");
     await untilLocal(app, () => app.shows("id:grid-preset-1-5"), 15_000, "1 + 5 preset visible");
@@ -195,6 +232,7 @@ test("Keymap Editor filters real rows by search and unbinds store cleanly on unm
   const app = await openPreview();
   try {
     expect(lineOf(app, "shell-probe")).toContain("keymap:bind");
+    await openHubPage(app, "shortcuts");
     await app.press("id:shell-open-shortcuts");
     await untilLocal(app, () => app.shows("id:keymap-list"), 15_000, "Keymap list");
     await untilLocal(app, () => app.count("role:button[Change]") > 3, 15_000, "keymap Change buttons rendered");
@@ -217,8 +255,8 @@ test("Keymap Editor filters real rows by search and unbinds store cleanly on unm
 test("Decoding & Playback section switches hwdec to Software with extra-frames=0 and toggles Now Playing memory session", async () => {
   const app = await openPreview();
   try {
-    await app.press("id:shell-open-playback-decoding");
-    await untilLocal(app, () => app.shows("id:shell-playback-decoding-dialog"), 15_000, "Decoding dialog");
+    await openHubPage(app, "decoding");
+    await untilLocal(app, () => app.shows("id:decode-mode"), 15_000, "the decoding page");
 
     await app.press("id:decode-mode >> nth=0");
     await app.waitFor("text:Software");
@@ -243,8 +281,7 @@ test("Decoding & Playback section switches hwdec to Software with extra-frames=0
       `media session second toggle back to ${String(initiallyEnabled)}`,
     );
 
-    await app.press("id:close-playback-decoding");
-    await untilLocal(app, () => !app.shows("id:shell-playback-decoding-dialog"), 15_000, "Decoding dialog closed");
+    await closeHub(app);
   } finally {
     await closePreview(app);
   }
@@ -254,8 +291,8 @@ test("Language & Updates runs a manual update check against fake fetcher and nev
   const app = await openPreview();
   try {
     expect(lineOf(app, "shell-probe")).toContain("fetches=0");
-    await app.press("id:shell-open-language-updates");
-    await untilLocal(app, () => app.shows("id:shell-language-updates-dialog"), 15_000, "Language and Updates dialog");
+    await openHubPage(app, "language");
+    await untilLocal(app, () => app.shows("id:update-check-now"), 15_000, "the language page's update card");
     await app.press("id:update-check-now");
     await untilLocal(app, () => lineOf(app, "shell-probe").includes("fetches=1"), 15_000, "one manual fetch made");
     await untilLocal(app, () => lineOf(app, "shell-update-state").includes("updateOffer=0.2.0"), 15_000, "update offer parsed");
@@ -264,8 +301,7 @@ test("Language & Updates runs a manual update check against fake fetcher and nev
       await app.press("id:update-later");
       await localPause(50);
     }
-    await app.press("id:close-language-updates");
-    await untilLocal(app, () => !app.shows("id:shell-language-updates-dialog"), 15_000, "Language dialog closed");
+    await closeHub(app);
     expect(lineOf(app, "shell-probe")).toContain("fetches=1");
   } finally {
     await closePreview(app);
@@ -275,8 +311,10 @@ test("Language & Updates runs a manual update check against fake fetcher and nev
 test("Window close runs shell cleanup so a fresh mount starts with zero leftover state", async () => {
   const first = await openPreview();
   try {
+    await openHubPage(first, "library");
     await first.press("id:shell-add-bookmark");
     await untilLocal(first, () => lineOf(first, "shell-bookmark-count") === "bookmarks=1", 15_000, "bookmark added in first mount");
+    await closeHub(first);
     expect(lineOf(first, "shell-probe")).toContain("fetches=0");
   } finally {
     await closePreview(first);
@@ -297,6 +335,7 @@ test("Window close runs shell cleanup so a fresh mount starts with zero leftover
 test("Credits dialog opens Crowdin link through injected OpenUrlPort and never opens a browser", async () => {
   const app = await openPreview();
   try {
+    await openHubPage(app, "system");
     await app.press("id:shell-open-credits");
     await untilLocal(app, () => app.shows("id:translations-credits"), 15_000, "Credits dialog");
     expect(app.shows("id:credits-crowdin-url")).toBe(true);
@@ -314,6 +353,7 @@ test("Legacy Import manual open presents review dialog over memory port and clos
   const app = await openPreview();
   try {
     expect(app.shows("id:legacy-import-dialog")).toBe(false);
+    await openHubPage(app, "system");
     await app.press("id:shell-open-legacy-import");
     await untilLocal(app, () => app.shows("id:legacy-import-dialog"), 15_000, "Legacy Import dialog visible");
     if (app.shows("id:legacy-import-cancel")) {
@@ -350,11 +390,29 @@ test("preview host opts into the diagnostics footer, keeps all nine probe lines 
     expect(lineOf(app, "shell-status")).toContain("intent=none");
     expect(lineOf(app, "shell-decode-options")).toContain("decodeOptions=");
     expect(lineOf(app, "shell-media-notice")).toContain("mediaNotice=");
-    // The workspace cards live in the scroll container, below the header card.
-    expect(app.shows("id:shell-workspace-scroll")).toBe(true);
-    expect(app.shows("id:shell-card")).toBe(true);
+    // The player-only window: no header card, no workspace scroll.
+    expect(app.shows("id:shell-workspace-scroll")).toBe(false);
+    expect(app.shows("id:shell-card")).toBe(false);
+    expect(app.shows("id:playback-canvas")).toBe(true);
+    expect(app.shows("id:player-transport-bar")).toBe(true);
+    // The test host measures the same tall canvas a user gets: the probe
+    // overlay is absolute, never a flex row (ADR 0029, ADR 0032 §4).
+    const previewCanvas = app.layout("id:playback-canvas");
+    const previewTransport = app.layout("id:player-transport-bar");
+    expect(previewCanvas).not.toBeNull();
+    expect(previewTransport).not.toBeNull();
+    if (previewCanvas !== null && previewTransport !== null) {
+      expect(previewCanvas.height).toBeGreaterThanOrEqual(960 * 0.85);
+      expect(previewTransport.height).toBeGreaterThanOrEqual(42);
+      expect(previewTransport.y).toBeGreaterThanOrEqual(previewCanvas.y + previewCanvas.height - 1);
+    }
     expect(app.shows("id:shell-active-cell")).toBe(true);
-    expect(app.shows("id:intake-panel")).toBe(true);
+    expect(app.shows("id:playback-engine-status")).toBe(false);
+    // Intake is the Library page's card, not part of the window.
+    expect(app.shows("id:intake-panel")).toBe(false);
+    await openHubPage(app, "library");
+    await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "intake panel inside the Hub");
+    await closeHub(app);
   } finally {
     await closePreview(app);
   }
@@ -553,14 +611,9 @@ test("closing the window with cells open leaves a fresh mount with an empty canv
 test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses", async () => {
   const app = await openPreview();
   try {
-    // The theme toggle is one icon-only button; its visible scheme label stays.
+    // The transport strip's four icon-only controls are on the player itself.
     for (const id of [
-      "icon-theme-toggle",
       "icon-shell-open-settings",
-      "icon-shell-open-checkup",
-      "icon-shell-add-bookmark",
-      "icon-shell-open-templates",
-      "icon-shell-open-shortcuts",
       "icon-shell-add-files",
       "icon-shell-add-folder",
       "icon-shell-open-playlist",
@@ -568,8 +621,12 @@ test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars
       expect(app.shows(`id:${id}`)).toBe(true);
     }
     expect(app.enabled("id:shell-open-settings")).toBe(true);
-    expect(app.enabled("id:theme-toggle")).toBe(true);
 
+    // The theme toggle is one icon-only button on the Hub's General page, and
+    // its visible scheme label stays beside it.
+    await openHub(app);
+    expect(app.shows("id:icon-theme-toggle")).toBe(true);
+    expect(app.enabled("id:theme-toggle")).toBe(true);
     const schemeNow = (): string => app.texts().find((text) => text.startsWith("Appearance: ")) ?? "";
     const before = schemeNow();
     expect(["Appearance: Light", "Appearance: Dark"]).toContain(before);
@@ -578,6 +635,22 @@ test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars
     await untilLocal(app, () => schemeNow() === flipped, 15_000, `the scheme label flipped to ${flipped}`);
     await app.press("id:theme-toggle");
     await untilLocal(app, () => schemeNow() === before, 15_000, `the scheme label flipped back to ${before}`);
+
+    // Each page's action keeps its `icon-…` glyph: navigating to the page is
+    // what mounts it, so this also proves the one-active-page rule.
+    await app.press("id:settings-nav-system");
+    await untilLocal(app, () => app.shows("id:icon-shell-open-checkup"), 15_000, "the checkup page icon");
+    await app.press("id:settings-nav-library");
+    await untilLocal(app, () => app.shows("id:icon-shell-add-bookmark"), 15_000, "the add-bookmark icon");
+    await app.press("id:settings-nav-grid");
+    await untilLocal(app, () => app.shows("id:icon-shell-open-templates"), 15_000, "the templates icon");
+    await app.press("id:settings-nav-shortcuts");
+    await untilLocal(app, () => app.shows("id:icon-shell-open-shortcuts"), 15_000, "the shortcuts icon");
+    // Every page also draws its own index glyph.
+    for (const page of ["general", "playback", "audio", "decoding", "overlay", "mouse", "grid", "library", "shortcuts", "language", "system"]) {
+      expect(app.shows(`id:icon-settings-nav-${page}`)).toBe(true);
+    }
+    await closeHub(app);
 
     // A cell's bars are icon-only too, and their presses still reach the engine.
     await app.press("id:shell-add-files");

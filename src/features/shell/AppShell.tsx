@@ -12,11 +12,11 @@
 // - ONE `KeymapStore` owns live keymap bindings via `KeymapBindingPort` (we never
 //   mount `<ActionRoot>` or call `bindActionKeymap` separately).
 
-import { cleanup, colorScheme, createMotion, effect, host, Scroll, signal, Text, View } from "nsh";
+import { cleanup, colorScheme, effect, host, signal, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { PlayerCore } from "player-core";
 
-import { Button, Dialog, Icon, Slider, Switch, motion } from "../../ui";
+import { Button, Icon } from "../../ui";
 
 import { dispatchAction } from "../../runtime/actions";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
@@ -29,21 +29,19 @@ import {
   createBookmarkController,
   type BookmarkController,
 } from "../bookmarks";
-import { DecodeSettingsSection, createDecodeController } from "../decoding";
+import { createDecodeController } from "../decoding";
 import { CheckupDialog, createCheckupController } from "../diagnostics";
 import {
-  I18nSettingsSection,
   TranslationsCredits,
   createLocalizedActionContext,
   initializeI18n,
   tSource,
 } from "../i18n";
-import { IntakePanel } from "../intake/IntakePanel";
 import { InMemoryPlaybackBridge } from "../playback/InMemoryPlaybackBridge";
 import { PlaybackCanvasStage } from "../playback/PlaybackCanvas";
 import { createPlaybackController, type PlaybackController } from "../playback/PlaybackController";
 import { BookmarkLibraryDialog, deleteActionEnabled } from "../libraryTools";
-import { MediaSessionToggle, createMediaSessionController } from "../mediaSession";
+import { createMediaSessionController } from "../mediaSession";
 import { GridTemplateManagerDialog, createGridTemplatesController } from "../gridTemplates";
 import type { GridSession } from "../gridTemplates";
 import {
@@ -53,7 +51,6 @@ import {
   qtChordLabel,
 } from "../shortcuts";
 import {
-  SettingsDialog,
   createSettingsActionIntents,
   createSettingsController,
   createPlaylistSession,
@@ -74,6 +71,13 @@ import { createProductionShellDeps, shellExtraIntents, type ShellDeps } from "./
 import { jsonSettingsPort } from "./shellPorts";
 import { readShellLaunchConfig } from "./shellLaunch";
 import { buildShellApplicationMenuItems, type ShellMenuActions } from "./shellMenus";
+import {
+  clearHubSearch,
+  SettingsHubDialog,
+  showHubPage,
+  type HubPageId,
+  type SettingsHubContext,
+} from "./SettingsHubDialog";
 
 const CORE_VERSION = PlayerCore.version();
 
@@ -134,19 +138,6 @@ export function AppShell(props: AppShellProps) {
 
   initializeI18n();
 
-  const enter = createMotion({
-    initial: { opacity: 0, translateY: motion.enterRise, scale: motion.enterScale },
-    enter: {
-      keyframes: {
-        opacity: [0, 1],
-        translateY: [motion.enterRise, 0],
-        scale: [motion.enterScale, 1],
-      },
-      duration: motion.slow,
-      easing: "easeOut",
-    },
-  });
-
   const settingsOpen = signal(false);
   const checkupOpen = signal(false);
   const shortcutsOpen = signal(false);
@@ -154,8 +145,6 @@ export function AppShell(props: AppShellProps) {
   const libraryOpen = signal(false);
   const templatesOpen = signal(false);
   const creditsOpen = signal(false);
-  const languageUpdatesOpen = signal(false);
-  const playbackDecodingOpen = signal(false);
 
   const statusNotice = signal("ready");
   const lastIntent = signal("none");
@@ -259,7 +248,17 @@ export function AppShell(props: AppShellProps) {
     state: actionStateSnapshot,
     engine: routeEngine(playback, deps.engine),
     intents: {
-      ...createSettingsActionIntents({ session: playlistSession, openSettings: () => settingsOpen.set(true) }),
+      ...createSettingsActionIntents({
+        session: playlistSession,
+        // One entrance to every option: the menu's Settings… (⌘,) and any
+        // dispatched settings action open the Hub on General with a cleared
+        // search, never whatever page the last visit left behind (ADR 0032
+        // §2.2). The gear button takes the same path.
+        openSettings: () => {
+          lastIntent.set("menu:settings");
+          openSettingsHub("general");
+        },
+      }),
       ...shellExtraIntents(deps, () => {
         lastIntent.set("checkForUpdates");
         void updateController.checkNowManual();
@@ -444,11 +443,11 @@ export function AppShell(props: AppShellProps) {
     },
     openPlaybackDecoding: () => {
       lastIntent.set("menu:playbackDecoding");
-      playbackDecodingOpen.set(true);
+      openSettingsHub("decoding");
     },
     openLanguageUpdates: () => {
       lastIntent.set("menu:languageUpdates");
-      languageUpdatesOpen.set(true);
+      openSettingsHub("language");
     },
     openCredits: () => {
       lastIntent.set("menu:credits");
@@ -523,379 +522,351 @@ export function AppShell(props: AppShellProps) {
 
   const settingsLabels = () => settings.text("player/language");
 
+  /** Open the Settings Hub on one page: the ONE place every option lives. */
+  const openSettingsHub = (page: HubPageId): void => {
+    clearHubSearch();
+    showHubPage(page);
+    settingsOpen.set(true);
+  };
+
+  /** Close the Hub first, so only one modal dialog is ever on screen.
+   *
+   * The flush is the same one the Hub's own close path runs: a slider still
+   * inside its 300 ms debounce must be written before the dialog that shows it
+   * goes away (ADR 0032 §3). */
+  const closeHubThen = (open: () => void): void => {
+    settings.flush();
+    settingsOpen.set(false);
+    open();
+  };
+
+  // Built once (NSH components run once): every member is a stable closure,
+  // and the signal reads inside them happen where a page reads a row.
+  const hubContext: SettingsHubContext = {
+    settings,
+    decode: decodeController,
+    media,
+    update: updateController,
+    coreVersion: CORE_VERSION,
+    dark: () => dark(),
+    toggleColorScheme: () => setSchemeDirect(dark() ? "light" : "dark"),
+    languageValue: () => languageValueFromSettings(),
+    applyLanguage: (value) => {
+      appliedLanguage.set(value);
+      deps.applyLanguageSetting(value);
+      settings.set("player/language", value);
+      note(`Language set to ${value}`);
+    },
+    openUrl: (url) => trackedOpenUrl(url),
+    muted: () => muted(),
+    setMuted: (value) => {
+      muted.set(value);
+      deps.audio.setMuted(value);
+      playback.setActiveMuted(value);
+    },
+    volume: () => volume(),
+    setVolume: (value) => {
+      volume.set(value);
+      deps.audio.setVolumePercent(value);
+      playback.setActiveVolume(value);
+    },
+    trashEnabled: () => deleteActionEnabled(deps.trashActionState()),
+    moveToTrash: () => {
+      if (!deleteActionEnabled(deps.trashActionState())) return;
+      lastIntent.set("toolbar:moveToTrash");
+      deps.moveToTrash();
+    },
+    addBookmark: () => {
+      lastIntent.set("toolbar:addBookmark");
+      bookmarks.addBookmark();
+    },
+    openBookmarks: () =>
+      closeHubThen(() => {
+        lastIntent.set("toolbar:bookmarks");
+        bookmarksOpen.set(true);
+      }),
+    openBookmarkLibrary: () =>
+      closeHubThen(() => {
+        lastIntent.set("toolbar:library");
+        libraryOpen.set(true);
+      }),
+    openTemplates: () =>
+      closeHubThen(() => {
+        lastIntent.set("toolbar:templates");
+        syncTemplates();
+        templatesOpen.set(true);
+      }),
+    openShortcuts: () =>
+      closeHubThen(() => {
+        lastIntent.set("toolbar:shortcuts");
+        shortcutsOpen.set(true);
+      }),
+    openCheckup: () =>
+      closeHubThen(() => {
+        lastIntent.set("toolbar:checkup");
+        checkupOpen.set(true);
+      }),
+    openLegacyImport: () =>
+      closeHubThen(() => {
+        lastIntent.set("toolbar:legacy");
+        legacyImport.openManual();
+      }),
+    openCredits: () =>
+      closeHubThen(() => {
+        lastIntent.set("toolbar:credits");
+        creditsOpen.set(true);
+      }),
+  };
+
   return (
-    <View class="relative h-full flex-1 bg-background">
+    <View class="relative h-full flex-1 bg-video-bg">
+      {/* The player column: the canvas and one slim transport strip. The
+          dialogs below are mounted in a zero-sized region, so a closed dialog
+          (or a component keeping a `flex-1` wrapper) never changes the
+          measured canvas size (ADR 0030 §8, ADR 0032 §4). */}
       <View
         testID="shell-main-column"
-        class="h-full gap-4 bg-background p-5 transition-colors duration-[180ms] ease-out motion-reduce:transition-none"
-        style={{ height: "100%", flexShrink: 0 }}
+        class="relative flex-1 overflow-hidden bg-video-bg"
       >
-      <View
-        testID="shell-card"
-        style={enter.style}
-        class="gap-4 rounded-(--radius) border border-border bg-card p-5 shadow-lg transition-colors duration-[180ms] ease-out motion-reduce:transition-none"
-      >
-        <View class="flex-row flex-wrap items-center justify-between gap-4">
-          <View class="gap-1">
-            <Text role="header" class="text-base font-semibold text-foreground">
-              NativePlayer
-            </Text>
-            <Text testID="core-version" class="text-xs text-muted-foreground">
-              {`player-core ${CORE_VERSION}`}
-            </Text>
-            <Text testID="shell-version-line" class="text-xs text-muted-foreground">
-              {`App ${APP_VERSION} · NSH ${NSH_VERSION}`}
-            </Text>
+        {/* The video stage: everything the window leaves above the transport
+            strip. No border, no rounded corner, no card padding — GridPlayer's
+            player fills its window. */}
+        <View
+          testID="playback-canvas"
+          class="relative flex-1 overflow-hidden bg-video-bg"
+          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+          onLayout={(event) =>
+            playback.setContainerSize(event.bounds.size.width, event.bounds.size.height)
+          }
+        >
+          <PlaybackCanvasStage
+            controller={playback}
+            nativeViews={playback.nativeViews}
+            onOpenFiles={() => void openFiles()}
+            onOpenFolder={() => void openFolder()}
+            onOpenPlaylist={() => void playlistSession.open()}
+          />
+        </View>
+
+        {/* The player-only transport strip: open media, one status line, one
+            settings entry. Options are NEVER buttons here (ADR 0032 §3). */}
+        <View
+          testID="player-transport-bar"
+          class="flex-row items-center gap-3 border-t border-border bg-background px-3"
+          style={{ height: 44, flexShrink: 0 }}
+        >
+          <View class="flex-row items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              testID="shell-add-files"
+              accessibilityLabel="Add Files…"
+              tooltip="Add Files…"
+              onPress={() => void openFiles()}
+            >
+              <Icon name="plus" size={16} testID="icon-shell-add-files" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              testID="shell-add-folder"
+              accessibilityLabel="Add Folder…"
+              tooltip="Add Folder…"
+              onPress={() => void openFolder()}
+            >
+              <Icon name="folder-open" size={16} testID="icon-shell-add-folder" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              testID="shell-open-playlist"
+              accessibilityLabel="Open Playlist"
+              tooltip="Open Playlist…"
+              onPress={() => {
+                lastIntent.set("toolbar:openPlaylist");
+                void playlistSession.open();
+              }}
+            >
+              <Icon name="list-video" size={16} testID="icon-shell-open-playlist" />
+            </Button>
           </View>
 
-          <View class="flex-row items-center gap-3">
-            <Text testID="scheme-label" class="text-sm text-muted-foreground">
-              {`Appearance: ${dark() ? "Dark" : "Light"}`}
-            </Text>
+          <View class="min-w-0 flex-1 items-center">
+            {showDiagnostics ? null : (
+              <Text testID="shell-footer-status" class="line-clamp-1 text-xs text-muted-foreground">
+                {statusNotice()}
+              </Text>
+            )}
+          </View>
+
+          <View class="flex-row items-center gap-1.5">
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon"
-              accessibilityLabel="Toggle color scheme"
-              tooltip="Toggle color scheme"
-              testID="theme-toggle"
-              onPress={() => setSchemeDirect(dark() ? "light" : "dark")}
+              testID="shell-open-settings"
+              accessibilityLabel="Open Settings"
+              tooltip="Settings…"
+              onPress={() => {
+                lastIntent.set("toolbar:settings");
+                openSettingsHub("general");
+              }}
             >
-              <Icon name={dark() ? "moon" : "sun"} size={16} testID="icon-theme-toggle" />
+              <Icon name="settings" size={18} testID="icon-shell-open-settings" />
             </Button>
           </View>
         </View>
 
-        <View class="flex-row flex-wrap gap-2">
-          <Button size="sm" variant="primary" testID="shell-add-files" accessibilityLabel="Add Files…" onPress={() => void openFiles()}>
-            <Icon name="plus" size={14} testID="icon-shell-add-files" />
-            <Text>Add Files…</Text>
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-add-folder" accessibilityLabel="Add Folder…" onPress={() => void openFolder()}>
-            <Icon name="folder-open" size={14} testID="icon-shell-add-folder" />
-            <Text>Add Folder…</Text>
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-open-playlist" accessibilityLabel="Open Playlist" onPress={() => { lastIntent.set("toolbar:openPlaylist"); void playlistSession.open(); }}>
-            <Icon name="list-video" size={14} testID="icon-shell-open-playlist" />
-            <Text>Open Playlist…</Text>
-          </Button>
-          <Button size="icon" variant="outline" testID="shell-open-settings" accessibilityLabel="Open Settings" tooltip="Settings…" onPress={() => { lastIntent.set("toolbar:settings"); settingsOpen.set(true); }}>
-            <Icon name="settings" size={16} testID="icon-shell-open-settings" />
-          </Button>
-          <Button size="icon" variant="outline" testID="shell-open-checkup" accessibilityLabel="Open Checkup" tooltip="Checkup…" onPress={() => { lastIntent.set("toolbar:checkup"); checkupOpen.set(true); }}>
-            <Icon name="activity" size={16} testID="icon-shell-open-checkup" />
-          </Button>
-          <Button size="icon" variant="outline" testID="shell-add-bookmark" accessibilityLabel="Add Bookmark" tooltip="Add Bookmark" onPress={() => { lastIntent.set("toolbar:addBookmark"); bookmarks.addBookmark(); }}>
-            <Icon name="bookmark" size={16} testID="icon-shell-add-bookmark" />
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-open-bookmarks" accessibilityLabel="Open Bookmarks" onPress={openBookmarks}>
-            <Text>Bookmarks…</Text>
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-open-bookmark-library" accessibilityLabel="Open Bookmark Library" onPress={() => { lastIntent.set("toolbar:library"); libraryOpen.set(true); }}>
-            <Text>Bookmark Library…</Text>
-          </Button>
-          <Button size="icon" variant="outline" testID="shell-open-templates" accessibilityLabel="Open Grid Templates" tooltip="Grid Templates…" onPress={() => { lastIntent.set("toolbar:templates"); syncTemplates(); templatesOpen.set(true); }}>
-            <Icon name="layout-grid" size={16} testID="icon-shell-open-templates" />
-          </Button>
-          <Button size="icon" variant="outline" testID="shell-open-shortcuts" accessibilityLabel="Open Keyboard Shortcuts" tooltip="Keyboard Shortcuts…" onPress={() => { lastIntent.set("toolbar:shortcuts"); shortcutsOpen.set(true); }}>
-            <Icon name="keyboard" size={16} testID="icon-shell-open-shortcuts" />
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-open-legacy-import" accessibilityLabel="Import Legacy Settings" onPress={() => { lastIntent.set("toolbar:legacy"); legacyImport.openManual(); }}>
-            <Text>Import from GridPlayer…</Text>
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-open-language-updates" accessibilityLabel="Open Language and Updates" onPress={() => { lastIntent.set("toolbar:languageUpdates"); languageUpdatesOpen.set(true); }}>
-            <Text>Language &amp; Updates…</Text>
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-open-playback-decoding" accessibilityLabel="Open Decoding and Playback" onPress={() => { lastIntent.set("toolbar:playbackDecoding"); playbackDecodingOpen.set(true); }}>
-            <Text>Decoding &amp; Playback…</Text>
-          </Button>
-          <Button size="sm" variant="outline" testID="shell-open-credits" accessibilityLabel="Open Translation Credits" onPress={() => { lastIntent.set("toolbar:credits"); creditsOpen.set(true); }}>
-            <Text>Translation Credits…</Text>
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            testID="shell-move-to-trash"
-            accessibilityLabel="Move Active File to Trash"
-            disabled={!deleteActionEnabled(deps.trashActionState())}
-            onPress={() => {
-              if (!deleteActionEnabled(deps.trashActionState())) return;
-              lastIntent.set("toolbar:moveToTrash");
-              deps.moveToTrash();
-            }}
+        {/* Developer probes: an overlay on the canvas, never a flex row, so
+            the test host measures the same canvas a user sees (ADR 0029). */}
+        {showDiagnostics ? (
+          <View
+            testID="shell-diagnostics"
+            class="absolute bottom-12 left-2 w-96 gap-1 rounded-(--radius) border border-border bg-card px-3 py-2"
+            style={{ pointerEvents: "none", zIndex: 70 }}
           >
-            <Text>Move to Trash</Text>
-          </Button>
-        </View>
+            <Text testID="shell-status" class="text-xs text-muted-foreground">
+              {`notice=${statusNotice()} · intent=${lastIntent()} · intake=${intakeSummary()}`}
+            </Text>
+            <Text testID="shell-state-details" class="text-xs text-muted-foreground">
+              {`dialogs=${openDialogSummary()} · lang=${appliedLanguage()}/${settingsLabels()} · url=${lastUrl()} · mediaEnabled=${media.isEnabled()}`}
+            </Text>
+            <Text testID="shell-decode-options" class="text-xs text-muted-foreground">
+              {`decodeOptions=${decodeOptionsLine()}`}
+            </Text>
+            <Text testID="shell-grid-view" class="text-xs text-muted-foreground">
+              {`grid=${templatesController.view().rows}x${templatesController.view().cols} big=${JSON.stringify(templatesController.view().templateNow?.big ?? null)} err=${templatesController.error() ?? "none"} applyRes=${templateApplyResult()}`}
+            </Text>
+            <Text testID="shell-bookmark-count" class="text-xs text-muted-foreground">
+              {`bookmarks=${bookmarks.state().rows.length}`}
+            </Text>
+            <Text testID="shell-checkup-summary" class="text-xs text-muted-foreground">
+              {`checkup=${checkup.summary()}`}
+            </Text>
+            <Text testID="shell-update-state" class="text-xs text-muted-foreground">
+              {`updateMsg=${updateController.state().message} · updateOffer=${updateOfferVersion()}`}
+            </Text>
+            <Text testID="shell-probe" class="text-xs text-muted-foreground">
+              {deps.probeText ? deps.probeText() : "probe=off"}
+            </Text>
+            <Text testID="shell-media-notice" class="text-xs text-muted-foreground">
+              {`mediaNotice=${media.notice() ?? "none"} · handle=${media.handle() ?? "none"}`}
+            </Text>
+            <Text testID="shell-active-cell" class="text-xs text-muted-foreground">
+              {`active=${actionStateSnapshot().activeCellId ?? "none"} · cells=${actionStateSnapshot().order.length}`}
+            </Text>
+            <If when={playback.view().cells.length > 0}>
+              <Text testID="playback-engine-status" class="text-xs text-muted-foreground">
+                {playback.view().engineStatus}
+              </Text>
+            </If>
+          </View>
+        ) : null}
       </View>
 
-      {/* The video stage: as tall as the window leaves it. */}
-      <View
-        testID="playback-canvas"
-        class="relative flex-1 overflow-hidden rounded-(--radius) border border-border bg-video-bg transition-colors duration-[180ms] ease-out motion-reduce:transition-none"
-        onLayout={(event) =>
-          playback.setContainerSize(event.bounds.size.width, event.bounds.size.height)
-        }
-      >
-        <PlaybackCanvasStage
-          controller={playback}
-          nativeViews={playback.nativeViews}
-          onOpenFiles={() => void openFiles()}
-          onOpenFolder={() => void openFolder()}
-          onOpenPlaylist={() => void playlistSession.open()}
+      {/* Every dialog is a sibling of the player column, never a flex child of
+          it, and lives in a zero-sized region: a closed dialog is not mounted
+          at all (`ui` Dialog) and a component that keeps a layout wrapper (the
+          keymap editor's `flex-1`) cannot take half the window from the canvas
+          (ADR 0030 §8, ADR 0032 §4). */}
+      <View style={{ width: 0, height: 0 }}>
+        <SettingsHubDialog
+          open={settingsOpen()}
+          onOpenChange={({ open }) => {
+            if (!open) settings.flush();
+            settingsOpen.set(open);
+          }}
+          context={hubContext}
+        />
+        <CheckupDialog
+          open={checkupOpen()}
+          onOpenChange={({ open }) => checkupOpen.set(open)}
+          controller={checkup}
+        />
+        <KeymapEditor
+          open={shortcutsOpen()}
+          onOpenChange={({ open }) => shortcutsOpen.set(open)}
+          store={keymapStore}
+          labelOf={(chord) => qtChordLabel(chord, keystrokeLabel)}
+          {...(deps.keymapFileDialogs !== undefined ? { fileDialogs: deps.keymapFileDialogs } : {})}
+        />
+        <BookmarksDialog
+          open={bookmarksOpen()}
+          onOpenChange={(open) => bookmarksOpen.set(open)}
+          isShared={bookmarks.state().isShared}
+          rows={bookmarks.state().rows}
+          format={deps.bookmarkFormat}
+          warning={bookmarks.state().warning}
+          undoLabel={bookmarks.state().undo === null ? null : "Bookmark removed"}
+          onGoTo={(row) => bookmarks.goTo(row)}
+          onRename={(row, name) => bookmarks.renameBookmark(row, name)}
+          onDelete={(row) => bookmarks.deleteBookmark(row)}
+          onUndo={() => bookmarks.undoDelete()}
+          onShareRequest={(target) => bookmarks.sharePrompt(target)}
+          onShareApply={(target) => bookmarks.requestShare(target)}
+          testID="shell-bookmarks-dialog"
+        />
+        <BookmarkLibraryDialog
+          open={libraryOpen()}
+          onOpenChange={(open) => libraryOpen.set(open)}
+          rows={() => bookmarks.state().rows}
+          context={scopeContext}
+          timeLabel={(ms) => deps.bookmarkFormat.msTimeTxt(ms, null, true, 3)}
+          onGoTo={(row) => bookmarks.goTo(row)}
+          onRename={(row, name) => bookmarks.renameBookmark(row, name)}
+          onDelete={(rows) => {
+            for (const row of rows) bookmarks.deleteBookmark(row);
+          }}
+          confirmDelete={deps.confirmLibraryDelete}
+          onExport={(rows) => {
+            deps.libraryBackupExport(rows);
+            note(`Bookmark library export requested (${rows.length} rows)`);
+          }}
+          onImport={() => {
+            deps.libraryBackupImport();
+            note("Bookmark library import requested");
+          }}
+        />
+        <GridTemplateManagerDialog
+          open={templatesOpen()}
+          onOpenChange={(open) => templatesOpen.set(open)}
+          view={templatesController.view()}
+          builtIns={templatesController.builtIns()}
+          suggestedName={templatesSuggested()}
+          error={templatesController.error()}
+          onApplyBuiltIn={(name) => {
+            templateApplyResult.set(`running:${name}`);
+            void templatesController
+              .applyBuiltIn(name)
+              .then((ok) => {
+                templateApplyResult.set(`${name}=${String(ok)}`);
+                syncTemplates();
+              })
+              .catch((e: unknown) => templateApplyResult.set(`threw:${String(e)}`));
+          }}
+          onApplyOwn={(index) => {
+            void templatesController.applyOwn(index).then(syncTemplates);
+          }}
+          onSave={(name) => {
+            void templatesController.saveCurrent(name).then(syncTemplates);
+          }}
+          onRename={(index, name) => {
+            void templatesController.renameOwn(index, name).then(syncTemplates);
+          }}
+          onDelete={(index) => {
+            void templatesController.deleteOwn(index).then(syncTemplates);
+          }}
+          onDeleteAll={() => {
+            void templatesController.deleteAll().then(syncTemplates);
+          }}
+        />
+        <LegacyImportPrompt controller={legacyImport} canChooseFile={deps.legacyChooseFile !== undefined} />
+        <LegacyImportDialog controller={legacyImport} canChooseFile={deps.legacyChooseFile !== undefined} />
+        <TranslationsCredits
+          open={creditsOpen()}
+          onOpenChange={({ open }) => creditsOpen.set(open)}
+          onOpenUrl={(url) => trackedOpenUrl(url)}
         />
       </View>
-
-      {/* The workspace cards below the stage, bounded so the grid never
-          shrinks under the cards as dialogs come and go (ADR 0030 §8). */}
-      <Scroll testID="shell-workspace-scroll" class="max-h-44" contentClass="gap-3">
-        <View class="flex-row flex-wrap items-start gap-3">
-          <IntakePanel />
-          <View class="min-w-72 flex-1 gap-2 rounded-(--radius) border border-border bg-card p-3 transition-colors duration-[180ms] ease-out motion-reduce:transition-none">
-            <View class="flex-row flex-wrap items-center justify-between gap-3">
-              <Text role="header" class="text-sm font-semibold text-foreground">
-                Audio and session
-              </Text>
-              <View class="flex-row items-center gap-2">
-                <Text class="text-sm text-foreground">Mute audio</Text>
-                <Switch
-                  checked={muted()}
-                  onChange={({ checked }) => {
-                    muted.set(checked);
-                    deps.audio.setMuted(checked);
-                    playback.setActiveMuted(checked);
-                  }}
-                  accessibilityLabel="Mute audio"
-                  testID="switch-mute"
-                />
-                <Text testID="mute-value" class="text-xs text-muted-foreground">
-                  {muted() ? "On" : "Off"}
-                </Text>
-              </View>
-            </View>
-
-            <View class="flex-row flex-wrap items-center gap-3">
-              <Text class="text-sm text-foreground">Volume</Text>
-              <View class="w-40">
-                <Slider
-                  value={volume()}
-                  min={0}
-                  max={100}
-                  accessibilityLabel="Volume"
-                  testID="slider-volume"
-                  onChange={({ value }) => {
-                    const next = typeof value === "number" ? value : value[1];
-                    volume.set(next);
-                    deps.audio.setVolumePercent(next);
-                    playback.setActiveVolume(next);
-                  }}
-                />
-              </View>
-              <Text testID="volume-value" class="text-xs text-muted-foreground">
-                {`${volume()}%`}
-              </Text>
-              <Text testID="shell-active-cell" class="text-xs text-muted-foreground">
-                {`active=${actionStateSnapshot().activeCellId ?? "none"} · cells=${actionStateSnapshot().order.length}`}
-              </Text>
-              <Text testID="playback-summary" class="text-xs text-muted-foreground">
-                {playback.view().summaryText}
-              </Text>
-              <If when={playback.view().cells.length > 0}>
-                <Text testID="playback-engine-status" class="text-xs text-muted-foreground">
-                  {playback.view().engineStatus}
-                </Text>
-              </If>
-            </View>
-          </View>
-        </View>
-      </Scroll>
-
-      {showDiagnostics ? (
-        <View
-          testID="shell-diagnostics"
-          class="gap-1 rounded-(--radius) border border-border bg-card px-4 py-3 text-muted-foreground"
-        >
-          <Text testID="shell-status" class="text-xs text-muted-foreground">
-            {`notice=${statusNotice()} · intent=${lastIntent()} · intake=${intakeSummary()}`}
-          </Text>
-          <Text testID="shell-state-details" class="text-xs text-muted-foreground">
-            {`dialogs=${openDialogSummary()} · lang=${appliedLanguage()}/${settingsLabels()} · url=${lastUrl()} · mediaEnabled=${media.isEnabled()}`}
-          </Text>
-          <Text testID="shell-decode-options" class="text-xs text-muted-foreground">
-            {`decodeOptions=${decodeOptionsLine()}`}
-          </Text>
-          <Text testID="shell-grid-view" class="text-xs text-muted-foreground">
-            {`grid=${templatesController.view().rows}x${templatesController.view().cols} big=${JSON.stringify(templatesController.view().templateNow?.big ?? null)} err=${templatesController.error() ?? "none"} applyRes=${templateApplyResult()}`}
-          </Text>
-          <Text testID="shell-bookmark-count" class="text-xs text-muted-foreground">
-            {`bookmarks=${bookmarks.state().rows.length}`}
-          </Text>
-          <Text testID="shell-checkup-summary" class="text-xs text-muted-foreground">
-            {`checkup=${checkup.summary()}`}
-          </Text>
-          <Text testID="shell-update-state" class="text-xs text-muted-foreground">
-            {`updateMsg=${updateController.state().message} · updateOffer=${updateOfferVersion()}`}
-          </Text>
-          <Text testID="shell-probe" class="text-xs text-muted-foreground">
-            {deps.probeText ? deps.probeText() : "probe=off"}
-          </Text>
-          <Text testID="shell-media-notice" class="text-xs text-muted-foreground">
-            {`mediaNotice=${media.notice() ?? "none"} · handle=${media.handle() ?? "none"}`}
-          </Text>
-        </View>
-      ) : (
-        <View class="rounded-(--radius) border border-border bg-card px-4 py-2.5">
-          <Text testID="shell-footer-status" class="text-xs text-muted-foreground">
-            {statusNotice()}
-          </Text>
-        </View>
-      )}
-
-      </View>
-
-      <SettingsDialog
-        open={settingsOpen()}
-        onOpenChange={({ open }) => settingsOpen.set(open)}
-        controller={settings}
-        scope="global"
-      />
-      <CheckupDialog
-        open={checkupOpen()}
-        onOpenChange={({ open }) => checkupOpen.set(open)}
-        controller={checkup}
-      />
-      <KeymapEditor
-        open={shortcutsOpen()}
-        onOpenChange={({ open }) => shortcutsOpen.set(open)}
-        store={keymapStore}
-        labelOf={(chord) => qtChordLabel(chord, keystrokeLabel)}
-        {...(deps.keymapFileDialogs !== undefined ? { fileDialogs: deps.keymapFileDialogs } : {})}
-      />
-      <BookmarksDialog
-        open={bookmarksOpen()}
-        onOpenChange={(open) => bookmarksOpen.set(open)}
-        isShared={bookmarks.state().isShared}
-        rows={bookmarks.state().rows}
-        format={deps.bookmarkFormat}
-        warning={bookmarks.state().warning}
-        undoLabel={bookmarks.state().undo === null ? null : "Bookmark removed"}
-        onGoTo={(row) => bookmarks.goTo(row)}
-        onRename={(row, name) => bookmarks.renameBookmark(row, name)}
-        onDelete={(row) => bookmarks.deleteBookmark(row)}
-        onUndo={() => bookmarks.undoDelete()}
-        onShareRequest={(target) => bookmarks.sharePrompt(target)}
-        onShareApply={(target) => bookmarks.requestShare(target)}
-        testID="shell-bookmarks-dialog"
-      />
-      <BookmarkLibraryDialog
-        open={libraryOpen()}
-        onOpenChange={(open) => libraryOpen.set(open)}
-        rows={() => bookmarks.state().rows}
-        context={scopeContext}
-        timeLabel={(ms) => deps.bookmarkFormat.msTimeTxt(ms, null, true, 3)}
-        onGoTo={(row) => bookmarks.goTo(row)}
-        onRename={(row, name) => bookmarks.renameBookmark(row, name)}
-        onDelete={(rows) => {
-          for (const row of rows) bookmarks.deleteBookmark(row);
-        }}
-        confirmDelete={deps.confirmLibraryDelete}
-        onExport={(rows) => {
-          deps.libraryBackupExport(rows);
-          note(`Bookmark library export requested (${rows.length} rows)`);
-        }}
-        onImport={() => {
-          deps.libraryBackupImport();
-          note("Bookmark library import requested");
-        }}
-      />
-      <GridTemplateManagerDialog
-        open={templatesOpen()}
-        onOpenChange={(open) => templatesOpen.set(open)}
-        view={templatesController.view()}
-        builtIns={templatesController.builtIns()}
-        suggestedName={templatesSuggested()}
-        error={templatesController.error()}
-        onApplyBuiltIn={(name) => {
-          templateApplyResult.set(`running:${name}`);
-          void templatesController
-            .applyBuiltIn(name)
-            .then((ok) => {
-              templateApplyResult.set(`${name}=${String(ok)}`);
-              syncTemplates();
-            })
-            .catch((e: unknown) => templateApplyResult.set(`threw:${String(e)}`));
-        }}
-        onApplyOwn={(index) => {
-          void templatesController.applyOwn(index).then(syncTemplates);
-        }}
-        onSave={(name) => {
-          void templatesController.saveCurrent(name).then(syncTemplates);
-        }}
-        onRename={(index, name) => {
-          void templatesController.renameOwn(index, name).then(syncTemplates);
-        }}
-        onDelete={(index) => {
-          void templatesController.deleteOwn(index).then(syncTemplates);
-        }}
-        onDeleteAll={() => {
-          void templatesController.deleteAll().then(syncTemplates);
-        }}
-      />
-      <LegacyImportPrompt controller={legacyImport} canChooseFile={deps.legacyChooseFile !== undefined} />
-      <LegacyImportDialog controller={legacyImport} canChooseFile={deps.legacyChooseFile !== undefined} />
-      <TranslationsCredits
-        open={creditsOpen()}
-        onOpenChange={({ open }) => creditsOpen.set(open)}
-        onOpenUrl={(url) => trackedOpenUrl(url)}
-      />
-
-      <Dialog
-        open={languageUpdatesOpen()}
-        onOpenChange={(open) => languageUpdatesOpen.set(open)}
-        title="Language and Updates"
-        description="Choose the interface language and automatic update policy."
-        testID="shell-language-updates-dialog"
-        footer={
-          <Button variant="outline" testID="close-language-updates" accessibilityLabel="Close language and updates" onPress={() => languageUpdatesOpen.set(false)}>
-            <Text>Close</Text>
-          </Button>
-        }
-      >
-        <View class="gap-3">
-          <I18nSettingsSection
-            value={languageValueFromSettings()}
-            onChange={({ value }) => {
-              appliedLanguage.set(value);
-              deps.applyLanguageSetting(value);
-              settings.set("player/language", value);
-              note(`Language set to ${value}`);
-            }}
-            onOpenUrl={(url) => trackedOpenUrl(url)}
-            testID="shell-i18n-section"
-          />
-          <UpdateCenter controller={updateController} currentVersion={APP_VERSION} translate={tSource} />
-        </View>
-      </Dialog>
-
-      <Dialog
-        open={playbackDecodingOpen()}
-        onOpenChange={(open) => playbackDecodingOpen.set(open)}
-        title="Decoding and Playback"
-        description="Hardware decoding policy and Now Playing media keys."
-        testID="shell-playback-decoding-dialog"
-        footer={
-          <Button variant="outline" testID="close-playback-decoding" accessibilityLabel="Close decoding and playback" onPress={() => playbackDecodingOpen.set(false)}>
-            <Text>Close</Text>
-          </Button>
-        }
-      >
-        <View class="gap-3">
-          <DecodeSettingsSection controller={decodeController} translate={tSource} />
-          <MediaSessionToggle
-            enabled={media.isEnabled()}
-            onChange={({ checked }) => media.setEnabled(checked)}
-          />
-        </View>
-      </Dialog>
     </View>
   );
 
@@ -958,8 +929,6 @@ export function AppShell(props: AppShellProps) {
       libraryOpen() ? "library" : "",
       templatesOpen() ? "templates" : "",
       creditsOpen() ? "credits" : "",
-      languageUpdatesOpen() ? "languageUpdates" : "",
-      playbackDecodingOpen() ? "playbackDecoding" : "",
     ].filter((s) => s !== "");
     return openList.length > 0 ? openList.join(",") : "none";
   }

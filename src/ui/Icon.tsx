@@ -5,16 +5,19 @@ import chevronDown from "../assets/icons/chevron-down.svg";
 import circleX from "../assets/icons/circle-x.svg";
 import close from "../assets/icons/close.svg";
 import folderOpen from "../assets/icons/folder-open.svg";
+import globe from "../assets/icons/globe.svg";
 import keyboard from "../assets/icons/keyboard.svg";
 import layoutGrid from "../assets/icons/layout-grid.svg";
 import listVideo from "../assets/icons/list-video.svg";
 import maximize from "../assets/icons/maximize.svg";
 import moon from "../assets/icons/moon.svg";
+import mousePointer from "../assets/icons/mouse-pointer.svg";
 import pause from "../assets/icons/pause.svg";
 import play from "../assets/icons/play.svg";
 import plus from "../assets/icons/plus.svg";
 import settings from "../assets/icons/settings.svg";
 import skipBack from "../assets/icons/skip-back.svg";
+import slidersHorizontal from "../assets/icons/sliders-horizontal.svg";
 import skipForward from "../assets/icons/skip-forward.svg";
 import sun from "../assets/icons/sun.svg";
 import volume2 from "../assets/icons/volume-2.svg";
@@ -54,6 +57,9 @@ const icons = {
   "layout-grid": layoutGrid,
   keyboard,
   "circle-x": circleX,
+  "sliders-horizontal": slidersHorizontal,
+  globe,
+  "mouse-pointer": mousePointer,
 } as const;
 
 /** An icon of the family. */

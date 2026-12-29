@@ -1,14 +1,20 @@
-// Native visual acceptance for issue #79: the root window's real multi-video
-// playback canvas.
+// Native visual acceptance for issue #79 (updated for issue #83's player-only
+// window): the root window's real multi-video playback canvas.
 //
 // Two things only a real target can prove, and this file proves them on the
 // production `App.tsx` with real `libmpv` sources:
 //
-// 1. Four local test clips open into four live cells, all four load, all four
-//    render frames through the real `gpuView("nativeplayer/video")`, and the
-//    transport controls pause and resume them.
+// 1. Four local test clips open into four live cells, all four load and render
+//    frames through the real `gpuView("nativeplayer/video")`, and the transport
+//    controls pause and resume them.
 // 2. A `.gpls` playlist opens into its local videos (a remote entry is skipped,
 //    never handed to mpv) and the canvas plays them.
+//
+// Since ADR 0032 the shipped window carries no developer probe lines, so every
+// observation here goes through what a user sees: the stage's own
+// `playback-canvas-summary` line (`4 videos playing`, `3 playing · 1 paused`),
+// the `canvas-cell-<id>` testIDs, and the Settings Hub's `Appearance:` label
+// (the theme toggle lives there now).
 //
 // Safety, on both modes:
 //
@@ -86,31 +92,54 @@ function safeLaunch(tag: string): Record<string, string | boolean> {
   };
 }
 
-/** The `playback-engine-status` line. */
-function engineStatus(app: App): string {
-  return app.texts().find((text) => text.startsWith("sources=")) ?? "";
+/** Whether the stage's own summary line says exactly this text. */
+function showsSummary(app: App, summary: string): boolean {
+  return app.texts().includes(summary);
 }
 
-/** The `shell-active-cell` line (`active=c1 · cells=4`). */
-function activeLine(app: App): string {
-  return app.texts().find((text) => text.startsWith("active=")) ?? "";
+/** The stage's summary line (`4 videos playing`, `3 playing · 1 paused`). */
+function summaryText(app: App): string {
+  const count = app.texts().filter((text) => /^\d+ (video|videos)/.test(text));
+  if (count.length > 0) return count.join(" / ");
+  return app.texts().filter((text) => /^\d+ playing/.test(text)).join(" / ");
 }
 
 async function untilLocal(app: App, cond: () => boolean, ms: number, label: string): Promise<void> {
   const start = Date.now();
   while (!cond()) {
     if (Date.now() - start > ms) {
-      const lines = app.texts().filter(
-        (text) =>
-          text.startsWith("sources=") ||
-          text.startsWith("active=") ||
-          text.includes("could not") ||
-          text.includes("Error"),
-      );
+      const lines = app.texts().filter((text) => text.includes("video") || text.includes("Error"));
       throw new Error(`timed out after ${ms}ms for ${label} (lines=${JSON.stringify(lines)})`);
     }
     await localPause(50);
   }
+}
+
+/** Open the Settings Hub (the one place the theme toggle lives, ADR 0032). */
+async function openHub(app: App): Promise<void> {
+  await app.press("id:shell-open-settings");
+  await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
+}
+
+/** Close the Hub with its one primary action. */
+async function closeHub(app: App): Promise<void> {
+  await app.press("id:settings-hub-done");
+  await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
+}
+
+/** Put the shell in one appearance through the Hub and leave the Hub closed. */
+async function setAppearance(app: App, scheme: "Light" | "Dark"): Promise<void> {
+  await openHub(app);
+  if (app.texts().some((text) => text === `Appearance: ${scheme}`) === false) {
+    await app.press("label:Toggle color scheme");
+    await untilLocal(
+      app,
+      () => app.texts().some((text) => text === `Appearance: ${scheme}`),
+      15_000,
+      `the ${scheme} appearance`,
+    );
+  }
+  await closeHub(app);
 }
 
 /**
@@ -123,8 +152,22 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
  * press must never assume the controls are still up.
  */
 async function pressOverlayControl(app: App, cellId: string, control: string): Promise<void> {
+  await app.hover(`id:canvas-hit-${cellId}`);
   await app.waitFor(`id:overlay-${control}-${cellId}`);
   await app.press(`id:overlay-${control}-${cellId}`);
+}
+
+/**
+ * Put the pointer on a cell so its overlay chrome is up for a capture.
+ *
+ * The pointer lands on the cell's hit layer, never on one of its
+ * tooltip-bearing bar buttons, and the settle wait lets the host's tooltip
+ * delay lapse: no hint bubble can photobomb the PNG.
+ */
+async function raiseOverlay(app: App, cellId: string): Promise<void> {
+  await app.hover(`id:canvas-hit-${cellId}`);
+  await app.waitFor(`id:overlay-play-pause-${cellId}`);
+  await app.wait(600);
 }
 
 /** Capture one evidence PNG and prove it is a real image, not a blank frame. */
@@ -159,75 +202,70 @@ test("production App.tsx opens four local clips into live cells and plays, pause
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:shell-card");
+    await app.waitFor("id:player-transport-bar");
 
-    // All four real sources load and render frames through the real renderer.
+    // All four real sources load, and the stage's summary says so.
     await untilLocal(
       app,
-      () => {
-        const status = engineStatus(app);
-        return status.includes("sources=4") && status.includes("loaded=4") && status.includes("frames=yes");
-      },
+      () => showsSummary(app, "4 videos playing"),
       45_000,
-      "four real libmpv sources loaded and rendered",
+      `four real libmpv sources playing (summary=${summaryText(app)})`,
     );
+    for (const cellId of ["c1", "c2", "c3", "c4"]) {
+      expect(app.shows(`id:canvas-cell-${cellId}`)).toBe(true);
+    }
 
-    // The production footer stays clean, and the stage owns the window's height.
+    // The shipped window stays clean: the status line, no probes, no options.
     expect(app.shows("id:playback-canvas")).toBe(true);
     expect(app.shows("id:shell-footer-status")).toBe(true);
     expect(app.shows("id:shell-diagnostics")).toBe(false);
-    expect(activeLine(app)).toContain("cells=4");
-    expect(engineStatus(app)).toContain("playing=4");
-    expect(app.texts()).toContain("4 videos playing");
+    expect(app.shows("id:shell-card")).toBe(false);
+    expect(app.shows("id:theme-toggle")).toBe(false);
 
     // Light capture, with the pointer on the first cell so its overlay is up.
-    if (app.texts().some((text) => text.includes("Appearance: Dark"))) {
-      await app.press("label:Toggle color scheme");
-    }
-    await app.waitFor("text:Appearance: Light");
+    await setAppearance(app, "Light");
+    await raiseOverlay(app, "c1");
     await capture(app, "root-4-videos-light.png");
 
     // The transport really pauses one playing source and resumes it.
     await pressOverlayControl(app, "c1", "play-pause");
     await untilLocal(
       app,
-      () => engineStatus(app).includes("playing=3"),
+      () => showsSummary(app, "3 playing · 1 paused"),
       15_000,
-      `the first cell paused (status=${engineStatus(app)})`,
+      `the first cell paused (summary=${summaryText(app)})`,
     );
-    expect(app.texts()).toContain("3 playing · 1 paused");
     await pressOverlayControl(app, "c1", "play-pause");
     await untilLocal(
       app,
-      () => engineStatus(app).includes("playing=4"),
+      () => showsSummary(app, "4 videos playing"),
       15_000,
-      `the first cell resumed (status=${engineStatus(app)})`,
+      `the first cell resumed (summary=${summaryText(app)})`,
     );
 
     // Dark capture.
-    await app.press("label:Toggle color scheme");
-    await app.waitFor("text:Appearance: Dark");
+    await setAppearance(app, "Dark");
+    await raiseOverlay(app, "c1");
     await capture(app, "root-4-videos-dark.png");
 
     // Closing one cell closes exactly its source.
     await pressOverlayControl(app, "c4", "close");
     await untilLocal(
       app,
-      () => engineStatus(app).includes("sources=3"),
+      () => !app.shows("id:canvas-cell-c4"),
       20_000,
-      `the fourth cell closed (status=${engineStatus(app)})`,
+      "the fourth cell to close",
     );
-    expect(activeLine(app)).toContain("cells=3");
+    expect(app.shows("id:canvas-cell-c1")).toBe(true);
 
     // Close All empties the stage and closes the remaining three sources.
     await app.press("id:shell-close-all");
     await untilLocal(
       app,
-      () => app.texts().some((text) => text.startsWith("active=") && text.includes("cells=0")),
+      () => app.shows("id:canvas-open-files"),
       20_000,
       "every canvas cell closed",
     );
-    expect(app.shows("id:canvas-open-files")).toBe(true);
     expect(app.shows("id:canvas-cell-c1")).toBe(false);
     // No browser hand-off ever happened, and no window was opened.
     expect(app.openedUrls()).toEqual([]);
@@ -254,7 +292,7 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:shell-card");
+    await app.waitFor("id:player-transport-bar");
 
     // The fixture is written by `scripts/make_playback_visual_fixture.py` before
     // this run. Its three local entries must load and render: a missing or
@@ -262,37 +300,23 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
     // (`untilLocal` prints the texts that mention a failure).
     await untilLocal(
       app,
-      () => {
-        const status = engineStatus(app);
-        return status.includes("sources=3") && status.includes("loaded=3") && status.includes("frames=yes");
-      },
+      () => showsSummary(app, "3 videos playing"),
       45_000,
-      `the playlist's three local videos loaded (run scripts/make_playback_visual_fixture.py first; fixture=${PLAYLIST_FIXTURE})`,
+      `the playlist's three local videos played (run scripts/make_playback_visual_fixture.py first; fixture=${PLAYLIST_FIXTURE})`,
     );
 
     // Three local entries loaded; the playlist's `https://` entry was skipped,
     // so three — never four — sources exist.
-    expect(activeLine(app)).toContain("cells=3");
-    expect(app.texts()).toContain("3 videos playing");
-    expect(app.shows("id:shell-footer-status")).toBe(true);
-    expect(app.shows("id:canvas-cell-c1")).toBe(true);
     expect(app.shows("id:canvas-cell-c3")).toBe(true);
     expect(app.shows("id:canvas-cell-c4")).toBe(false);
+    expect(app.shows("id:shell-footer-status")).toBe(true);
 
-    if (app.texts().some((text) => text.includes("Appearance: Dark"))) {
-      await app.press("label:Toggle color scheme");
-    }
-    await app.waitFor("text:Appearance: Light");
+    await setAppearance(app, "Light");
+    await raiseOverlay(app, "c1");
     await capture(app, "playlist-3-videos-light.png");
 
     await app.press("id:shell-close-all");
-    await untilLocal(
-      app,
-      () => app.texts().some((text) => text.startsWith("active=") && text.includes("cells=0")),
-      20_000,
-      "the playlist's cells closed",
-    );
-    expect(app.shows("id:canvas-open-files")).toBe(true);
+    await untilLocal(app, () => app.shows("id:canvas-open-files"), 20_000, "the playlist's cells to close");
     expect(app.openedUrls()).toEqual([]);
   } finally {
     await closeWindow(app, "main");

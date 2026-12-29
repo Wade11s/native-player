@@ -327,27 +327,34 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
       </Each>
 
       <If when={cells().length === 0}>
-        <View class="absolute inset-0 items-center justify-center bg-video-bg p-6">
+        {/* GridPlayer's `EmptyCell` (ADR 0032): a dashed frame on the dark
+            canvas, a large centred `+` and one line of guidance. No card: the
+            canvas itself is the surface. */}
+        <View class="absolute inset-0 items-center justify-center bg-video-bg p-8">
           <View
-            class="w-96 max-w-full gap-3 rounded-(--radius) border border-border bg-card p-6"
+            class="w-[520px] max-w-full items-center justify-center gap-5 rounded-(--radius) border border-dashed border-border p-10"
             style={{ pointerEvents: "auto", zIndex: 50 }}
           >
-            <Text role="header" class="text-base font-semibold text-foreground">
-              Watch local videos
-            </Text>
-            <Text class="text-sm text-muted-foreground">
-              Open files, a folder or a .gpls playlist to start a multi-video grid.
-            </Text>
-            <View class="flex-row flex-wrap gap-2">
-              <Button
-                variant="primary"
-                size="sm"
-                testID="canvas-open-files"
-                accessibilityLabel="Open Videos"
-                onPress={() => props.onOpenFiles()}
-              >
-                <Text>Open Videos…</Text>
-              </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              class="size-16 rounded-full"
+              testID="canvas-open-files"
+              accessibilityLabel="Open Videos"
+              tooltip="Open video files…"
+              onPress={() => props.onOpenFiles()}
+            >
+              <Icon name="plus" size={32} />
+            </Button>
+            <View class="items-center gap-2">
+              <Text class="text-center text-sm text-overlay-text">
+                Click + to open videos, or add a folder or playlist
+              </Text>
+              <Text class="rounded-(--radius) bg-overlay-surface px-3 py-1 text-center text-xs text-overlay-text">
+                Local files only — GridPlayer .gpls playlists open here too
+              </Text>
+            </View>
+            <View class="flex-row flex-wrap items-center justify-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -355,6 +362,7 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
                 accessibilityLabel="Open Video Folder"
                 onPress={() => props.onOpenFolder()}
               >
+                <Icon name="folder-open" size={14} />
                 <Text>Open Folder…</Text>
               </Button>
               <Button
@@ -364,6 +372,7 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
                 accessibilityLabel="Open Playlist"
                 onPress={() => props.onOpenPlaylist()}
               >
+                <Icon name="list-video" size={14} />
                 <Text>Open Playlist…</Text>
               </Button>
             </View>

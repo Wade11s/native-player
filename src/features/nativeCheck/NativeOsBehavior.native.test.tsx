@@ -166,7 +166,7 @@ test("real AppKit NSOpenPanel and NSSavePanel inspect configuration without moda
   }
 });
 
-test("integrated root App.tsx renders native light and dark windows, closes Settings via native keyboard Escape, and closes cleanly", async () => {
+test("integrated root App.tsx renders native light and dark windows, closes the Settings Hub via native keyboard Escape, and closes cleanly", async () => {
   const app = await open("../../../App.tsx", {
     platform: "macos",
     width: 1440,
@@ -188,25 +188,41 @@ test("integrated root App.tsx renders native light and dark windows, closes Sett
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:shell-card");
+    await app.waitFor("id:player-transport-bar");
+    // ADR 0032: the version line and the theme toggle live in the Settings
+    // Hub, so the Hub is opened first and the shell is captured with it closed.
+    await app.press("id:shell-open-settings");
+    await untilLocal(app, () => app.shows("id:core-version"), 15_000, "the Hub's About card");
     expect(app.texts()).toContain("player-core 0.1.0");
 
-    const startsDark = app.texts().some((t) => t.includes("Appearance: Dark"));
-    if (startsDark) await app.press("label:Toggle color scheme");
-    await app.waitFor("text:Appearance: Light");
+    const schemeIs = (scheme: "Light" | "Dark"): boolean =>
+      app.texts().some((text) => text === `Appearance: ${scheme}`);
+
+    if (!schemeIs("Light")) await app.press("label:Toggle color scheme");
+    await untilLocal(app, () => schemeIs("Light"), 15_000, "the light appearance");
+    await app.press("id:settings-hub-done");
+    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
+    await localPause(500);
     const light = await app.screenshot(`${EVIDENCE_DIR}/root-shell-native-light.png`);
     expect(light.length).toBeGreaterThan(10_000);
 
+    await app.press("id:shell-open-settings");
+    await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Hub to reopen");
     await app.press("label:Toggle color scheme");
-    await app.waitFor("text:Appearance: Dark");
+    await untilLocal(app, () => schemeIs("Dark"), 15_000, "the dark appearance");
+    await app.press("id:settings-hub-done");
+    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
+    await localPause(500);
     const dark = await app.screenshot(`${EVIDENCE_DIR}/root-shell-native-dark.png`);
     expect(dark.length).toBeGreaterThan(10_000);
 
+    // The real AppKit window closes the Hub with one Escape press.
     await app.press("id:shell-open-settings");
-    await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "settings open on native host");
+    await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "settings hub open on native host");
     await localPause(1_000);
     await app.keyboard.press("escape");
-    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "settings closed by native Escape");
+    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "settings hub closed by native Escape");
+    expect(app.shows("id:playback-canvas")).toBe(true);
   } finally {
     await closeAppWindow(app, "main");
     await localPause(200);
