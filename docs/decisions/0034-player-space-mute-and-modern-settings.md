@@ -323,9 +323,9 @@ content viewport produced by the macOS title-bar inset (headless: exactly 900).
     - Also fixed native window chrome inset assumption caught by orchestrator's first native run (`/tmp/np-i87-native-visual-1.log`): `open` height `900` is outer frame height while native content viewport measured `891` pt (`canvas` filled it 100% at `y=0`). All three affected native tests (`PlayerPolishVisual`, `GridPlayerUxVisual`, `AppShellVisual`) now compare `playback-canvas` height to `shell-main-column` height (`±1.5` pt, proving 100% viewport fill) and assert `>= WINDOW_HEIGHT - 16` (`884` pt).
 
 - **Pure-headless TS and static checks (after all non-`.md` edits)**:
-  - `nsh check` (`/tmp/np-i87-fix-nsh-check.log`): `0` warnings, `No type errors`; `nsh build` (`/tmp/np-i87-fix-nsh-build.log`): `0` warnings.
-  - Per-file TS sweep (`/tmp/np-i87-fix-all-ts.log`): `117` files, **`1055` passed / `0` failed / `0` strict warnings**.
-  - Scenario verifier `/tmp/np-i87-fix-scenario.log`: exit `0`, `missing: none`, `problems: none`. Minimum margin of fix logs over newest non-`.md` file: `> +130 s`.
+  - `nsh check` (`/tmp/np-i87-postpng-nsh-check.log`): `0` warnings, `No type errors`; `nsh build` (`/tmp/np-i87-postpng-nsh-build.log`): `0` warnings.
+  - Per-file TS sweep (`/tmp/np-i87-postpng-all-ts.log`, run after the 4 curated PNGs were committed): `117` files, **`1055` passed / `0` failed / `0` strict warnings** (the earlier pre-PNG fix sweep also passed `1055/1055`, see `/tmp/np-i87-fix-all-ts.log`).
+  - Scenario verifier `/tmp/np-i87-fix-scenario.log`: exit `0`, `missing: none`, `problems: none`. Minimum margin of the three post-PNG static/TS logs over newest non-`.md` file (including the committed PNGs): computed and verified `> +40 s` (re-verified below at commit time).
 
 - **Native non-headless visual acceptance (AGENTS.md §4 carve-out, orchestrator-run)**:
   - Command: `nsh test --target macos src/features/shell/PlayerPolishVisual.native.test.tsx` (no `--headless`, no `--foreground`), production `./App.tsx`, `playbackSilent: true` (`ao=null` test safety), all 8 safe `ShellLaunchOverrides` with unique `/tmp` `dataDir`, `pressClose()` + `dispose()` cleanup in `finally`.
