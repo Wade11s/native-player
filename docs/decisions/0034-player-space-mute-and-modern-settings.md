@@ -108,23 +108,34 @@ match nothing.
   `source_control.rs`'s unit tests assert both options, so a production build
   opens the real CoreAudio device muted and `setMuted(false)` restores sound at
   once — no `ao=null` in production.
-- `AppShell` no longer hard-codes `muted: false`; it reads the stored default:
+- `AppShell` no longer hard-codes `muted: false`; it hands the controller a
+  **live getter**, not a mount-time snapshot:
 
   ```ts
-  const defaultMuted = settings.value("video_defaults/muted") !== false;
+  const defaultMuted = (): boolean => settings.value("video_defaults/muted") !== false;
+  createPlaybackController({ config: { muted: defaultMuted(), defaultMuted, … } })
   ```
 
-  GridPlayer's `video_defaults/muted` default is `true` (`ext/player-core/
+  `PlaybackControllerConfig.defaultMuted?: () => boolean` is asked once per cell
+  in `defaultMutedNow()`, so the policy is read at the moment a video is opened;
+  `config.muted` stays as the frozen fallback used when no getter is given (and,
+  defensively, when the getter throws, so a dead store handle can never break an
+  open). GridPlayer's `video_defaults/muted` default is `true` (`ext/player-core/
   src/playlist/defaults.rs`), so a fresh store mutes and only an explicit stored
   `false` asks for audible playback. Nothing in `ext/**` changed.
-- A `.gpls` entry that names its own `muted` still wins per cell
-  (`entry.muted ?? baseOptions.muted`), proven in
-  `playbackController.test.ts`.
+- Per-cell precedence is `entry.muted ?? defaultMutedNow()`: the value is written
+  into both the cell's `options.muted` (the open option mpv receives) and the
+  initial `cell.muted`, so a `.gpls` entry that names its own `muted` still wins,
+  proven in `playbackController.test.ts`. An **in-place replacement** (a
+  `replace` drop onto an existing cell) keeps that cell's current mute/volume —
+  it is the same cell, not a new one.
 - The mute applies **at source-open time** (mount, a drop, a playlist, a list
-  step), which is the only moment mpv takes an open option. Changing
-  `video_defaults/muted` in Settings therefore affects videos opened from then
-  on; the master *Mute audio* switch on the Audio page is the live control for
-  what is already playing.
+  step, a replacement), which is the only moment mpv takes an open option.
+  Toggling `video_defaults/muted` in Settings therefore affects the videos opened
+  afterwards **in the same session** (review M1; `App.test.tsx` proves it end to
+  end, and the controller test toggles the backing flag between two opens). The
+  master *Mute audio* switch on the Audio page remains the live control for what
+  is already playing.
 
 ## 5. Decision — the canvas is the window
 
@@ -157,7 +168,12 @@ match nothing.
   per-cell control in the same surface, with required `accessibilityLabel`s and
   tooltips; their labels are bound to the live state
   (`"Pause all videos"`/`"Play all videos"`,
-  `"Unmute all videos"`/`"Mute all videos"`).
+  `"Unmute all videos"`/`"Mute all videos"`). The play/pause predicate matches
+  the action's own target rule (review L1): it counts a cell only when
+  `sourceId !== "" && error === null && !paused` — the same `hasVideo` filter
+  `playback.playPauseAll` runs through `videoTargets` — so a cell left unpaused
+  by a load error can never make the button offer "Pause all" while the action
+  would play the healthy cells.
 - The global mute button calls a new `PlaybackController.toggleAllMuted()`:
   every open cell muted → unmute all, otherwise mute all (a group toggle, like
   the play/pause one, and a no-op with no cell open).
@@ -181,7 +197,13 @@ match nothing.
 - `SettingsSectionFields` (shared by this Hub and the standalone
   `SettingsDialog`) renders each row as its own card: `inline` cards put a
   Switch/Select on the right of its label, `stacked` cards give a Slider or the
-  screenshot-path `Field` the full card width. The `<Text>` content formula
+  screenshot-path `Field` the full card width. In **playlist scope** the Select
+  rows are stacked too (review L2): the standalone `SettingsDialog` is 384 pt
+  wide and an overridden row also carries a `Reset`, so an inline 192 pt control
+  squeezed a long label to a few characters; stacked, the label owns the row
+  (~241 pt measured) and the control sits below at its standard 176 pt width.
+  The Hub edits the global scope, where the inline card is the modern shape and
+  no `Reset` shares the row. The `<Text>` content formula
   (`Label — value`), every `accessibilityLabel`, every handler and every
   `testID` are unchanged, which is why `SettingsDialog.test.tsx` and
   `SettingsPreview.tsx` keep a `0` diff.
@@ -234,9 +256,30 @@ no `--headless`, no `--foreground`, every source `playbackSilent: true`
 inspected, pixel-checked and curated under
 `docs/screenshots/player-polish/`.
 
-Placeholder: the orchestrator's native run results (measured `playback-canvas`
-height on AppKit, the Space round-trip on four real sources, the curated PNG
-list and any pixel statistics) are appended here after that run.
+Two budget/geometry rules this file (and its two siblings) now follow:
+
+- **The inner wait budget sum stays under the outer timeout** (review M2). Every
+  `untilLocal` in `PlayerPolishVisual` uses a named `BUDGET` entry — 30 s for one
+  drop opening four real sources, 10 s per group playback transition, 6 s per
+  mute/unmute, 8 s to open/close the Hub, 6 s per Hub page switch, 6 s per
+  appearance flip — and the worst-case straight line (**3** Hub opens, **3**
+  closings, **2** appearance flips, **7** group transitions, **2** mute round
+  trips, **2** page switches, **1** four-source open) sums to **184 000 ms**,
+  under the 190 000 ms target and well inside the `240_000` ms outer timeout.
+- **The canvas is measured against the content viewport, not the outer window.**
+  On real AppKit an `open(…, height: 900)` window reports an **891 pt** content
+  view (macOS title-bar inset), so `PlayerPolishVisual`, `GridPlayerUxVisual` and
+  `AppShellVisual` assert `|playback-canvas.height − shell-main-column.height|
+  ≤ 1.5` (100 % of the content view; exactly equal in pure headless, where both
+  are 900/960) **and** `canvas.height ≥ windowHeight − 16` (≥ 884 pt, allowing
+  that inset). The previous `≥ 900 − 4` threshold was wrong on native and is
+  gone from all three files.
+
+Placeholder: the orchestrator's native run results (the Space round-trip on four
+real sources, the curated PNG list and any pixel statistics) are appended here
+after that run. The measured geometry is already known from the first native run:
+`playback-canvas` is **891 pt** on a 900 pt window, i.e. 100 % of the 891 pt
+content viewport produced by the macOS title-bar inset (headless: exactly 900).
 
 ## 9. Rejected alternatives
 

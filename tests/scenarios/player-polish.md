@@ -15,7 +15,7 @@ Design and the three measured layout/parity traps are recorded in
 
 | # | Behaviour | Test |
 |---|---|---|
-| 1.1 | The 44 pt bottom strip is gone: `player-transport-bar` is not mounted anywhere, and `playback-canvas` measures the whole 900 pt window (`900 ± 2`) from the top edge | `App.test.tsx :: renders a player-only main window and keeps every option inside Settings`; `src/features/shell/AppShell.test.tsx :: preview host opts into the diagnostics footer, keeps all nine probe lines and scrolls its workspace` |
+| 1.1 | The 44 pt bottom strip is gone: `player-transport-bar` is not mounted anywhere, and `playback-canvas` measures the whole content viewport from the top edge — exactly the 900 pt window in pure headless (`900 ± 2`, equal to `shell-main-column`), 891 pt of a real 900 pt AppKit window (title-bar inset) | `App.test.tsx :: renders a player-only main window and keeps every option inside Settings`; `src/features/shell/AppShell.test.tsx :: preview host opts into the diagnostics footer, keeps all nine probe lines and scrolls its workspace` |
 | 1.2 | The empty window carries exactly one chrome control — the Settings gear inside the `EmptyCell` dashed frame — and no open-media button; the gear and the shipped `⌘,` both open the Hub on General | `App.test.tsx :: renders a player-only main window and keeps every option inside Settings`; `App.stubs.test.tsx :: stand-ins replace player-core exports (headless)` |
 | 1.3 | The three open-media buttons live on the Hub's Library page with their old testIDs, labels, tooltips, intents and handlers (`toolbar:addFiles` / `toolbar:addFolder` / `toolbar:openPlaylist`) | `App.test.tsx :: root shell intake buttons stay in-process under host launch overrides and never open real panels or browsers`; `src/features/shell/AppShell.test.tsx :: shell intake toolbar buttons call injected intake ports and summarize plans` |
 | 1.4 | The status sentence is a floating OSD pill above the per-cell bottom bars, keeps `shell-footer-status`, and still reports intake and drop outcomes as one human sentence | `App.test.tsx :: production window shows one clean human status line and no developer probes`; `App.test.tsx :: a Finder drop of local files on the shipped canvas adds cells and states the outcome` |
@@ -31,8 +31,9 @@ Design and the three measured layout/parity traps are recorded in
 | 2.2 | `Control+Space` runs the Active Cell's own Play/Pause (upstream `Play / Pause`), leaving the other cells alone | `src/features/actions/Actions.test.tsx :: Control+Space dispatches the Active Cell's pause exactly once, through the keymap`; `App.test.tsx :: Space toggles every video, Control+Space only the active cell, and new videos start muted` |
 | 2.3 | The two chords stay keymap-owned (`keyOwner: "keymap"`, one dispatch, no menu double-fire) and the disabled guard still refuses the active toggle on an empty cell | `src/features/actions/Actions.test.tsx :: a shortcut whose action is disabled does not run its handler`; `src/features/actions/Actions.test.tsx :: Control+Space dispatches the Active Cell's pause exactly once, through the keymap` |
 | 2.4 | Typing a space in a focused field still types a space and never toggles playback (`when: "notEditing"`), including the Hub's search box | `src/features/actions/Actions.test.tsx :: typing a space in the focused field types a space and never pauses`; `App.test.tsx :: Space toggles every video, Control+Space only the active cell, and new videos start muted` |
-| 2.5 | The canvas draws both group toggles with live labels: `Pause all videos` / `Play all videos` and `Unmute all videos` / `Mute all videos`, and the pointer runs the same two behaviours as the keys | `App.test.tsx :: Space toggles every video, Control+Space only the active cell, and new videos start muted`; `src/features/shell/PlayerPolishVisual.native.test.tsx :: production canvas fills the window, Space toggles every video and the modern Settings renders` |
+| 2.5 | The canvas draws both group toggles with live labels: `Pause all videos` / `Play all videos` and `Unmute all videos` / `Mute all videos`, and the pointer runs the same two behaviours as the keys. The play/pause predicate counts only healthy sources (`error === null`), the same target rule the action applies | `App.test.tsx :: Space toggles every video, Control+Space only the active cell, and new videos start muted`; `src/features/shell/PlayerPolishVisual.native.test.tsx :: production canvas fills the window, Space toggles every video and the modern Settings renders` |
 | 2.6 | Every video starts muted: the open options carry `muted`, a `.gpls` entry's own `muted` wins, and the group mute button flips all-muted ↔ all-unmuted (a no-op with no cell) | `src/features/playback/playbackController.test.ts :: a cell opens muted when the shell asks for the default mute, and a playlist entry's own muted=false still wins`; `src/features/playback/playbackController.test.ts :: the canvas's global mute toggle mutes every cell, and unmutes them all once every cell is muted` |
+| 2.6b | The default mute is read LIVE for every new cell: flipping the backing setting between two opens changes the second cell without restarting the window, and a getter that throws falls back instead of breaking the open | `src/features/playback/playbackController.test.ts :: the default mute is asked for every new cell, so a Settings change applies to the next open`; `src/features/playback/playbackController.test.ts :: a getter that throws falls back to the frozen mute instead of breaking the open`; `App.test.tsx :: the Settings toggle for Start new videos muted applies to the next video opened` |
 | 2.7 | The mute is a real mpv `mute=yes` while `ao` stays the production device: the Rust option builder keeps `mute` and `ao` independent and de-duplicates each name | `ext/player-core/src/render/source_control.rs :: options_replace_rather_than_duplicate_a_base_option`; `ext/player-core/src/playlist/defaults.rs :: the_defaults_the_playlist_semantics_depend_on` |
 
 ## 3. Action registry and keymap parity
@@ -52,7 +53,7 @@ Design and the three measured layout/parity traps are recorded in
 | 4.1 | The Hub is a macOS-modern two-pane surface: a tinted 232 pt index rail (search + icon+label rows), then a 40 pt icon tile, page title, subtitle over a hairline rule, and a scroll of grouped cards, in a 838 × 540 pt body | `src/features/shell/SettingsHub.test.tsx :: the Hub renders the paged-dialog shape: searchable index, one current page, one Done`; `App.test.tsx :: renders a player-only main window and keeps every option inside Settings` |
 | 4.2 | Only the active page is mounted, so no label or testID is duplicated and `label:Volume` stays unique | `src/features/shell/SettingsHub.test.tsx :: only the active page's body is mounted, so no label or testID is duplicated` |
 | 4.3 | Every page's rows are the same card treatment, and the page header keeps its exact subtitle strings and `settings-page-subtitle` testID (captured and hovered by the native files) | `src/features/shell/SettingsHub.test.tsx :: the index search filters pages by title and keyword and keeps a visible page selected`; `src/features/shell/GridPlayerUxVisual.native.test.tsx :: production window is the player only and the Settings Hub holds every option` |
-| 4.4 | The shared settings rows render as cards without changing one label, value, handler or testID: the standalone `SettingsDialog` suite and its preview stay unmodified, and the playlist override marker and Reset still work | `src/features/settings/SettingsDialog.test.tsx :: every section's controls are reachable by label`; `src/features/settings/SettingsDialog.test.tsx :: the playlist scope marks an overridden value and resets it` |
+| 4.4 | The shared settings rows render as cards without changing one label, value, handler or testID; in the 384 pt playlist scope the Select rows stack so the label keeps the row width beside a `Reset`. The standalone `SettingsDialog` suite and its preview stay unmodified, and the playlist override marker and Reset still work | `src/features/settings/SettingsDialog.test.tsx :: every section's controls are reachable by label`; `src/features/settings/SettingsDialog.test.tsx :: the playlist scope marks an overridden value and resets it` |
 | 4.5 | `ui` `Dialog`'s new `headerless` prop suppresses only the duplicate heading: `title` still names the dialog for `accessibility`, and every other dialog renders its header unchanged | `src/ui/gallery.test.tsx :: button variant and icon tone restyle after mount (reactive props)`; `src/features/shell/SettingsHub.test.tsx :: the Hub renders the paged-dialog shape: searchable index, one current page, one Done` |
 
 ## 5. Native evidence (orchestrator, non-headless)
@@ -64,7 +65,8 @@ Design and the three measured layout/parity traps are recorded in
 | 5.3 | The OSD status pill and the control capsule sit inside the canvas and never cover a cell's own seek bar or mute control | same test |
 | 5.4 | The dark modern Settings page renders over the still-playing grid from the `⌘,` entrance, and closing it never restarts playback | same test |
 | 5.5 | Captures are real PNGs (asserted larger than a blank frame), inspected and curated under `docs/screenshots/player-polish/` | same test (`/tmp/np-i87-visual-evidence/`) |
-| 5.6 | The older native acceptance files still measure the new layout the same way (full-height canvas, no strip, Hub from the gear or `⌘,`) | `src/features/shell/AppShellVisual.native.test.tsx :: production root shell is the player only, with the Settings Hub holding every option`; `src/features/shell/GridPlayerUxVisual.native.test.tsx :: production window is the player only and the Settings Hub holds every option` |
+| 5.5b | The single test's worst-case inner wait budget sums to 184 s (3 Hub opens, 3 closings, 2 appearance flips, 7 group transitions, 2 mute round trips, 2 page switches, 1 four-source open), comfortably inside its 240 s outer timeout | same test (`BUDGET` table in the module header) |
+| 5.6 | All three measuring files compare `playback-canvas` against `shell-main-column` (±1.5 pt = 100% of the content viewport) with a `windowHeight − 16` floor that tolerates the native title-bar inset (891 of 900 pt), and the older files still measure the new layout the same way (no strip, Hub from the gear or `⌘,`) | `src/features/shell/AppShellVisual.native.test.tsx :: production root shell is the player only, with the Settings Hub holding every option`; `src/features/shell/GridPlayerUxVisual.native.test.tsx :: production window is the player only and the Settings Hub holds every option` |
 | 5.7 | The icon-only controls keep their glyphs and their presses in their new homes, and the four-clip and drop paths still drive real playback | `src/features/shell/IconButtonsVisual.native.test.tsx :: production App.tsx renders icon-only controls over four playing videos and drives them`; `src/features/shell/RootPlaybackVisual.native.test.tsx :: production App.tsx opens four local clips into live cells and plays, pauses and closes them silently`; `src/features/shell/CanvasFileDropVisual.native.test.tsx :: Finder drops on the production canvas open real clips, and a drop on a cell adds one` |
 | 5.8 | On the real host, a fresh empty window's gear opens the Hub and native Escape closes it | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: integrated root App.tsx renders native light and dark windows, closes the Settings Hub via native keyboard Escape, and closes cleanly` |
 
@@ -104,16 +106,18 @@ required = {
         'testID="shell-main-column"', 'testID="playback-canvas"',
         'testID="shell-footer-status"', "pointerEvents: \"none\"",
         "playback.setContainerSize", "onFileDrop", "playback.toggleAllMuted",
-        "playback.playPauseAll", "video_defaults/muted",
+        "playback.playPauseAll", "video_defaults/muted", "defaultMuted",
     ],
     "src/features/playback/PlaybackCanvas.tsx": [
         'testID="playback-summary-pill"', 'testID="playback-canvas-summary"',
         'testID="canvas-toggle-all-playback"', 'testID="canvas-toggle-all-mute"',
         'testID="shell-open-settings"', 'testID="shell-close-all"',
         "onToggleAllPause", "onToggleAllMute", "onOpenSettings",
+        "cell.error === null",
     ],
     "src/features/playback/PlaybackController.ts": [
-        "toggleAllMuted", "muted: config.muted ?? false",
+        "toggleAllMuted", "muted: config.muted ?? false", "defaultMuted?: () => boolean",
+        "defaultMutedNow", "entry.muted ?? defaultMutedNow()",
     ],
     "src/runtime/actions.ts": [
         '"playback.playPauseAll"', 'defaultKey: "space"', 'defaultKey: "ctrl+space"',
@@ -126,9 +130,23 @@ required = {
     ],
     "src/features/settings/SettingsDialog.tsx": [
         "ROW_CARD_CLASS", "stacked: true", "settings.overridden",
+        'stacked: scopeOf() === "playlist"',
     ],
     "src/ui/Dialog.tsx": ["headerless?: boolean", "<If when={props.headerless !== true}>"],
 }
+# The native visual files measure the live content viewport, not the outer window.
+for path in [
+    "src/features/shell/PlayerPolishVisual.native.test.tsx",
+    "src/features/shell/GridPlayerUxVisual.native.test.tsx",
+    "src/features/shell/AppShellVisual.native.test.tsx",
+]:
+    text = pathlib.Path(path).read_text()
+    checked += 1
+    if "id:shell-main-column" not in text or "WINDOW_HEIGHT - 16" not in text and "900 - 16" not in text:
+        problems.append(f"{path} does not measure the content viewport")
+    if "WINDOW_HEIGHT - 4" in text or "900 - 4" in text:
+        problems.append(f"{path} still uses the outer-window threshold")
+
 for path, needles in required.items():
     if not pathlib.Path(path).exists():
         problems.append(f"no file {path}")
