@@ -65,7 +65,7 @@ Design and the three measured layout/parity traps are recorded in
 | 5.3 | The revealed top bar is centered on the canvas and sits at its top edge (never pinned to a corner, never over a cell's bottom bar or seek bar), and it is unmounted again once the pointer leaves the top band | same test |
 | 5.4 | The dark modern Settings page renders over the still-playing grid from the `⌘,` entrance, and closing it never restarts playback | same test |
 | 5.5 | Captures are real PNGs (asserted larger than a blank frame), inspected and curated under `docs/screenshots/player-polish/` | same test (`/tmp/np-i89-visual-evidence/` since issue #89; the pre-#89 captures came from `/tmp/np-i87-visual-evidence/`) |
-| 5.5b | The single test's worst-case inner wait budget sums to 212.5 s (2 Hub opens, 2 closings, 2 appearance checks, 8 group transitions, 2 mute round trips, 2 page switches, 2 four-source waits, 7 hide graces), comfortably inside its 240 s outer timeout | same test (`BUDGET` table in the module header) |
+| 5.5b | The single test's worst-case inner wait budget sums to 220 s inner (~223.6 s with park waits) (3 Hub opens, 3 closings, 2 appearance checks, 8 group transitions, 2 mute round trips, 2 page switches, 2 four-source waits, 4 hide graces), comfortably inside its 240 s outer timeout | same test (`BUDGET` table in the module header) |
 | 5.6 | All three measuring files compare `playback-canvas` against `shell-main-column` (±1.5 pt = 100% of the content viewport) with a `windowHeight − 16` floor that tolerates the native title-bar inset (891 of 900 pt), and the older files still measure the new layout the same way (no strip, Hub from the gear or `⌘,`) | `src/features/shell/AppShellVisual.native.test.tsx :: production root shell is the player only, with the Settings Hub holding every option`; `src/features/shell/GridPlayerUxVisual.native.test.tsx :: production window is the player only and the Settings Hub holds every option` |
 | 5.7 | The icon-only controls keep their glyphs and their presses in their new homes, and the four-clip and drop paths still drive real playback | `src/features/shell/IconButtonsVisual.native.test.tsx :: production App.tsx renders icon-only controls over four playing videos and drives them`; `src/features/shell/RootPlaybackVisual.native.test.tsx :: production App.tsx opens four local clips into live cells and plays, pauses and closes them silently`; `src/features/shell/CanvasFileDropVisual.native.test.tsx :: Finder drops on the production canvas open real clips, and a drop on a cell adds one` |
 | 5.8 | On the real host, a fresh empty window's gear opens the Hub and native Escape closes it | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: integrated root App.tsx renders native light and dark windows, closes the Settings Hub via native keyboard Escape, and closes cleanly` |
@@ -211,9 +211,10 @@ for name in changed:
     for limit in off_limits:
         if name == limit or name.startswith(limit):
             problems.append(f"off-limits file changed: {name}")
-# This issue's own new evidence directory is the one screenshot path it may add.
+# Issues #87 and #89 each add only their own new evidence directory; every other screenshot dir stays protected.
 for name in changed:
-    if name.startswith("docs/screenshots/") and not name.startswith("docs/screenshots/player-polish/"):
+    allowed_shot_dirs = ("docs/screenshots/player-polish/", "docs/screenshots/canvas-topbar-drop-flash/")
+    if name.startswith("docs/screenshots/") and not any(name.startswith(d) for d in allowed_shot_dirs):
         problems.append(f"historical screenshot changed: {name}")
 
 # 7. DESIGN.md is append-only: zero deleted lines.

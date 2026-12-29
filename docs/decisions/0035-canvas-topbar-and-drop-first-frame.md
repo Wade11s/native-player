@@ -184,3 +184,37 @@ while `app.hover(...)` still resolves its geometry.
   orchestrator under the AGENTS.md §4 visual-acceptance carve-out; this branch's
   own verification is pure headless (`nsh check`, `nsh build`, `nsh test`) plus
   the read-only scenario verifier.
+
+
+## 8. Independent review closeout, native acceptance and final verification evidence
+
+- **Independent reviewer (`magpie` `auto/kimi-k3.2-flash`, `thinking: high`, read-only)**:
+  - Round 1 (`/tmp/np-review-reports/issue-89-review-r1.md`, HEAD `b1c0e0f087ea8e6b32c26605f3df643284132c97`): **`VERDICT: CLEAN`** — `0` Critical / `0` High / `0` Medium / **1 Low** (L1: `PlayerPolishVisual` header budget table and `player-polish.md` row 5.5b misstated call-graph wait counts: actual `3` `openHub`, `3` `closeHub`, `7` `playbackGroup`, `4` `topBar` hide waits, up to `2` appearance flips = **220,000 ms** worst-case inner budgets (214,000 ms if Light already active), plus `6` `parkPointer` fixed waits = **223,600 ms** worst case, `< 240,000` ms outer timeout). Reviewer independently confirmed via `nsh-core` source (`pass_hovers` and AppKit `mouse_event`) that `event.position.y` is relative to the stage root on the stage's `onMouseMove`, first-cell grid layout precedes `publish()`, `lastSignature` reset paths are safe, and `gridplayer-ux.md` / `nsh-icon-buttons.md` scenario verifier failures pre-exist identically on `origin/main`. Reviewer also viewed native evidence PNGs itself.
+  - L1 fix: module header budget block in `PlayerPolishVisual.native.test.tsx` and row 5.5b of `tests/scenarios/player-polish.md` updated to the exact counts above; executable (non-comment) source of `PlayerPolishVisual.native.test.tsx` is **byte-identical** to native-verified `b1c0e0f` (stripped-comment SHA-256 `6a8fc5415b5a3055e0ffc517554899a13ed956869d8df1a111cc951b86a5140f`).
+  - Focused Round 2 result recorded in PR body.
+
+- **Native non-headless visual acceptance on production `App.tsx`** (AGENTS.md §4 carve-out: each command is `nsh test --target macos <single explicit file>`, **without `--headless`, without `--foreground`**, `playbackSilent: true` (`ao=null`), all 8 safe `ShellLaunchOverrides` with unique `/tmp` `dataDir`, `pressClose()` + `dispose()` in `finally`):
+  - All **5** native visual files touched by this branch passed on real AppKit + real libmpv, **`0` warnings** each, **0** leftover `macos-host` processes, `git status --porcelain` clean:
+    - `PlayerPolishVisual.native.test.tsx`: **`1 test: 1 passed, 0 failed`** (body `1m 28s`, log `/tmp/np-i89-native-polish-1.log`) — bar unmounted at rest, top-centred hover reveal (`y < 24`, centred X), global toggles while revealed, bar unmount after pointer leaves, Space group pause/play with bar hidden, dark Settings Hub. (Native run at `b1c0e0f`; final HEAD differs only in comment block and PNGs.)
+    - `GridPlayerUxVisual.native.test.tsx`: `1/1` passed (body `1m 27s`, log `/tmp/np-i89-native-GridPlayerUxVisual-1.log`).
+    - `IconButtonsVisual.native.test.tsx`: `1/1` passed (body `1m 58s`, log `/tmp/np-i89-native-IconButtonsVisual-1.log`).
+    - `RootPlaybackVisual.native.test.tsx`: first run's playlist case failed because `/tmp/np-playback-visual/fixture-playlist.gpls` was a stale PR #80 artifact pointing to the deleted `worktrees/np-playback-canvas` clips; after regenerating with `python3 scripts/make_playback_visual_fixture.py` into this worktree, rerun passed **`2 tests: 2 passed, 0 failed`** (body `1m 58s`, `0` warnings, log `/tmp/np-i89-native-RootPlaybackVisual-rerun.log`).
+    - `CanvasFileDropVisual.native.test.tsx`: `1/1` passed (body `45.1s`, log `/tmp/np-i89-native-CanvasFileDropVisual-1.log`).
+  - **Direct first-frame drop geometry native probe** (`DropFirstFrameVerify.native.test.tsx`, temporary untracked test removed in `finally` after run; log `/tmp/np-i89-native-firstframe-verify.log`, `1/1` passed, `0` warnings, `10.0s` body): dropping `clip-2.mp4` onto `playback-canvas` (`1440×891`) observed:
+    - First observed `canvas-cell-c1` (`t = 16 ms` of polling): **`{"x":0,"y":0,"width":1440,"height":891}`** — full canvas immediately (vs pre-fix probe `t = 274 ms` at `(0,0,320×180)` and `(0,0,1440×891)` only at `t = 2730 ms`).
+    - First observed `canvas-video-c1` (`t = 128 ms`): **`{"x":2,"y":2,"width":1436,"height":887}`** (only the 2 pt active-cell border inset; never a small top-left box).
+    - Minimum `canvas-cell-c1` width/height across the entire sampling window: **`1440` × `891`** (never smaller than canvas).
+    - With pointer parked on canvas centre afterwards, `playback-summary-pill` `shows === false` while cell mute control is live; capture `single-drop-full-canvas-no-bar.png`.
+
+- **Curated native screenshots** (`docs/screenshots/canvas-topbar-drop-flash/`, `sips -Z 1200`, visually inspected by orchestrator; historical screenshot directories `0` diff):
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `4-videos-paused-by-space-bar-hidden.png` | `1200×742` (296602 B) | `e83a3325edf125a5a7787dde355baa2b58b31468b27b9d08bc330ea9f81211b3` |
+| `single-drop-full-canvas-no-bar.png` | `1200×742` (217107 B) | `b7e8827a8cccf98e8d9c86dfc24498c96c5485059083e39a47649e0afa7238ea` |
+| `topbar-revealed-4-videos-muted-light.png` | `1200×742` (289962 B) | `db4cd3d886119755d8edcf49aeba274d66678a11be50bc3832d6a77b08c22437` |
+
+- **Final golden verification (after PNGs and comment alignment, on this exact non-`.md` tree)**:
+  - Unmodified `./scripts/ci-verify.sh`: **exit `0`**, **`OK: no warnings, all checks and tests passed`**, wall `270.2 s` (`/tmp/np-i89-final-ci-verify-2.log`), `nsh test` **`2916 tests: 2916 passed, 0 failed`** and direct Cargo across **`77` result blocks: `1856` passed / `0` failed**, `0` warnings. Log mtime margin over **every** non-`.md` file in the pure diff: **`+642.4 s`** (re-verified after the `.md`-only closeout commit).
+  - Transparent note on an earlier parallel `ci-verify` attempt (`/tmp/np-i89-final-ci-verify.log`): it reported `2913/2916` in `nsh test` where the 3 failures were all in unchanged pre-existing load-sensitive tests during a host `spindump` load spike — two `0`-diff real-libmpv VideoToolbox tests (`hwdec_real_session` 0.2 s wall-clock warm-up window, and `snapshot_session` `libmpv error -12`) and the pre-existing `AppShell.test.tsx` `Keymap Editor filters real rows...` 15 s `untilLocal` budget (previously seen on PR #86 CI). `AppShell.test.tsx`'s diff does not touch the Keymap Editor test (`0` diff on that block). Isolated reruns passed: `AppShell.test.tsx` **`18/18`** (`0` warnings, `/tmp/np-i89-flake1-appShell-rerun.log`), `hwdec_real_session` run serially as its own suite **`7/7`** (`/tmp/np-i89-serial-hwdec-suite.log`), and `snapshot_session` **`6/6`** (`/tmp/np-i89-serial-snapshot-suite.log`). The clean full `ci-verify.sh` above then passed everything (`2916/2916` + `1856/0`) with no retries needed inside the script.
+  - Scenario verifiers (`canvas-topbar-drop-flash.md` and updated `player-polish.md`): read-only Python runs exit `0`, `missing: none`, `problems: none`.
