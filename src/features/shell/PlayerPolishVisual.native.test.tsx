@@ -42,6 +42,46 @@ import { GridEngine } from "player-core";
 const EVIDENCE_DIR = "/tmp/np-i87-visual-evidence";
 /** A real canvas screenshot is far larger than this; a blank frame is not. */
 const MIN_PNG_BYTES = 10_000;
+/**
+ * The per-step `untilLocal` budgets, in ms (issue #87 review M2).
+ *
+ * A single `test(..., 240_000)` runs this whole file, so every wait along one
+ * straight-line path adds up. Each number below is generous for what it waits
+ * for on a local Mac with real `libmpv`, and their worst-case sum is bounded:
+ *
+ * ```text
+ * openFourClips   30_000 x 1  =  30_000   one drop opening four real sources
+ * playbackGroup   10_000 x 7  =  70_000   both Space rounds, both group-button
+ *                                         rounds, after-appearance, after-Hub,
+ *                                         and the dark pause
+ * muteGroup        6_000 x 2  =  12_000   unmute all, mute all
+ * hubOpen          8_000 x 3  =  24_000   two `setAppearance`s + one explicit open
+ * hubClose         8_000 x 3  =  24_000   the same three closings
+ * hubPage          6_000 x 2  =  12_000   the library page, then General again
+ * appearance       6_000 x 2  =  12_000   Light, Dark (a signal repaint)
+ *                     total   = 184_000   < 190_000 target, < 240_000 timeout
+ * ```
+ *
+ * The four `parkPointer` calls add 4 x 600 ms of fixed `app.wait`, and the
+ * screenshot/`layout` IPC happens between steps, so the real worst case stays
+ * comfortably inside the outer budget.
+ */
+const BUDGET = {
+  /** One drop opening four real `libmpv` sources. */
+  openFourClips: 30_000,
+  /** A group play/pause command taking effect on four real sources. */
+  playbackGroup: 10_000,
+  /** One mute/unmute command reaching all four real sources. */
+  muteGroup: 6_000,
+  /** The Settings Hub's dialog mounting. */
+  hubOpen: 8_000,
+  /** The Settings Hub's dialog unmounting. */
+  hubClose: 8_000,
+  /** A mounted Hub switching to another page (one frame). */
+  hubPage: 6_000,
+  /** One appearance flip and its label repaint. */
+  appearance: 6_000,
+} as const;
 /** The window this file opens, in points (the shipped default). */
 const WINDOW_HEIGHT = 900;
 /** The four cells of the 2x2 grid this file drops. */
@@ -162,12 +202,12 @@ function schemeIs(app: App, scheme: "Light" | "Dark"): boolean {
 async function openHub(app: App): Promise<void> {
   if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
   else await app.keyboard.press("mod+,");
-  await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
+  await untilLocal(app, () => app.shows("id:settings-dialog"), BUDGET.hubOpen, "the Settings Hub");
 }
 
 async function closeHub(app: App): Promise<void> {
   await app.press("id:settings-hub-done");
-  await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
+  await untilLocal(app, () => !app.shows("id:settings-dialog"), BUDGET.hubClose, "the Hub to close");
 }
 
 /** Put the shell in one appearance through the Hub and leave the Hub closed. */
@@ -175,7 +215,7 @@ async function setAppearance(app: App, scheme: "Light" | "Dark"): Promise<void> 
   await openHub(app);
   if (!schemeIs(app, scheme)) {
     await app.press("label:Toggle color scheme");
-    await untilLocal(app, () => schemeIs(app, scheme), 15_000, `the ${scheme} appearance`);
+    await untilLocal(app, () => schemeIs(app, scheme), BUDGET.appearance, `the ${scheme} appearance`);
   }
   await closeHub(app);
 }
@@ -225,10 +265,18 @@ test("production canvas fills the window, Space toggles every video and the mode
     // The one Settings entrance on an empty window is the EmptyCell gear.
     expect(app.shows("id:shell-open-settings")).toBe(true);
     const emptyCanvas = app.layout("id:playback-canvas");
+    const emptyViewport = app.layout("id:shell-main-column");
     expect(emptyCanvas).not.toBeNull();
-    if (emptyCanvas === null) return;
-    expect(emptyCanvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 4);
-    expect(emptyCanvas.height).toBeLessThanOrEqual(WINDOW_HEIGHT + 2);
+    expect(emptyViewport).not.toBeNull();
+    if (emptyCanvas === null || emptyViewport === null) return;
+    // The canvas must be 100% of the CONTENT viewport, not of the outer window:
+    // on real AppKit an `open(..., height: {window})` window has a title-bar
+    // inset, so a 900 pt window reports an 891 pt content view (the same file
+    // asserts the exact 900 in pure headless). Comparing against
+    // `shell-main-column` — the column that fills the content view — is the
+    // honest measurement; the loose floor allows that native inset.
+    expect(Math.abs(emptyCanvas.height - emptyViewport.height)).toBeLessThanOrEqual(1.5);
+    expect(emptyCanvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 16);
     expect(emptyCanvas.y).toBeLessThanOrEqual(2);
 
     await setAppearance(app, "Light");
@@ -245,7 +293,7 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => summary(app) === "4 videos playing",
-      45_000,
+      BUDGET.openFourClips,
       `four real libmpv sources playing (summary=${summary(app)})`,
     );
     for (const cellId of CELL_IDS) {
@@ -276,7 +324,7 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => summary(app) === "4 videos paused",
-      30_000,
+      BUDGET.playbackGroup,
       `all four cells paused by Space (summary=${summary(app)})`,
     );
     expect(cellLabels(app)).toEqual(["Play", "Play", "Play", "Play"]);
@@ -286,7 +334,7 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => summary(app) === "4 videos playing",
-      30_000,
+      BUDGET.playbackGroup,
       `all four cells resumed by Space (summary=${summary(app)})`,
     );
     expect(cellLabels(app)).toEqual(["Pause", "Pause", "Pause", "Pause"]);
@@ -296,14 +344,14 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => summary(app) === "4 videos paused",
-      30_000,
+      BUDGET.playbackGroup,
       "the group toggle paused all four",
     );
     await app.press("id:canvas-toggle-all-playback");
     await untilLocal(
       app,
       () => summary(app) === "4 videos playing",
-      30_000,
+      BUDGET.playbackGroup,
       "the group toggle resumed all four",
     );
 
@@ -312,14 +360,14 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => muteAllLabel(app) === "Mute all videos",
-      20_000,
+      BUDGET.muteGroup,
       "every video unmuted",
     );
     await app.press("id:canvas-toggle-all-mute");
     await untilLocal(
       app,
       () => muteAllLabel(app) === "Unmute all videos",
-      20_000,
+      BUDGET.muteGroup,
       "every video muted",
     );
 
@@ -328,7 +376,7 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => summary(app) === "4 videos playing",
-      20_000,
+      BUDGET.playbackGroup,
       "all four cells still playing after the appearance change",
     );
     await openHub(app);
@@ -346,14 +394,14 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => app.shows("id:shell-add-files"),
-      15_000,
+      BUDGET.hubPage,
       "the library page's Add Files",
     );
     expect(app.shows("id:shell-add-folder")).toBe(true);
     expect(app.shows("id:shell-open-playlist")).toBe(true);
     expect(app.shows("id:intake-panel")).toBe(true);
     await app.press("id:settings-nav-general");
-    await untilLocal(app, () => app.shows("id:theme-toggle"), 15_000, "the general page again");
+    await untilLocal(app, () => app.shows("id:theme-toggle"), BUDGET.hubPage, "the general page again");
     await parkPointer(app, "hub");
     await capture(app, "polish-settings-general-dark.png");
     await closeHub(app);
@@ -362,7 +410,7 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => summary(app) === "4 videos playing",
-      20_000,
+      BUDGET.playbackGroup,
       "all four cells still playing after the Hub closed",
     );
     expect(app.shows("id:canvas-cell-c4")).toBe(true);
@@ -373,7 +421,7 @@ test("production canvas fills the window, Space toggles every video and the mode
     await untilLocal(
       app,
       () => summary(app) === "4 videos paused",
-      30_000,
+      BUDGET.playbackGroup,
       "all four cells paused in the dark appearance",
     );
     await parkPointer(app, "canvas");

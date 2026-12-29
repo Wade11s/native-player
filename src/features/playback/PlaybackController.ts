@@ -186,8 +186,17 @@ export interface PlaybackControllerConfig {
   volumePercent?: number;
   /** The volume cap (default 100, clamped to 100–200). */
   volumeMaxPercent?: number;
-  /** Whether a new cell starts muted. */
+  /** Whether a new cell starts muted (**the** fallback when no live getter is
+   * given; `defaultMuted` wins when the shell passes one). */
   muted?: boolean;
+  /**
+   * The LIVE initial-mute policy, asked once per new cell (issue #87, review
+   * M1). The shell passes `() => settings.value("video_defaults/muted") !==
+   * false`, so toggling *Start new videos muted* in Settings affects the videos
+   * opened afterwards in the same session instead of only after a restart.
+   * A `.gpls` entry that names its own `muted` still wins per cell.
+   */
+  defaultMuted?: () => boolean;
 }
 
 /** One cell's record (never handed out: `view()` publishes copies). */
@@ -335,6 +344,24 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       ? { hwdecExtraFrames: config.hwdecExtraFrames }
       : {}),
   };
+
+  /**
+   * The default mute for the cell being created (issue #87, review M1). The
+   * shell's live getter is asked at every open, so a Settings change takes
+   * effect from the next cell on; without one the frozen `config.muted` is the
+   * policy, exactly as before.
+   */
+  function defaultMutedNow(): boolean {
+    const live = config.defaultMuted;
+    if (live === undefined) return baseOptions.muted === true;
+    try {
+      return live() === true;
+    } catch {
+      // A getter that cannot answer must never break opening a cell: fall back
+      // to the frozen policy it was meant to refine.
+      return baseOptions.muted === true;
+    }
+  }
 
   const cells = new Map<string, CellRecord>();
   const order: string[] = [];
@@ -588,6 +615,10 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       nextSerial += 1;
       const cellId = `c${nextSerial}`;
       const list = listOf(entry, local);
+      // The default mute is read for THIS cell (a live getter wins over the
+      // frozen `baseOptions.muted`), and a `.gpls` entry's own `muted` wins
+      // over both.
+      const muted = entry.muted ?? defaultMutedNow();
       const record: CellRecord = {
         cellId,
         title: entry.title ?? titleFromUri(local),
@@ -598,10 +629,10 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         options: {
           ...baseOptions,
           loopFile: (entry.endAction ?? "loop_file") === "loop_file" ? "inf" : "no",
+          muted,
           ...(entry.volumePercent !== undefined
             ? { volumePercent: entry.volumePercent }
             : {}),
-          ...(entry.muted !== undefined ? { muted: entry.muted } : {}),
         },
         rate: entry.rate !== undefined && Number.isFinite(entry.rate) ? entry.rate : null,
         loading: true,
@@ -611,7 +642,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         positionMs: 0,
         durationMs: 0,
         paused: false,
-        muted: entry.muted ?? baseOptions.muted === true,
+        muted,
         volumePercent: Math.round(entry.volumePercent ?? baseOptions.volumePercent ?? 100),
         rateNow: entry.rate !== undefined && Number.isFinite(entry.rate) ? entry.rate : 1,
         sourceWidth: 0,

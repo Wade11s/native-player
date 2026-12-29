@@ -182,12 +182,20 @@ test("production window is the player only and the Settings Hub holds every opti
     // The one Settings entrance on an empty window is the EmptyCell's gear.
     expect(empty.shows("id:shell-open-settings")).toBe(true);
 
-    // The canvas is the WHOLE window: no 44 pt strip is subtracted any more.
+    // The canvas is the WHOLE content viewport: no 44 pt strip is subtracted.
     const canvas = empty.layout("id:playback-canvas");
+    const viewport = empty.layout("id:shell-main-column");
     expect(canvas).not.toBeNull();
-    if (canvas === null) return;
-    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 4);
-    expect(canvas.height).toBeLessThanOrEqual(WINDOW_HEIGHT + 2);
+    expect(viewport).not.toBeNull();
+    if (canvas === null || viewport === null) return;
+    // The canvas must be 100% of the CONTENT viewport, not of the outer window:
+    // on real AppKit an `open(..., height: {window})` window has a title-bar
+    // inset, so a 900 pt window reports an 891 pt content view (the same file
+    // asserts the exact 900 in pure headless). Comparing against
+    // `shell-main-column` — the column that fills the content view — is the
+    // honest measurement; the loose floor allows that native inset.
+    expect(Math.abs(canvas.height - viewport.height)).toBeLessThanOrEqual(1.5);
+    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 16);
     expect(canvas.y).toBeLessThanOrEqual(2);
 
     // Light, with the empty state in full view.
@@ -221,12 +229,15 @@ test("production window is the player only and the Settings Hub holds every opti
       "four real libmpv sources playing",
     );
 
-    // Numeric layout: with the strip gone the canvas is the whole window.
+    // Numeric layout: with the strip gone the canvas is the whole content
+    // viewport (891 pt of the 900 pt native window; 900 exact in headless).
     const canvas = app.layout("id:playback-canvas");
+    const viewport = app.layout("id:shell-main-column");
     expect(canvas).not.toBeNull();
-    if (canvas === null) return;
-    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 4);
-    expect(canvas.height).toBeLessThanOrEqual(WINDOW_HEIGHT + 2);
+    expect(viewport).not.toBeNull();
+    if (canvas === null || viewport === null) return;
+    expect(Math.abs(canvas.height - viewport.height)).toBeLessThanOrEqual(1.5);
+    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 16);
     expect(canvas.y).toBeLessThanOrEqual(2);
     expect(app.shows("id:player-transport-bar")).toBe(false);
 

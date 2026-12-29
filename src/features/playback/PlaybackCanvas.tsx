@@ -325,9 +325,17 @@ function CanvasCell(props: {
  */
 export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
   const cells = () => props.controller.view().cells;
-  /** At least one cell is unpaused — the group toggle then pauses everything. */
+  /**
+   * At least one healthy cell is unpaused — the group toggle then pauses
+   * everything. The predicate matches what `playback.playPauseAll` actually
+   * targets (`hasVideo`: a source that opened AND did not fail), so a cell left
+   * unpaused by a load error can never make the button say "Pause all" while
+   * the action plays the healthy cells (review L1).
+   */
   const anyCellPlaying = (): boolean =>
-    props.controller.view().cells.some((cell) => cell.sourceId !== "" && !cell.paused);
+    props.controller
+      .view()
+      .cells.some((cell) => cell.sourceId !== "" && cell.error === null && !cell.paused);
   /** Every open cell is muted (the initial state, `video_defaults/muted`). */
   const everyCellMuted = (): boolean => {
     const open = props.controller.view().cells.filter((cell) => cell.sourceId !== "");

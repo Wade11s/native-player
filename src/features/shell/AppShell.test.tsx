@@ -424,8 +424,12 @@ test("preview host opts into the diagnostics footer, keeps all nine probe lines 
     // The test host measures the same full-height canvas a user gets: the probe
     // overlay is absolute, never a flex row (ADR 0029, ADR 0032 §4).
     const previewCanvas = app.layout("id:playback-canvas");
+    const previewColumn = app.layout("id:shell-main-column");
     expect(previewCanvas).not.toBeNull();
-    if (previewCanvas !== null) {
+    expect(previewColumn).not.toBeNull();
+    if (previewCanvas !== null && previewColumn !== null) {
+      // The canvas equals the content column (the native files' invariant).
+      expect(previewCanvas.height).toBe(previewColumn.height);
       expect(previewCanvas.height).toBeGreaterThanOrEqual(960 - 4);
       expect(previewCanvas.y).toBeLessThanOrEqual(2);
     }

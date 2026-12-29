@@ -196,7 +196,10 @@ export function AppShell(props: AppShellProps) {
   // Every video starts muted (issue #87): GridPlayer's `video_defaults/muted`
   // default, which the Settings Hub keeps editable. Only an explicit stored
   // `false` asks for audible playback, so a fresh store (no value yet) mutes.
-  const defaultMuted = settings.value("video_defaults/muted") !== false;
+  // The controller asks this LIVE for every cell it creates, so toggling
+  // *Start new videos muted* takes effect on the videos opened afterwards in
+  // this session (review M1) instead of only after a restart.
+  const defaultMuted = (): boolean => settings.value("video_defaults/muted") !== false;
   const playback: PlaybackController = createPlaybackController({
     // A `ShellDeps` without a bridge gets the simulation, never the real one:
     // a test host must never spawn an mpv core through a missing field.
@@ -205,7 +208,8 @@ export function AppShell(props: AppShellProps) {
       silent: playbackConfig.silent,
       volumePercent: Math.round(settings.number("video_defaults/volume", 1) * 100),
       volumeMaxPercent: settings.number("video_defaults/volume_max", 100),
-      muted: defaultMuted,
+      muted: defaultMuted(),
+      defaultMuted,
       ...decodePolicy,
     },
     onContextMenu: (cellId, at) => {

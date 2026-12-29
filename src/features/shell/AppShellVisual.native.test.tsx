@@ -13,9 +13,11 @@
 //
 // What the measurement proves, numerically, on the real AppKit window:
 //
-// - `playback-canvas` owns the WHOLE window (issue #87 removed the 44 pt
-//   transport strip): its height is the 900 pt window height, starting at the
-//   window's top edge, and `player-transport-bar` is not mounted at all.
+// - `playback-canvas` owns the WHOLE content viewport (issue #87 removed the
+//   44 pt transport strip): its height equals `shell-main-column`'s within
+//   1.5 pt — 900 pt in pure headless, 891 pt on a real 900 pt AppKit window
+//   (the title-bar inset) — it starts at the window's top edge, and
+//   `player-transport-bar` is not mounted at all.
 // - The shipped window carries NO option surface: no header card, no intake
 //   card, no toolbar of options and no developer probe line. All of it is in the
 //   Hub, which opens from the empty state's gear or the `Settings…` shortcut.
@@ -153,11 +155,18 @@ test("production root shell is the player only, with the Settings Hub holding ev
 
     // --- the measured layout ------------------------------------------------
     const canvas = app.layout("id:playback-canvas");
+    const viewport = app.layout("id:shell-main-column");
     expect(canvas).not.toBeNull();
-    if (canvas === null) return;
-    // 900 pt window, 900 pt of canvas: the strip is gone (issue #87).
-    expect(canvas.height).toBeGreaterThanOrEqual(900 - 4);
-    expect(canvas.height).toBeLessThanOrEqual(900 + 2);
+    expect(viewport).not.toBeNull();
+    if (canvas === null || viewport === null) return;
+    // The canvas must be 100% of the CONTENT viewport, not of the outer window:
+    // on real AppKit an `open(..., height: {window})` window has a title-bar
+    // inset, so a 900 pt window reports an 891 pt content view (the same file
+    // asserts the exact 900 in pure headless). Comparing against
+    // `shell-main-column` — the column that fills the content view — is the
+    // honest measurement; the loose floor allows that native inset.
+    expect(Math.abs(canvas.height - viewport.height)).toBeLessThanOrEqual(1.5);
+    expect(canvas.height).toBeGreaterThanOrEqual(900 - 16);
     expect(canvas.y).toBeLessThanOrEqual(2);
     expect(app.shows("id:player-transport-bar")).toBe(false);
 

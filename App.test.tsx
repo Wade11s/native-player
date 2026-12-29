@@ -160,12 +160,17 @@ test("renders a player-only main window and keeps every option inside Settings",
       expect(app.shows(`id:${id}`)).toBe(false);
     }
 
-    // The canvas owns the WHOLE window height (issue #87): there is no bottom
-    // strip to subtract, so 900 pt of window is 900 pt of video stage.
+    // The canvas owns the WHOLE content viewport (issue #87): there is no
+    // bottom strip to subtract, so the 900 pt window's column is 900 pt of
+    // video stage. The native visual files assert the same equality on AppKit,
+    // where the content view is 891 pt of a 900 pt window (title-bar inset).
     const window900 = 900;
     const canvas = app.layout("id:playback-canvas");
+    const column = app.layout("id:shell-main-column");
     expect(canvas).not.toBeNull();
-    if (canvas === null) return;
+    expect(column).not.toBeNull();
+    if (canvas === null || column === null) return;
+    expect(canvas.height).toBe(column.height);
     expect(canvas.height).toBeGreaterThanOrEqual(window900 - 4);
     expect(canvas.height).toBeLessThanOrEqual(window900 + 2);
     expect(canvas.y).toBeLessThanOrEqual(2);
@@ -645,6 +650,50 @@ test("Space toggles every video, Control+Space only the active cell, and new vid
     // The cells were left paused by the group button, and stayed paused: the
     // space never reached the keymap while the field had focus.
     expect(summary(app)).toBe("2 videos paused");
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+test("the Settings toggle for Start new videos muted applies to the next video opened", async () => {
+  const app: App = await openShell("live-mute");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+
+    // The shipped default (GridPlayer's `video_defaults/muted`) mutes a new
+    // video: one drop is enough to see it on the canvas's global mute button.
+    await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the first cell");
+    await untilLocal(
+      () => muteAllLabel(app) === "Unmute all videos",
+      10_000,
+      "the first video muted by default",
+    );
+    await app.press("id:shell-close-all");
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas again");
+
+    // Turn the default off in Settings' Playback page, then open another video
+    // IN THE SAME SESSION: the new cell must ask the live setting (review M1),
+    // not the value snapshotted when the window mounted.
+    await openHub(app);
+    await app.press("id:settings-nav-playback");
+    await untilLocal(
+      () => app.shows("label:Start new videos muted"),
+      15_000,
+      "the playback page's initial-mute switch",
+    );
+    await app.press("label:Start new videos muted");
+    await app.press("text:Done");
+    await untilLocal(() => !app.shows("id:settings-dialog"), 15_000, "settings hub closed");
+
+    await app.dropFiles("id:playback-canvas", [fileUrl("README.md")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c2"), 15_000, "the second cell");
+    await untilLocal(
+      () => muteAllLabel(app) === "Mute all videos",
+      10_000,
+      "the second video opened unmuted by the live setting",
+    );
     expect(app.openedUrls()).toEqual([]);
   } finally {
     await closeRoot(app);

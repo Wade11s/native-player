@@ -26,6 +26,8 @@ function make(options: {
   volumeMaxPercent?: number;
   /** The shell now passes `video_defaults/muted` here (issue #87). */
   muted?: boolean;
+  /** The live initial-mute policy the shell passes (issue #87 review M1). */
+  defaultMuted?: () => boolean;
 } = {}): { bridge: InMemoryPlaybackBridge; controller: PlaybackController } {
   const bridge = new InMemoryPlaybackBridge(
     options.testMedia === undefined ? {} : { testMedia: options.testMedia },
@@ -37,6 +39,7 @@ function make(options: {
       volumePercent: 100,
       volumeMaxPercent: options.volumeMaxPercent ?? 150,
       ...(options.muted !== undefined ? { muted: options.muted } : {}),
+      ...(options.defaultMuted !== undefined ? { defaultMuted: options.defaultMuted } : {}),
     },
   });
   return { bridge, controller };
@@ -603,6 +606,70 @@ test("the canvas's global mute toggle mutes every cell, and unmutes them all onc
     const before = bridge.log.length;
     controller.toggleAllMuted();
     expect(bridge.log.length).toBe(before);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("the default mute is asked for every new cell, so a Settings change applies to the next open", async () => {
+  // The shell's live policy: `video_defaults/muted` flipped in Settings between
+  // two opens must reach the SECOND cell without recreating the controller
+  // (issue #87 review M1).
+  let muted = true;
+  const { bridge, controller } = make({ muted: false, defaultMuted: () => muted });
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    await settle();
+
+    // The getter wins over the frozen `config.muted` (false here), and the
+    // source really opened with that mute (the simulated status mirrors it).
+    expect(controller.view().cells[0].muted).toBe(true);
+
+    // Flip the backing setting, then open another file: the new cell asks the
+    // getter again, while the already-open cell keeps the state it has.
+    muted = false;
+    controller.openLocalPaths(["/tmp/np-canvas/b.mp4"]);
+    await settle();
+    const [first, second] = controller.view().cells;
+    expect(first.muted).toBe(true);
+    expect(second.muted).toBe(false);
+    expect(bridge.log.filter((entry) => entry.startsWith("open:")).length).toBe(2);
+
+    // A `.gpls` entry naming its own `muted` still wins over the live default
+    // (the playlist replaces the canvas, so its cell is the only one left).
+    muted = true;
+    const playlist = playlistResult("/tmp/np-canvas", ["/tmp/np-canvas/c.mp4"]);
+    playlist.videos = [{ uri: "/tmp/np-canvas/c.mp4", muted: false }];
+    controller.loadPlaylist(playlist);
+    await settle();
+    expect(controller.view().cells.length).toBe(1);
+    expect(controller.view().cells[0].muted).toBe(false);
+
+    // One more plain open still reads the (now true) live policy.
+    controller.openLocalPaths(["/tmp/np-canvas/d.mp4"]);
+    await settle();
+    const after = controller.view().cells;
+    expect(after.length).toBe(2);
+    expect(after[0].muted).toBe(false);
+    expect(after[1].muted).toBe(true);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("a getter that throws falls back to the frozen mute instead of breaking the open", async () => {
+  const { controller } = make({
+    muted: true,
+    defaultMuted: () => {
+      throw new Error("the store handle is gone");
+    },
+  });
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    await settle();
+    const cell = controller.view().cells[0];
+    expect(cell.muted).toBe(true);
+    expect(cell.error).toBeNull();
   } finally {
     controller.dispose();
   }

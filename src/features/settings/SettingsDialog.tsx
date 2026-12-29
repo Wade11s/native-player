@@ -249,7 +249,15 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       ),
     });
 
-  /** A select row. */
+  /**
+   * A select row.
+   *
+   * Playlist scope stacks the row (issue #87 review L2): the standalone
+   * `SettingsDialog` is only 384 pt wide and an overridden row also carries a
+   * `Reset` button, so an inline 192 pt select would squeeze a long label to a
+   * few characters. The Hub edits the global scope, where the inline card is
+   * the modern shape and there is no `Reset` to share the row with.
+   */
   const select = (
     label: string,
     key: string,
@@ -260,8 +268,9 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
     row({
       label,
       settingKey: key,
+      stacked: scopeOf() === "playlist",
       control: (
-        <View class="w-48">
+        <View class={scopeOf() === "playlist" ? "w-full" : "w-48"}>
           <Select
             items={items}
             value={value}
