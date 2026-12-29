@@ -1216,3 +1216,80 @@ binding after play-pause and mute presses` asserts the label flips
 `Pause → Play → Pause` on screen, and `IconButtonsVisual.native.test.tsx` does
 the same on the real host around `icon-paused-icons.png`. No motion change: the
 swap stays instant (a glyph is state, not an animation).
+
+## GridPlayer player-only window and Settings Hub (issue #83, ADR 0032)
+
+The window is now the player and nothing else: the video canvas (`bg-video-bg`,
+no border, no radius, no card padding) fills 856 of the 900 pt height, with a
+44 pt transport strip under it holding the three ways to open media, one status
+line and one gear. Every other control lives in the Settings Hub, a
+`PagedDialog`-shaped wide dialog: 224 pt icon index with a search field, one
+current page (icon + title + subtitle + scrolled cards), one `Done`.
+
+**Tokens.** Only existing semantic tokens: `bg-video-bg` (canvas and window),
+`bg-background` + `border-t border-border` (strip), `text-muted-foreground`
+(status line), `text-overlay-text` + `bg-overlay-surface` (the empty state's
+hint on the dark canvas), `border-dashed border-border` (the `EmptyCell` frame),
+`bg-popover` / `text-popover-foreground` (dialog), `bg-card` (Hub cards),
+`text-foreground` / `text-muted-foreground` (page title / subtitle),
+`bg-secondary` for the active index row. No new token and no hex in `.tsx`.
+
+| State change | Tool and tokens (final implementation) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| Opening the Settings Hub from the gear | `ui` `Dialog` (`animation="fade"`, `size="wide"`, `w-[880px]`, `bg-popover`, `rounded-(--radius)`, `shadow-lg`); the app runs no layout motion of its own | The host's fade is the platform's; no app transition to reduce | `App.test.tsx` (Hub opens, `settings-hub` measures 838×500); `SettingsHub.test.tsx` |
+| Switching Hub pages with the index | **Instant.** The active row swaps `bg-secondary` ↔ `bg-transparent` (`variant="secondary"` / `"ghost"`) and the right pane's page body mounts in one frame (upstream `CurrentPageStackedWidget` has no page transition either) | Instant by design | `SettingsHub.test.tsx :: only the active page's body is mounted…` |
+| Typing in `Search settings` | **Instant.** `Field`'s own `duration-[motion.instant]` border colour on focus; the index list is rebuilt keyed by page id, with no enter/exit animation | `Field` carries `motion-reduce:transition-none` | `SettingsHub.test.tsx :: the index search filters pages…` |
+| Hovering an index row or a card action | `src/ui/Button`'s hover wash over `motion.fast` (`180 ms`) | `motion-reduce:transition-none` (in `Button`'s class) | `src/ui/gallery.test.tsx` |
+| Pressing the empty state's `+` | `src/ui/Button` press scale (`pressScaleIcon`, `0.95`) over `motion.fast` | `motion-reduce:transition-none` | `App.test.tsx` (`canvas-open-files` shown on the shipped window); `GridPlayerUxVisual.native.test.tsx` (`empty-canvas-light.png`) |
+| Closing the Hub (`Done`, Escape, backdrop) | The dialog unmounts (`ui` `Dialog`'s `If when={open}`); playback is untouched — the cells keep playing | Not applicable (no app motion) | `App.test.tsx`, `GridPlayerUxVisual.native.test.tsx` (four cells still playing after `Done`) |
+
+Kinds with **no** motion, stated explicitly:
+
+- **The transport strip does not animate** when the Hub opens or closes: it is a
+  fixed 44 pt row, and the canvas never re-lays out because of a dialog.
+- **The page header does not slide** when the page changes; the page body is
+  replaced in one frame.
+- **The empty state does not fade** in when the last cell closes; the dashed
+  frame and the `+` are state, not an entrance.
+
+### Finishing checklist (player-only window and Settings Hub)
+
+- **Radius**: the empty state's frame and the Hub's cards and dialog all use
+  `rounded-(--radius)`; the `+` is a `rounded-full` circle (64 pt) because it is a
+  target, not a surface. No one-off radii.
+- **Typography**: the Hub's page title is `text-base font-semibold`, its
+  subtitle `text-xs text-muted-foreground`; card titles `text-sm font-semibold`;
+  rows `text-sm`; values `text-xs text-muted-foreground`; the status line
+  `text-xs`. The empty state's hint is `text-sm text-overlay-text` with a
+  `text-xs` secondary line inside an `bg-overlay-surface` pill.
+- **Spacing**: 44 pt strip (`px-3`, `gap-3`, `gap-1.5` inside the icon group),
+  224 pt index with `gap-2` and `border-r pr-3`, `gap-4` between cards, `p-3`
+  inside a card, `p-5` inside the dialog, 24 pt page icon over a `gap-2.5` row,
+  500 pt body. All on the 4-pt/8-pt scale.
+- **Alignment**: the strip's three groups are `justify-between` with the status
+  line centred in a `min-w-0 flex-1` cell; every index row is
+  `justify-start` with a 16 pt glyph and `gap-2.5`; the page header is a
+  `gap-2.5` row with a 24 pt glyph.
+- **Colour & contrast**: `video-bg` is near-black in **both** appearances
+  (`0.13` light / `0.09` dark), so the empty state's text is `overlay-text`
+  (0.98) and its secondary line sits on `overlay-surface`; the strip and the Hub
+  are ordinary `background`/`card`/`popover` surfaces with `foreground` /
+  `muted-foreground` text. No raw colour anywhere in `.tsx`.
+- **Hover, pressed, focus and disabled states**: all inherited from `src/ui`
+  `Button` (wash, `active:scale`, `focus-visible:outline-2 outline-ring`,
+  `disabled:opacity-50`), including the gear, the three media buttons, the index
+  rows, the card actions and `Move to Trash` (disabled without a deletable cell).
+- **Accessibility**: every icon-only button keeps a required
+  `accessibilityLabel` and a `tooltip` (`Add Files…`, `Add Folder…`,
+  `Open Playlist`, `Open Settings`, `Add Bookmark`, `Grid Templates…`,
+  `Keyboard Shortcuts…`, `Checkup…`, `Toggle color scheme`); each index row is
+  named by its page title; `Search settings`, `Mute audio`, `Volume`
+  (`label:Volume` is unique on its page) and the page title carry the same text
+  as their visible label.
+- **Native visual verification**: `GridPlayerUxVisual.native.test.tsx` captures
+  `/tmp/np-i83-visual-evidence/{empty-canvas-light,player-4-videos-light,
+  player-4-videos-dark,settings-hub-general-dark,settings-hub-library}.png` on a
+  target with four silent clips and asserts the measured layout numerically;
+  `AppShellVisual.native.test.tsx` captures the empty canvas and Hub in both
+  appearances to `/tmp/np-i83-shell-visual/`. Pure headless runs never open the
+  app in those files.
