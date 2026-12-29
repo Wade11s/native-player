@@ -24,7 +24,14 @@ export {
   type SessionTexts,
 } from "./playlistSession";
 export { createRecentLists, type RecentKind, type RecentLists, type RecentListsDeps } from "./recentLists";
-export { SettingsDialog, type PlaylistScopedSettings, type SettingsDialogProps } from "./SettingsDialog";
+export {
+  SettingsDialog,
+  SettingsSectionFields,
+  type PlaylistScopedSettings,
+  type SectionId,
+  type SettingsDialogProps,
+  type SettingsSectionFieldsProps,
+} from "./SettingsDialog";
 export {
   createSettingsController,
   DEBOUNCE_MS,

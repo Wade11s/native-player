@@ -20,6 +20,11 @@
 //   app-scoped section is not shown there: those settings are not stored in a
 //   playlist.
 //
+// Since ADR 0032 the five section bodies live in `SettingsSectionFields`, one
+// exported component that BOTH this dialog and the shell's Settings Hub render,
+// so the GridPlayer-style hub reuses these rows instead of duplicating them.
+// This dialog's own tree, labels, testIDs and behaviour are unchanged.
+//
 // All strings go through `nsh/i18n`'s `t` (the keys live in `locales/`).
 
 import type { JSX } from "nsh";
@@ -95,13 +100,27 @@ function formatValue(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
+export interface SettingsSectionFieldsProps {
+  /** The section whose rows to render. */
+  section: SectionId;
+  /** The settings controller (the persisted store). */
+  controller: SettingsController;
+  /** `global` edits the store; `playlist` edits the open document. */
+  scope?: "global" | "playlist";
+  /** The open playlist, for the overridden-value markers and Reset. */
+  playlist?: PlaylistScopedSettings | null;
+}
+
 /**
- * The Settings dialog.
+ * One settings section's rows, shared by `SettingsDialog` and the shell's
+ * Settings Hub (ADR 0032).
  *
  * The controller is read through `read(...)` **inside JSX bindings**, so a
- * change re-runs only the rows that read it.
+ * change re-runs only the rows that read it. `props.section` is read inside the
+ * JSX expression that picks the body, so a changed section re-renders exactly
+ * that one binding.
  */
-export function SettingsDialog(props: SettingsDialogProps) {
+export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
   // Never snapshot a prop in the body (NSH: components run once). Every reader
   // below asks `scopeOf()` inside the JSX binding that shows the answer, so a
   // changed `scope` prop re-renders exactly the rows that depend on it.
@@ -140,12 +159,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
       return;
     }
     props.controller.resetKey(key);
-  };
-
-  /** Close, flushing any pending write first. */
-  const close = (): void => {
-    if (scopeOf() === "global") props.controller.flush();
-    props.onOpenChange({ open: false });
   };
 
   /** One labelled row, with the playlist's override marker and Reset. */
@@ -505,9 +518,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
     </View>
   );
 
-  /** The open section's rows. */
+  /** The section's rows (read inside the JSX binding, never a body snapshot). */
   const sectionBody = (): JSX.Element => {
-    switch (activeSection()) {
+    switch (props.section) {
       case "playback":
         return playbackSection();
       case "overlay":
@@ -519,6 +532,29 @@ export function SettingsDialog(props: SettingsDialogProps) {
       default:
         return scopeOf() === "playlist" ? playbackSection() : generalSection();
     }
+  };
+
+  // The `pr-2` gutter keeps a long label off the scroll indicator; it is the
+  // same wrapper this dialog rendered before the extraction (ADR 0032).
+  return <View class="gap-4 pr-2">{sectionBody()}</View>;
+}
+
+/**
+ * The Settings dialog.
+ *
+ * The controller is read through `read(...)` **inside JSX bindings**, so a
+ * change re-runs only the rows that read it.
+ */
+export function SettingsDialog(props: SettingsDialogProps) {
+  // Never snapshot a prop in the body (NSH: components run once). Every reader
+  // below asks `scopeOf()` inside the JSX binding that shows the answer, so a
+  // changed `scope` prop re-renders exactly the rows that depend on it.
+  const scopeOf = (): "global" | "playlist" => props.scope ?? "global";
+
+  /** Close, flushing any pending write first. */
+  const close = (): void => {
+    if (scopeOf() === "global") props.controller.flush();
+    props.onOpenChange({ open: false });
   };
 
   return (
@@ -550,7 +586,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
           ))}
         </View>
         <Scroll class="max-h-96">
-          <View class="gap-4 pr-2">{sectionBody()}</View>
+          <SettingsSectionFields
+            section={activeSection()}
+            controller={props.controller}
+            scope={scopeOf()}
+            playlist={props.playlist ?? null}
+          />
         </Scroll>
       </View>
     </Dialog>
