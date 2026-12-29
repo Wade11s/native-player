@@ -40,6 +40,12 @@ import {
 import { InMemoryPlaybackBridge } from "../playback/InMemoryPlaybackBridge";
 import { PlaybackCanvasStage } from "../playback/PlaybackCanvas";
 import { createPlaybackController, type PlaybackController } from "../playback/PlaybackController";
+import { CanvasDropOverlay } from "../playback/CanvasDropOverlay";
+import {
+  createCanvasDropController,
+  fallbackDropPlan,
+  resolveDropAction,
+} from "../playback/canvasDrop";
 import { BookmarkLibraryDialog, deleteActionEnabled } from "../libraryTools";
 import { createMediaSessionController } from "../mediaSession";
 import { GridTemplateManagerDialog, createGridTemplatesController } from "../gridTemplates";
@@ -228,6 +234,38 @@ export function AppShell(props: AppShellProps) {
     snapshotPositions: () => playback.positionByUri(),
     quit: () => deps.quitApp(),
   });
+
+  // 4b. Native file drop onto the canvas (issue #85, ADR 0033): ONE listener
+  //     set mounted on the `playback-canvas` wrapper below, and the overlay it
+  //     drives. The wrapper's origin is captured by its `onLayout` (a plain
+  //     local: a drop reads it at drop time, so no re-render is needed).
+  let canvasOrigin = { x: 0, y: 0 };
+  const drop = createCanvasDropController({
+    getDropAction: () => resolveDropAction(settings.value("playlist/drop_action_external")),
+    getActiveCellId: () => actionStateSnapshot().activeCellId,
+    getGrid: () => playback.view().grid,
+    getCanvasOrigin: () => canvasOrigin,
+    hasCell: (cellId) => playback.hasCell(cellId),
+    dropPaths: (paths, options) => {
+      const openDropped = deps.intake.openDroppedPaths;
+      if (openDropped !== undefined) return openDropped(paths, options);
+      // An embedding `ShellDeps` without the port still gets the files in: the
+      // canvas plans the drop itself and opens it through `applyIntakePlan`.
+      return Promise.resolve(fallbackDropPlan(paths, options));
+    },
+    applyPlan: (plan) => {
+      intakeSummary.set(describeIntakeOutcome(plan));
+      playback.applyIntakePlan(plan);
+    },
+    // The session speaks for the outcome itself (`Playlist opened: …`, or the
+    // error notice a missing document produces): no second message here.
+    openPlaylist: (path) => {
+      void playlistSession.openPath(path);
+    },
+    notify: (text) => note(text),
+    onIntent: (intent) => lastIntent.set(intent),
+  });
+  cleanup(() => drop.dispose());
 
   // 3. Updates controller (real Rust policy bridge; settings/fetcher/openUrl ports).
   const updateSettings = deps.updateSettings ?? jsonSettingsPort(deps.settingsPort, settings.state().handle);
@@ -635,9 +673,15 @@ export function AppShell(props: AppShellProps) {
           testID="playback-canvas"
           class="relative flex-1 overflow-hidden bg-video-bg"
           style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-          onLayout={(event) =>
-            playback.setContainerSize(event.bounds.size.width, event.bounds.size.height)
-          }
+          onLayout={(event) => {
+            canvasOrigin = { x: event.bounds.origin.x, y: event.bounds.origin.y };
+            playback.setContainerSize(event.bounds.size.width, event.bounds.size.height);
+          }}
+          onFileDragEnter={(event) => drop.handleDragEnter(event)}
+          onFileDragLeave={() => drop.handleDragLeave()}
+          onFileDrop={(event) => {
+            void drop.handleDrop(event);
+          }}
         >
           <PlaybackCanvasStage
             controller={playback}
@@ -646,6 +690,9 @@ export function AppShell(props: AppShellProps) {
             onOpenFolder={() => void openFolder()}
             onOpenPlaylist={() => void playlistSession.open()}
           />
+          {/* Drag-over feedback above the stage (per-cell bars are zIndex 50);
+              `pointerEvents: none`, so it never takes a press or the drop. */}
+          <CanvasDropOverlay view={drop.view} />
         </View>
 
         {/* The player-only transport strip: open media, one status line, one

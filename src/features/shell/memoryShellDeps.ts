@@ -238,6 +238,19 @@ export function createMemoryShellDeps(): ShellDeps {
         record("intake:folder");
         return { placements: [{ uri: DEMO_CELLS[0].uri }, { uri: DEMO_CELLS[1].uri }], notices: [] };
       },
+      // A canvas drop (issue #85): the same synthetic placement shape the Rust
+      // planner writes, recorded with where it would land and how. No file is
+      // stat-ed and no mpv source is created — the memory bridge only simulates.
+      openDroppedPaths: async (paths, options) => {
+        record(`intake:drop:${paths.length}:${options.targetCellId ?? "none"}:${options.dropAction}`);
+        return {
+          placements: paths
+            .filter((path) => !/^https?:/i.test(path))
+            .map((uri) => ({ uri })),
+          notices: [],
+          skipped: [],
+        };
+      },
     },
     // The canvas's simulation: no `player-core` import, no file, no mpv.
     playback: new InMemoryPlaybackBridge(),

@@ -27,7 +27,7 @@ import type { CheckupControllerDeps } from "../diagnostics";
 import type { BookmarkLibraryDialogProps, DeleteActionState } from "../libraryTools";
 
 import { createRustMediaSessionPort, type MediaSessionControllerDeps } from "../mediaSession";
-import { addFiles, addFolder } from "../intake/intakeStore";
+import { addFiles, addFolder, intakeDrop } from "../intake/intakeStore";
 
 import type { GridTemplatePort } from "../gridTemplates";
 import { createRustGridTemplatePort } from "../gridTemplates";
@@ -70,6 +70,18 @@ import {
 export type IntakeActionsPort = {
   openFiles: () => Promise<unknown>;
   openFolder: () => Promise<unknown>;
+  /**
+   * Plan and place paths dropped onto the canvas (issue #85, ADR 0033).
+   *
+   * Optional so an external `ShellDeps` literal keeps compiling; `AppShell`
+   * plans the drop itself when it is missing. Unlike `openFiles`/`openFolder`
+   * this never opens a panel: it goes straight to the Rust planner
+   * (`Library.intakePaths`), which stats and scans on blocking threads.
+   */
+  openDroppedPaths?: (
+    paths: string[],
+    options: { targetCellId: string | null; dropAction: "insert" | "replace" },
+  ) => Promise<unknown>;
 };
 
 export type AudioActionsPort = {
@@ -246,14 +258,22 @@ export function createProductionShellDeps(
         open: (_url: string) => Promise.resolve(),
       };
 
+  // A drop is panel-free, so it is offered in both launches: an embedded host
+  // that keeps native panels off still gets the real Rust planner, and a test
+  // host can drop real paths without an OS dialog ever opening.
+  const openDroppedPaths: NonNullable<IntakeActionsPort["openDroppedPaths"]> = (paths, options) =>
+    intakeDrop(paths, options.targetCellId, options.dropAction);
+
   const intake: IntakeActionsPort = launch.nativeIntake
     ? {
         openFiles: async () => addFiles(),
         openFolder: async () => addFolder(),
+        openDroppedPaths,
       }
     : {
         openFiles: () => Promise.resolve(null),
         openFolder: () => Promise.resolve(null),
+        openDroppedPaths,
       };
 
   return {
