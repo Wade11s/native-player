@@ -1,14 +1,20 @@
-// Native visual acceptance for issue #81: the shell's icon buttons.
+// Native visual acceptance for issue #81 (updated for issue #83's player-only
+// window and Settings Hub): the shell's icon buttons.
 //
 // What only a real target can prove, and this file proves on the production
 // `App.tsx` with real `libmpv` sources:
 //
-// 1. The toolbar's icon-only buttons draw their `src/ui` `Icon` glyphs (Lucide
-//    vectors tinted from semantic tokens) beside the visible `Appearance:`
-//    label, in both appearances.
+// 1. The transport strip's icon-only buttons draw their `src/ui` `Icon` glyphs
+//    (Lucide vectors tinted from semantic tokens) over the playing cells, and
+//    the Settings Hub's index draws one glyph per page beside the theme
+//    toggle's sun/moon.
 // 2. The per-cell bars are icon-only too, and pressing a Play/Pause icon
-//    pauses exactly that cell and swapping to the theme's moon icon repaints
-//    the whole shell.
+//    pauses exactly that cell, while the theme toggle repaints the whole shell.
+//
+// Since ADR 0032 the window carries no probe lines, so the appearance and the
+// playback state are read from what a user sees: the stage's own summary line
+// (`4 videos playing`, `3 playing · 1 paused`), the `canvas-cell-<id>` testIDs,
+// and the Hub's `Appearance:` label.
 //
 // Safety, on both modes:
 //
@@ -81,45 +87,38 @@ function safeLaunch(tag: string): Record<string, string | boolean> {
   };
 }
 
-/** The `playback-engine-status` line. */
-function engineStatus(app: App): string {
-  return app.texts().find((text) => text.startsWith("sources=")) ?? "";
-}
-
-/** The `shell-active-cell` line (`active=c1 · cells=4`). */
-function activeLine(app: App): string {
-  return app.texts().find((text) => text.startsWith("active=")) ?? "";
-}
-
 async function untilLocal(app: App, cond: () => boolean, ms: number, label: string): Promise<void> {
   const start = Date.now();
   while (!cond()) {
     if (Date.now() - start > ms) {
-      const lines = app.texts().filter(
-        (text) =>
-          text.startsWith("sources=") ||
-          text.startsWith("active=") ||
-          text.includes("could not") ||
-          text.includes("Error"),
-      );
+      const lines = app.texts().filter((text) => text.includes("video") || text.includes("Error"));
       throw new Error(`timed out after ${ms}ms for ${label} (lines=${JSON.stringify(lines)})`);
     }
     await localPause(50);
   }
 }
 
-/** The icon-only controls the shell draws, by `testID`. */
-const TOOLBAR_ICONS = [
-  "icon-theme-toggle",
-  "icon-shell-open-settings",
-  "icon-shell-open-checkup",
-  "icon-shell-add-bookmark",
-  "icon-shell-open-templates",
-  "icon-shell-open-shortcuts",
+/** The icon-only controls the transport strip draws, by `testID`. */
+const TRANSPORT_ICONS = [
   "icon-shell-add-files",
   "icon-shell-add-folder",
   "icon-shell-open-playlist",
-  "icon-shell-close-all",
+  "icon-shell-open-settings",
+] as const;
+
+/** The Hub's index glyphs, by page. */
+const HUB_ICONS = [
+  "icon-settings-nav-general",
+  "icon-settings-nav-playback",
+  "icon-settings-nav-audio",
+  "icon-settings-nav-decoding",
+  "icon-settings-nav-overlay",
+  "icon-settings-nav-mouse",
+  "icon-settings-nav-grid",
+  "icon-settings-nav-library",
+  "icon-settings-nav-shortcuts",
+  "icon-settings-nav-language",
+  "icon-settings-nav-system",
 ] as const;
 
 /** One cell's icon-only transport controls. */
@@ -130,6 +129,32 @@ function cellIcons(cellId: string): string[] {
     `icon-overlay-close-${cellId}`,
     `icon-overlay-single-${cellId}`,
   ];
+}
+
+/** Open the Settings Hub (where the theme toggle and page index live). */
+async function openHub(app: App): Promise<void> {
+  await app.press("id:shell-open-settings");
+  await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
+}
+
+async function closeHub(app: App): Promise<void> {
+  await app.press("id:settings-hub-done");
+  await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
+}
+
+/** Put the shell in one appearance through the Hub and leave the Hub closed. */
+async function setAppearance(app: App, scheme: "Light" | "Dark"): Promise<void> {
+  await openHub(app);
+  if (app.texts().some((text) => text === `Appearance: ${scheme}`) === false) {
+    await app.press("label:Toggle color scheme");
+    await untilLocal(
+      app,
+      () => app.texts().some((text) => text === `Appearance: ${scheme}`),
+      15_000,
+      `the ${scheme} appearance`,
+    );
+  }
+  await closeHub(app);
 }
 
 /** Capture one evidence PNG and prove it is a real image, not a blank frame. */
@@ -164,40 +189,40 @@ test("production App.tsx renders icon-only controls over four playing videos and
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:shell-card");
+    await app.waitFor("id:player-transport-bar");
 
-    // Four real sources load and render frames through the real renderer.
+    // Four real sources load and the stage's own summary says all four play.
     await untilLocal(
       app,
-      () => {
-        const status = engineStatus(app);
-        return status.includes("sources=4") && status.includes("loaded=4") && status.includes("frames=yes");
-      },
+      () => app.texts().includes("4 videos playing"),
       45_000,
-      "four real libmpv sources loaded and rendered",
-    );
-    await untilLocal(
-      app,
-      () => engineStatus(app).includes("playing=4"),
-      45_000,
-      `all four sources playing (status=${engineStatus(app)})`,
+      "four real libmpv sources playing",
     );
 
-    // Light first: one clean icon toolbar over four live cells.
-    if (app.texts().some((text) => text.includes("Appearance: Dark"))) {
-      await app.press("label:Toggle color scheme");
-    }
-    await app.waitFor("text:Appearance: Light");
+    // Light first: one clean icon transport strip over four live cells.
+    await setAppearance(app, "Light");
     await localPause(700);
-    for (const id of TOOLBAR_ICONS) {
+    for (const id of TRANSPORT_ICONS) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
     for (const id of cellIcons("c1")) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
     expect(app.shows("id:overlay-play-pause-c3")).toBe(true);
+    expect(app.shows("id:icon-shell-close-all")).toBe(true);
     expect(app.openedUrls().length).toBe(0);
     await capture(app, "icon-canvas-light.png");
+
+    // The Hub's index is icon-only too: one glyph per page beside the theme
+    // toggle's sun (light already) and its `Appearance:` label.
+    await openHub(app);
+    for (const id of HUB_ICONS) {
+      expect(app.shows(`id:${id}`)).toBe(true);
+    }
+    expect(app.shows("id:icon-theme-toggle")).toBe(true);
+    await localPause(500);
+    await capture(app, "icon-settings-hub.png");
+    await closeHub(app);
 
     // Pausing two cells by their Play/Pause icons shows `play` triangles on
     // `c1`/`c3` beside `pause` bars on `c2`/`c4`. The label of each icon-only
@@ -207,9 +232,9 @@ test("production App.tsx renders icon-only controls over four playing videos and
     await app.press("id:overlay-play-pause-c3");
     await untilLocal(
       app,
-      () => engineStatus(app).includes("playing=2"),
+      () => app.texts().includes("2 playing · 2 paused"),
       20_000,
-      `the first and third cells paused (status=${engineStatus(app)})`,
+      "the first and third cells paused",
     );
     await untilLocal(
       app,
@@ -227,9 +252,9 @@ test("production App.tsx renders icon-only controls over four playing videos and
     await app.press("id:overlay-play-pause-c3");
     await untilLocal(
       app,
-      () => engineStatus(app).includes("playing=4"),
+      () => app.texts().includes("4 videos playing"),
       20_000,
-      `the first and third cells resumed (status=${engineStatus(app)})`,
+      "the first and third cells resumed",
     );
     await untilLocal(
       app,
@@ -240,8 +265,7 @@ test("production App.tsx renders icon-only controls over four playing videos and
     expect(app.accessibility("id:overlay-play-pause-c1")?.label).toBe("Pause");
 
     // Dark: the theme toggle's icon swapped to the moon and the shell repainted.
-    await app.press("label:Toggle color scheme");
-    await app.waitFor("text:Appearance: Dark");
+    await setAppearance(app, "Dark");
     await localPause(600);
     await capture(app, "icon-canvas-dark.png");
 
@@ -249,20 +273,19 @@ test("production App.tsx renders icon-only controls over four playing videos and
     await app.press("id:overlay-close-c4");
     await untilLocal(
       app,
-      () => activeLine(app).includes("cells=3") && engineStatus(app).includes("sources=3"),
+      () => !app.shows("id:canvas-cell-c4"),
       20_000,
-      `the fourth cell closed (status=${engineStatus(app)})`,
+      "the fourth cell to close",
     );
 
     // Close All empties the stage.
     await app.press("id:shell-close-all");
     await untilLocal(
       app,
-      () => app.texts().some((text) => text.startsWith("active=") && text.includes("cells=0")),
+      () => app.shows("id:canvas-open-files"),
       20_000,
       "every canvas cell closed",
     );
-    expect(app.shows("id:canvas-open-files")).toBe(true);
     expect(app.shows("id:canvas-cell-c1")).toBe(false);
     // No browser hand-off ever happened.
     expect(app.openedUrls()).toEqual([]);

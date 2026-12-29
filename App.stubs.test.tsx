@@ -39,9 +39,16 @@ test("stand-ins replace player-core exports (headless)", async () => {
     throw error;
   }
   try {
-    // The stubbed version crossed into the shell's `core-version` line.
+    // The player-only window carries no option anywhere (ADR 0032) ...
+    expect(app.shows("id:playback-canvas")).toBe(true);
+    expect(app.shows("id:core-version")).toBe(false);
+    // ... until the Settings Hub is opened from the gear.
+    await app.press("id:shell-open-settings");
+    expect(app.shows("id:settings-dialog")).toBe(true);
+    // The stubbed version crossed into the Hub's `core-version` line.
     expect(app.texts()).toContain("player-core 0.0.0-test");
     expect(app.shows("id:core-version")).toBe(true);
+    await app.press("id:settings-nav-library");
     expect(app.shows("id:intake-panel")).toBe(true);
     expect(app.shows("id:shell-open-bookmarks")).toBe(true);
   } finally {

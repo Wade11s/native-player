@@ -1,5 +1,6 @@
-// Native visual-acceptance evidence for issue #76 (shell footer chrome, card
-// separation, intake preview button wrapping).
+// Native visual-acceptance evidence for the GridPlayer-style player-only window
+// and the Settings Hub (issue #83, ADR 0032; this file started as issue #76's
+// shell chrome evidence and now measures the new layout).
 //
 // Cross-mode safe: on pure headless `nsh test` (GitHub `check`) `app.screenshot()`
 // fails with `"needs a real platform"` or `ERR_NSH_TEST_UNSUPPORTED`, so every
@@ -8,13 +9,23 @@
 //
 // The captures are written inside the native host to `/tmp` (never into the
 // repository): the orchestrator reviews them, optimises them and commits the
-// curated copies under `docs/screenshots/` under its own capture step.
+// curated copies under `docs/screenshots/gridplayer-ux/`.
+//
+// What the measurement proves, numerically, on the real AppKit window:
+//
+// - `playback-canvas` owns everything above the transport strip: its height is
+//   at least 92% of the 900 pt window, it starts at the window's top edge, and
+//   `player-transport-bar` (44 pt) starts exactly where the canvas ends, with no
+//   overlap.
+// - The shipped window carries NO option surface: no header card, no intake
+//   card, no toolbar of options and no developer probe line. All of it is in the
+//   Hub, which opens from the one gear.
 
 import { type App, expect, open, test } from "nsh/test";
 
-const EVIDENCE_DIR = "/tmp/np-i76-visual-evidence";
+const EVIDENCE_DIR = "/tmp/np-i83-shell-visual";
 
-/** The nine developer probe anchors that must NOT reach the production footer. */
+/** The developer probe anchors that must NOT reach the shipped window. */
 const PROBE_IDS = [
   "shell-status",
   "shell-state-details",
@@ -25,6 +36,8 @@ const PROBE_IDS = [
   "shell-update-state",
   "shell-probe",
   "shell-media-notice",
+  "shell-active-cell",
+  "playback-engine-status",
 ] as const;
 
 /** The four `IntakePreview` host buttons (unchanged labels and testIDs). */
@@ -74,7 +87,7 @@ async function closeWindow(app: App, id: string): Promise<void> {
 /** `ShellLaunchOverrides` (ADR 0028 §4) with a unique `/tmp` data directory. */
 function safeLaunch(tag: string): Record<string, string | boolean> {
   return {
-    dataDir: `/tmp/np-i76-visual-${tag}-${crypto.randomUUID()}`,
+    dataDir: `/tmp/np-i83-shell-${tag}-${crypto.randomUUID()}`,
     nativeMediaSession: false,
     nativeLegacyImport: false,
     nativeDiagnostics: false,
@@ -94,7 +107,22 @@ function assertProbesHidden(app: App): void {
   }
 }
 
-test("production root shell renders clean light and dark footers with separated cards", async () => {
+/** Whether the window's appearance is the one asked for (read in the Hub). */
+function schemeIs(app: App, scheme: "Light" | "Dark"): boolean {
+  return app.texts().some((text) => text === `Appearance: ${scheme}`);
+}
+
+async function openHub(app: App): Promise<void> {
+  await app.press("id:shell-open-settings");
+  await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
+}
+
+async function closeHub(app: App): Promise<void> {
+  await app.press("id:settings-hub-done");
+  await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
+}
+
+test("production root shell is the player only, with the Settings Hub holding every option", async () => {
   const app = await open("../../../App.tsx", {
     platform: "macos",
     width: 1440,
@@ -103,46 +131,86 @@ test("production root shell renders clean light and dark footers with separated 
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:shell-card");
+    await app.waitFor("id:player-transport-bar");
 
-    // Light first: one clean human status line, zero developer probes.
-    if (app.texts().some((t) => t.includes("Appearance: Dark"))) {
-      await app.press("label:Toggle color scheme");
-    }
-    await app.waitFor("text:Appearance: Light");
+    // --- the measured layout ------------------------------------------------
+    const canvas = app.layout("id:playback-canvas");
+    const transport = app.layout("id:player-transport-bar");
+    expect(canvas).not.toBeNull();
+    expect(transport).not.toBeNull();
+    if (canvas === null || transport === null) return;
+    // 900 pt window: the canvas keeps > 92% of it, above a 44 pt strip.
+    expect(canvas.height).toBeGreaterThanOrEqual(900 * 0.92);
+    expect(canvas.y).toBeLessThanOrEqual(2);
+    expect(transport.height).toBeGreaterThanOrEqual(42);
+    expect(transport.height).toBeLessThanOrEqual(46);
+    expect(transport.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
+    expect(transport.y).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+
+    // --- the player-only window --------------------------------------------
     expect(app.shows("id:shell-footer-status")).toBe(true);
+    expect(app.shows("id:canvas-open-files")).toBe(true);
     assertProbesHidden(app);
-    expect(app.shows("id:shell-workspace-scroll")).toBe(true);
-    expect(app.shows("id:intake-panel")).toBe(true);
-    expect(app.shows("id:shell-active-cell")).toBe(true);
-    // Entrance fade is `motion.slow` (360 ms): let opacity land at 1.
-    await localPause(700);
-    const light = await app.screenshot(`${EVIDENCE_DIR}/root-shell-light.png`);
-    expect(light.length).toBeGreaterThan(10_000);
+    expect(app.shows("id:shell-card")).toBe(false);
+    expect(app.shows("id:intake-panel")).toBe(false);
+    expect(app.shows("id:theme-toggle")).toBe(false);
 
-    // Dark: the same clean footer and separation.
+    // Light capture of the empty GridPlayer-style canvas state.
+    await openHub(app);
+    if (!schemeIs(app, "Light")) {
+      await app.press("label:Toggle color scheme");
+      await untilLocal(app, () => schemeIs(app, "Light"), 15_000, "the light appearance");
+    }
+    // The Hub is the wide paged surface with its index and its page.
+    const hub = app.layout("id:settings-hub");
+    expect(hub).not.toBeNull();
+    if (hub !== null) expect(hub.width).toBeGreaterThanOrEqual(800);
+    expect(app.shows("id:settings-page-title")).toBe(true);
+    expect(app.shows("id:core-version")).toBe(true);
+    await localPause(600);
+    const hubLight = await app.screenshot(`${EVIDENCE_DIR}/settings-hub-general-light.png`);
+    expect(hubLight.length).toBeGreaterThan(10_000);
+
+    // The Library page owns intake and the Trash action.
+    await app.press("id:settings-nav-library");
+    await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "the library page's intake card");
+    expect(app.shows("id:shell-move-to-trash")).toBe(true);
+    await localPause(400);
+    const hubLibrary = await app.screenshot(`${EVIDENCE_DIR}/settings-hub-library-light.png`);
+    expect(hubLibrary.length).toBeGreaterThan(10_000);
+    await closeHub(app);
+
+    // Empty canvas, light.
+    await localPause(700);
+    const emptyLight = await app.screenshot(`${EVIDENCE_DIR}/empty-canvas-light.png`);
+    expect(emptyLight.length).toBeGreaterThan(10_000);
+
+    // Dark: the same clean player, then the Hub in dark.
+    await openHub(app);
     await app.press("label:Toggle color scheme");
-    await app.waitFor("text:Appearance: Dark");
-    assertProbesHidden(app);
+    await untilLocal(app, () => schemeIs(app, "Dark"), 15_000, "the dark appearance");
+    await localPause(600);
+    const hubDark = await app.screenshot(`${EVIDENCE_DIR}/settings-hub-general-dark.png`);
+    expect(hubDark.length).toBeGreaterThan(10_000);
+    await closeHub(app);
     await localPause(700);
-    const dark = await app.screenshot(`${EVIDENCE_DIR}/root-shell-dark.png`);
-    expect(dark.length).toBeGreaterThan(10_000);
+    const emptyDark = await app.screenshot(`${EVIDENCE_DIR}/empty-canvas-dark.png`);
+    expect(emptyDark.length).toBeGreaterThan(10_000);
 
-    // Settings still opens over the shell and closes by native Escape.
-    await app.press("id:shell-open-settings");
-    await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "settings open on native host");
+    // Native Escape closes the Hub and leaves the player untouched.
+    await openHub(app);
     await localPause(1_000);
     await app.keyboard.press("escape");
-    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "settings closed by native Escape");
+    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub closed by native Escape");
+    expect(app.shows("id:playback-canvas")).toBe(true);
 
-    // Nothing was handed off to a browser, and the intake toolbar still works on
-    // the real native host: pressing Add Files… fills the clean footer.
+    // The transport strip still runs the real intake path on the native host.
     await app.press("id:shell-add-files");
     await untilLocal(
       app,
       () => app.texts().includes("Open files: cancelled (no plan)"),
       10_000,
-      "clean footer shows intake outcome on native host",
+      "the status line to report the intake outcome",
     );
     assertProbesHidden(app);
     expect(app.openedUrls().length).toBe(0);
@@ -150,7 +218,7 @@ test("production root shell renders clean light and dark footers with separated 
     await closeWindow(app, "main");
     await localPause(200);
   }
-});
+}, 180_000);
 
 test("intake preview wraps its four host buttons inside the card", async () => {
   const app = await open("../intake/IntakePreview.tsx", {
