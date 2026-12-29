@@ -62,9 +62,16 @@ test("the public surface resolves", () => {
   expect(fitShortcuts("gesture:pan", ["Drag"])).toEqual([]);
   expect(gestureChoices("gesture:drop_switch")).toEqual([...HOLD_KEYS]);
   expect(gestureChoices("gesture:pan")).toContain("Middle-Drag");
-  expect(keymapActionDefaults()["playback.playPause"]).toEqual(["Space", "Click"]);
+  // Issue #87: `Space` is `Play / Pause [ALL]`'s; the Active Cell's own toggle
+  // is the physical Control+Space (Qt's `Meta+Space`) plus upstream's click.
+  expect(keymapActionDefaults()["playback.playPause"]).toEqual(["Meta+Space", "Click"]);
+  expect(keymapActionDefaults()["playback.playPauseAll"]).toEqual([
+    "Space",
+    "Media Play",
+    "Toggle Media Play/Pause",
+  ]);
   expect(localDefaults()["gesture:pan"]).toEqual(["Middle-Drag"]);
-  expect(shortcutCatalog().length).toBe(102 + 1 + 4);
+  expect(shortcutCatalog().length).toBe(103 + 1 + 4);
   expect(bindingLabel("Ctrl+P", (chord) => chord)).toBe("Ctrl+P");
   expect(bindingLabel("Middle-Drag", (chord) => chord)).toBe("Middle-Drag");
   expect(keyEventToQtChord({ key: "p", code: "KeyP", modifiers: { control: false, alt: false, shift: false, platform: true, altGraph: false } })).toBe("Ctrl+P");

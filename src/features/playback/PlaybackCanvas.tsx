@@ -45,6 +45,17 @@ export interface PlaybackCanvasProps {
   onOpenFiles: () => void;
   onOpenFolder: () => void;
   onOpenPlaylist: () => void;
+  /**
+   * Open Settings from the empty state's one gear (issue #87). The shell passes
+   * it so a fresh window can reach Settings with the pointer as well as `⌘,`;
+   * a standalone mount that omits it renders no gear at all, so no host gets a
+   * control it did not ask for.
+   */
+  onOpenSettings?: () => void;
+  /** Toggle play/pause for EVERY cell (the group action `Space` dispatches). */
+  onToggleAllPause?: () => void;
+  /** Toggle mute for EVERY cell (muted → unmute all, otherwise mute all). */
+  onToggleAllMute?: () => void;
 }
 
 function cellRect(
@@ -314,6 +325,15 @@ function CanvasCell(props: {
  */
 export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
   const cells = () => props.controller.view().cells;
+  /** At least one cell is unpaused — the group toggle then pauses everything. */
+  const anyCellPlaying = (): boolean =>
+    props.controller.view().cells.some((cell) => cell.sourceId !== "" && !cell.paused);
+  /** Every open cell is muted (the initial state, `video_defaults/muted`). */
+  const everyCellMuted = (): boolean => {
+    const open = props.controller.view().cells.filter((cell) => cell.sourceId !== "");
+    return open.length > 0 && open.every((cell) => cell.muted);
+  };
+
   return (
     <View class="absolute inset-0 bg-video-bg">
       <Each of={cells()} key={(cell) => cell.cellId}>
@@ -332,9 +352,27 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
             canvas itself is the surface. */}
         <View class="absolute inset-0 items-center justify-center bg-video-bg p-8">
           <View
-            class="w-[520px] max-w-full items-center justify-center gap-5 rounded-(--radius) border border-dashed border-border p-10"
+            class="relative w-[520px] max-w-full items-center justify-center gap-5 rounded-(--radius) border border-dashed border-border p-10"
             style={{ pointerEvents: "auto", zIndex: 50 }}
           >
+            {/* The empty state's one Settings entrance (issue #87): the shipped
+                window carries no persistent chrome over playing videos, so a
+                fresh window offers the gear here and `⌘,` everywhere else. */}
+            <If when={props.onOpenSettings !== undefined}>
+              <View class="absolute top-2 right-2">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  class="size-8"
+                  testID="shell-open-settings"
+                  accessibilityLabel="Open Settings"
+                  tooltip="Settings… (⌘,)"
+                  onPress={() => props.onOpenSettings?.()}
+                >
+                  <Icon name="settings" size={16} testID="icon-shell-open-settings" />
+                </Button>
+              </View>
+            </If>
             <Button
               variant="outline"
               size="icon"
@@ -381,23 +419,58 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
       </If>
 
       <If when={cells().length > 0}>
+        {/* The global player controls: one translucent OSD capsule over the
+            canvas, holding the two group toggles, the summary sentence and
+            Close All. It keeps the pre-#87 position (`top-12 left-2`) so it
+            never covers a cell's own top or bottom bars. */}
         <View
-          class="absolute top-12 left-2 flex-row items-center gap-2 rounded-(--radius) border border-border bg-card px-2 py-1"
+          testID="playback-summary-pill"
+          class="absolute top-12 left-2 flex-row items-center gap-2 rounded-(--radius) bg-overlay-surface px-2 py-1"
           style={{ pointerEvents: "auto", zIndex: 60 }}
         >
-          <Text testID="playback-canvas-summary" class="text-xs text-foreground">
+          <Button
+            variant="secondary"
+            size="icon"
+            class="size-6"
+            testID="canvas-toggle-all-playback"
+            accessibilityLabel={anyCellPlaying() ? "Pause all videos" : "Play all videos"}
+            tooltip={anyCellPlaying() ? "Pause all videos" : "Play all videos"}
+            onPress={() => props.onToggleAllPause?.()}
+          >
+            <Icon
+              name={anyCellPlaying() ? "pause" : "play"}
+              size={14}
+              testID="icon-canvas-toggle-all-playback"
+            />
+          </Button>
+          <Button
+            variant="secondary"
+            size="icon"
+            class="size-6"
+            testID="canvas-toggle-all-mute"
+            accessibilityLabel={everyCellMuted() ? "Unmute all videos" : "Mute all videos"}
+            tooltip={everyCellMuted() ? "Unmute all videos" : "Mute all videos"}
+            onPress={() => props.onToggleAllMute?.()}
+          >
+            <Icon
+              name={everyCellMuted() ? "volume-x" : "volume-2"}
+              size={14}
+              testID="icon-canvas-toggle-all-mute"
+            />
+          </Button>
+          <Text testID="playback-canvas-summary" class="text-xs text-overlay-text">
             {props.controller.view().summaryText}
           </Text>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
-            class="h-5 px-1.5"
+            class="h-6 px-1.5"
             testID="shell-close-all"
             accessibilityLabel="Close All Videos"
             onPress={() => props.controller.closeAll()}
           >
-            <Icon name="circle-x" size={14} testID="icon-shell-close-all" />
-            <Text>Close All</Text>
+            <Icon name="circle-x" size={13} testID="icon-shell-close-all" />
+            <Text class="text-xs">Close All</Text>
           </Button>
         </View>
       </If>
@@ -421,6 +494,9 @@ export function PlaybackCanvas(props: PlaybackCanvasProps) {
         onOpenFiles={props.onOpenFiles}
         onOpenFolder={props.onOpenFolder}
         onOpenPlaylist={props.onOpenPlaylist}
+        {...(props.onOpenSettings !== undefined ? { onOpenSettings: props.onOpenSettings } : {})}
+        {...(props.onToggleAllPause !== undefined ? { onToggleAllPause: props.onToggleAllPause } : {})}
+        {...(props.onToggleAllMute !== undefined ? { onToggleAllMute: props.onToggleAllMute } : {})}
       />
     </View>
   );

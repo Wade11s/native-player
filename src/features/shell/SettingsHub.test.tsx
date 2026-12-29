@@ -112,12 +112,14 @@ test("the Hub renders the paged-dialog shape: searchable index, one current page
     expect(app.texts().some((text) => text.startsWith("Appearance: "))).toBe(true);
     expect(app.shows("id:core-version")).toBe(true);
 
-    // The Hub is the wide paged surface (838 pt inside the 880 pt box).
+    // The Hub is the wide paged surface (838 pt inside the 880 pt box), now
+    // 540 pt tall so a page of row cards fits without scrolling first (issue
+    // #87's modern layout).
     const hub = app.layout("id:settings-hub");
     expect(hub).not.toBeNull();
     if (hub !== null) {
       expect(hub.width).toBeGreaterThanOrEqual(800);
-      expect(hub.height).toBe(500);
+      expect(hub.height).toBe(540);
     }
 
     // Done closes it and the player is exactly as it was.

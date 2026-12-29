@@ -282,6 +282,10 @@ export interface PlaybackController {
   setActiveVolume(percent: number): void;
   /** Play/pause the active cell (the card has no such control; the menus do). */
   toggleActivePause(): void;
+  /** Mute every open cell, or unmute them all when every one is already muted.
+   * The canvas's global mute button is the one caller (issue #87): it is a
+   * group toggle like GridPlayer's, never a per-cell flip. */
+  toggleAllMuted(): void;
 
   /** The open cells' positions by URI (a Save's `snapshotPositions`). */
   positionByUri(): Record<string, number>;
@@ -838,6 +842,15 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     });
   }
 
+  /** Every open cell muted → unmute all; otherwise mute all (issue #87). */
+  function toggleAllMuted(): void {
+    if (disposed) return;
+    const open = [...cells.values()].filter((cell) => cell.sourceId !== "");
+    if (open.length === 0) return;
+    const everyMuted = open.every((cell) => cell.muted);
+    for (const cell of open) setMuted(cell.cellId, !everyMuted);
+  }
+
   function seekTo(cellId: string, positionMs: number): void {
     withSource(cellId, (sourceId, cell) => {
       const next = Math.max(0, Math.round(positionMs));
@@ -1352,6 +1365,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       const active = actionStateSnapshot().activeCellId;
       if (active !== null) togglePause(active);
     },
+    toggleAllMuted,
     positionByUri,
     gridStateJson() {
       if (layoutHandle === null) return null;

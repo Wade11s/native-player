@@ -16,8 +16,6 @@ import { cleanup, colorScheme, effect, host, signal, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
 import { PlayerCore } from "player-core";
 
-import { Button, Icon } from "../../ui";
-
 import { dispatchAction } from "../../runtime/actions";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
 import { keystrokeLabel } from "../../runtime/actionKeymap";
@@ -195,6 +193,10 @@ export function AppShell(props: AppShellProps) {
     autoOpenPlaylistPath: null,
   };
   const decodePolicy = readDecodePolicy(decodeController);
+  // Every video starts muted (issue #87): GridPlayer's `video_defaults/muted`
+  // default, which the Settings Hub keeps editable. Only an explicit stored
+  // `false` asks for audible playback, so a fresh store (no value yet) mutes.
+  const defaultMuted = settings.value("video_defaults/muted") !== false;
   const playback: PlaybackController = createPlaybackController({
     // A `ShellDeps` without a bridge gets the simulation, never the real one:
     // a test host must never spawn an mpv core through a missing field.
@@ -203,7 +205,7 @@ export function AppShell(props: AppShellProps) {
       silent: playbackConfig.silent,
       volumePercent: Math.round(settings.number("video_defaults/volume", 1) * 100),
       volumeMaxPercent: settings.number("video_defaults/volume_max", 100),
-      muted: false,
+      muted: defaultMuted,
       ...decodePolicy,
     },
     onContextMenu: (cellId, at) => {
@@ -596,6 +598,12 @@ export function AppShell(props: AppShellProps) {
       note(`Language set to ${value}`);
     },
     openUrl: (url) => trackedOpenUrl(url),
+    openFiles: () => void openFiles(),
+    openFolder: () => void openFolder(),
+    openPlaylist: () => {
+      lastIntent.set("toolbar:openPlaylist");
+      void playlistSession.open();
+    },
     muted: () => muted(),
     setMuted: (value) => {
       muted.set(value);
@@ -658,21 +666,20 @@ export function AppShell(props: AppShellProps) {
 
   return (
     <View class="relative h-full flex-1 bg-video-bg">
-      {/* The player column: the canvas and one slim transport strip. The
-          dialogs below are mounted in a zero-sized region, so a closed dialog
-          (or a component keeping a `flex-1` wrapper) never changes the
-          measured canvas size (ADR 0030 §8, ADR 0032 §4). */}
+      {/* The player column: the canvas fills the window (issue #87 — no bottom
+          strip). The dialogs below are mounted in a zero-sized region, so a
+          closed dialog (or a component keeping a `flex-1` wrapper) never changes
+          the measured canvas size (ADR 0030 §8, ADR 0032 §4). */}
       <View
         testID="shell-main-column"
-        class="relative flex-1 overflow-hidden bg-video-bg"
+        class="relative h-full flex-1 overflow-hidden bg-video-bg"
       >
-        {/* The video stage: everything the window leaves above the transport
-            strip. No border, no rounded corner, no card padding — GridPlayer's
-            player fills its window. */}
+        {/* The video stage: the whole window. No border, no rounded corner, no
+            card padding — GridPlayer's player fills its window. */}
         <View
           testID="playback-canvas"
           class="relative flex-1 overflow-hidden bg-video-bg"
-          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
+          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, width: "100%" }}
           onLayout={(event) => {
             canvasOrigin = { x: event.bounds.origin.x, y: event.bounds.origin.y };
             playback.setContainerSize(event.bounds.size.width, event.bounds.size.height);
@@ -689,79 +696,45 @@ export function AppShell(props: AppShellProps) {
             onOpenFiles={() => void openFiles()}
             onOpenFolder={() => void openFolder()}
             onOpenPlaylist={() => void playlistSession.open()}
+            onOpenSettings={() => {
+              lastIntent.set("toolbar:settings");
+              openSettingsHub("general");
+            }}
+            onToggleAllPause={() => dispatchAction("playback.playPauseAll", localizedActionContext)}
+            onToggleAllMute={() => playback.toggleAllMuted()}
           />
           {/* Drag-over feedback above the stage (per-cell bars are zIndex 50);
               `pointerEvents: none`, so it never takes a press or the drop. */}
           <CanvasDropOverlay view={drop.view} />
         </View>
 
-        {/* The player-only transport strip: open media, one status line, one
-            settings entry. Options are NEVER buttons here (ADR 0032 §3). */}
-        <View
-          testID="player-transport-bar"
-          class="flex-row items-center gap-3 border-t border-border bg-background px-3"
-          style={{ height: 44, flexShrink: 0 }}
-        >
-          <View class="flex-row items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              testID="shell-add-files"
-              accessibilityLabel="Add Files…"
-              tooltip="Add Files…"
-              onPress={() => void openFiles()}
+        {/* The status sentence, floating over the canvas instead of a bar
+            (issue #87). `bottom: 44` puts it just above the per-cell bottom
+            bars (32 pt tall at `bottom-1`), and `pointerEvents: "none"` keeps
+            it out of the way of every press and every drop. */}
+        {showDiagnostics ? null : (
+          <View
+            testID="shell-footer-status-pill"
+            style={{
+              position: "absolute",
+              bottom: 44,
+              left: 0,
+              right: 0,
+              alignItems: "center",
+              zIndex: 70,
+              pointerEvents: "none",
+            }}
+          >
+            <View
+              class="rounded-(--radius) bg-overlay-surface px-3 py-1"
+              style={{ pointerEvents: "none" }}
             >
-              <Icon name="plus" size={16} testID="icon-shell-add-files" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              testID="shell-add-folder"
-              accessibilityLabel="Add Folder…"
-              tooltip="Add Folder…"
-              onPress={() => void openFolder()}
-            >
-              <Icon name="folder-open" size={16} testID="icon-shell-add-folder" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              testID="shell-open-playlist"
-              accessibilityLabel="Open Playlist"
-              tooltip="Open Playlist…"
-              onPress={() => {
-                lastIntent.set("toolbar:openPlaylist");
-                void playlistSession.open();
-              }}
-            >
-              <Icon name="list-video" size={16} testID="icon-shell-open-playlist" />
-            </Button>
-          </View>
-
-          <View class="min-w-0 flex-1 items-center">
-            {showDiagnostics ? null : (
-              <Text testID="shell-footer-status" class="line-clamp-1 text-xs text-muted-foreground">
+              <Text testID="shell-footer-status" class="line-clamp-1 text-xs text-overlay-text">
                 {statusNotice()}
               </Text>
-            )}
+            </View>
           </View>
-
-          <View class="flex-row items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              testID="shell-open-settings"
-              accessibilityLabel="Open Settings"
-              tooltip="Settings…"
-              onPress={() => {
-                lastIntent.set("toolbar:settings");
-                openSettingsHub("general");
-              }}
-            >
-              <Icon name="settings" size={18} testID="icon-shell-open-settings" />
-            </Button>
-          </View>
-        </View>
+        )}
 
         {/* Developer probes: an overlay on the canvas, never a flex row, so
             the test host measures the same canvas a user sees (ADR 0029). */}

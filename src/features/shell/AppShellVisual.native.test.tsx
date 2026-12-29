@@ -13,13 +13,12 @@
 //
 // What the measurement proves, numerically, on the real AppKit window:
 //
-// - `playback-canvas` owns everything above the transport strip: its height is
-//   at least 92% of the 900 pt window, it starts at the window's top edge, and
-//   `player-transport-bar` (44 pt) starts exactly where the canvas ends, with no
-//   overlap.
+// - `playback-canvas` owns the WHOLE window (issue #87 removed the 44 pt
+//   transport strip): its height is the 900 pt window height, starting at the
+//   window's top edge, and `player-transport-bar` is not mounted at all.
 // - The shipped window carries NO option surface: no header card, no intake
 //   card, no toolbar of options and no developer probe line. All of it is in the
-//   Hub, which opens from the one gear.
+//   Hub, which opens from the empty state's gear or the `Settings…` shortcut.
 
 import { type App, expect, open, test } from "nsh/test";
 
@@ -80,11 +79,11 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
  * tooltip delay lapse, so no hint bubble can photobomb the next PNG.
  *
  * A Hub capture parks on the page SUBTITLE (a plain `Text` in the header row);
- * a canvas capture parks on the transport BAR, whose centre is the status
- * `Text`. Both were verified hoverable in pure headless before being used here.
+ * a canvas capture parks on the CANVAS itself, whose centre owns no tooltip.
+ * Both were verified hoverable in pure headless before being used here.
  */
 async function parkPointer(app: App, where: "hub" | "canvas"): Promise<void> {
-  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:player-transport-bar");
+  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:playback-canvas");
   await app.wait(600);
 }
 
@@ -125,8 +124,14 @@ function schemeIs(app: App, scheme: "Light" | "Dark"): boolean {
   return app.texts().some((text) => text === `Appearance: ${scheme}`);
 }
 
+/**
+ * Open the Settings Hub: the empty canvas's gear when it is on screen, else the
+ * shipped `Settings…` shortcut (`⌘,`), the only entrance once videos play
+ * (issue #87 removed the persistent gear from the player column).
+ */
 async function openHub(app: App): Promise<void> {
-  await app.press("id:shell-open-settings");
+  if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
+  else await app.keyboard.press("mod+,");
   await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
 }
 
@@ -144,21 +149,17 @@ test("production root shell is the player only, with the Settings Hub holding ev
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:player-transport-bar");
+    await app.waitFor("id:playback-canvas");
 
     // --- the measured layout ------------------------------------------------
     const canvas = app.layout("id:playback-canvas");
-    const transport = app.layout("id:player-transport-bar");
     expect(canvas).not.toBeNull();
-    expect(transport).not.toBeNull();
-    if (canvas === null || transport === null) return;
-    // 900 pt window: the canvas keeps > 92% of it, above a 44 pt strip.
-    expect(canvas.height).toBeGreaterThanOrEqual(900 * 0.92);
+    if (canvas === null) return;
+    // 900 pt window, 900 pt of canvas: the strip is gone (issue #87).
+    expect(canvas.height).toBeGreaterThanOrEqual(900 - 4);
+    expect(canvas.height).toBeLessThanOrEqual(900 + 2);
     expect(canvas.y).toBeLessThanOrEqual(2);
-    expect(transport.height).toBeGreaterThanOrEqual(42);
-    expect(transport.height).toBeLessThanOrEqual(46);
-    expect(transport.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
-    expect(transport.y).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+    expect(app.shows("id:player-transport-bar")).toBe(false);
 
     // --- the player-only window --------------------------------------------
     expect(app.shows("id:shell-footer-status")).toBe(true);
@@ -217,7 +218,11 @@ test("production root shell is the player only, with the Settings Hub holding ev
     await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub closed by native Escape");
     expect(app.shows("id:playback-canvas")).toBe(true);
 
-    // The transport strip still runs the real intake path on the native host.
+    // The Library page still runs the real intake path on the native host; the
+    // outcome crosses into the status pill over the canvas once the Hub closes.
+    await openHub(app);
+    await app.press("id:settings-nav-library");
+    await untilLocal(app, () => app.shows("id:shell-add-files"), 15_000, "the library page's Add Files");
     await app.press("id:shell-add-files");
     await untilLocal(
       app,
@@ -225,6 +230,7 @@ test("production root shell is the player only, with the Settings Hub holding ev
       10_000,
       "the status line to report the intake outcome",
     );
+    await closeHub(app);
     assertProbesHidden(app);
     expect(app.openedUrls().length).toBe(0);
   } finally {

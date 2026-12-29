@@ -4,10 +4,11 @@
 // What only a real target can prove, and this file proves on the production
 // `App.tsx` with real `libmpv` sources:
 //
-// 1. The transport strip's icon-only buttons draw their `src/ui` `Icon` glyphs
-//    (Lucide vectors tinted from semantic tokens) over the playing cells, and
-//    the Settings Hub's index draws one glyph per page beside the theme
-//    toggle's sun/moon.
+// 1. The icon-only buttons draw their `src/ui` `Icon` glyphs (Lucide vectors
+//    tinted from semantic tokens): the canvas's own global play/pause and mute
+//    toggles and Close All over the playing cells, the empty state's gear, and
+//    the Settings Hub's index (one glyph per page) beside the theme toggle's
+//    sun/moon.
 // 2. The per-cell bars are icon-only too, and pressing a Play/Pause icon
 //    pauses exactly that cell, while the theme toggle repaints the whole shell.
 //
@@ -98,12 +99,23 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
   }
 }
 
-/** The icon-only controls the transport strip draws, by `testID`. */
-const TRANSPORT_ICONS = [
+/**
+ * The icon-only controls the CANVAS draws over playing cells, by `testID`
+ * (issue #87: the global group toggles and Close All; the open-media glyphs
+ * moved to the Hub's Library page).
+ */
+const CANVAS_ICONS = [
+  "icon-canvas-toggle-all-playback",
+  "icon-canvas-toggle-all-mute",
+  "icon-shell-close-all",
+] as const;
+
+/** The icon-only controls the Hub's Library page draws, by `testID`. */
+const LIBRARY_ICONS = [
   "icon-shell-add-files",
   "icon-shell-add-folder",
   "icon-shell-open-playlist",
-  "icon-shell-open-settings",
+  "icon-shell-add-bookmark",
 ] as const;
 
 /** The Hub's index glyphs, by page. */
@@ -132,8 +144,14 @@ function cellIcons(cellId: string): string[] {
 }
 
 /** Open the Settings Hub (where the theme toggle and page index live). */
+/**
+ * Open the Settings Hub: the empty canvas's gear when it is on screen, else the
+ * shipped `Settings…` shortcut (`⌘,`), the only entrance once videos play
+ * (issue #87 removed the persistent gear from the player column).
+ */
 async function openHub(app: App): Promise<void> {
-  await app.press("id:shell-open-settings");
+  if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
+  else await app.keyboard.press("mod+,");
   await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
 }
 
@@ -160,12 +178,12 @@ async function setAppearance(app: App, scheme: "Light" | "Dark"): Promise<void> 
 /**
  * Park the pointer on a spot that can never own a tooltip, then let the host's
  * tooltip delay lapse, so no hint bubble can photobomb the next PNG: a Hub
- * capture parks on the page SUBTITLE, a canvas capture on the transport BAR
- * (whose centre is the status `Text`). Both were verified hoverable in pure
- * headless before being used here.
+ * capture parks on the page SUBTITLE, a canvas capture on the CANVAS itself
+ * (issue #87 removed the strip whose status line used to be the spot). Both
+ * were verified hoverable in pure headless before being used here.
  */
 async function parkPointer(app: App, where: "hub" | "canvas"): Promise<void> {
-  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:player-transport-bar");
+  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:playback-canvas");
   await app.wait(600);
 }
 
@@ -201,7 +219,7 @@ test("production App.tsx renders icon-only controls over four playing videos and
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:player-transport-bar");
+    await app.waitFor("id:playback-canvas");
 
     // Four real sources load and the stage's own summary says all four play.
     await untilLocal(
@@ -211,17 +229,16 @@ test("production App.tsx renders icon-only controls over four playing videos and
       "four real libmpv sources playing",
     );
 
-    // Light first: one clean icon transport strip over four live cells.
+    // Light first: the canvas's global icon controls over four live cells.
     await setAppearance(app, "Light");
     await localPause(700);
-    for (const id of TRANSPORT_ICONS) {
+    for (const id of CANVAS_ICONS) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
     for (const id of cellIcons("c1")) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
     expect(app.shows("id:overlay-play-pause-c3")).toBe(true);
-    expect(app.shows("id:icon-shell-close-all")).toBe(true);
     expect(app.openedUrls().length).toBe(0);
     await parkPointer(app, "canvas");
     await capture(app, "icon-canvas-light.png");
@@ -233,6 +250,14 @@ test("production App.tsx renders icon-only controls over four playing videos and
       expect(app.shows(`id:${id}`)).toBe(true);
     }
     expect(app.shows("id:icon-theme-toggle")).toBe(true);
+    // The Library page draws the three open-media glyphs (issue #87).
+    await app.press("id:settings-nav-library");
+    await untilLocal(app, () => app.shows("id:icon-shell-add-files"), 15_000, "the library page glyphs");
+    for (const id of LIBRARY_ICONS) {
+      expect(app.shows(`id:${id}`)).toBe(true);
+    }
+    await app.press("id:settings-nav-general");
+    await untilLocal(app, () => app.shows("id:icon-theme-toggle"), 15_000, "the general page");
     await parkPointer(app, "hub");
     await capture(app, "icon-settings-hub.png");
     await closeHub(app);

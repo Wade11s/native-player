@@ -222,6 +222,10 @@ export const EXTRA_DEFAULT_BINDINGS: Readonly<Record<string, readonly string[]>>
   /** `Play / Pause` also clicks the cell (its keyboard chord is the documented
    * `#13` deviation, the click is upstream's own default). */
   "playback.playPause": ["Click"],
+  /** `Play / Pause [ALL]` (: `Space`) also answers the two media keys, which
+   * NSH's keystroke grammar cannot name (ADR 0019): displayed and persisted
+   * like upstream's, never bound. */
+  "playback.playPauseAll": ["Media Play", "Toggle Media Play/Pause"],
 });
 
 /** Whether `defaultKey` is bound by `bindActionKeymap` (P1.7's projection). */

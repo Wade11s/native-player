@@ -100,6 +100,14 @@ function formatValue(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
+/** The one row card every settings row uses (issue #87's modern pass). */
+const ROW_CARD_CLASS =
+  "flex-row items-center justify-between gap-4 rounded-(--radius) border border-border bg-card px-4 py-3";
+
+/** The same card when the control needs the full width (a slider, a field). */
+const ROW_CARD_CLASS_STACKED =
+  "gap-2 rounded-(--radius) border border-border bg-card px-4 py-3";
+
 export interface SettingsSectionFieldsProps {
   /** The section whose rows to render. */
   section: SectionId;
@@ -161,38 +169,65 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
     props.controller.resetKey(key);
   };
 
-  /** One labelled row, with the playlist's override marker and Reset. */
+  /** One labelled row, with the playlist's override marker and Reset.
+   *
+   * Two layouts (issue #87's modern pass): `inline` puts the control on the
+   * right of the label inside one card (switches, selects), `stacked` gives the
+   * control the full card width under the label (sliders, a text field), so a
+   * slider is long enough to aim at. */
   const row = (props2: {
     label: string;
     value?: string;
     settingKey: string;
     control: JSX.Element;
+    stacked?: boolean;
   }): JSX.Element => {
     const isOverridden = () =>
       scopeOf() === "playlist" && props.playlist?.isOverridden(props2.settingKey) === true;
 
+    const labelText = (): string =>
+      props2.value === undefined ? props2.label : `${props2.label} — ${props2.value}`;
+
+    const resetButton = () => (
+      <Button
+        size="sm"
+        variant="ghost"
+        accessibilityLabel={`${t("settings.reset")} ${props2.label}`}
+        onPress={() => reset(props2.settingKey)}
+      >
+        <Text>{t("settings.reset")}</Text>
+      </Button>
+    );
+
     return (
-      <View class="gap-1.5">
-        <View class="flex-row items-center justify-between gap-2">
-          <Text class="text-sm font-medium text-foreground">
-            {props2.value === undefined ? props2.label : `${props2.label} — ${props2.value}`}
-          </Text>
+      <If
+        when={props2.stacked === true}
+        else={
+          <View class={ROW_CARD_CLASS}>
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text class="text-sm font-medium text-foreground">{labelText()}</Text>
+              <If when={isOverridden()}>
+                <Text class="text-xs text-muted-foreground">{t("settings.overridden")}</Text>
+              </If>
+            </View>
+            <View class="flex-row items-center gap-2">
+              <If when={isOverridden()}>{resetButton()}</If>
+              {props2.control}
+            </View>
+          </View>
+        }
+      >
+        <View class={ROW_CARD_CLASS_STACKED}>
+          <View class="flex-row items-center justify-between gap-3">
+            <Text class="text-sm font-medium text-foreground">{labelText()}</Text>
+            <If when={isOverridden()}>{resetButton()}</If>
+          </View>
+          {props2.control}
           <If when={isOverridden()}>
-            <Button
-              size="sm"
-              variant="ghost"
-              accessibilityLabel={`${t("settings.reset")} ${props2.label}`}
-              onPress={() => reset(props2.settingKey)}
-            >
-              <Text>{t("settings.reset")}</Text>
-            </Button>
+            <Text class="text-xs text-muted-foreground">{t("settings.overridden")}</Text>
           </If>
         </View>
-        {props2.control}
-        <If when={isOverridden()}>
-          <Text class="text-xs text-muted-foreground">{t("settings.overridden")}</Text>
-        </If>
-      </View>
+      </If>
     );
   };
 
@@ -226,18 +261,20 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       label,
       settingKey: key,
       control: (
-        <Select
-          items={items}
-          value={value}
-          accessibilityLabel={label}
-          onChange={({ value: next }) => {
-            if (next !== null) write(key, convert === undefined ? next : convert(next));
-          }}
-        />
+        <View class="w-48">
+          <Select
+            items={items}
+            value={value}
+            accessibilityLabel={label}
+            onChange={({ value: next }) => {
+              if (next !== null) write(key, convert === undefined ? next : convert(next));
+            }}
+          />
+        </View>
       ),
     });
 
-  /** A slider row whose setting is `value / scale`. */
+  /** A slider row whose setting is `value / scale` (a full-width card). */
   const slider = (options: {
     label: string;
     settingKey: string;
@@ -254,6 +291,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
           ? formatValue(options.value)
           : (options.value / options.scale).toFixed(1),
       settingKey: options.settingKey,
+      stacked: true,
       control: (
         <Slider
           value={options.value}
@@ -275,7 +313,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
     const keymap = props.controller.keymapOverrides();
 
     return (
-      <View class="gap-4">
+      <View class="gap-2.5">
         {select(
           t("settings.language"),
           "player/language",
@@ -310,12 +348,14 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
           { value: "png", title: "PNG" },
           { value: "jpg", title: "JPEG" },
         ])}
-        <Field
-          label={t("settings.screenshotDir")}
-          value={asText(read("screenshots/dir"))}
-          onChange={({ value }) => writeSoon("screenshots/dir", value)}
-        />
-        <View class="gap-1">
+        <View class={ROW_CARD_CLASS_STACKED}>
+          <Field
+            label={t("settings.screenshotDir")}
+            value={asText(read("screenshots/dir"))}
+            onChange={({ value }) => writeSoon("screenshots/dir", value)}
+          />
+        </View>
+        <View class={ROW_CARD_CLASS_STACKED}>
           <Text class="text-sm font-medium text-foreground">{t("settings.keymapTitle")}</Text>
           <Text class="text-xs text-muted-foreground">
             {`${Object.keys(keymap).length} · ${t("settings.keymapHelp")}`}
@@ -327,7 +367,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
 
   /** The playback defaults section. */
   const playbackSection = (): JSX.Element => (
-    <View class="gap-4">
+    <View class="gap-2.5">
       {slider({
         label: t("settings.rate"),
         settingKey: "video_defaults/rate",
@@ -381,7 +421,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
 
   /** The overlay section. */
   const overlaySection = (): JSX.Element => (
-    <View class="gap-4">
+    <View class="gap-2.5">
       {select(t("settings.overlayShow"), "playlist/overlay_show", asText(read("playlist/overlay_show")), [
         { value: "pointer", title: t("settings.overlayShowPointer") },
         { value: "always", title: t("settings.overlayShowAlways") },
@@ -422,7 +462,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
 
   /** The mouse and gestures section. */
   const mouseSection = (): JSX.Element => (
-    <View class="gap-4">
+    <View class="gap-2.5">
       {toggle(
         t("settings.mouseClicks"),
         "playlist/disable_mouse_click_events",
@@ -470,7 +510,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
 
   /** The grid and playlist-saving section. */
   const gridSection = (): JSX.Element => (
-    <View class="gap-4">
+    <View class="gap-2.5">
       {select(t("settings.gridMode"), "playlist/grid_mode", asText(read("playlist/grid_mode")), [
         { value: "auto_rows", title: t("settings.gridModeAutoRows") },
         { value: "auto_cols", title: t("settings.gridModeAutoCols") },
@@ -536,7 +576,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
 
   // The `pr-2` gutter keeps a long label off the scroll indicator; it is the
   // same wrapper this dialog rendered before the extraction (ADR 0032).
-  return <View class="gap-4 pr-2">{sectionBody()}</View>;
+  return <View class="gap-2.5 pr-2">{sectionBody()}</View>;
 }
 
 /**

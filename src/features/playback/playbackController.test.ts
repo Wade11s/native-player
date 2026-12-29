@@ -24,6 +24,8 @@ function make(options: {
   silent?: boolean;
   testMedia?: string[];
   volumeMaxPercent?: number;
+  /** The shell now passes `video_defaults/muted` here (issue #87). */
+  muted?: boolean;
 } = {}): { bridge: InMemoryPlaybackBridge; controller: PlaybackController } {
   const bridge = new InMemoryPlaybackBridge(
     options.testMedia === undefined ? {} : { testMedia: options.testMedia },
@@ -34,6 +36,7 @@ function make(options: {
       silent: options.silent ?? true,
       volumePercent: 100,
       volumeMaxPercent: options.volumeMaxPercent ?? 150,
+      ...(options.muted !== undefined ? { muted: options.muted } : {}),
     },
   });
   return { bridge, controller };
@@ -539,3 +542,68 @@ function playlistResult(
     skippedRemoteCount: 1,
   };
 }
+
+// -- issue #87: default mute and the canvas's global mute toggle ------------
+
+test("a cell opens muted when the shell asks for the default mute, and a playlist entry's own muted=false still wins", async () => {
+  const { bridge, controller } = make({ muted: true });
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4", "/tmp/np-canvas/b.mp4"]);
+    await settle();
+
+    // Both cells carry the default, and both sources were opened with it: the
+    // Rust side turns that into `mute=yes` (never `ao=null` in production).
+    const view = controller.view();
+    expect(view.cells.length).toBe(2);
+    expect(view.cells[0].muted).toBe(true);
+    expect(view.cells[1].muted).toBe(true);
+    expect(bridge.log.filter((entry) => entry.startsWith("open:")).length).toBe(2);
+
+    // A `.gpls` entry that names its own `muted` is not overridden by the
+    // default: the file's explicit value is the one the cell opens with.
+    controller.closeAll();
+    const playlist = playlistResult("/tmp/np-canvas", ["/tmp/np-canvas/c.mp4", "/tmp/np-canvas/d.mp4"]);
+    playlist.videos = [{ uri: "/tmp/np-canvas/c.mp4", muted: false }, { uri: "/tmp/np-canvas/d.mp4" }];
+    controller.loadPlaylist(playlist);
+    await settle();
+    const after = controller.view();
+    expect(after.cells.length).toBe(2);
+    expect(after.cells[0].muted).toBe(false);
+    expect(after.cells[1].muted).toBe(true);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("the canvas's global mute toggle mutes every cell, and unmutes them all once every cell is muted", async () => {
+  const { bridge, controller } = make({ muted: true });
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4", "/tmp/np-canvas/b.mp4"]);
+    await settle();
+    const sources = controller.view().cells.map((cell) => cell.sourceId);
+    expect(controller.view().cells.every((cell) => cell.muted)).toBe(true);
+
+    // Every cell is muted → the group toggle unmutes all of them, on the
+    // bridge as well as in the view.
+    controller.toggleAllMuted();
+    expect(controller.view().cells.map((cell) => cell.muted)).toEqual([false, false]);
+    for (const source of sources) expect(bridge.log).toContain(`setMuted:${source}:false`);
+    expect(actionStateSnapshot().cells["c1"]?.muted).toBe(false);
+    expect(actionStateSnapshot().cells["c2"]?.muted).toBe(false);
+
+    // One unmuted cell is enough for the toggle to mute the whole group.
+    controller.actionEngine.setMuted?.("c2", true);
+    expect(controller.view().cells.map((cell) => cell.muted)).toEqual([false, true]);
+    controller.toggleAllMuted();
+    expect(controller.view().cells.map((cell) => cell.muted)).toEqual([true, true]);
+    for (const source of sources) expect(bridge.log).toContain(`setMuted:${source}:true`);
+
+    // With no cell open the toggle is a no-op, never a stray bridge command.
+    controller.closeAll();
+    const before = bridge.log.length;
+    controller.toggleAllMuted();
+    expect(bridge.log.length).toBe(before);
+  } finally {
+    controller.dispose();
+  }
+});

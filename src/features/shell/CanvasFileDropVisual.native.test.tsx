@@ -14,7 +14,8 @@
 //
 // Safety, in both modes:
 //
-// - Every source opens `playbackSilent: true` (`ao=null` + `mute=yes`).
+// - Every source opens `playbackSilent: true` (`ao=null`; the mute state is the
+//   shipped default `mute=yes`, issue #87).
 // - Launch overrides of ADR 0028 §4: a unique `/tmp` data dir, no Now Playing
 //   centers, no legacy scan, no native panels, no browser hand-offs, no quit.
 //   `nativeIntake: false` keeps every panel off — a drop never needs one.
@@ -116,12 +117,13 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
 }
 
 /**
- * Park the pointer on the transport bar (its centre is the status `Text`,
- * which owns no tooltip and no hover style) and let the host's tooltip delay
- * lapse, so no hint bubble can photobomb the next PNG.
+ * Park the pointer on the canvas itself (whose centre is a cell's hit layer:
+ * no tooltip, no hover chrome) and let the host's tooltip delay lapse, so no
+ * hint bubble can photobomb the next PNG. Issue #87 removed the transport bar
+ * that used to be the parking spot.
  */
 async function parkPointer(app: App): Promise<void> {
-  await app.hover("id:player-transport-bar");
+  await app.hover("id:playback-canvas");
   await app.wait(600);
 }
 
@@ -144,8 +146,13 @@ function schemeIs(app: App, scheme: "Light" | "Dark"): boolean {
   return app.texts().some((text) => text === `Appearance: ${scheme}`);
 }
 
+/**
+ * Open the Settings Hub: the empty canvas's gear when it is on screen, else the
+ * shipped `Settings…` shortcut (`⌘,`), the only entrance once videos play.
+ */
 async function openHub(app: App): Promise<void> {
-  await app.press("id:shell-open-settings");
+  if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
+  else await app.keyboard.press("mod+,");
   await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
 }
 
@@ -203,7 +210,7 @@ test("Finder drops on the production canvas open real clips, and a drop on a cel
       app,
       () => app.texts().includes("Drop: added 3 items"),
       15_000,
-      "the drop outcome in the transport strip",
+      "the drop outcome in the floating status pill",
     );
     // The overlay cleared on the drop; the trailing FileDragLeave is a no-op.
     expect(app.shows("id:canvas-drop-overlay")).toBe(false);

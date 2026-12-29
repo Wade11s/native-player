@@ -26,6 +26,16 @@ export interface DialogProps {
    * every existing caller keeps the default box unchanged.
    */
   size?: "default" | "wide";
+  /**
+   * Suppress the dialog's own title/description header (default `false`).
+   *
+   * The Settings Hub (issue #87) draws its own page header with an icon tile,
+   * a title and a subtitle, and a second heading above it would be a duplicate.
+   * `title` still names the dialog for screen readers and `accessibility`
+   * queries, and the dialog's box, body and footer are unchanged; every other
+   * caller keeps the default header.
+   */
+  headerless?: boolean;
 }
 
 /** The dialog box class for its size. Called inside the JSX expression so a
@@ -62,14 +72,16 @@ export function Dialog(props: DialogProps) {
         backdropClass={platform.desktop ? "bg-transparent" : "bg-overlay-surface"}
         class={dialogClass(props)}
       >
-        <View class="gap-1.5">
-          <Text role="header" class="text-base font-semibold text-popover-foreground">
-            {props.title}
-          </Text>
-          <If when={props.description}>
-            <Text class="text-sm text-muted-foreground">{props.description}</Text>
-          </If>
-        </View>
+        <If when={props.headerless !== true}>
+          <View class="gap-1.5">
+            <Text role="header" class="text-base font-semibold text-popover-foreground">
+              {props.title}
+            </Text>
+            <If when={props.description}>
+              <Text class="text-sm text-muted-foreground">{props.description}</Text>
+            </If>
+          </View>
+        </If>
         {props.children}
         <View class="flex-row justify-end gap-2">{props.footer}</View>
       </BaseDialog>

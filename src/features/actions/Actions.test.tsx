@@ -67,15 +67,15 @@ test("the keymap binds every manifest default and installs the menu", async () =
   expect(readNumber(app, "dispatch=", "dispatch")).toBe(3);
 });
 
-test("space dispatches the Active Cell's pause exactly once, through the keymap", async () => {
+test("Control+Space dispatches the Active Cell's pause exactly once, through the keymap", async () => {
   const app = await openPreview();
 
   expect(readLine(app, "active=")).toBe("active=a");
   expect(readNumber(app, "dispatch=", "dispatch")).toBe(0);
 
-  await app.keyboard.press("space");
+  await app.keyboard.press("ctrl+space");
 
-  // Exactly one dispatch (the menu item with the same shortcut did not also
+  // Exactly one dispatch (the Playback menu's own Play/Pause item did not also
   // fire: NSH's keymap handler wins), on the active cell, pausing it.
   expect(readNumber(app, "dispatch=", "dispatch")).toBe(1);
   expect(readLine(app, "last=")).toBe("last=1|playback.playPause|a|ok");
@@ -83,9 +83,36 @@ test("space dispatches the Active Cell's pause exactly once, through the keymap"
   expect(cellState(app, "a").playback).toBe("paused");
 
   // A second press resumes once.
-  await app.keyboard.press("space");
+  await app.keyboard.press("ctrl+space");
   expect(readNumber(app, "dispatch=", "dispatch")).toBe(2);
   expect(readLine(app, "engine=")).toBe("engine=play a");
+});
+
+test("Space toggles every video as one group, the way upstream's [ALL] action does", async () => {
+  const app = await openPreview();
+
+  // The fixture: A holds a playing video, B a paused one, C is an empty slot.
+  expect(readLine(app, "active=")).toBe("active=a");
+  expect(cellState(app, "a").playback).toBe("playing");
+  expect(cellState(app, "b").playback).toBe("paused");
+
+  await app.keyboard.press("space");
+
+  // One dispatch over every video: at least one was unpaused, so ALL pause.
+  expect(readNumber(app, "dispatch=", "dispatch")).toBe(1);
+  expect(readLine(app, "last=")).toBe("last=1|playback.playPauseAll|a,b|ok");
+  expect(cellState(app, "a").playback).toBe("paused");
+  expect(cellState(app, "b").playback).toBe("paused");
+  // The empty slot never becomes a target of the group toggle.
+  expect(cellState(app, "c").playback).toBe("stopped");
+
+  // Every video paused: the same key plays ALL of them again.
+  await app.keyboard.press("space");
+  expect(readNumber(app, "dispatch=", "dispatch")).toBe(2);
+  expect(readLine(app, "last=")).toBe("last=2|playback.playPauseAll|a,b|ok");
+  expect(readLine(app, "engine=")).toBe("engine=play b");
+  expect(cellState(app, "a").playback).toBe("playing");
+  expect(cellState(app, "b").playback).toBe("playing");
 });
 
 test("typing a space in the focused field types a space and never pauses", async () => {
@@ -107,7 +134,7 @@ test("a shortcut whose action is disabled does not run its handler", async () =>
   await app.press("id:cell-c");
   expect(readLine(app, "active=")).toBe("active=c");
 
-  await app.keyboard.press("space");
+  await app.keyboard.press("ctrl+space");
 
   // The binding ran, dispatchAction's guard refused it, and nothing played.
   expect(readNumber(app, "dispatch=", "dispatch")).toBe(1);

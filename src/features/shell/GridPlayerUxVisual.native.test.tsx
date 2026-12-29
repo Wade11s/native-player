@@ -6,10 +6,11 @@
 // with real `libmpv` sources and a real AppKit window:
 //
 // 1. The empty window is the canvas only: a dashed GridPlayer `EmptyCell`, a
-//    large `+`, and one slim transport strip. No card, no options.
-// 2. Four clips play in the grid while the canvas keeps ≥ 92% of the 900 pt
-//    window height, the strip is 44 pt directly under it, and the status line
-//    lives inside the strip.
+//    large `+`, one gear and nothing else — no card, no options, no bottom
+//    strip (issue #87 removed the 44 pt transport bar).
+// 2. Four clips play in the grid while the canvas keeps the WHOLE 900 pt window
+//    height, the global play/pause and mute toggles float over it, and the
+//    status sentence floats above the cells' bottom bars.
 // 3. The theme really flips from the Hub's General page, and closing the Hub
 //    never restarts playback (all four cells survive).
 // 4. The Hub's paged-dialog layout (icon index + page header + cards) and its
@@ -101,15 +102,16 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
  * tooltip delay lapse, so no hint bubble can photobomb the next PNG.
  *
  * - A Hub capture parks on the page SUBTITLE (a plain `Text` in the header row).
- * - A canvas capture parks on the transport BAR: its centre is the status
- *   `Text`, which owns no tooltip and no hover style.
+ * - A canvas capture parks on the canvas itself, whose centre is a cell's own
+ *   hit layer: no tooltip, no hover style (issue #87 removed the strip that
+ *   used to be the parking spot), and the cells' bars raise as a user expects.
  *
  * Pressing a control first (`theme-toggle`, `Done`, a cell's bar buttons) leaves
  * the real pointer over that button, and macOS shows its tooltip bubble there;
  * both targets were verified hoverable in pure headless before being used here.
  */
 async function parkPointer(app: App, where: "hub" | "canvas"): Promise<void> {
-  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:player-transport-bar");
+  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:playback-canvas");
   await app.wait(600);
 }
 
@@ -132,8 +134,14 @@ function schemeIs(app: App, scheme: "Light" | "Dark"): boolean {
   return app.texts().some((text) => text === `Appearance: ${scheme}`);
 }
 
+/**
+ * Open the Settings Hub: the empty canvas's gear when it is on screen, else the
+ * shipped `Settings…` shortcut (`⌘,`), which is the only entrance once videos
+ * are playing (issue #87 removed the persistent gear from the player column).
+ */
 async function openHub(app: App): Promise<void> {
-  await app.press("id:shell-open-settings");
+  if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
+  else await app.keyboard.press("mod+,");
   await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
 }
 
@@ -165,21 +173,22 @@ test("production window is the player only and the Settings Hub holds every opti
     expect(empty.shows("id:shell-card")).toBe(false);
     expect(empty.shows("id:intake-panel")).toBe(false);
     expect(empty.shows("id:shell-add-bookmark")).toBe(false);
-    // The theme toggle only exists inside the Hub (ADR 0032).
+    // The theme toggle only exists inside the Hub (ADR 0032), the open-media
+    // buttons live on its Library page and the strip is gone (issue #87).
     expect(empty.shows("id:theme-toggle")).toBe(false);
     expect(empty.shows("id:shell-diagnostics")).toBe(false);
+    expect(empty.shows("id:shell-add-files")).toBe(false);
+    expect(empty.shows("id:player-transport-bar")).toBe(false);
+    // The one Settings entrance on an empty window is the EmptyCell's gear.
+    expect(empty.shows("id:shell-open-settings")).toBe(true);
 
-    // The strip is a real 44 pt bar at the bottom of the window.
+    // The canvas is the WHOLE window: no 44 pt strip is subtracted any more.
     const canvas = empty.layout("id:playback-canvas");
-    const transport = empty.layout("id:player-transport-bar");
     expect(canvas).not.toBeNull();
-    expect(transport).not.toBeNull();
-    if (canvas === null || transport === null) return;
-    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT * 0.92);
+    if (canvas === null) return;
+    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 4);
+    expect(canvas.height).toBeLessThanOrEqual(WINDOW_HEIGHT + 2);
     expect(canvas.y).toBeLessThanOrEqual(2);
-    expect(transport.height).toBeGreaterThanOrEqual(42);
-    expect(transport.height).toBeLessThanOrEqual(46);
-    expect(transport.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
 
     // Light, with the empty state in full view.
     await openHub(empty);
@@ -204,7 +213,7 @@ test("production window is the player only and the Settings Hub holds every opti
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:player-transport-bar");
+    await app.waitFor("id:playback-canvas");
     await untilLocal(
       app,
       () => app.texts().includes("4 videos playing"),
@@ -212,27 +221,31 @@ test("production window is the player only and the Settings Hub holds every opti
       "four real libmpv sources playing",
     );
 
-    // Numeric layout: the canvas keeps > 92% of the window, the strip is 44 pt
-    // directly underneath, and there is no overlap.
+    // Numeric layout: with the strip gone the canvas is the whole window.
     const canvas = app.layout("id:playback-canvas");
-    const transport = app.layout("id:player-transport-bar");
     expect(canvas).not.toBeNull();
-    expect(transport).not.toBeNull();
-    if (canvas === null || transport === null) return;
-    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT * 0.92);
+    if (canvas === null) return;
+    expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 4);
+    expect(canvas.height).toBeLessThanOrEqual(WINDOW_HEIGHT + 2);
     expect(canvas.y).toBeLessThanOrEqual(2);
-    expect(transport.height).toBeGreaterThanOrEqual(42);
-    expect(transport.height).toBeLessThanOrEqual(46);
-    expect(transport.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
-    expect(transport.y).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+    expect(app.shows("id:player-transport-bar")).toBe(false);
 
-    // The status line is one small label INSIDE the strip, not a footer card.
+    // The status sentence floats over the canvas, near its bottom edge but
+    // inside it, so it covers neither a cell's top bar nor the window chrome.
     const status = app.layout("id:shell-footer-status");
     expect(status).not.toBeNull();
     if (status !== null) {
-      expect(status.y).toBeGreaterThanOrEqual(transport.y);
-      expect(status.y + status.height).toBeLessThanOrEqual(transport.y + transport.height);
+      expect(status.y).toBeGreaterThan(canvas.y + canvas.height / 2);
+      expect(status.y + status.height).toBeLessThanOrEqual(canvas.y + canvas.height);
     }
+
+    // The global controls the owner asked for are on the canvas itself.
+    expect(app.shows("id:playback-summary-pill")).toBe(true);
+    expect(app.shows("id:canvas-toggle-all-playback")).toBe(true);
+    expect(app.shows("id:canvas-toggle-all-mute")).toBe(true);
+    // Every video opened muted (`video_defaults/muted`), so the group toggle
+    // offers to unmute them all.
+    expect(app.accessibility("id:canvas-toggle-all-mute")?.label).toBe("Unmute all videos");
 
     // The four cells own the canvas and the per-cell bars are up.
     for (const cellId of ["c1", "c2", "c3", "c4"]) {
