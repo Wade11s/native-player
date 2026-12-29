@@ -153,15 +153,18 @@ line through the shell's existing `note()`, exactly like *Open files: …*.
   `intake:drop:1:none:insert`, shows cells and `notice=Drop: added 1 item`, and
   a `.gpls` drop opens the playlist port without planning any cell.
 - `App.test.tsx` — production deps, pure headless: a Finder drop of two real
-  checkout files becomes two cells through the **real** Rust planner; a fourth
-  drop on `canvas-hit-c1` adds a cell instead of replacing `c1` (the §3.2 rule);
-  a dropped `https://` link is refused with the Rust sentence and leaves zero
-  cells and no opened URL.
+  checkout files becomes two cells through the **real** Rust planner; a second
+  drop on an occupied cell (`canvas-hit-c1`, one cell open before it) adds `c2`
+  and keeps `c1` instead of replacing it (the §3.2 rule); a dropped `https://`
+  link is refused with the Rust sentence and leaves zero cells and no opened
+  URL.
 - `src/features/shell/CanvasFileDropVisual.native.test.tsx` — native acceptance
   on the production `App.tsx` with real `libmpv` clips (silent): empty canvas →
-  three dropped `file:` URLs → `3 videos playing` → fourth dropped on `c1` →
+  three dropped `file:` URLs → `3 videos playing` → a fourth dropped on `c1` →
   `4 videos playing` → the same four cells in dark mode. Returns before opening
-  the app on pure headless.
+  the app on pure headless. It declares a `240_000` ms budget: two real-libmpv
+  drop rounds, two Settings Hub round-trips and three captures exceed NSH's
+  30 s `test` default (§9).
 
 ## 5. Verification
 
@@ -188,3 +191,68 @@ inspected, pixel-checked and curated under `docs/screenshots/canvas-file-drop/`.
 - **Fading the overlay in.** A drag has no entrance to animate: the overlay must
   be readable in the first frame after `FileDragEnter`, and a fade would flicker
   on leave/enter transitions. Instant show, instant hide (see `DESIGN.md`).
+
+## 7. Individual non-media files follow upstream's parity model
+
+A dropped individual file that is not a media kind is still planned as a cell:
+`ext/player-core/src/library/intake.rs::plan_paths` emits `IntakeGroup::File`
+for any `path.is_file()` and only `IntakeGroup::Rejected` is excluded from
+placements. That is upstream GridPlayer's own behaviour for **individual**
+inputs — `gridplayer/utils/media_import.py::_expand_one` appends
+`ListItem(uri=path)` for anything that is neither a folder nor a list file, and
+only `_expand_folder` filters by the supported media extensions — so the drop
+keeps parity rather than diverging. What must never become a cell is refused
+before placement: `.webloc` shortcuts and `http(s)://`/`rtsp://`/… links land in
+`IntakeGroup::Rejected` (`is_streaming_url`), `PlaybackController.intakeEntries`
+drops any URI `toLocalPath` cannot resolve, and `fallbackDropPlan` filters URI
+schemes. Registering a non-media file therefore costs one error cell (the same
+as opening it from a panel), never a stream and never a crash. Stricter
+individual-file filtering (matching `Library.mediaKind` against the supported
+extension sets, with its own skipped notice) is a product decision for a later
+issue; it is deliberately **not** part of this one.
+
+## 8. Review rounds
+
+Round 1 (independent review of this branch, strictly read-only, delegation
+mode): the owner's standing review-model rotation was replaced for this round
+by the `magpie` provider's **`auto/kimi-k3.2-flash`** reviewer at `high`
+reasoning — the `zhipu` model named in the rotating pool was swapped by owner
+instruction, and the substitution is recorded here rather than silently
+changing the pool. Verdict: `CHANGES_REQUIRED` — 0 critical, 1 high, 0 medium,
+3 low.
+
+- **H1 (high, fixed)**: the native acceptance test declared no `test` timeout,
+  so NSH applied its 30 s default while the body's own budgets sum to 135 s+.
+  The orchestrator's run proved the behaviour on real libmpv (`4 videos
+  playing`, `Drop: added 1 item`, cells `c1`–`c4` intact) but failed at 33.3 s
+  with "the test did not end in 30 s", before the dark-appearance capture. Fix:
+  an explicit `240_000` ms budget, the same one `GridPlayerUxVisual` and
+  `IconButtonsVisual` use (see §9).
+- **L1 (low, no code change)**: non-media individual files become cells — the
+  upstream parity model documented in §7. Links and `.webloc` are refused
+  before placement; no change made.
+- **L2 (low, fixed)**: §4 said a "fourth drop" on `canvas-hit-c1`; the test in
+  `App.test.tsx` actually drops a **second** file onto an occupied cell (one
+  cell open → two). Wording corrected here.
+- **L3 (low, fixed)**: `safeLaunch`'s signature in `App.test.tsx` had `return {`
+  on the same line as the opening brace, a gratuitous hunk on an unrelated
+  helper. Formatting restored, so that helper is byte-identical to
+  `origin/main`.
+- Confirmed sound in the same round: the single-listener mounting, the
+  `insert`/`replace` target rule against `plan_groups`/`intakeEntries`, the
+  window-to-canvas coordinate subtraction, the overlay's reactivity and
+  `pointerEvents: "none"` pass-through, the modal-root drop isolation, and the
+  disposal/cleanup hygiene on both success and failure.
+
+## 9. Native acceptance time budget
+
+`nsh test`'s `test(name, body, timeout?)` defaults to `30_000` ms
+(`.nsh/types/nsh/test.d.ts`). The canvas drop acceptance opens the production
+`App.tsx` with real `libmpv`, drops three silent clips (waiting for
+`3 videos playing`), drops a fourth onto a cell (waiting for `4 videos
+playing`), round-trips the Settings Hub twice for the light and dark
+appearances, parks the pointer before each capture and writes three PNGs. That
+is minutes of real decode and window work, so the file declares `240_000` ms —
+the budget every other native visual file in this repository uses — and its
+inner `untilLocal` waits stay well inside it. A pure-headless run never opens
+the app at all (`isTargetHost()`), so the budget costs CI nothing.

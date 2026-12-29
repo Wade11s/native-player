@@ -48,6 +48,16 @@ window and is captured by the orchestrator, not fabricated here.
 | 4.2 | A fourth URL dropped on cell `c1` adds a fourth cell (`4 videos playing`), so the insert rule holds on the real host | same test |
 | 4.3 | The same four cells render in the dark appearance after the Settings Hub's theme toggle, and closing the Hub never restarts playback | same test |
 | 4.4 | Captures are real PNGs (asserted larger than a blank frame), inspected and curated under `docs/screenshots/canvas-file-drop/` | same test (`/tmp/np-i85-visual-evidence/`) |
+| 4.5 | The acceptance declares its own time budget: two real-libmpv drop rounds, two Settings Hub round-trips and three captures exceed NSH's 30 s `test` default, so the file passes `240_000` ms (ADR 0033 §9) | `src/features/shell/CanvasFileDropVisual.native.test.tsx :: Finder drops on the production canvas open real clips, and a drop on a cell adds one` |
+
+Review status (ADR 0033 §8): independent round 1 (`magpie` `auto/kimi-k3.2-flash`,
+`high` reasoning, substituted for the rotating `zhipu` model by owner
+instruction) returned `CHANGES_REQUIRED` — 0 critical, 1 high, 0 medium, 3 low.
+H1 (the native acceptance's missing time budget) and L2 (the ADR's "fourth
+drop" wording for what is a second drop onto an occupied cell) and L3
+(`safeLaunch` formatting in `App.test.tsx`) are fixed on this branch; L1 records
+that individual non-media files follow upstream's parity model (ADR 0033 §7)
+and needs no code change.
 
 ## 5. Verifying the names, symbols and boundaries in this file
 
@@ -147,6 +157,6 @@ raise SystemExit(1 if problems else 0)
 PY
 ```
 
-Last verified on `feat-canvas-file-drop` (issue #85): **`checked: 46 missing:
+Last verified on `feat-canvas-file-drop` (issue #85): **`checked: 47 missing:
 none`**, **`problems: none`** — every citation resolves, every required symbol is
 present, no `0`-diff boundary file changed, and `DESIGN.md` kept `0` deletions.
