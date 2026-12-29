@@ -217,3 +217,24 @@ dialog changed shape (`gallery.test.tsx` unchanged and green).
   fades. If a later NSH release renders closed dialogs without a layout box, the
   `If` could be dropped again; the layout assertions in `App.test.tsx` would
   catch a regression either way.
+
+
+## 11. Independent review closeout and native visual acceptance
+
+- **Independent review (`zhipu/glm-5.3-flash`, `open-code-review-delegate`)**:
+  - Round 1 (`/tmp/np-review-reports/issue-83-review-r1.md`, reviewed `cb6c279`): **`VERDICT: CLEAN`**, `24/24` files (`100%` coverage), `0` Critical / `0` High / `0` Medium, 2 optional Low suggestions. Reviewer independently verified the 3 new Lucide SVG paths against cached `nsh-icon-lucide`, `SettingsSectionFields` parity with unmodified `SettingsDialog.test.tsx`, NSH `If` close semantics across all 19 `ui/Dialog` call sites, pre-`open` pure-headless skips in native tests and off-limits `0` diff.
+  - Polish follow-up (`99c95eb` + `a13482c`, documented in `f6bc06a`): both Low suggestions were fixed anyway — (L1) `createSettingsActionIntents` `openSettings` now routes through the common Settings Hub entrance (`general` page, search cleared) so `⌘,` / menu Settings opens clean like the gear; (L2) `closeHubThen` calls `settings.flush()` before closing the Hub so pending debounced slider writes commit immediately when opening a sub-dialog. Native visual test capture hygiene also parks the pointer on a tooltip-free target before every screenshot so hover tooltips never photobomb evidence captures.
+  - Final verification at code HEAD `f6bc06acddf64b45e792066c4a6fb065e1bf70fd` (logs `/tmp/np-i83-fix-nsh-check.log`, `/tmp/np-i83-fix-nsh-build.log`, `/tmp/np-i83-fix-all-ts.log`): `nsh check` and `nsh build` 0 warnings, and all 113 pure-headless TS test files **`1026` passed / `0` failed / `0` warnings** (strict line-start warning regex).
+- **Local non-headless native visual acceptance** (`AGENTS.md` §4 visual-acceptance carve-out, orchestrator-run on `nsh test --target macos src/features/shell/GridPlayerUxVisual.native.test.tsx` without `--headless` and without `--foreground`, `playbackSilent: true`, all OS-disabling `ShellLaunchOverrides` with fresh `/tmp` `dataDir`):
+  - First pass (`/tmp/np-i83-native-visual-1.log`) and post-polish pass at code HEAD `f6bc06a` (`/tmp/np-i83-native-visual-final.log`, summary `/tmp/np-i83-native-visual-final-summary.json`): both **`1 test: 1 passed, 0 failed`** (`69.2 s` test body on the post-polish run), **`0` warning lines**, **0** leftover `macos-host` processes, **0** leftover test windows (`CGWindowList`), user `~/Library/Application Support` unchanged, clean git porcelain.
+  - Verified on real AppKit + real libmpv: main window is the video player only (`shell-card`, `intake-panel`, `theme-toggle`, `switch-mute` and all probe IDs absent until Settings is opened; `playback-canvas` height `856` of `900` pt = `95.1%`, `player-transport-bar` height `44` abutting at `y = 856` with no overlap); Settings Hub renders centered and unconstrained on AppKit (`880 pt` wide dialog) while **all 4 libmpv sources keep playing underneath** (frames and timestamps advance behind the open dialog and after closing it); light/dark switching inside the Hub repaints chrome and icons cleanly with no tooltip overlay in captures.
+- **Curated screenshots** in `docs/screenshots/gridplayer-ux/` (real captures, `sips -Z 1200`, SHA-256 in `/tmp/np-i83-curated-pngs.json`):
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `player-4-videos-dark.png` | `1200×742` (305584 B) | `6260c26d82a79d358484b89a010d8e15ee458e725108ad05e148bb8006d45fc7` |
+| `player-4-videos-light.png` | `1200×742` (307528 B) | `25e14277e1573e2bcef745f923e073686b1baff44a582e2137098ec90f10e665` |
+| `settings-hub-general.png` | `1200×742` (304562 B) | `bfcae1a7cfc038d1be902cf0e4d639d0e624be20f386b53d9c868e408ca9ed31` |
+| `settings-hub-library.png` | `1200×742` (293840 B) | `4cde64cf24badda3b9dd146e6d7b847a7ae66e23bbc0d13b3a5100c4e7bf699d` |
+
+Historical screenshot directories (`issue-76`, `nsh-icon-buttons`, `playback-canvas`, `native-round`, …) are untouched.
