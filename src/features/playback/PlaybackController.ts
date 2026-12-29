@@ -119,6 +119,14 @@ export interface PlaybackViewState {
   cells: PlaybackCellView[];
   /** The private layout's latest snapshot, `null` before the first cell. */
   grid: GridSnapshot | null;
+  /**
+   * The canvas size in points the controller was last given (`0` before the
+   * first `onLayout`). The canvas needs it when it draws a cell the layout has
+   * not named yet: without it the only honest fallback was a magic `320×180`
+   * placeholder box in the top-left corner (issue #89).
+   */
+  containerWidth: number;
+  containerHeight: number;
   /** A human sentence for the status card (`"4 videos playing"`). */
   summaryText: string;
   /** The one machine-readable line the visual test reads:
@@ -369,6 +377,8 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   const state = signal<PlaybackViewState>({
     cells: [],
     grid: null,
+    containerWidth: 0,
+    containerHeight: 0,
     summaryText: READY_SUMMARY,
     engineStatus: "",
   });
@@ -419,15 +429,38 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
           `${cell.muted},${cell.volumePercent},${cell.rate},` +
           `${cell.sourceWidth}x${cell.sourceHeight},${cell.framesRendered}`,
       )
-      .join(";")}|${gridSnapshot?.cells.length ?? 0}`;
+      .join(";")}|${containerWidth}x${containerHeight}|${gridSignature()}`;
     if (signature === lastSignature) return;
     lastSignature = signature;
     state.set({
       cells: views,
       grid: gridSnapshot,
+      containerWidth,
+      containerHeight,
       summaryText: summaryFor(views),
       engineStatus: engineStatusFor(views),
     });
+  }
+
+  /**
+   * The layout's geometry as part of the publish signature (issue #89).
+   *
+   * The cell COUNT alone was not enough: `setContainerSize` and every other
+   * layout action that only moved a rectangle (a resize, a weight, Single Mode's
+   * strip) left the count identical, so the signature matched, `state.set`
+   * never ran and every `cellStyle` binding kept the previous rectangle — the
+   * canvas drew cells in the old size until something else changed.
+   */
+  function gridSignature(): string {
+    if (gridSnapshot === null) return "no-grid";
+    const rects = gridSnapshot.cells
+      .map(
+        (cell) =>
+          `${cell.slotKey},${cell.videoId ?? ""},${cell.rect.x},${cell.rect.y},` +
+          `${cell.rect.w},${cell.rect.h},${cell.zIndex}`,
+      )
+      .join(";");
+    return `${gridSnapshot.width}x${gridSnapshot.height}:${rects}`;
   }
 
   /** Publish, then tell every mounted cell to push its overlay state. */
@@ -480,8 +513,19 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     }
   }
 
+  /**
+   * Give the private layout the cells that exist now.
+   *
+   * It must NOT early-return on a missing handle while there is a cell: that
+   * was the first-frame bug this issue fixes (ADR 0035). `addCells` calls this
+   * before `publish()`, so the early return left `gridSnapshot` `null` for the
+   * first cell and the canvas fell back to its `320×180` placeholder until mpv
+   * reported the source's shape ~2.4 s later. `applyGrid` creates the layout
+   * (`createLayout`) and that applies the known container size first, so the
+   * very first published snapshot already holds the full canvas rectangle.
+   */
   function syncVideos(): void {
-    if (layoutHandle === null) return;
+    if (layoutHandle === null && order.length === 0) return;
     applyGrid({ type: "setVideos", videoIds: [...order] });
   }
 
@@ -1024,7 +1068,13 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     if (nextWidth === containerWidth && nextHeight === containerHeight) return;
     containerWidth = nextWidth;
     containerHeight = nextHeight;
-    if (layoutHandle === null) return;
+    // A known size with no layout handle used to return here, so the FIRST
+    // cell could publish `grid: null` (issue #89). With a cell in the order the
+    // layout is created now, at this very size, before anything is published.
+    if (layoutHandle === null && order.length === 0) {
+      publish();
+      return;
+    }
     applyGrid({
       type: "setContainerSize",
       width: containerWidth,
@@ -1246,6 +1296,8 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     state.set({
       cells: [],
       grid: null,
+      containerWidth,
+      containerHeight,
       summaryText: READY_SUMMARY,
       engineStatus: "",
     });
