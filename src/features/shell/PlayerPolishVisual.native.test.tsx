@@ -1,5 +1,7 @@
 // Native visual acceptance for issue #87: the strip-free canvas, the global
-// Space / mute controls and the modern Settings surface.
+// Space / mute controls and the modern Settings surface. Issue #89 extends it
+// with the top hover-reveal control bar (hidden at rest, revealed by the top
+// band, centered on the canvas) and the resting state that shows no bar at all.
 //
 // It proves, on the production `App.tsx` with real `libmpv` sources and a real
 // AppKit window, the three things the owner asked for:
@@ -26,10 +28,11 @@
 //   centers, no legacy scan, no native panels, no browser hand-offs, no quit.
 // - On pure headless (GitHub's `check`) `isTargetHost()` is false and the test
 //   returns **before** opening the app: no libmpv, no clip enumeration, no PNG.
-// - Captures go to `/tmp/np-i87-visual-evidence/` (the orchestrator creates it,
+// - Captures go to `/tmp/np-i89-visual-evidence/` (the orchestrator creates it,
 //   reviews the PNGs and commits curated copies under
-//   `docs/screenshots/player-polish/`). Every PNG is asserted to be a real
-//   image, never a blank frame.
+//   `docs/screenshots/canvas-topbar-drop-flash/`, with the captures this file
+//   shares with issue #87 also curated under `docs/screenshots/player-polish/`).
+//   Every PNG is asserted to be a real image, never a blank frame.
 //
 // The dropped paths are this checkout's own generated clips, found from the
 // test module's absolute URL (`import.meta.url`): a test VM has no `cwd` and no
@@ -39,40 +42,44 @@ import { type App, expect, open, test } from "nsh/test";
 import { pathToFileURL } from "url";
 import { GridEngine } from "player-core";
 
-const EVIDENCE_DIR = "/tmp/np-i87-visual-evidence";
+const EVIDENCE_DIR = "/tmp/np-i89-visual-evidence";
 /** A real canvas screenshot is far larger than this; a blank frame is not. */
 const MIN_PNG_BYTES = 10_000;
 /**
- * The per-step `untilLocal` budgets, in ms (issue #87 review M2).
+ * The per-step wait budgets, in ms (issue #87 review M2, extended by #89).
  *
  * A single `test(..., 240_000)` runs this whole file, so every wait along one
  * straight-line path adds up. Each number below is generous for what it waits
  * for on a local Mac with real `libmpv`, and their worst-case sum is bounded:
  *
  * ```text
- * openFourClips   30_000 x 1  =  30_000   one drop opening four real sources
+ * openFourClips   30_000 x 2  =  60_000   two `untilLocal` over 4 real sources
  * playbackGroup   10_000 x 7  =  70_000   both Space rounds, both group-button
  *                                         rounds, after-appearance, after-Hub,
- *                                         and the dark pause
+ *                                         and the dark pause (revealed summary)
  * muteGroup        6_000 x 2  =  12_000   unmute all, mute all
+ * topBar           1_500 x 4  =   6_000   4 `untilTopControlsGone` waits
  * hubOpen          8_000 x 3  =  24_000   two `setAppearance`s + one explicit open
  * hubClose         8_000 x 3  =  24_000   the same three closings
  * hubPage          6_000 x 2  =  12_000   the library page, then General again
- * appearance       6_000 x 2  =  12_000   Light, Dark (a signal repaint)
- *                     total   = 184_000   < 190_000 target, < 240_000 timeout
+ * appearance       6_000 x 2  =  12_000   worst case: both Light and Dark flip
+ *                     total   = 220_000   < 240_000 timeout
+ *                                         (214_000 if Light already active)
  * ```
  *
- * The four `parkPointer` calls add 4 x 600 ms of fixed `app.wait`, and the
- * screenshot/`layout` IPC happens between steps, so the real worst case stays
- * comfortably inside the outer budget.
+ * The six `parkPointer` calls add 6 x 600 ms = 3_600 ms of fixed `app.wait`
+ * (worst case 223_600 ms < 240_000 ms, ~16.4 s headroom before IPC overhead;
+ * measured native body run was 1m28s). Verified by independent review L1.
  */
 const BUDGET = {
-  /** One drop opening four real `libmpv` sources. */
+  /** One drop opening four real `libmpv` sources, and the summary that says so. */
   openFourClips: 30_000,
   /** A group play/pause command taking effect on four real sources. */
   playbackGroup: 10_000,
   /** One mute/unmute command reaching all four real sources. */
   muteGroup: 6_000,
+  /** The global bar's 250 ms hide grace, plus the IPC around it. */
+  topBar: 1_500,
   /** The Settings Hub's dialog mounting. */
   hubOpen: 8_000,
   /** The Settings Hub's dialog unmounting. */
@@ -240,9 +247,55 @@ function muteAllLabel(app: App): string {
   return app.accessibility("id:canvas-toggle-all-mute")?.label ?? "";
 }
 
+/** Every cell's Play/Pause label is this one (`"Pause"`: all four playing). */
+function everyCellLabelIs(app: App, want: "Play" | "Pause"): boolean {
+  return cellLabels(app).every((label) => label === want);
+}
+
+/**
+ * Reveal the canvas's global control bar (issue #89).
+ *
+ * The bar — the summary sentence, the two group toggles and Close All — is
+ * mounted only while the pointer is in the canvas's top band, so the pointer
+ * stays at the anchor for as long as no other pointer step moves it. Its middle
+ * is the summary `Text`, which owns no tooltip, so a capture taken right after
+ * it shows no hint bubble.
+ */
+async function revealTopControls(app: App): Promise<void> {
+  await app.hover("id:canvas-top-hover-zone");
+  await app.wait(40);
+}
+
+/** Wait until the revealed bar's summary says exactly this. */
+async function untilSummary(app: App, want: string, ms: number, label: string): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    await revealTopControls(app);
+    if (summary(app) === want) return;
+    if (Date.now() - start > ms) {
+      throw new Error(`timed out after ${ms}ms for ${label} (summary=${summary(app)})`);
+    }
+    await localPause(50);
+  }
+}
+
+/**
+ * Wait until the bar has unmounted after the pointer left the top band.
+ *
+ * It hides after a 250 ms grace (`TOP_CONTROLS_HIDE_GRACE_MS`), so the wait is
+ * generous and bounded: the bar must be GONE, not merely transparent.
+ */
+async function untilTopControlsGone(app: App, ms: number): Promise<void> {
+  const start = Date.now();
+  while (app.shows("id:playback-summary-pill")) {
+    if (Date.now() - start > ms) throw new Error("the top control bar did not hide");
+    await localPause(25);
+  }
+}
+
 // A 240 s budget, like every native visual file here: four real-libmpv sources,
-// a full Space group toggle in both directions, real mute commands, four Hub
-// round-trips and four captures far exceed NSH's 30 s default.
+// four group toggles in both directions, real mute commands, three Hub
+// round-trips and five captures far exceed NSH's 30 s default.
 test("production canvas fills the window, Space toggles every video and the modern Settings renders", async () => {
   // Pure headless: never open the app, so no libmpv source is created.
   if (!isTargetHost()) return;
@@ -283,13 +336,34 @@ test("production canvas fills the window, Space toggles every video and the mode
     await parkPointer(app, "canvas");
     await capture(app, "polish-empty-canvas-light.png");
 
-    // --- 2. four real clips, all muted by default --------------------------
+    // --- 2. four real clips: the top bar is hidden until the pointer comes --
     await app.dropFiles("id:playback-canvas", [
       clipUrl("clip-1.mp4"),
       clipUrl("clip-2.mp4"),
       clipUrl("clip-3.mp4"),
       clipUrl("clip-4.mp4"),
     ]);
+    await untilLocal(
+      app,
+      () => app.shows("id:canvas-cell-c4"),
+      BUDGET.openFourClips,
+      "four canvas cells",
+    );
+    // At rest — the pointer on the canvas's middle — the global bar is NOT in
+    // the tree (issue #89): no capsule over the videos, no summary sentence, no
+    // group buttons, nothing to intercept a press or a tooltip.
+    await parkPointer(app, "canvas");
+    await untilTopControlsGone(app, BUDGET.topBar);
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
+    expect(app.shows("id:canvas-toggle-all-playback")).toBe(false);
+    expect(app.shows("id:canvas-toggle-all-mute")).toBe(false);
+    expect(app.shows("id:shell-close-all")).toBe(false);
+    expect(summary(app)).toBe("");
+
+    // Reaching the top band brings it down: centered on the canvas, at its top
+    // edge, with the group controls one press away. All four sources opened
+    // muted (`video_defaults/muted`), so the mute toggles offers "Unmute all".
+    await revealTopControls(app);
     await untilLocal(
       app,
       () => summary(app) === "4 videos playing",
@@ -300,57 +374,65 @@ test("production canvas fills the window, Space toggles every video and the mode
       expect(app.shows(`id:canvas-cell-${cellId}`)).toBe(true);
       expect(playPauseLabel(app, cellId)).toBe("Pause");
     }
-    // The canvas's global controls exist, and every source opened muted:
-    // `video_defaults/muted` is true, so the group toggle offers "Unmute all".
     expect(app.shows("id:playback-summary-pill")).toBe(true);
     expect(app.accessibility("id:canvas-toggle-all-playback")?.label).toBe("Pause all videos");
     expect(muteAllLabel(app)).toBe("Unmute all videos");
-    // The OSD pill never covers a cell's own seek bar: it sits between the
-    // cell's top bar and its bottom bar.
+    const canvas = app.layout("id:playback-canvas");
     const pill = app.layout("id:playback-summary-pill");
-    const seek = app.layout("id:overlay-seek-c1");
-    const mute = app.layout("id:overlay-mute-c1");
+    expect(canvas).not.toBeNull();
     expect(pill).not.toBeNull();
-    expect(seek).not.toBeNull();
-    if (pill !== null && seek !== null) {
-      expect(pill.y + pill.height).toBeLessThanOrEqual(seek.y);
-      if (mute !== null) expect(pill.y).toBeGreaterThanOrEqual(mute.y + mute.height - 1);
+    if (canvas !== null && pill !== null) {
+      // Centered horizontally (±12 pt: real AppKit metrics and the capsule's own
+      // rounding), at the canvas's TOP edge — not pinned to a corner.
+      expect(Math.abs(pill.x + pill.width / 2 - (canvas.x + canvas.width / 2)))
+        .toBeLessThanOrEqual(12);
+      expect(pill.y - canvas.y).toBeGreaterThanOrEqual(0);
+      expect(pill.y - canvas.y).toBeLessThan(24);
+      // It also clears the first row's own bottom bars: it is an OSD strip on
+      // the top edge, never a block over a seek bar.
+      const seek = app.layout("id:overlay-seek-c1");
+      if (seek !== null) expect(pill.y + pill.height).toBeLessThan(seek.y);
     }
+    // The pointer is on the bar's own summary text (no tooltip): capture it up.
+    await capture(app, "topbar-revealed-4-videos-muted-light.png");
+
+    // --- 3. Space pauses and resumes ALL four while the bar is hidden -------
+    // The group chords never need the bar: the window is the videos alone, and
+    // the per-cell labels say what each source really does.
     await parkPointer(app, "canvas");
-    await capture(app, "polish-4-videos-muted-light.png");
-
-    // --- 3. Space pauses and resumes ALL four, on real sources -------------
+    await untilTopControlsGone(app, BUDGET.topBar);
     await app.keyboard.press("space");
     await untilLocal(
       app,
-      () => summary(app) === "4 videos paused",
+      () => everyCellLabelIs(app, "Play"),
       BUDGET.playbackGroup,
-      `all four cells paused by Space (summary=${summary(app)})`,
+      `all four cells paused by Space (labels=${JSON.stringify(cellLabels(app))})`,
     );
-    expect(cellLabels(app)).toEqual(["Play", "Play", "Play", "Play"]);
-    expect(app.accessibility("id:canvas-toggle-all-playback")?.label).toBe("Play all videos");
+    // The paused grid with no bar over it is this issue's resting state.
+    await capture(app, "4-videos-paused-by-space-bar-hidden.png");
 
     await app.keyboard.press("space");
     await untilLocal(
       app,
-      () => summary(app) === "4 videos playing",
+      () => everyCellLabelIs(app, "Pause"),
       BUDGET.playbackGroup,
-      `all four cells resumed by Space (summary=${summary(app)})`,
+      `all four cells resumed by Space (labels=${JSON.stringify(cellLabels(app))})`,
     );
-    expect(cellLabels(app)).toEqual(["Pause", "Pause", "Pause", "Pause"]);
 
-    // The pointer's group controls run the same two commands.
+    // --- 4. the revealed bar's own group controls run the same commands -----
+    await revealTopControls(app);
     await app.press("id:canvas-toggle-all-playback");
     await untilLocal(
       app,
-      () => summary(app) === "4 videos paused",
+      () => everyCellLabelIs(app, "Play"),
       BUDGET.playbackGroup,
       "the group toggle paused all four",
     );
+    expect(app.shows("id:playback-summary-pill")).toBe(true);
     await app.press("id:canvas-toggle-all-playback");
     await untilLocal(
       app,
-      () => summary(app) === "4 videos playing",
+      () => everyCellLabelIs(app, "Pause"),
       BUDGET.playbackGroup,
       "the group toggle resumed all four",
     );
@@ -371,11 +453,19 @@ test("production canvas fills the window, Space toggles every video and the mode
       "every video muted",
     );
 
-    // --- 4. the modern Settings surface, in dark, over playing videos ------
+    // Leaving the top band takes the bar away again, and changes nothing about
+    // what is playing.
+    await parkPointer(app, "canvas");
+    await untilTopControlsGone(app, BUDGET.topBar);
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
+    expect(everyCellLabelIs(app, "Pause")).toBe(true);
+    expect(app.shows("id:canvas-cell-c4")).toBe(true);
+
+    // --- 5. the modern Settings surface, in dark, over playing videos ------
     await setAppearance(app, "Dark");
-    await untilLocal(
+    await untilSummary(
       app,
-      () => summary(app) === "4 videos playing",
+      "4 videos playing",
       BUDGET.playbackGroup,
       "all four cells still playing after the appearance change",
     );
@@ -407,24 +497,25 @@ test("production canvas fills the window, Space toggles every video and the mode
     await closeHub(app);
 
     // Closing the Hub never restarts playback: the same four cells keep going.
-    await untilLocal(
+    await untilSummary(
       app,
-      () => summary(app) === "4 videos playing",
+      "4 videos playing",
       BUDGET.playbackGroup,
       "all four cells still playing after the Hub closed",
     );
     expect(app.shows("id:canvas-cell-c4")).toBe(true);
     expect(app.openedUrls()).toEqual([]);
 
-    // --- 5. the same group pause in dark, for the "no bar" evidence --------
+    // --- 6. the same group pause in dark, for the "no bar" evidence --------
     await app.keyboard.press("space");
-    await untilLocal(
+    await untilSummary(
       app,
-      () => summary(app) === "4 videos paused",
+      "4 videos paused",
       BUDGET.playbackGroup,
       "all four cells paused in the dark appearance",
     );
     await parkPointer(app, "canvas");
+    await untilTopControlsGone(app, BUDGET.topBar);
     await capture(app, "polish-4-videos-paused-dark.png");
   } finally {
     await closeWindow(app, "main");

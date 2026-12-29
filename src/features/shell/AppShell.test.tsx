@@ -461,6 +461,19 @@ function activeCellLine(app: App): string {
   return app.texts().find((text) => text.startsWith("active=")) ?? "";
 }
 
+/**
+ * Reveal the canvas's global control bar (issue #89).
+ *
+ * The bar — the summary sentence, the two group toggles and Close All — is
+ * mounted only when the pointer is in the canvas's top band, so every reader of
+ * `playback-canvas-summary` (and every press on `shell-close-all`) reveals it
+ * first. The pointer stays there until another pointer step moves it.
+ */
+async function revealTopControls(app: App): Promise<void> {
+  await app.hover("id:canvas-top-hover-zone");
+  await untilLocal(app, () => app.shows("id:playback-summary-pill"), 5_000, "the top control bar");
+}
+
 test("the canvas opens an intake plan's file into a cell, pauses it and closes it", async () => {
   const app = await openPreview();
   try {
@@ -497,6 +510,9 @@ test("the canvas opens an intake plan's file into a cell, pauses it and closes i
     expect(playbackEngineLine(app)).toContain("sources=1");
     expect(playbackEngineLine(app)).toContain("frames=yes");
     expect(playbackEngineLine(app)).toContain("playing=1");
+    // The summary sentence lives in the global bar now (issue #89), so it is
+    // read with the bar revealed.
+    await revealTopControls(app);
     expect(app.texts()).toContain("1 video playing");
 
     // Play/pause: the pointer arrives on the cell (the overlay's own show
@@ -514,9 +530,10 @@ test("the canvas opens an intake plan's file into a cell, pauses it and closes i
       15_000,
       `the cell paused (status=${playbackEngineLine(app)})`,
     );
+    await revealTopControls(app);
     expect(app.texts()).toContain("1 video paused");
 
-    // Close All empties the stage again.
+    // Close All (in the revealed bar) empties the stage again.
     await app.press("id:shell-close-all");
     await untilLocal(
       app,
@@ -555,6 +572,7 @@ test("the canvas lays a folder's placements out as two cells with real rectangle
     );
     expect(playbackEngineLine(app)).toContain("sources=2");
     expect(playbackEngineLine(app)).toContain("loaded=2");
+    await revealTopControls(app);
     expect(app.texts()).toContain("2 videos playing");
 
     // Closing one cell leaves the other playing. The pointer arrives first, so

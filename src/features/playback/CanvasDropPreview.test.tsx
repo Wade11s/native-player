@@ -104,7 +104,17 @@ test("a Finder drop on the canvas adds cells through the intake port", async () 
     expect(probe()).toContain("intake:drop:1:none:insert");
     expect(app.shows("id:canvas-cell-c1")).toBe(true);
     expect(app.shows("id:canvas-open-files")).toBe(false);
+    // The global control bar (and the summary sentence in it) is hidden until
+    // the pointer reaches the canvas's top band (issue #89); the drop itself
+    // never reveals it, so at rest the cell has the canvas to itself.
+    expect(app.shows("id:playback-canvas-summary")).toBe(false);
+    await app.hover("id:canvas-top-hover-zone");
+    await untilLocal(() => app.shows("id:playback-summary-pill"), 5_000, "the top control bar");
     expect(app.shows("id:playback-canvas-summary")).toBe(true);
+    // …and leaving the band takes it away again.
+    await app.hover("id:playback-canvas");
+    await app.wait(500);
+    expect(app.shows("id:playback-canvas-summary")).toBe(false);
 
     const status = () => app.texts().find((text) => text.startsWith("notice=")) ?? "";
     expect(status()).toContain("notice=Drop: added 1 item");

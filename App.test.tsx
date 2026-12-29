@@ -557,6 +557,45 @@ test("a dropped web link is refused by the intake and never fills a cell", async
   }
 });
 
+// --- Issue #89: the dropped file's first frame is the whole canvas ---------
+//
+// A dropped file used to appear as a `320×180` box in the canvas's top-left
+// corner for ~2.4 s, until mpv reported the source's shape and the layout was
+// finally created (ADR 0035). The controller now lays the cell out before it
+// publishes it, so the very first frame the cell is drawn in is the full
+// canvas — the assertion below reads that frame, not a later one.
+
+test("a dropped file's first cell frame is the whole canvas, never a small box", async () => {
+  const app: App = await openShell("first-frame");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+    const canvasBefore = app.layout("id:playback-canvas");
+    expect(canvasBefore).not.toBeNull();
+
+    await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the dropped cell");
+
+    const canvas = app.layout("id:playback-canvas");
+    const cell = app.layout("id:canvas-cell-c1");
+    expect(canvas).not.toBeNull();
+    expect(cell).not.toBeNull();
+    if (canvas === null || cell === null) return;
+    // The cell fills the canvas from its first frame (the ≤ 2 pt allowance is
+    // the Active Cell's own border, which is drawn inside the same rect).
+    expect(cell.x - canvas.x).toBe(0);
+    expect(cell.y - canvas.y).toBe(0);
+    expect(Math.abs(cell.width - canvas.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(cell.height - canvas.height)).toBeLessThanOrEqual(2);
+    // The placeholder this issue fixed, named so a regression says which bug it
+    // is: a `320×180` cell in the corner.
+    expect(cell.width).toBeGreaterThan(320);
+    expect(cell.height).toBeGreaterThan(180);
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
 // --- Issue #87: global Space, the canvas's global controls, default mute ----
 //
 // GridPlayer's `params/actions.py` gives `Space` to `Play / Pause [ALL]` and
@@ -569,9 +608,36 @@ function playPauseLabel(app: App, cellId: string): string {
   return app.accessibility(`id:overlay-play-pause-${cellId}`)?.label ?? "";
 }
 
-/** The stage's summary sentence (`2 videos playing`, `1 playing · 1 paused`). */
+/** The stage's summary sentence (`2 videos playing`, `1 playing · 1 paused`).
+ *
+ * Since issue #89 it lives in the global control capsule, which is unmounted
+ * until the pointer reaches the player's top band: a reader must reveal it
+ * first (`revealTopControls`) or it sees an empty string. */
 function summary(app: App): string {
   return app.texts().find((text) => /^\d+ (video|videos|playing)/.test(text)) ?? "";
+}
+
+/**
+ * Reveal the global control capsule (issue #89): put the pointer in the top
+ * band and wait for it to mount.
+ *
+ * The pointer then STAYS there for as long as no other pointer step moves it, so
+ * the capsule (`playback-summary-pill`, the two group toggles, the summary and
+ * Close All) stays up while the test reads labels, presses buttons or sends
+ * keyboard commands.
+ */
+async function revealTopControls(app: App): Promise<void> {
+  await app.hover("id:canvas-top-hover-zone");
+  await untilLocal(() => app.shows("id:playback-summary-pill"), 5_000, "the top control bar");
+}
+
+/**
+ * Park the pointer on the canvas's middle and let the hide grace lapse, so the
+ * capsule has unmounted (issue #89's resting state).
+ */
+async function hideTopControls(app: App): Promise<void> {
+  await app.hover("id:playback-canvas");
+  await app.wait(500);
 }
 
 /** The global mute button's label: `"Unmute all videos"` only when ALL mute. */
@@ -588,10 +654,20 @@ test("Space toggles every video, Control+Space only the active cell, and new vid
     // Finder gives), so two cells open and play.
     await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx"), fileUrl("README.md")]);
     await untilLocal(() => app.shows("id:canvas-cell-c2"), 15_000, "two canvas cells");
-    await untilLocal(() => summary(app) === "2 videos playing", 15_000, "both cells playing");
 
-    // The canvas's global controls exist and describe the initial state: on a
-    // fresh store `video_defaults/muted` is true, so every video starts muted.
+    // Hidden by default (issue #89): with the pointer on the canvas's middle
+    // and the grace lapsed, the global capsule is NOT in the tree at all — no
+    // invisible layer, no summary sentence, no group buttons.
+    await hideTopControls(app);
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
+    expect(app.shows("id:canvas-toggle-all-playback")).toBe(false);
+    expect(summary(app)).toBe("");
+
+    // Reaching the top band reveals it, with the labels the initial state asks
+    // for: a fresh store's `video_defaults/muted` is true, so every video
+    // starts muted.
+    await revealTopControls(app);
+    await untilLocal(() => summary(app) === "2 videos playing", 15_000, "both cells playing");
     expect(app.shows("id:canvas-toggle-all-playback")).toBe(true);
     expect(app.shows("id:canvas-toggle-all-mute")).toBe(true);
     expect(app.shows("id:playback-summary-pill")).toBe(true);
@@ -662,9 +738,11 @@ test("the Settings toggle for Start new videos muted applies to the next video o
     await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
 
     // The shipped default (GridPlayer's `video_defaults/muted`) mutes a new
-    // video: one drop is enough to see it on the canvas's global mute button.
+    // video: one drop is enough to see it on the canvas's global mute button,
+    // which is revealed from the top band (issue #89).
     await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx")]);
     await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the first cell");
+    await revealTopControls(app);
     await untilLocal(
       () => muteAllLabel(app) === "Unmute all videos",
       10_000,
@@ -672,6 +750,8 @@ test("the Settings toggle for Start new videos muted applies to the next video o
     );
     await app.press("id:shell-close-all");
     await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas again");
+    // Close All takes the last cell with it, so the bar is gone too.
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
 
     // Turn the default off in Settings' Playback page, then open another video
     // IN THE SAME SESSION: the new cell must ask the live setting (review M1),
@@ -689,11 +769,78 @@ test("the Settings toggle for Start new videos muted applies to the next video o
 
     await app.dropFiles("id:playback-canvas", [fileUrl("README.md")]);
     await untilLocal(() => app.shows("id:canvas-cell-c2"), 15_000, "the second cell");
+    await revealTopControls(app);
     await untilLocal(
       () => muteAllLabel(app) === "Mute all videos",
       10_000,
       "the second video opened unmuted by the live setting",
     );
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+// --- Issue #89: the top hover-reveal control bar --------------------------
+//
+// The owner's ask: the global controls are a bar at the TOP of the video canvas
+// that only appears when the pointer approaches it. At rest the window is the
+// videos alone — no capsule pinned to a corner, no invisible layer over a
+// cell's own bars, no summary sentence nobody asked for.
+
+test("the global control bar lives at the top, appears on hover and hides again", async () => {
+  const app: App = await openShell("top-bar");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+    // The hover anchor exists on the empty canvas too, and nothing is revealed:
+    // there are no cells, so there is nothing to control.
+    expect(app.shows("id:canvas-top-hover-zone")).toBe(true);
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
+    await app.hover("id:canvas-top-hover-zone");
+    await app.wait(400);
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
+
+    await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the dropped cell");
+    // At rest nothing of the bar is in the tree: no summary sentence either.
+    expect(app.shows("id:playback-canvas-summary")).toBe(false);
+
+    // Reveal it: the capsule is centered horizontally and sits at the canvas's
+    // top edge, inside the reveal band (so pressing its buttons can never move
+    // the pointer out of the band and hide it mid-press).
+    await revealTopControls(app);
+    await untilLocal(() => summary(app) === "1 video playing", 15_000, "the video playing");
+    const canvas = app.layout("id:playback-canvas");
+    const pill = app.layout("id:playback-summary-pill");
+    expect(canvas).not.toBeNull();
+    expect(pill).not.toBeNull();
+    if (canvas !== null && pill !== null) {
+      expect(Math.abs(pill.x + pill.width / 2 - (canvas.x + canvas.width / 2))).toBeLessThanOrEqual(12);
+      expect(pill.y - canvas.y).toBeGreaterThanOrEqual(0);
+      expect(pill.y - canvas.y).toBeLessThan(24);
+    }
+    expect(app.shows("id:playback-canvas-summary")).toBe(true);
+    expect(app.shows("id:canvas-toggle-all-playback")).toBe(true);
+    expect(app.shows("id:canvas-toggle-all-mute")).toBe(true);
+    expect(app.shows("id:shell-close-all")).toBe(true);
+
+    // The revealed buttons really drive the cell: a fresh store mutes every new
+    // video, so the group toggle offers to unmute them all.
+    expect(muteAllLabel(app)).toBe("Unmute all videos");
+    await app.press("id:canvas-toggle-all-mute");
+    await untilLocal(() => muteAllLabel(app) === "Mute all videos", 10_000, "the video unmuted");
+    // Pressing a bar button keeps the bar up (the pointer never leaves the band).
+    expect(app.shows("id:playback-summary-pill")).toBe(true);
+
+    // Moving away from the top band hides it again, after the short grace, and
+    // never pauses or closes the video: it still plays.
+    await hideTopControls(app);
+    expect(app.shows("id:playback-summary-pill")).toBe(false);
+    expect(app.shows("id:canvas-toggle-all-mute")).toBe(false);
+    expect(app.shows("id:canvas-cell-c1")).toBe(true);
+    expect(playPauseLabel(app, "c1")).toBe("Pause");
+    await revealTopControls(app);
+    await untilLocal(() => summary(app) === "1 video playing", 15_000, "the cell still playing");
     expect(app.openedUrls()).toEqual([]);
   } finally {
     await closeRoot(app);

@@ -1467,3 +1467,72 @@ Kinds with **no** motion, stated explicitly:
   the 900 pt canvas, the absent strip, the OSD pill clear of the seek bars, the
   muted-by-default label, and that `Space` pauses and resumes all four real
   sources. Pure headless runs never open the app in that file.
+
+## Canvas top hover bar and the dropped file's first frame (issue #89, ADR 0035)
+
+The global control capsule moved from a permanent OSD at the canvas's top-left
+(`top-12 left-2`) to a centered floating bar at its **top edge** that is
+**mounted only while the pointer is near it**. The second change is invisible by
+design: a dropped video's first frame is now the full canvas instead of a
+`320×180` box in the corner (ADR 0035 §2–§3).
+
+**This supersedes the two earlier rows about the summary pill**: "Summary pill
+and `Close All` appear when the first cell opens, and leave with the last"
+(motion inventory — playback stage, cells and the per-cell overlay) and the
+pill's `top-2 left-2` spacing/alignment lines in that section's finishing
+checklist. The pill is no longer always mounted, no longer pinned to the leading
+edge, and its summary sentence is not readable while the bar is hidden.
+
+### Motion inventory (top hover bar)
+
+| State change | Tool and tokens (final implementation) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| The pointer enters the canvas's top band (top 80 pt) | **Instant** mount of `playback-summary-pill` inside `<If when={cells().length > 0 && topControlsVisible()}>`: no fade, no slide, no scale. An OSD that fades in over a playing video shows a half-transparent capsule; the bar is either there or it is not | Nothing to reduce (no transition by design); the capsule's buttons keep `src/ui/Button`'s own `motion-reduce:` rules | `App.test.tsx :: the global control bar lives at the top, appears on hover and hides again`; `src/features/playback/CanvasDropPreview.test.tsx :: a Finder drop on the canvas adds cells through the intake port` |
+| The pointer leaves the band (or the canvas) | **Instant** unmount after a **250 ms** grace (`TOP_CONTROLS_HIDE_GRACE_MS`); every further move outside the band restarts the grace, and a move back inside cancels it | Nothing to reduce (a timer, not a transition) | `App.test.tsx :: the global control bar lives at the top, appears on hover and hides again`; `src/features/shell/AppShell.test.tsx` (reveal before Close All) |
+| The pointer rests exactly on the band's edge (80–84 pt) | **No change**: 4 pt of hysteresis (`TOP_CONTROLS_HYSTERESIS_PT`), so a pointer on the boundary never flickers the bar | Nothing to reduce | `App.test.tsx` (the pointer parks on the canvas middle, the bar is gone; at 36 pt it is up) |
+| Pressing a group toggle or Close All on the revealed bar | `src/ui/Button`'s press scale (`pressScaleIcon` 0.95 over `motion.fast` 180 ms) and hover wash (`instant` 120 ms); the bar stays up because the capsule sits inside the band | `src/ui/Button` carries `motion-reduce:transition-none` | `App.test.tsx :: the global control bar lives at the top, appears on hover and hides again` (mute press keeps the bar up); `src/features/shell/PlayerPolishVisual.native.test.tsx` (both group toggles) |
+| The last cell closes (Close All, or the last cell's own Close) | The bar unmounts with the cells: `topControlsVisible` is a `linkedSignal` over the cell count, so a change to the set of videos resets it to hidden | Nothing to reduce | `App.test.tsx :: the Settings toggle for Start new videos muted applies to the next video opened` (bar gone after Close All) |
+| A dropped file's cell appears | **No size transition and no fade**: the cell's `<View>` draws the layout snapshot's rectangle from its first frame (ADR 0035); it is at its final geometry in one frame, so nothing "grows" out of a corner box | Nothing to reduce (no motion by design) | `App.test.tsx :: a dropped file's first cell frame is the whole canvas, never a small box`; `src/features/playback/playbackController.test.ts :: the first cell publishes the full canvas rectangle before any status arrives` |
+| A container resize / layout change moves the rectangles | **No tween**: the new rectangles arrive in one published snapshot. The publish signature now carries the geometry, so a rectangle-only change repaints at once instead of keeping the old size | No motion by design | `src/features/playback/playbackController.test.ts :: a container resize republishes the cell rectangles even when nothing else changed` |
+
+Kinds with **no** motion, stated explicitly:
+
+- **The bar never slides in from the top edge.** It is a mounted/unmounted OSD,
+  not a drawer: a slide would make the press target move under the pointer.
+- **The bar never fades.** No opacity transition, no half-transparent capsule
+  over the video, and therefore nothing to reduce under `motion-reduce`.
+- **The cell's first frame never animates**, so there is no size change from a
+  placeholder rectangle to the full canvas.
+
+### Tokens and layout (top hover bar)
+
+- **Position**: full-width wrapper (`position: "absolute"`, `top: 10`,
+  `left: 0`, `right: 0`, `alignItems: "center"`, `zIndex: 60`,
+  `pointerEvents: "none"`) with the capsule centered inside it — the same
+  centring idiom as the floating status pill. `top: 10` keeps the whole capsule
+  (≤ 50 pt) inside the 80 pt reveal band.
+- **Capsule**: `flex-row items-center gap-2 rounded-(--radius) bg-overlay-surface
+  px-2 py-1`, `pointerEvents: "auto"`, `zIndex: 60` — the identical surface,
+  radius and padding steps the pill already used, so the bar reads the same in
+  light and dark over any picture.
+- **Controls**: unchanged `src/ui/Button`s and `src/ui/Icon` glyphs
+  (`pause`/`play`, `volume-2`/`volume-x`, `circle-x`), 24 pt icon buttons plus
+  the `Close All` text button; live labels `Pause all videos` / `Play all videos`
+  and `Unmute all videos` / `Mute all videos`.
+- **Alignment**: the capsule is centered on the canvas (`x + width / 2` within
+  12 pt of the canvas centre, asserted on the real host) and its top is 0–24 pt
+  below the canvas's top edge.
+- **Hover anchor**: `canvas-top-hover-zone`, `height: 72`, `pointerEvents:
+  "none"`, `zIndex: 1` — geometry only, transparent to presses, context menus and
+  file drops, so a cell's own top bar still takes its input.
+- **Accessibility**: while hidden, none of the bar's controls exist for
+  assistive technologies either (they are unmounted, not just invisible); while
+  revealed, the two icon-only buttons keep their `accessibilityLabel`s and
+  tooltips stated as actions.
+- **Native visual verification**: `PlayerPolishVisual.native.test.tsx` captures
+  `topbar-revealed-4-videos-muted-light.png` (bar up, four muted sources) and
+  `4-videos-paused-by-space-bar-hidden.png` (bar hidden, all four paused by
+  `Space`) into `/tmp/np-i89-visual-evidence/`; the orchestrator reviews,
+  optimises and commits the curated copies under
+  `docs/screenshots/canvas-topbar-drop-flash/`. Pure headless runs never open the
+  app there.

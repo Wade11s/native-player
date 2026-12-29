@@ -674,3 +674,127 @@ test("a getter that throws falls back to the frozen mute instead of breaking the
     controller.dispose();
   }
 });
+
+// -- issue #89: the layout exists before the first cell is published --------
+//
+// The dropped file's first frame used to be a `320×180` box in the canvas's
+// top-left corner for ~2.4 s: `syncVideos` early-returned on a missing layout
+// handle, so `publish()` emitted `{ cells: [c1], grid: null }` and the canvas
+// fell back to its placeholder size until mpv reported the source's shape.
+// These two tests are the regression guards (ADR 0035).
+
+/** The one cell's rectangle, as the Rust layout really answered it. */
+function cellRectOf(
+  controller: PlaybackController,
+  cellId: string,
+): { x: number; y: number; w: number; h: number } | undefined {
+  return controller.view().grid?.cells.find((cell) => cell.videoId === cellId)?.rect;
+}
+
+test("the first cell publishes the full canvas rectangle before any status arrives", async () => {
+  const { controller } = make();
+  try {
+    // The canvas measured itself, THEN the file arrived: the ordinary order a
+    // drop follows (`onLayout` first, `applyIntakePlan` second).
+    const canvasWidth = 1440;
+    const canvasHeight = 891;
+    controller.setContainerSize(canvasWidth, canvasHeight);
+
+    controller.openLocalPaths(["/tmp/np-canvas/dropped.mp4"]);
+    // NO `settle()`: this is the very state the first frame draws from, before
+    // the open chain runs and before any status/shape could arrive.
+    const first = controller.view();
+    expect(first.cells.length).toBe(1);
+    expect(first.grid).not.toBeNull();
+    expect(first.containerWidth).toBe(canvasWidth);
+    expect(first.containerHeight).toBe(canvasHeight);
+    expect(first.grid?.width).toBe(canvasWidth);
+    expect(first.grid?.height).toBe(canvasHeight);
+    const rect = cellRectOf(controller, "c1");
+    expect(rect).toEqual({ x: 0, y: 0, w: canvasWidth, h: canvasHeight });
+    // The placeholder this issue removed, asserted explicitly so a regression
+    // names itself.
+    expect(rect).not.toEqual({ x: 0, y: 0, w: 320, h: 180 });
+
+    // Two files in one drop: both rects are real and stacked by the default
+    // `auto_rows` layout, still before any status arrives.
+    controller.openLocalPaths(["/tmp/np-canvas/second.mp4"]);
+    const both = controller.view();
+    expect(both.cells.length).toBe(2);
+    expect(both.grid?.cells.map((cell) => cell.videoId)).toEqual(["c1", "c2"]);
+    const lower = cellRectOf(controller, "c2");
+    expect(lower?.x).toBe(0);
+    expect(lower?.w).toBe(canvasWidth);
+    expect(lower?.y).toBeGreaterThan(0);
+    // The two rows together are exactly the canvas: nothing is a placeholder.
+    expect((lower?.y ?? 0) + (lower?.h ?? 0)).toBe(canvasHeight);
+    await settle();
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("an intake plan's and a playlist's first cell both publish a real grid synchronously", async () => {
+  const { controller } = make();
+  try {
+    controller.setContainerSize(1440, 891);
+
+    controller.applyIntakePlan({ placements: [{ uri: "/tmp/np-canvas/intake.mp4" }] });
+    const intake = controller.view();
+    expect(intake.cells.length).toBe(1);
+    expect(intake.grid).not.toBeNull();
+    expect(cellRectOf(controller, "c1")).toEqual({ x: 0, y: 0, w: 1440, h: 891 });
+    await settle();
+
+    // A playlist replaces the cells and adopts its own grid state, and its
+    // first cell is laid out just as early. (The ids keep counting across the
+    // replaced document: `c1` was the intake plan's cell.)
+    controller.loadPlaylist(
+      playlistResult("/tmp/np-canvas", ["/tmp/np-canvas/one.mp4", "/tmp/np-canvas/two.mp4"]),
+    );
+    const playlist = controller.view();
+    expect(playlist.cells.map((cell) => cell.cellId)).toEqual(["c2", "c3"]);
+    expect(playlist.grid).not.toBeNull();
+    const top = cellRectOf(controller, "c2");
+    const bottom = cellRectOf(controller, "c3");
+    expect(top?.x).toBe(0);
+    expect(top?.y).toBe(0);
+    expect(top?.w).toBe(1440);
+    expect(bottom?.w).toBe(1440);
+    expect(bottom?.y).toBeGreaterThan(0);
+    expect((bottom?.y ?? 0) + (bottom?.h ?? 0)).toBe(891);
+    await settle();
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("a container resize republishes the cell rectangles even when nothing else changed", async () => {
+  const { controller } = make();
+  try {
+    controller.setContainerSize(1440, 891);
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    await settle();
+
+    // The subscribers' view: `cellStyle`'s `bindProp` only re-runs when the
+    // published signal emits, and the signature used to end with the cell
+    // COUNT — so a geometry-only change (count still 1, every playback value
+    // identical) never reached the canvas and the cell kept its old rectangle
+    // until something else changed (issue #89).
+    let publishes = 0;
+    const stop = controller.onUpdate(() => {
+      publishes += 1;
+    });
+    expect(cellRectOf(controller, "c1")).toEqual({ x: 0, y: 0, w: 1440, h: 891 });
+
+    controller.setContainerSize(720, 405);
+    expect(controller.view().cells.length).toBe(1);
+    expect(cellRectOf(controller, "c1")).toEqual({ x: 0, y: 0, w: 720, h: 405 });
+    expect(controller.view().containerWidth).toBe(720);
+    expect(controller.view().containerHeight).toBe(405);
+    expect(publishes).toBeGreaterThan(0);
+    stop();
+  } finally {
+    controller.dispose();
+  }
+});

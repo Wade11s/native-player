@@ -16,11 +16,43 @@
 // A pure-headless run renders a plain surface instead of the `gpuView`: the view
 // factory is reached only when `nativeViews` is true.
 
-import { gpuView, Text, token, View } from "nsh";
+import {
+  cleanup,
+  computed,
+  gpuView,
+  linkedSignal,
+  Text,
+  token,
+  View,
+  type MouseEvent,
+} from "nsh";
 
 import { Button, Icon, Slider, type SliderValue } from "../../ui";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
 import type { PlaybackController } from "./PlaybackController";
+
+/**
+ * How far below the canvas's top edge the pointer reveals the global controls,
+ * in points (issue #89). The capsule itself sits at `top: 10` and is ~36 pt
+ * tall, so the pointer over it or over any of its buttons is always well inside
+ * this band: pressing a control can never hide the bar under the pointer.
+ */
+const TOP_CONTROLS_REVEAL_BAND_PT = 80;
+/**
+ * The hysteresis above the reveal band: a pointer between 80 and 84 pt keeps
+ * whatever state the bar is in, so a pointer resting on the boundary never
+ * flickers it.
+ */
+const TOP_CONTROLS_HYSTERESIS_PT = 4;
+/**
+ * How long the bar stays up after the pointer leaves the top band (issue #89).
+ * Instant hiding on the first move out would flash the capsule away while the
+ * pointer travels from the top edge toward a control; a short grace keeps it
+ * stable and still reads as instant.
+ */
+const TOP_CONTROLS_HIDE_GRACE_MS = 250;
+/** The top hover anchor's height, in points (its middle is at y = 36). */
+const TOP_HOVER_ZONE_HEIGHT_PT = 72;
 
 type VideoGpuProps = {
   sourceId: string;
@@ -77,8 +109,13 @@ function cellRect(
   const index = Math.max(view.cells.findIndex((cell) => cell.cellId === cellId), 0);
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
   const rows = Math.max(1, Math.ceil(count / columns));
-  const width = view.grid?.width ?? columns * 320;
-  const height = view.grid?.height ?? rows * 180;
+  // Never a magic `320×180` in the corner when the canvas is really 1440×891:
+  // the controller publishes the container size it was last given, so an
+  // unnamed cell still gets the canvas's own geometry (issue #89, ADR 0035).
+  const knownWidth = view.containerWidth > 0 ? view.containerWidth : columns * 320;
+  const knownHeight = view.containerHeight > 0 ? view.containerHeight : rows * 180;
+  const width = view.grid?.width ?? knownWidth;
+  const height = view.grid?.height ?? knownHeight;
   return {
     x: (width / columns) * (index % columns),
     y: (height / rows) * Math.floor(index / columns),
@@ -326,6 +363,70 @@ function CanvasCell(props: {
 export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
   const cells = () => props.controller.view().cells;
   /**
+   * Whether the global control capsule is on screen (issue #89). It starts
+   * hidden: the shipped window is the videos, and the one bar that controls
+   * them all only comes down when the pointer reaches the top of the player.
+   *
+   * A `linkedSignal` over the cell COUNT: the reveal state belongs to one set
+   * of videos, so any change to how many cells are on the stage (a drop, a
+   * close, Close All) starts it hidden again, while the `set`s from the pointer
+   * handlers hold between those changes.
+   */
+  const stageCellCount = computed(() => props.controller.view().cells.length);
+  const topControlsVisible = linkedSignal(() => {
+    stageCellCount();
+    return false;
+  });
+  /** The pending hide grace, `null` when none is running. */
+  let hideTimer: number | null = null;
+
+  const cancelHide = (): void => {
+    if (hideTimer === null) return;
+    clearTimeout(hideTimer);
+    hideTimer = null;
+  };
+
+  const scheduleHide = (): void => {
+    cancelHide();
+    hideTimer = setTimeout(() => {
+      hideTimer = null;
+      topControlsVisible.set(false);
+    }, TOP_CONTROLS_HIDE_GRACE_MS);
+  };
+
+  /**
+   * Show the bar, and keep it up while the pointer is near it.
+   *
+   * The bar is rendered only inside `<If when={cells().length > 0 &&
+   * topControlsVisible()}>`, so hiding it UNMOUNTS it: no invisible layer is
+   * left over the videos to swallow a press, a drag or a tooltip (issue #89).
+   */
+  const revealTopControls = (): void => {
+    cancelHide();
+    if (cells().length === 0) return;
+    topControlsVisible.set(true);
+  };
+
+  /**
+   * The canvas's own pointer position, in points from its top-left corner
+   * (`event.position`, already relative to this stage, which covers it exactly).
+   * Inside the top band reveals; below the hysteresis it schedules the hide.
+   */
+  const trackPointer = (event: MouseEvent): void => {
+    if (cells().length === 0) return;
+    if (event.position.y >= 0 && event.position.y <= TOP_CONTROLS_REVEAL_BAND_PT) {
+      revealTopControls();
+      return;
+    }
+    if (event.position.y > TOP_CONTROLS_REVEAL_BAND_PT + TOP_CONTROLS_HYSTERESIS_PT) {
+      scheduleHide();
+    }
+  };
+
+  // The hide grace must never outlive this stage.
+  cleanup(() => cancelHide());
+
+  /**
    * At least one healthy cell is unpaused — the group toggle then pauses
    * everything. The predicate matches what `playback.playPauseAll` actually
    * targets (`hasVideo`: a source that opened AND did not fail), so a cell left
@@ -343,7 +444,13 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
   };
 
   return (
-    <View class="absolute inset-0 bg-video-bg">
+    <View
+      class="absolute inset-0 bg-video-bg"
+      onMouseMove={(event) => trackPointer(event)}
+      onMouseLeave={() => {
+        if (cells().length > 0) scheduleHide();
+      }}
+    >
       <Each of={cells()} key={(cell) => cell.cellId}>
         {(cell) => (
           <CanvasCell
@@ -353,6 +460,17 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
           />
         )}
       </Each>
+
+      {/* The top hover anchor (issue #89): a pure geometry probe. It is
+          `pointerEvents: "none"`, so it takes no press and never blocks a
+          cell's own top bar; `app.hover("id:canvas-top-hover-zone")` puts the
+          pointer at the canvas's horizontal centre 36 pt down, inside the
+          80 pt reveal band. */}
+      <View
+        testID="canvas-top-hover-zone"
+        class="absolute top-0 right-0 left-0"
+        style={{ height: TOP_HOVER_ZONE_HEIGHT_PT, pointerEvents: "none", zIndex: 1 }}
+      />
 
       <If when={cells().length === 0}>
         {/* GridPlayer's `EmptyCell` (ADR 0032): a dashed frame on the dark
@@ -426,60 +544,77 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
         </View>
       </If>
 
-      <If when={cells().length > 0}>
-        {/* The global player controls: one translucent OSD capsule over the
-            canvas, holding the two group toggles, the summary sentence and
-            Close All. It keeps the pre-#87 position (`top-12 left-2`) so it
-            never covers a cell's own top or bottom bars. */}
+      <If when={cells().length > 0 && topControlsVisible()}>
+        {/* The global player controls (issue #89): one centered floating bar at
+            the TOP edge of the canvas, holding the two group toggles, the
+            summary sentence and Close All. Hidden — unmounted — until the
+            pointer reaches the top band (ADR 0035), so at rest the videos have
+            the whole canvas: no capsule pinned to a corner, no invisible layer
+            over a cell's bars. The outer wrapper takes no press (and, being
+            `pointerEvents: "none"`, no hover either); only the capsule inside
+            it does. */}
         <View
-          testID="playback-summary-pill"
-          class="absolute top-12 left-2 flex-row items-center gap-2 rounded-(--radius) bg-overlay-surface px-2 py-1"
-          style={{ pointerEvents: "auto", zIndex: 60 }}
+          style={{
+            position: "absolute",
+            top: 10,
+            left: 0,
+            right: 0,
+            alignItems: "center",
+            zIndex: 60,
+            pointerEvents: "none",
+          }}
         >
-          <Button
-            variant="secondary"
-            size="icon"
-            class="size-6"
-            testID="canvas-toggle-all-playback"
-            accessibilityLabel={anyCellPlaying() ? "Pause all videos" : "Play all videos"}
-            tooltip={anyCellPlaying() ? "Pause all videos" : "Play all videos"}
-            onPress={() => props.onToggleAllPause?.()}
+          <View
+            testID="playback-summary-pill"
+            class="flex-row items-center gap-2 rounded-(--radius) bg-overlay-surface px-2 py-1"
+            style={{ pointerEvents: "auto", zIndex: 60 }}
+            onMouseMove={() => revealTopControls()}
           >
-            <Icon
-              name={anyCellPlaying() ? "pause" : "play"}
-              size={14}
-              testID="icon-canvas-toggle-all-playback"
-            />
-          </Button>
-          <Button
-            variant="secondary"
-            size="icon"
-            class="size-6"
-            testID="canvas-toggle-all-mute"
-            accessibilityLabel={everyCellMuted() ? "Unmute all videos" : "Mute all videos"}
-            tooltip={everyCellMuted() ? "Unmute all videos" : "Mute all videos"}
-            onPress={() => props.onToggleAllMute?.()}
-          >
-            <Icon
-              name={everyCellMuted() ? "volume-x" : "volume-2"}
-              size={14}
-              testID="icon-canvas-toggle-all-mute"
-            />
-          </Button>
-          <Text testID="playback-canvas-summary" class="text-xs text-overlay-text">
-            {props.controller.view().summaryText}
-          </Text>
-          <Button
-            variant="secondary"
-            size="sm"
-            class="h-6 px-1.5"
-            testID="shell-close-all"
-            accessibilityLabel="Close All Videos"
-            onPress={() => props.controller.closeAll()}
-          >
-            <Icon name="circle-x" size={13} testID="icon-shell-close-all" />
-            <Text class="text-xs">Close All</Text>
-          </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              class="size-6"
+              testID="canvas-toggle-all-playback"
+              accessibilityLabel={anyCellPlaying() ? "Pause all videos" : "Play all videos"}
+              tooltip={anyCellPlaying() ? "Pause all videos" : "Play all videos"}
+              onPress={() => props.onToggleAllPause?.()}
+            >
+              <Icon
+                name={anyCellPlaying() ? "pause" : "play"}
+                size={14}
+                testID="icon-canvas-toggle-all-playback"
+              />
+            </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              class="size-6"
+              testID="canvas-toggle-all-mute"
+              accessibilityLabel={everyCellMuted() ? "Unmute all videos" : "Mute all videos"}
+              tooltip={everyCellMuted() ? "Unmute all videos" : "Mute all videos"}
+              onPress={() => props.onToggleAllMute?.()}
+            >
+              <Icon
+                name={everyCellMuted() ? "volume-x" : "volume-2"}
+                size={14}
+                testID="icon-canvas-toggle-all-mute"
+              />
+            </Button>
+            <Text testID="playback-canvas-summary" class="text-xs text-overlay-text">
+              {props.controller.view().summaryText}
+            </Text>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="h-6 px-1.5"
+              testID="shell-close-all"
+              accessibilityLabel="Close All Videos"
+              onPress={() => props.controller.closeAll()}
+            >
+              <Icon name="circle-x" size={13} testID="icon-shell-close-all" />
+              <Text class="text-xs">Close All</Text>
+            </Button>
+          </View>
         </View>
       </If>
     </View>
