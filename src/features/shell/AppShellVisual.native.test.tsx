@@ -75,6 +75,19 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
   }
 }
 
+/**
+ * Park the pointer on a spot that can never own a tooltip, then let the host's
+ * tooltip delay lapse, so no hint bubble can photobomb the next PNG.
+ *
+ * A Hub capture parks on the page SUBTITLE (a plain `Text` in the header row);
+ * a canvas capture parks on the transport BAR, whose centre is the status
+ * `Text`. Both were verified hoverable in pure headless before being used here.
+ */
+async function parkPointer(app: App, where: "hub" | "canvas"): Promise<void> {
+  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:player-transport-bar");
+  await app.wait(600);
+}
+
 async function closeWindow(app: App, id: string): Promise<void> {
   try {
     await app.window(id).pressClose();
@@ -167,7 +180,7 @@ test("production root shell is the player only, with the Settings Hub holding ev
     if (hub !== null) expect(hub.width).toBeGreaterThanOrEqual(800);
     expect(app.shows("id:settings-page-title")).toBe(true);
     expect(app.shows("id:core-version")).toBe(true);
-    await localPause(600);
+    await parkPointer(app, "hub");
     const hubLight = await app.screenshot(`${EVIDENCE_DIR}/settings-hub-general-light.png`);
     expect(hubLight.length).toBeGreaterThan(10_000);
 
@@ -175,13 +188,13 @@ test("production root shell is the player only, with the Settings Hub holding ev
     await app.press("id:settings-nav-library");
     await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "the library page's intake card");
     expect(app.shows("id:shell-move-to-trash")).toBe(true);
-    await localPause(400);
+    await parkPointer(app, "hub");
     const hubLibrary = await app.screenshot(`${EVIDENCE_DIR}/settings-hub-library-light.png`);
     expect(hubLibrary.length).toBeGreaterThan(10_000);
     await closeHub(app);
 
-    // Empty canvas, light.
-    await localPause(700);
+    // Empty canvas, light (the pointer leaves the Hub's `Done` first).
+    await parkPointer(app, "canvas");
     const emptyLight = await app.screenshot(`${EVIDENCE_DIR}/empty-canvas-light.png`);
     expect(emptyLight.length).toBeGreaterThan(10_000);
 
@@ -189,11 +202,11 @@ test("production root shell is the player only, with the Settings Hub holding ev
     await openHub(app);
     await app.press("label:Toggle color scheme");
     await untilLocal(app, () => schemeIs(app, "Dark"), 15_000, "the dark appearance");
-    await localPause(600);
+    await parkPointer(app, "hub");
     const hubDark = await app.screenshot(`${EVIDENCE_DIR}/settings-hub-general-dark.png`);
     expect(hubDark.length).toBeGreaterThan(10_000);
     await closeHub(app);
-    await localPause(700);
+    await parkPointer(app, "canvas");
     const emptyDark = await app.screenshot(`${EVIDENCE_DIR}/empty-canvas-dark.png`);
     expect(emptyDark.length).toBeGreaterThan(10_000);
 

@@ -96,6 +96,23 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
   }
 }
 
+/**
+ * Park the pointer on a spot that can never own a tooltip, then let the host's
+ * tooltip delay lapse, so no hint bubble can photobomb the next PNG.
+ *
+ * - A Hub capture parks on the page SUBTITLE (a plain `Text` in the header row).
+ * - A canvas capture parks on the transport BAR: its centre is the status
+ *   `Text`, which owns no tooltip and no hover style.
+ *
+ * Pressing a control first (`theme-toggle`, `Done`, a cell's bar buttons) leaves
+ * the real pointer over that button, and macOS shows its tooltip bubble there;
+ * both targets were verified hoverable in pure headless before being used here.
+ */
+async function parkPointer(app: App, where: "hub" | "canvas"): Promise<void> {
+  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:player-transport-bar");
+  await app.wait(600);
+}
+
 async function capture(app: App, name: string): Promise<void> {
   const png = await app.screenshot(`${EVIDENCE_DIR}/${name}`);
   expect(png.length).toBeGreaterThan(MIN_PNG_BYTES);
@@ -171,7 +188,7 @@ test("production window is the player only and the Settings Hub holds every opti
       await untilLocal(empty, () => schemeIs(empty, "Light"), 15_000, "the light appearance");
     }
     await closeHub(empty);
-    await localPause(600);
+    await parkPointer(empty, "canvas");
     await capture(empty, "empty-canvas-light.png");
   } finally {
     await closeWindow(empty, "main");
@@ -232,7 +249,10 @@ test("production window is the player only and the Settings Hub holds every opti
       await untilLocal(app, () => schemeIs(app, "Light"), 15_000, "the light appearance");
     }
     await closeHub(app);
+    // Raise the first cell's bars: the pointer lands on the cell's hit layer,
+    // never on one of its tooltip-bearing buttons, so no bubble is in the PNG.
     await app.hover("id:canvas-hit-c1");
+    await app.waitFor("id:overlay-play-pause-c1");
     await localPause(600);
     await capture(app, "player-4-videos-light.png");
 
@@ -246,7 +266,7 @@ test("production window is the player only and the Settings Hub holds every opti
     const hub = app.layout("id:settings-hub");
     expect(hub).not.toBeNull();
     if (hub !== null) expect(hub.width).toBeGreaterThanOrEqual(800);
-    await localPause(600);
+    await parkPointer(app, "hub");
     await capture(app, "settings-hub-general-dark.png");
 
     await closeHub(app);
@@ -261,7 +281,10 @@ test("production window is the player only and the Settings Hub holds every opti
       20_000,
       "all four cells still playing after the Hub closed",
     );
+    // The pointer is on the cell's hit layer, never on a tooltip-bearing bar
+    // button, so the dark capture shows no hint bubble.
     await app.hover("id:canvas-hit-c1");
+    await app.waitFor("id:overlay-play-pause-c1");
     await localPause(600);
     await capture(app, "player-4-videos-dark.png");
 
@@ -271,7 +294,7 @@ test("production window is the player only and the Settings Hub holds every opti
     await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "the library page's intake card");
     expect(app.shows("id:shell-move-to-trash")).toBe(true);
     expect(app.shows("id:settings-page-title")).toBe(true);
-    await localPause(600);
+    await parkPointer(app, "hub");
     await capture(app, "settings-hub-library.png");
     await closeHub(app);
     expect(app.shows("id:settings-dialog")).toBe(false);

@@ -157,10 +157,17 @@ async function pressOverlayControl(app: App, cellId: string, control: string): P
   await app.press(`id:overlay-${control}-${cellId}`);
 }
 
-/** Put the pointer on a cell so its overlay chrome is up for a capture. */
+/**
+ * Put the pointer on a cell so its overlay chrome is up for a capture.
+ *
+ * The pointer lands on the cell's hit layer, never on one of its
+ * tooltip-bearing bar buttons, and the settle wait lets the host's tooltip
+ * delay lapse: no hint bubble can photobomb the PNG.
+ */
 async function raiseOverlay(app: App, cellId: string): Promise<void> {
   await app.hover(`id:canvas-hit-${cellId}`);
   await app.waitFor(`id:overlay-play-pause-${cellId}`);
+  await app.wait(600);
 }
 
 /** Capture one evidence PNG and prove it is a real image, not a blank frame. */

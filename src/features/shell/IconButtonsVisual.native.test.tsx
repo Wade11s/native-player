@@ -157,6 +157,18 @@ async function setAppearance(app: App, scheme: "Light" | "Dark"): Promise<void> 
   await closeHub(app);
 }
 
+/**
+ * Park the pointer on a spot that can never own a tooltip, then let the host's
+ * tooltip delay lapse, so no hint bubble can photobomb the next PNG: a Hub
+ * capture parks on the page SUBTITLE, a canvas capture on the transport BAR
+ * (whose centre is the status `Text`). Both were verified hoverable in pure
+ * headless before being used here.
+ */
+async function parkPointer(app: App, where: "hub" | "canvas"): Promise<void> {
+  await app.hover(where === "hub" ? "id:settings-page-subtitle" : "id:player-transport-bar");
+  await app.wait(600);
+}
+
 /** Capture one evidence PNG and prove it is a real image, not a blank frame. */
 async function capture(app: App, name: string): Promise<void> {
   const png = await app.screenshot(`${EVIDENCE_DIR}/${name}`);
@@ -211,6 +223,7 @@ test("production App.tsx renders icon-only controls over four playing videos and
     expect(app.shows("id:overlay-play-pause-c3")).toBe(true);
     expect(app.shows("id:icon-shell-close-all")).toBe(true);
     expect(app.openedUrls().length).toBe(0);
+    await parkPointer(app, "canvas");
     await capture(app, "icon-canvas-light.png");
 
     // The Hub's index is icon-only too: one glyph per page beside the theme
@@ -220,7 +233,7 @@ test("production App.tsx renders icon-only controls over four playing videos and
       expect(app.shows(`id:${id}`)).toBe(true);
     }
     expect(app.shows("id:icon-theme-toggle")).toBe(true);
-    await localPause(500);
+    await parkPointer(app, "hub");
     await capture(app, "icon-settings-hub.png");
     await closeHub(app);
 
@@ -245,6 +258,7 @@ test("production App.tsx renders icon-only controls over four playing videos and
     expect(app.accessibility("id:overlay-play-pause-c1")?.label).toBe("Play");
     expect(app.accessibility("id:overlay-play-pause-c3")?.label).toBe("Play");
     expect(app.accessibility("id:overlay-play-pause-c2")?.label).toBe("Pause");
+    await parkPointer(app, "canvas");
     await capture(app, "icon-paused-icons.png");
 
     // The same icons resume them, and the label follows back.
@@ -266,7 +280,7 @@ test("production App.tsx renders icon-only controls over four playing videos and
 
     // Dark: the theme toggle's icon swapped to the moon and the shell repainted.
     await setAppearance(app, "Dark");
-    await localPause(600);
+    await parkPointer(app, "canvas");
     await capture(app, "icon-canvas-dark.png");
 
     // Closing one cell by its Close icon closes exactly that source.
