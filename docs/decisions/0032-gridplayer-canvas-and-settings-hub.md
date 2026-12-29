@@ -238,3 +238,10 @@ dialog changed shape (`gallery.test.tsx` unchanged and green).
 | `settings-hub-library.png` | `1200×742` (293840 B) | `4cde64cf24badda3b9dd146e6d7b847a7ae66e23bbc0d13b3a5100c4e7bf699d` |
 
 Historical screenshot directories (`issue-76`, `nsh-icon-buttons`, `playback-canvas`, `native-round`, …) are untouched.
+
+### Final `ci-verify.sh` golden run (after curated PNGs were written)
+
+With the four curated PNGs already in the tree (HEAD before this note `25fe9fec10c28490ff330ac07160c68dc8a32b5a`), unmodified `./scripts/ci-verify.sh` was run fresh with `NSH_CI_LOG_DIR=/tmp/np-i83-ci-logs`:
+- Exit `0`, wall `315.2 s`, **strict warning scan matches: `0`**, `SCAN EXIT: 0`, final line **`OK: no warnings, all checks and tests passed`** (log `/tmp/np-i83-final-ci-verify.log`, meta `/tmp/np-i83-final-ci-verify-meta.json`).
+- Direct `cargo test (player-core)` stage: **`1856` passed / `0` failed across `77` suites** (`0` ignored, real libmpv included).
+- Log mtime exceeds the newest non-`.md` file in the pure diff by **`+337.9 s`**; only this `.md` note was appended afterwards. Working tree porcelain remained clean.
