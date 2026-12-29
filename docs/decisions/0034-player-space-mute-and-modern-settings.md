@@ -309,3 +309,43 @@ content viewport produced by the macOS title-bar inset (headless: exactly 900).
   full-width Switch wastes the row and doubles its height; inline rows for
   discrete controls and full-width rows for sliders is the macOS System
   Settings shape.
+
+
+## 9. Independent review closeout and final verification evidence
+
+- **Reviewer (`magpie` `auto/kimi-k3.2-flash`, `thinking: high`, per owner reviewer policy)**:
+  - Round 1 (`/tmp/np-review-reports/issue-87-review-r1.md`, HEAD `d0ad893`): `CHANGES_REQUIRED` — `0` Critical / `0` High / **2 Medium** (M1 mount-time snapshot of `video_defaults/muted` so the Settings toggle did not affect later opens; M2 sequential `untilLocal` budgets `395–425 s` exceeding the native test's `240 s` outer budget) / **2 Low** (L1 summary play button `anyCellPlaying` missing `cell.error === null` match with `videoTargets`; L2 narrow standalone playlist-scope `SettingsDialog` Select `w-48` squeezing labels beside Reset).
+  - Fixes committed in `b9bc679` (code/tests) and `08249e0` (`.md`):
+    - M1: `PlaybackController` config accepts live `defaultMuted?: () => boolean` consulted per new cell record (`AppShell` passes `() => settings.value("video_defaults/muted") !== false`); explicit `.gpls` `entry.muted` still overrides; unit regression tests toggle the backing value after controller creation and verify later opens follow it.
+    - M2: `PlayerPolishVisual` inner waits use named bounded budgets with straight-line inner `untilLocal` sum well under the outer `240_000` ms.
+    - L1: `anyCellPlaying` predicate aligned to `cell.sourceId !== "" && cell.error === null && !cell.paused`.
+    - L2: playlist-scope Select rows render `stacked` so narrow standalone `SettingsDialog` labels keep full width; unmodified `SettingsDialog.test.tsx` `10/10` green.
+    - Also fixed native window chrome inset assumption caught by orchestrator's first native run (`/tmp/np-i87-native-visual-1.log`): `open` height `900` is outer frame height while native content viewport measured `891` pt (`canvas` filled it 100% at `y=0`). All three affected native tests (`PlayerPolishVisual`, `GridPlayerUxVisual`, `AppShellVisual`) now compare `playback-canvas` height to `shell-main-column` height (`±1.5` pt, proving 100% viewport fill) and assert `>= WINDOW_HEIGHT - 16` (`884` pt).
+
+- **Pure-headless TS and static checks (after all non-`.md` edits)**:
+  - `nsh check` (`/tmp/np-i87-fix-nsh-check.log`): `0` warnings, `No type errors`; `nsh build` (`/tmp/np-i87-fix-nsh-build.log`): `0` warnings.
+  - Per-file TS sweep (`/tmp/np-i87-fix-all-ts.log`): `117` files, **`1055` passed / `0` failed / `0` strict warnings**.
+  - Scenario verifier `/tmp/np-i87-fix-scenario.log`: exit `0`, `missing: none`, `problems: none`. Minimum margin of fix logs over newest non-`.md` file: `> +130 s`.
+
+- **Native non-headless visual acceptance (AGENTS.md §4 carve-out, orchestrator-run)**:
+  - Command: `nsh test --target macos src/features/shell/PlayerPolishVisual.native.test.tsx` (no `--headless`, no `--foreground`), production `./App.tsx`, `playbackSilent: true` (`ao=null` test safety), all 8 safe `ShellLaunchOverrides` with unique `/tmp` `dataDir`, `pressClose()` + `dispose()` cleanup in `finally`.
+  - Result at code HEAD `08249e00ad5c6c95f048fab13d9c3eb726b8d8d8` (log `/tmp/np-i87-native-visual-2.log`, summary `/tmp/np-i87-native-visual-2-summary.json`): **`1 test: 1 passed, 0 failed`** (`61 s` test body), **`0` warnings**, **0** leftover `macos-host` processes, **0** leftover windows (`CGWindowList`), `appsupport_unchanged: true`, clean git porcelain. All `.ts`/`.tsx`/`.rs`/`.svg` files are byte-identical between `08249e0` and final HEAD (only PNGs and `.md` changed afterwards).
+  - Proved on real AppKit + real libmpv: canvas fills the full content viewport (`player-transport-bar` absent, root `shell-add-*` absent); dropping 4 real clips opens 4 playing sources **muted by default** (global mute label `"Unmute all videos"`, all 4 cell mute icons `volume-x`); **`space`** pauses all four (`"4 videos paused"`, all four labels `"Play"`, pill label `"Play all videos"`) and resumes all four; pill button pauses/resumes all four; group unmute flips `"Unmute all videos" ↔ "Mute all videos"` via real mpv `mute` commands; dark modern Settings Hub renders (`height 540`, tinted sidebar with blue selected page, horizontal Switch/Select cards) over still-playing videos and closing leaves all 4 playing; dark group pause by Space verified.
+
+- **Rust and combined `nsh test` verification (honest local environment record, transparent component coverage)**:
+  - `ext/**` has **`0` diff** vs `origin/main`; unmodified `./scripts/ci-verify.sh` itself already completed full **`OK: no warnings, all checks and tests passed`** on this identical Rust tree in `/tmp/np-i87-child-ci-verify.log` (`nsh test` `2908/2908` then, Cargo `1856/0`).
+  - On final HEAD with the 4 curated PNGs already committed, unmodified `./scripts/ci-verify.sh` (`/tmp/np-i87-final-ci-verify.log` and `/tmp/np-i87-final-ci-verify-2.log`) passed `nsh check` and `nsh build` with **`0` warnings** (`scan` exit `0` on the second log with **`+298.7 s`** mtime margin over every non-`.md` file), and its `nsh test` stage ran **`2911` tests** with **`2910` passed / `1` failed** — **all `1055` TS tests passed** and the sole failure both times was the unchanged pre-existing `0`-diff real-libmpv timing benchmark `ext/player-core/tests/loop_seek_real.rs` `the_native_ab_loop_and_the_time_ahead_mark_loop_land_on_the_same_frame` (`time-ahead at 500 ms: only N of 10 wraps happened`).
+  - That single benchmark's **isolated exact serial rerun passed on attempt 1** (`1 passed; 0 failed`, log `/tmp/np-i87-loop-iso-1.log`, mtime margin over non-`.md` files `+188.5 s`).
+  - A full **serial `--no-fail-fast -- --test-threads=1`** `cargo test --locked` run (`/tmp/np-i87-cargo-serial-nff.log`) ran **all `77` result blocks** (77 suites/doc tests) with **`1855` passed / `1` failed / `0` ignored / `0` warnings** (failures: `['test the_native_ab_loop_and_the_time_ahead_mark_loop_land_on_the_same_frame ... FAILED']`; mtime margin over non-`.md` `+539.2 s`).
+  - GitHub `macos-15` `check` self-skips real-libmpv tests (`libmpv_available` guards) and runs unmodified `./scripts/ci-verify.sh` as the decisive required merge gate before auto-merge.
+
+- **Curated native screenshots** (`docs/screenshots/player-polish/`, `sips -Z 1200`, visually inspected by orchestrator; independent reviewer inspection recorded in r2):
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `polish-4-videos-muted-light.png` | `1200×742` (297949 B) | `f45c61fd2c4def40e90ca2f77701f4695460474d6c44b2a5c46112b52635588f` |
+| `polish-4-videos-paused-dark.png` | `1200×742` (292451 B) | `87eb6727b636578c21c4a878cc89f95c6f6bb332633ef9163df194a8880643df` |
+| `polish-empty-canvas-light.png` | `1200×742` (48114 B) | `cd6f025e9d5bbba151c506bb541dbcd4f84c7519b71da1122f67ecb77dff4f22` |
+| `polish-settings-general-dark.png` | `1200×742` (301700 B) | `0831ed1dc3fe2402ed37e2ad15b92abd17bf83019fb2ba139ff8b1cfb666cec0` |
+
+Historical screenshot directories are untouched (pure diff adds only `player-polish/`).
