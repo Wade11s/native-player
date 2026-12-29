@@ -726,7 +726,7 @@ export function AppShell(props: AppShellProps) {
             }}
           >
             <View
-              class="rounded-(--radius) bg-overlay-surface px-3 py-1"
+              class="max-w-[560px] rounded-(--radius) bg-overlay-surface px-3 py-1"
               style={{ pointerEvents: "none" }}
             >
               <Text testID="shell-footer-status" class="line-clamp-1 text-xs text-overlay-text">

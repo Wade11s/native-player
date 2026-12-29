@@ -373,7 +373,9 @@ function AudioPage(props: { context: SettingsHubContext }): JSX.Element {
 function DecodingPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
     <View class="gap-3">
-      <View class={CARD_CLASS}>
+      {/* `DecodeSettingsSection` draws its own 16 pt card padding, so this
+          wrapper supplies only the card surface. */}
+      <View class="rounded-(--radius) border border-border bg-card">
         <DecodeSettingsSection controller={props.context.decode} translate={tSource} />
       </View>
       <Card title="Media keys">
