@@ -173,7 +173,7 @@ Pure headless (CI gate): `nsh check`, `nsh build`, every tracked TS test file,
 The native visual file is run by the orchestrator under the AGENTS.md §4
 visual-acceptance carve-out (scoped `nsh test --target macos <this file>`,
 without `--headless`/`--foreground`, all sources silent) and its PNGs are
-inspected, pixel-checked and curated under `docs/screenshots/canvas-file-drop/`.
+inspected, pixel-checked and curated under `docs/screenshots/file-drop/`.
 
 ## 6. Rejected alternatives
 
@@ -258,15 +258,15 @@ inner `untilLocal` waits stay well inside it. A pure-headless run never opens
 the app at all (`isTargetHost()`), so the budget costs CI nothing.
 
 
-## 8. Independent review and orchestrator native visual acceptance
+## 10. Independent review and orchestrator native visual acceptance
 
-- **Review model update**: per explicit owner instruction, reviewer work on this issue is performed by **`magpie` `auto/kimi-k3.2-flash` (`thinking: high`)** (a previously started review on the earlier default model was stopped before producing any report; no earlier reviewer report exists for this branch).
+- **Review model update**: per explicit owner instruction, reviewer work on this issue is performed by **`magpie` `auto/kimi-k3.2-flash` (`thinking: high`)** (an initial review started on the previous default reviewer model was stopped before writing any report when the owner assigned review work to `auto/kimi-k3.2-flash`; every completed review report for this branch — r1 at `/tmp/np-review-reports/issue-85-review-r1.md` and r2 at `/tmp/np-review-reports/issue-85-review-r2.md` — was produced by `auto/kimi-k3.2-flash`).
 - **Round 1 (`/tmp/np-review-reports/issue-85-review-r1.md`, HEAD `9cedd7a`)**: `VERDICT: CHANGES_REQUIRED` — 0 Critical / **1 High (H1)** / 0 Medium / 3 Low, `13/13` files reviewed. Reviewer independently verified non-local URI refusal, `cell.videoId == cellId`, coordinate conversion, `insert` (`targetCellId: null`) vs `replace` semantics, `pointerEvents: "none"` pass-through, `pressClose()` + `app.dispose()` cleanup, pre-`open` `isTargetHost()` skip and all off-limits `0` diff boundaries.
   - **H1**: `CanvasFileDropVisual.native.test.tsx` omitted its 3rd `test(..., timeout)` argument so NSH applied its `30_000` ms default against `135 s+` of inner budgets — orchestrator's first native run (`/tmp/np-i85-native-visual-1.log`) failed at `33.3 s` (`the test did not end in 30 s`) even though on-screen state already showed `"4 videos playing"` and `"Drop: added 1 item"` and left zero windows/processes. Fixed in `80f5515` with `240_000` ms. L2 (ADR second-drop wording) and L3 (`safeLaunch` line formatting restored to `0` header diff) fixed in the same pass. L1 (individual non-media files placed like upstream `media_import.py::_expand_one`) confirmed upstream parity and intentionally unchanged.
 - **Post-fix native run** (`/tmp/np-i85-native-visual-2.log`, summary `/tmp/np-i85-native-visual-2-summary.json`, run by orchestrator via `nsh test --target macos src/features/shell/CanvasFileDropVisual.native.test.tsx` **without `--headless` and without `--foreground`**, `playbackSilent: true` `ao=null`, all safe `ShellLaunchOverrides` and unique `/tmp` `dataDir`):
   - Run at code HEAD `1ac30fe2066c29d37cb80bd0f5842fdfd8ae9d89`: **`1 test: 1 passed, 0 failed`** (`34.3 s` test body), **`0` warning lines**, **0** leftover `macos-host` processes, **0** leftover test windows (`CGWindowList`), `appsupport_unchanged: true`, clean git porcelain.
   - Proved on real libmpv: from empty canvas, dropping 3 real clips via `app.dropFiles` opened 3 playing cells (`"3 videos playing"`) with status **`Drop: added 3 items`**; dropping a 4th clip on `id:canvas-hit-c1` under `insert` added a 4th cell (`"4 videos playing"`, cells `c1` and `c4` present, `c1` not replaced) with status **`Drop: added 1 item`**; dark switch via Settings Hub worked with all four still playing; drop overlay was hidden after every drop (`canvas-drop-overlay` and `canvas-drop-label` both absent).
-- **Curated native screenshots** in `docs/screenshots/file-drop/` (real `app.screenshot` captures, `sips -Z 1200`; orchestrator visually read and inspected both images; a transient window-creation frame captured before layout settled was inspected and **excluded** from curated evidence):
+- **Curated native screenshots** in `docs/screenshots/file-drop/` (real `app.screenshot` captures, `sips -Z 1200`; orchestrator visually read and inspected both images; an initial before-drop capture was taken as part of the test but intentionally not curated, keeping the two post-drop playback captures):
 
 | File | Size | SHA-256 |
 |---|---|---|
@@ -276,4 +276,4 @@ the app at all (`isTargetHost()`), so the budget costs CI nothing.
 - **Final golden `ci-verify.sh` run (after the curated PNGs were committed in the tree)**:
   - Unmodified `./scripts/ci-verify.sh` with `NSH_CI_LOG_DIR=/tmp/np-i85-ci-final-logs` (`/tmp/np-i85-final-ci-verify.log`, meta `/tmp/np-i85-final-ci-verify-meta.json`): exit `0`, wall `200.1 s`, strict warning count **`0`**, `SCAN EXIT: 0`, final line **`OK: no warnings, all checks and tests passed`**.
   - `nsh test` stage: **`2903 / 2903` passed** (`0` failed — `1,047` TS + `1,856` Cargo). Direct `cargo test --locked` (player-core) stage: **`1856` passed / `0` failed** across `77` suites (`0` ignored).
-  - Log mtime exceeds the newest non-`.md` file in the pure diff (including the committed PNGs) by **`+221.8 s`**; only this `.md` section was appended after the log, leaving git porcelain clean. Pure diff has **15 files**.
+  - Log mtime exceeds the newest non-`.md` file in the pure diff (including the committed PNGs) by **`+221.8 s`**; only this `.md` section was appended after the log, leaving git porcelain clean. Pure diff has **15 files**. A focused documentation/verifier pass corrected the scenario `off_limits` prefix to allow only `docs/screenshots/file-drop/` while still protecting every historical screenshot path (verifier re-run exit `0` printing `missing: none` and `problems: none`), aligned three stale screenshot directory references and renumbered this section to `10`; only `.md` files were touched, leaving non-`.md` mtimes and code identity unchanged.

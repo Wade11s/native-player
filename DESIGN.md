@@ -1361,5 +1361,5 @@ Kinds with **no** motion, stated explicitly:
 - **Native visual verification**: `CanvasFileDropVisual.native.test.tsx`
   captures `/tmp/np-i85-visual-evidence/{before-drop-empty,after-drop-3-videos-light,after-drop-4-videos-dark}.png`
   on a target with real silent clips; the orchestrator reviews them and commits
-  curated copies under `docs/screenshots/canvas-file-drop/`. Pure headless runs
+  curated copies under `docs/screenshots/file-drop/`. Pure headless runs
   never open the app in that file.

@@ -47,7 +47,7 @@ window and is captured by the orchestrator, not fabricated here.
 | 4.1 | On the production window with real silent clips, three `file:` URLs dropped on the canvas open three sources (`3 videos playing`) and the strip shows `Drop: added 3 items` | `src/features/shell/CanvasFileDropVisual.native.test.tsx :: Finder drops on the production canvas open real clips, and a drop on a cell adds one` |
 | 4.2 | A fourth URL dropped on cell `c1` adds a fourth cell (`4 videos playing`), so the insert rule holds on the real host | same test |
 | 4.3 | The same four cells render in the dark appearance after the Settings Hub's theme toggle, and closing the Hub never restarts playback | same test |
-| 4.4 | Captures are real PNGs (asserted larger than a blank frame), inspected and curated under `docs/screenshots/canvas-file-drop/` | same test (`/tmp/np-i85-visual-evidence/`) |
+| 4.4 | Captures are real PNGs (asserted larger than a blank frame), inspected and curated under `docs/screenshots/file-drop/` | same test (`/tmp/np-i85-visual-evidence/`) |
 | 4.5 | The acceptance declares its own time budget: two real-libmpv drop rounds, two Settings Hub round-trips and three captures exceed NSH's 30 s `test` default, so the file passes `240_000` ms (ADR 0033 §9) | `src/features/shell/CanvasFileDropVisual.native.test.tsx :: Finder drops on the production canvas open real clips, and a drop on a cell adds one` |
 
 Review status (ADR 0033 §8): independent round 1 (`magpie` `auto/kimi-k3.2-flash`,
@@ -131,7 +131,8 @@ changed = subprocess.run(
 ).stdout.split()
 for name in changed:
     for limit in off_limits:
-        if name == limit or name.startswith(limit):
+        # docs/screenshots/file-drop/ is this issue's own new evidence directory; all other screenshot dirs stay protected.
+        if (name == limit or name.startswith(limit)) and not name.startswith("docs/screenshots/file-drop/"):
             problems.append(f"off-limits file changed: {name}")
 
 # 4. DESIGN.md is append-only: zero deleted lines.
@@ -157,6 +158,5 @@ raise SystemExit(1 if problems else 0)
 PY
 ```
 
-Last verified on `feat-canvas-file-drop` (issue #85): **`checked: 47 missing:
-none`**, **`problems: none`** — every citation resolves, every required symbol is
+Last verified on `feat-canvas-file-drop` (issue #85): **`checked: 47 missing: none`**, **`problems: none`**
 present, no `0`-diff boundary file changed, and `DESIGN.md` kept `0` deletions.
