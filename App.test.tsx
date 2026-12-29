@@ -15,6 +15,7 @@
 // `settings.json`, user files or OS media keys on any Mac.
 
 import { type App, type OpenOptions, expect, open, test } from "nsh/test";
+import { pathToFileURL } from "url";
 
 function safeLaunch(tag: string): Record<string, string | boolean> {
   return {
@@ -402,6 +403,121 @@ test("production window shows one clean human status line and no developer probe
     expect(texts.some((t) => t.includes("probe=off"))).toBe(false);
     expect(texts.some((t) => t.includes("big="))).toBe(false);
     expect(texts.some((t) => t.includes("handle="))).toBe(false);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+// --- Issue #85: native file drop onto the canvas (ADR 0033) ----------------
+//
+// `app.dropFiles` is NSH's Finder-drop driver: the same `onFileDragEnter`,
+// `onFileDrop` and `onFileDragLeave` sequence the macOS host sends, with the
+// `file:` URLs a file manager offers. A test VM may not touch the filesystem,
+// so the dropped paths are real files of this checkout found from the test
+// module's own absolute URL (`import.meta.url`, `asset:/…`/`file:`) — the
+// production deps then run the real Rust planner (`Library.intakePaths`)
+// against them, exactly as a Finder drop does.
+//
+// `safeLaunch` keeps `nativeIntake: false` (no panel can open) and
+// `nativePlayback: false` (the in-memory bridge, so no libmpv source is ever
+// created); a drop port that never opens a panel is available in both.
+
+/** This checkout's root, from the test module's own absolute path. */
+function repoRoot(): string {
+  const url = import.meta.url;
+  const path = url.startsWith("file://")
+    ? decodeURIComponent(url.slice("file://".length))
+    : decodeURIComponent(url.replace(/^asset:/, ""));
+  const marker = "/src/features/";
+  const at = path.indexOf(marker);
+  return at >= 0 ? path.slice(0, at) : path.slice(0, path.lastIndexOf("/"));
+}
+
+/** The `file:` URL a file manager drags for one of this checkout's files. */
+function fileUrl(relativePath: string): string {
+  return pathToFileURL(`${repoRoot()}/${relativePath}`).href;
+}
+
+test("a Finder drop of local files on the shipped canvas adds cells and states the outcome", async () => {
+  const app = await openShell("drop-files");
+  try {
+    // The empty canvas is the drop destination itself: no cell is open, and
+    // nothing is dragged over it yet.
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+    expect(app.shows("id:canvas-drop-overlay")).toBe(false);
+
+    const urls = [fileUrl("App.test.tsx"), fileUrl("README.md")];
+    await app.dropFiles("id:playback-canvas", urls);
+
+    // Two placements → two cells, added (not replacing anything).
+    await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the first dropped cell");
+    expect(app.shows("id:canvas-cell-c2")).toBe(true);
+    expect(app.shows("id:canvas-open-files")).toBe(false);
+    await untilLocal(
+      () => app.texts().includes("Drop: added 2 items"),
+      15_000,
+      "the drop outcome on the status line",
+    );
+    expect(app.shows("id:shell-footer-status")).toBe(true);
+    // The overlay is gone the moment the drop lands: the trailing
+    // `FileDragLeave` never leaves a stale scrim behind.
+    expect(app.shows("id:canvas-drop-overlay")).toBe(false);
+    expect(app.shows("id:canvas-drop-label")).toBe(false);
+    // A drop adds local media only: no browser, no panel, no streaming.
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+test("a dropped file over a playing cell adds a cell instead of replacing it (insert)", async () => {
+  const app = await openShell("drop-insert");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+
+    // One file first: the canvas owns `c1`.
+    await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the first cell");
+
+    // A second file dropped on the middle of that cell. `insert` (the
+    // `playlist/drop_action_external` default) adds a cell: the Rust planner
+    // keeps a single placement's target cell even for `insert`, so the drop
+    // controller passes no target at all — otherwise `applyIntakePlan` would
+    // replace `c1`'s source in place.
+    await app.dropFiles("id:canvas-hit-c1", [fileUrl("README.md")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c2"), 15_000, "the second cell");
+    await untilLocal(
+      () => app.texts().includes("Drop: added 1 item"),
+      15_000,
+      "the second drop's outcome",
+    );
+    expect(app.shows("id:canvas-cell-c1")).toBe(true);
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+test("a dropped web link is refused by the intake and never fills a cell", async () => {
+  const app = await openShell("drop-link");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+
+    // `onFileDrop` puts `http:`/`https:` links in `links`, never in `uris`;
+    // the Rust planner refuses them with its own sentence and places nothing.
+    await app.dropFiles("id:playback-canvas", ["https://example.com/video.mp4"]);
+    await untilLocal(
+      () => app.texts().some((text) => text.startsWith("Drop: nothing added — ")),
+      15_000,
+      "the streaming refusal sentence",
+    );
+    const status = app.texts().find((text) => text.startsWith("Drop: ")) ?? "";
+    expect(status).toContain("Streaming URLs are not supported in this version");
+    expect(status).toContain("local video files only");
+    // Zero cells, and the empty state is still the way in.
+    expect(app.shows("id:canvas-cell-c1")).toBe(false);
+    expect(app.shows("id:canvas-open-files")).toBe(true);
+    expect(app.openedUrls()).toEqual([]);
   } finally {
     await closeRoot(app);
   }

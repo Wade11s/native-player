@@ -1293,3 +1293,73 @@ Kinds with **no** motion, stated explicitly:
   `AppShellVisual.native.test.tsx` captures the empty canvas and Hub in both
   appearances to `/tmp/np-i83-shell-visual/`. Pure headless runs never open the
   app in those files.
+
+## Canvas file drop — drag-over overlay (issue #85, ADR 0033)
+
+The canvas became a native file-drop destination: dragging files, folders or a
+`.gpls` from Finder over the window shows one overlay until the drop lands. It
+is the only new visual surface; the transport strip, the cells and the empty
+state are unchanged.
+
+### Motion inventory (drop overlay)
+
+| State change | Tool and tokens (final implementation) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| A drag of local files/links enters the canvas | **Instant** (`If when={view().active}`): the frame and pill mount in one frame, with no transition. A drag has no entrance to animate, and any fade would flicker when a platform emits `DragLeave` before the next `DragEnter` | Instant by design (no transition to reduce) | `src/features/playback/canvasDrop.test.ts :: a drag over the canvas lights the overlay, and its leave clears it after the grace`; `src/features/playback/CanvasDropPreview.test.tsx :: the drag-over overlay shows each drop variant and never blocks the canvas beneath` |
+| The drag crosses a child view and re-enters the canvas | **No visible change**: the leave waits `DROP_LEAVE_GRACE_MS` (60 ms) and an `Enter` inside it cancels the timer, so the scrim never blinks | Instant by design | `src/features/playback/canvasDrop.test.ts :: a drag over the canvas lights the overlay, and its leave clears it after the grace` |
+| The drag really leaves without dropping | **Instant** unmount after the 60 ms grace | Instant by design | same test |
+| The drop lands | **Instant** unmount, **synchronously in the drop handler** — before the async intake plan resolves — so the host's trailing `FileDragLeave` is a no-op and no scrim is ever left on screen | Instant by design | `src/features/playback/canvasDrop.test.ts :: a drop hides the overlay synchronously, then applies the plan it was given`; `App.test.tsx :: a Finder drop of local files on the shipped canvas adds cells and states the outcome`; `src/features/shell/CanvasFileDropVisual.native.test.tsx` |
+| The outcome text appears | The strip's existing `Text` changes in one frame (`statusNotice()`), exactly like `Open files: …`; no entrance motion | Instant by design | `App.test.tsx` (drop outcome), `CanvasDropPreview.test.tsx` (`notice=Drop: added 1 item`) |
+
+Kinds with **no** motion, stated explicitly:
+
+- **The overlay never scales or slides in**; the pill is centred and static, so
+  the drag stays readable while the pointer moves.
+- **The canvas never re-lays out** for the overlay: it is `absolute inset-0`
+  over the stage, `pointerEvents: "none"`, `zIndex` 80 (above the per-cell bars'
+  50), so cells keep their rectangles and keep playing underneath.
+
+### Tokens and layout (drop overlay)
+
+- **Frame**: `absolute inset-2 rounded-(--radius) border-2 border-dashed
+  border-primary` — the same 8 pt inset and radius as the GridPlayer empty
+  state's dashed frame, in the accent token rather than `border`, because it is
+  the drop target for the duration of the drag.
+- **Pill**: `flex-row items-center gap-2.5 rounded-(--radius) bg-overlay-surface
+  px-4 py-2.5` with a 18 pt `ui` `Icon` (`plus` for media, `list-video` for a
+  playlist) tinted `overlay-text`, a `text-sm font-medium text-overlay-text`
+  label and a `text-xs text-overlay-text` count. `overlay-surface` is the dark
+  translucent surface the cells' own bars use, so the pill reads on both the
+  black `video-bg` and a playing picture, in either appearance.
+- **Copy**: `Drop to add videos`, `Drop to replace`, `Open dropped playlist`,
+  plus `N item(s)` — three states, one sentence each, no instructions the user
+  has to parse mid-drag.
+- **Pointer rules**: every part of the overlay is `pointerEvents: "none"`
+  (including the frame and the pill), so it cannot take a press, a context menu
+  or the next file-drop event from the canvas underneath. Verified by pressing a
+  button *under* an active overlay in `CanvasDropPreview.test.tsx`.
+- **Accessibility**: the overlay is decorative feedback for a drag that the OS
+  is already announcing; it carries no focusable control, no icon-only button
+  and no `accessibilityLabel` of its own, and it disappears before the cells it
+  describes appear.
+
+### Finishing checklist (drop overlay)
+
+- **Radius**: `rounded-(--radius)` on both the frame and the pill; no one-off
+  radii.
+- **Typography**: `text-sm font-medium` label, `text-xs` count — the same two
+  steps the cells' bars and the empty state use.
+- **Spacing**: `inset-2` frame, `px-4 py-2.5` pill, `gap-2.5` between icon, label
+  and count — all on the 4-pt/8-pt scale.
+- **Alignment**: the frame is inset symmetrically; the pill is centred in the
+  canvas by the wrapper's `items-center justify-center`.
+- **Colour**: `border-primary` (accent) + `bg-overlay-surface` +
+  `text-overlay-text` tokens only; no raw colour anywhere in the `.tsx`.
+- **States**: three label variants (add / replace / playlist) rendered and
+  asserted; count singular/plural (`1 item`, `2 items`) asserted; no hover,
+  pressed or focus state exists because the overlay takes no pointer events.
+- **Native visual verification**: `CanvasFileDropVisual.native.test.tsx`
+  captures `/tmp/np-i85-visual-evidence/{before-drop-empty,after-drop-3-videos-light,after-drop-4-videos-dark}.png`
+  on a target with real silent clips; the orchestrator reviews them and commits
+  curated copies under `docs/screenshots/file-drop/`. Pure headless runs
+  never open the app in that file.
