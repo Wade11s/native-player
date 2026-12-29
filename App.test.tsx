@@ -1,12 +1,15 @@
 // Cross-mode tests of root `App.tsx` (no `modules` stand-ins — runs in pure
 // headless `nsh test` and on `--target` native runs).
 //
-// Since issue #83 (ADR 0032) the shipped window is the PLAYER only: the canvas,
-// its empty state and one slim transport strip. Every option lives in the
-// GridPlayer-style Settings Hub, so each test below opens the Hub from the one
-// gear button and drives the option it asserts there. What the tests keep is the
-// behavioural coverage: intake outcomes reach the status line, the theme really
-// flips, mute and volume really change, and each sub-dialog still opens.
+// Since issue #83 (ADR 0032) the shipped window is the PLAYER only, and since
+// issue #87 it is the canvas alone: the 44 pt transport strip is gone, the
+// canvas fills the window, the status sentence floats over it, and every
+// control (Add Files/Folder/Playlist, Settings) lives in the GridPlayer-style
+// Settings Hub behind the empty state's gear or `⌘,`. What the tests keep is the
+// behavioural coverage: intake outcomes reach the status pill, the theme really
+// flips, mute and volume really change, Space toggles every video while
+// Control+Space toggles only the Active Cell, new videos start muted, and each
+// sub-dialog still opens.
 //
 // Launch safety: `host.params` passes explicit `ShellLaunchOverrides` (ADR 0028
 // §4) with a unique `/tmp` `dataDir` and disables OS-global side effects (real
@@ -62,9 +65,17 @@ async function untilLocal(cond: () => boolean, ms: number, label: string): Promi
   }
 }
 
-/** Open the Settings Hub from the transport strip's gear and wait for it. */
+/**
+ * Open the Settings Hub and wait for it.
+ *
+ * Two entrances, both shipped (issue #87): the empty canvas's one gear button,
+ * and the `Settings…` menu item's `⌘,` shortcut, which is the only way to reach
+ * Settings while videos are playing. A fresh window has the gear, so that path
+ * is pressed where it exists; every other window uses the shortcut.
+ */
 async function openHub(app: App): Promise<void> {
-  await app.press("id:shell-open-settings");
+  if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
+  else await app.keyboard.press("mod+,");
   await untilLocal(() => app.shows("id:settings-dialog"), 15_000, "settings hub shown");
 }
 
@@ -111,52 +122,60 @@ const HUB_ONLY_IDS = [
   "playback-engine-status",
 ] as const;
 
+/** The three open-media controls ship inside the Hub's Library page (#87). */
+const HUB_LIBRARY_IDS = [
+  "shell-add-files",
+  "shell-add-folder",
+  "shell-open-playlist",
+  "icon-shell-add-files",
+  "icon-shell-add-folder",
+  "icon-shell-open-playlist",
+] as const;
+
 test("renders a player-only main window and keeps every option inside Settings", async () => {
   const app: App = await openShell("version");
   try {
-    // The player: the empty canvas state and the one transport strip.
+    // The player: the empty canvas state and its one gear, and nothing else.
     for (const id of [
       "shell-main-column",
       "playback-canvas",
-      "player-transport-bar",
       "shell-footer-status",
       "canvas-open-files",
       "canvas-open-folder",
       "canvas-open-playlist",
-      "shell-add-files",
-      "shell-add-folder",
-      "shell-open-playlist",
       "shell-open-settings",
-      "icon-shell-add-files",
-      "icon-shell-add-folder",
-      "icon-shell-open-playlist",
       "icon-shell-open-settings",
     ]) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
-    // ... and nothing else: no header card, no option toolbar, no probes.
+    // ... and nothing else: no header card, no option toolbar, no probes and
+    // no open-media buttons (they are the Hub's Library page).
     for (const id of HUB_ONLY_IDS) {
+      expect(app.shows(`id:${id}`)).toBe(false);
+    }
+    for (const id of HUB_LIBRARY_IDS) {
       expect(app.shows(`id:${id}`)).toBe(false);
     }
     for (const id of PROBE_IDS) {
       expect(app.shows(`id:${id}`)).toBe(false);
     }
 
-    // The canvas owns the window's height, and the strip sits right under it.
+    // The canvas owns the WHOLE content viewport (issue #87): there is no
+    // bottom strip to subtract, so the 900 pt window's column is 900 pt of
+    // video stage. The native visual files assert the same equality on AppKit,
+    // where the content view is 891 pt of a 900 pt window (title-bar inset).
     const window900 = 900;
     const canvas = app.layout("id:playback-canvas");
-    const transport = app.layout("id:player-transport-bar");
+    const column = app.layout("id:shell-main-column");
     expect(canvas).not.toBeNull();
-    expect(transport).not.toBeNull();
-    if (canvas === null || transport === null) return;
-    expect(canvas.height).toBeGreaterThanOrEqual(840);
-    expect(canvas.height).toBeGreaterThanOrEqual(window900 * 0.92);
+    expect(column).not.toBeNull();
+    if (canvas === null || column === null) return;
+    expect(canvas.height).toBe(column.height);
+    expect(canvas.height).toBeGreaterThanOrEqual(window900 - 4);
+    expect(canvas.height).toBeLessThanOrEqual(window900 + 2);
     expect(canvas.y).toBeLessThanOrEqual(2);
-    expect(transport.height).toBeGreaterThanOrEqual(42);
-    expect(transport.height).toBeLessThanOrEqual(46);
-    // No overlap and no gap: the strip starts where the canvas ends.
-    expect(transport.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
-    expect(transport.y).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+    // The old 44 pt transport strip is gone from the mounted tree entirely.
+    expect(app.shows("id:player-transport-bar")).toBe(false);
 
     // The gear opens the Hub on General; the Rust core's version is there.
     await openHub(app);
@@ -165,7 +184,7 @@ test("renders a player-only main window and keeps every option inside Settings",
     expect(hub).not.toBeNull();
     if (hub !== null) {
       expect(hub.width).toBeGreaterThanOrEqual(800);
-      expect(hub.height).toBe(500);
+      expect(hub.height).toBe(540);
     }
     expect(app.shows("id:core-version")).toBe(true);
     expect(app.texts()).toContain("player-core 0.1.0");
@@ -177,6 +196,18 @@ test("renders a player-only main window and keeps every option inside Settings",
     await untilLocal(() => app.shows("id:intake-panel"), 15_000, "intake panel inside the hub");
     expect(app.shows("id:shell-move-to-trash")).toBe(true);
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
+    // The three ways to open media moved here from the removed strip, with the
+    // same testIDs, labels and handlers.
+    for (const id of [
+      "shell-add-files",
+      "shell-add-folder",
+      "shell-open-playlist",
+      "icon-shell-add-files",
+      "icon-shell-add-folder",
+      "icon-shell-open-playlist",
+    ]) {
+      expect(app.shows(`id:${id}`)).toBe(true);
+    }
 
     await app.press("text:Done");
     await untilLocal(() => !app.shows("id:settings-dialog"), 15_000, "settings hub closed");
@@ -280,7 +311,8 @@ test("the shell works with reduced motion", async () => {
     host: { params: safeLaunch("reduced") },
   });
   try {
-    expect(app.shows("id:player-transport-bar")).toBe(true);
+    expect(app.shows("id:playback-canvas")).toBe(true);
+    expect(app.shows("id:player-transport-bar")).toBe(false);
     expect(app.shows("id:shell-card")).toBe(false);
     await openHub(app);
     const before = schemeLabel(app);
@@ -335,14 +367,19 @@ test("root shell opens and closes the Settings Hub, Checkup and Shortcuts safely
 test("root shell intake buttons stay in-process under host launch overrides and never open real panels or browsers", async () => {
   const app: App = await openShell("intake");
   try {
-    // The transport strip starts on the shell's short human status string.
+    // The floating status pill starts on the shell's short human sentence.
     await untilLocal(() => app.texts().includes("ready"), 10_000, "initial ready status");
     expect(app.shows("id:shell-footer-status")).toBe(true);
     expect(app.shows("id:shell-diagnostics")).toBe(false);
 
     // Pressing Add Files… runs the production intake path (`nativeIntake: false`
     // resolves with no plan, so no real panel or browser hand-off happens) and
-    // the outcome reaches the status line as one human sentence.
+    // the outcome reaches the status pill as one human sentence. The button is
+    // the Library page's now (issue #87), and the Hub stays open like every
+    // other page action.
+    await openHub(app);
+    await app.press("id:settings-nav-library");
+    await untilLocal(() => app.shows("id:shell-add-files"), 15_000, "the library page's Add Files");
     await app.press("id:shell-add-files");
     await untilLocal(
       () => app.texts().includes("Open files: cancelled (no plan)"),
@@ -361,10 +398,7 @@ test("root shell intake buttons stay in-process under host launch overrides and 
       "add folder intake outcome reflected in the status line",
     );
     expect(app.openedUrls()).toEqual([]);
-    // Move to Trash is gated off when no local deletable session is active —
-    // the action lives on the Library page now.
-    await openHub(app);
-    await app.press("id:settings-nav-library");
+    // Move to Trash is gated off when no local deletable session is active.
     await untilLocal(() => app.shows("id:shell-move-to-trash"), 15_000, "the trash action inside the hub");
     expect(app.enabled("id:shell-move-to-trash")).toBe(false);
   } finally {
@@ -375,7 +409,7 @@ test("root shell intake buttons stay in-process under host launch overrides and 
 test("production window shows one clean human status line and no developer probes", async () => {
   const app: App = await openShell("footer");
   try {
-    // The single user-facing status line lives in the transport strip.
+    // The single user-facing status line floats over the canvas as a pill.
     expect(app.shows("id:shell-footer-status")).toBe(true);
     expect(app.shows("id:shell-diagnostics")).toBe(false);
     for (const id of PROBE_IDS) {
@@ -517,6 +551,149 @@ test("a dropped web link is refused by the intake and never fills a cell", async
     // Zero cells, and the empty state is still the way in.
     expect(app.shows("id:canvas-cell-c1")).toBe(false);
     expect(app.shows("id:canvas-open-files")).toBe(true);
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+// --- Issue #87: global Space, the canvas's global controls, default mute ----
+//
+// GridPlayer's `params/actions.py` gives `Space` to `Play / Pause [ALL]` and
+// `Ctrl+Space` to the Active Cell's own `Play / Pause`; our keymap now binds
+// exactly that, and the canvas draws the two group toggles the owner asked for.
+// Every observation below is a rendered label or text, never an internal call.
+
+/** A cell's Play/Pause label: `"Pause"` while it plays, `"Play"` while paused. */
+function playPauseLabel(app: App, cellId: string): string {
+  return app.accessibility(`id:overlay-play-pause-${cellId}`)?.label ?? "";
+}
+
+/** The stage's summary sentence (`2 videos playing`, `1 playing · 1 paused`). */
+function summary(app: App): string {
+  return app.texts().find((text) => /^\d+ (video|videos|playing)/.test(text)) ?? "";
+}
+
+/** The global mute button's label: `"Unmute all videos"` only when ALL mute. */
+function muteAllLabel(app: App): string {
+  return app.accessibility("id:canvas-toggle-all-mute")?.label ?? "";
+}
+
+test("Space toggles every video, Control+Space only the active cell, and new videos start muted", async () => {
+  const app: App = await openShell("global-controls");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+
+    // Two real local files through the shipped drop path (the same plan the
+    // Finder gives), so two cells open and play.
+    await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx"), fileUrl("README.md")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c2"), 15_000, "two canvas cells");
+    await untilLocal(() => summary(app) === "2 videos playing", 15_000, "both cells playing");
+
+    // The canvas's global controls exist and describe the initial state: on a
+    // fresh store `video_defaults/muted` is true, so every video starts muted.
+    expect(app.shows("id:canvas-toggle-all-playback")).toBe(true);
+    expect(app.shows("id:canvas-toggle-all-mute")).toBe(true);
+    expect(app.shows("id:playback-summary-pill")).toBe(true);
+    expect(muteAllLabel(app)).toBe("Unmute all videos");
+    expect(app.accessibility("id:canvas-toggle-all-playback")?.label).toBe("Pause all videos");
+
+    // Space pauses BOTH (upstream: at least one unpaused → pause all).
+    await app.keyboard.press("space");
+    await untilLocal(() => summary(app) === "2 videos paused", 15_000, "both cells paused by Space");
+    expect(playPauseLabel(app, "c1")).toBe("Play");
+    expect(playPauseLabel(app, "c2")).toBe("Play");
+    expect(app.accessibility("id:canvas-toggle-all-playback")?.label).toBe("Play all videos");
+
+    // Space again plays BOTH back (every video paused → play all).
+    await app.keyboard.press("space");
+    await untilLocal(() => summary(app) === "2 videos playing", 15_000, "both cells resumed by Space");
+    expect(playPauseLabel(app, "c1")).toBe("Pause");
+    expect(playPauseLabel(app, "c2")).toBe("Pause");
+
+    // Control+Space is the ACTIVE cell's own toggle: exactly one flips.
+    await app.keyboard.press("ctrl+space");
+    await untilLocal(
+      () => summary(app) === "1 playing · 1 paused",
+      15_000,
+      "one cell paused by Control+Space",
+    );
+    const paused = ["c1", "c2"].filter((cellId) => playPauseLabel(app, cellId) === "Play");
+    expect(paused.length).toBe(1);
+    await app.keyboard.press("ctrl+space");
+    await untilLocal(() => summary(app) === "2 videos playing", 15_000, "both cells playing again");
+
+    // Global mute: unmute all, then mute all, from the one button.
+    await app.press("id:canvas-toggle-all-mute");
+    await untilLocal(() => muteAllLabel(app) === "Mute all videos", 10_000, "every video unmuted");
+    await app.press("id:canvas-toggle-all-mute");
+    await untilLocal(() => muteAllLabel(app) === "Unmute all videos", 10_000, "every video muted again");
+
+    // The global play/pause button runs the SAME action Space runs, so one
+    // press pauses the group and the label flips with it.
+    await app.press("id:canvas-toggle-all-playback");
+    await untilLocal(() => summary(app) === "2 videos paused", 15_000, "the group button paused both");
+
+    // And Space never steals a space from a text field: with the Hub's search
+    // focused, `Space` types a space, so the two-word query matches the
+    // `Keyboard Shortcuts` page (a concatenated query would match nothing).
+    await app.keyboard.press("mod+,");
+    await untilLocal(() => app.shows("id:settings-dialog"), 15_000, "the Hub from ⌘,");
+    await app.type("label:Search settings", "Keyboard");
+    await app.keyboard.press("space");
+    await app.type("label:Search settings", "Short");
+    await untilLocal(
+      () => app.shows("id:settings-nav-shortcuts") && !app.shows("id:settings-nav-audio"),
+      15_000,
+      "the search to filter to Keyboard Shortcuts with a typed space",
+    );
+    // The cells were left paused by the group button, and stayed paused: the
+    // space never reached the keymap while the field had focus.
+    expect(summary(app)).toBe("2 videos paused");
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+test("the Settings toggle for Start new videos muted applies to the next video opened", async () => {
+  const app: App = await openShell("live-mute");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+
+    // The shipped default (GridPlayer's `video_defaults/muted`) mutes a new
+    // video: one drop is enough to see it on the canvas's global mute button.
+    await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the first cell");
+    await untilLocal(
+      () => muteAllLabel(app) === "Unmute all videos",
+      10_000,
+      "the first video muted by default",
+    );
+    await app.press("id:shell-close-all");
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas again");
+
+    // Turn the default off in Settings' Playback page, then open another video
+    // IN THE SAME SESSION: the new cell must ask the live setting (review M1),
+    // not the value snapshotted when the window mounted.
+    await openHub(app);
+    await app.press("id:settings-nav-playback");
+    await untilLocal(
+      () => app.shows("label:Start new videos muted"),
+      15_000,
+      "the playback page's initial-mute switch",
+    );
+    await app.press("label:Start new videos muted");
+    await app.press("text:Done");
+    await untilLocal(() => !app.shows("id:settings-dialog"), 15_000, "settings hub closed");
+
+    await app.dropFiles("id:playback-canvas", [fileUrl("README.md")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c2"), 15_000, "the second cell");
+    await untilLocal(
+      () => muteAllLabel(app) === "Mute all videos",
+      10_000,
+      "the second video opened unmuted by the live setting",
+    );
     expect(app.openedUrls()).toEqual([]);
   } finally {
     await closeRoot(app);

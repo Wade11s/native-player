@@ -142,6 +142,7 @@ export type ActionId =
   | "playback.pause"
   | "playback.playAll"
   | "playback.pauseAll"
+  | "playback.playPauseAll"
   | "playback.stop"
   | "playback.nextFile"
   | "playback.previousFile"
@@ -253,7 +254,7 @@ export const KEYMAP_DEVIATIONS: Partial<Record<ActionId, string>> = {
   "file.quit":
     "SPEC §9.7 / macOS convention: Quit is Cmd+Q through the unsaved-changes intent (upstream Quit is the bare Q key).",
   "playback.playPause":
-    "Issue #13: Space toggles the Active Cell's pause. Upstream's active Play / Pause is Ctrl+Space and Space drives [ALL] play/pause; the local registry has no [ALL] action.",
+    "Upstream's Qt Ctrl+Space is Cmd+Space on macOS, which the system reserves for Spotlight; the Active Cell's Play / Pause uses the physical Control+Space instead (issue #87). Space itself now drives the [ALL] toggle, exactly as upstream.",
 };
 
 /** The application menu's top-level order (ADR `0011`). */
@@ -693,7 +694,7 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     titles: ["Play", "Pause"],
     category: "playback",
     target: "active",
-    defaultKey: "space",
+    defaultKey: "ctrl+space",
     upstreamKey: "Play / Pause",
     keyOwner: "keymap",
     menuPath: ["Playback"],
@@ -759,6 +760,27 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     isEnabled: (state) => hasAnyVideo(state),
     run: (run) => {
       onVideos(run, (engine, id) => engine.pause?.(id));
+    },
+  },
+  {
+    // Upstream `video_blocks.py` `cmd_all_play_pause`: a group toggle, not a
+    // per-cell flip — if at least one video is unpaused, pause ALL; otherwise
+    // (every video paused) play ALL. Space is the one key that runs it.
+    id: "playback.playPauseAll",
+    title: "Play / Pause All",
+    category: "playback",
+    target: "all",
+    defaultKey: "space",
+    upstreamKey: "Play / Pause [ALL]",
+    keyOwner: "keymap",
+    menuPath: ["Playback"],
+    isEnabled: (state) => hasAnyVideo(state),
+    run: (run) => {
+      const anyPlaying = videoTargets(run).some(([, cell]) => cell.playback !== "paused");
+      onVideos(run, (engine, id) => {
+        if (anyPlaying) engine.pause?.(id);
+        else engine.play?.(id);
+      });
     },
   },
   {

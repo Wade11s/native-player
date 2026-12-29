@@ -150,7 +150,9 @@ test("recording a shortcut shows it, binds it and persists it", async () => {
   // Reset removes the override and restores the defaults.
   await app.press("id:keymap-reset-playback-playPause");
   expect(json<Record<string, string[]>>(app, "overrides=")).toEqual({});
-  expect(json<{ bindings: string[] }>(app, "pause=").bindings).toEqual(["Space", "Click"]);
+  // The Active Cell's own Play/Pause default is the physical Control+Space
+  // plus upstream's click (issue #87: `Space` itself belongs to [ALL]).
+  expect(json<{ bindings: string[] }>(app, "pause=").bindings).toEqual(["Meta+Space", "Click"]);
 });
 
 test("the recorder suspends the app keymap, so Space and mod+right fire nothing", async () => {
@@ -232,7 +234,9 @@ test("a conflict offers Cancel, Keep Both and Reassign, and Reassign moves the c
   await app.waitFor("id:keymap-conflict-dialog", { state: "gone" });
   expect(json<Record<string, string[]>>(app, "overrides=")).toEqual({});
 
-  // Reassign: the chord moves off Play/Pause, which keeps its click.
+  // Reassign: the chord moves off `Play / Pause [ALL]`, which owned `Space`
+  // (issue #87) and keeps nothing else; the Active Cell's own Play/Pause keeps
+  // its Control+Space and upstream's click, untouched.
   await record(app, "playback.rateUp");
   await app.press("id:feed-space");
   await app.press("id:keymap-record-save");
@@ -241,12 +245,14 @@ test("a conflict offers Cancel, Keep Both and Reassign, and Reassign moves the c
   await app.waitFor("id:keymap-conflict-dialog", { state: "gone" });
 
   expect(json<{ bindings: string[] }>(app, "rate=").bindings).toEqual(["Space"]);
-  expect(json<{ bindings: string[] }>(app, "pause=").bindings).toEqual(["Click"]);
+  expect(json<{ bindings: string[] }>(app, "pause=").bindings).toEqual(["Meta+Space", "Click"]);
+  // The group action keeps upstream's two media keys, which it cannot bind but
+  // does display, so its override is no longer the default.
   expect(json<Record<string, string[]>>(app, "overrides=")).toEqual({
     "playback.rateUp": ["Space"],
-    "playback.playPause": ["Click"],
+    "playback.playPauseAll": ["Media Play", "Toggle Media Play/Pause"],
   });
-  await app.waitFor("text:/Reassigned from Play\\/Pause/");
+  await app.waitFor("text:/Reassigned from Play \\/ Pause All/");
 
   // The new binding is the live one: Space now runs Faster. (The old owner is
   // still a manifest action and still runs from a menu — `keymapStore.test.ts`
@@ -486,5 +492,5 @@ test("Add opens the recorder from the Add button with a truthful Escape hint, an
   await app.waitFor("text:Keyboard Shortcuts");
   expect(line(app, "recording=")).toBe("false");
   expect(json<Record<string, string[]>>(app, "overrides=")).toEqual({});
-  expect(json<{ bindings: string[] }>(app, "pause=").bindings).toEqual(["Space", "Click"]);
+  expect(json<{ bindings: string[] }>(app, "pause=").bindings).toEqual(["Meta+Space", "Click"]);
 });

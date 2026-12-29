@@ -90,6 +90,12 @@ export interface SettingsHubContext {
   applyLanguage: (value: string) => void;
   /** Open a URL through the shell's tracked open-URL port. */
   openUrl: (url: string) => void;
+  /** Add media: the shell's own open-files intake (the Library page's card). */
+  openFiles: () => void;
+  /** Add a folder: the shell's own folder intake. */
+  openFolder: () => void;
+  /** Open a `.gpls` playlist through the shell's document session. */
+  openPlaylist: () => void;
   /** The master mute state. */
   muted: () => boolean;
   /** Set the master mute state (store + engine + canvas). */
@@ -248,10 +254,17 @@ export function clearHubSearch(): void {
   searchQuery.set("");
 }
 
-/** A small card: the shared page section wrapper. */
+/**
+ * The one card surface every page section uses (issue #87's modern pass): a
+ * 16 pt padded `bg-card` box on the 8 pt radius with 12 pt rows, so a page
+ * reads as a stack of grouped rows instead of a flat form.
+ */
+const CARD_CLASS = "gap-3 rounded-(--radius) border border-border bg-card p-4";
+
+/** A small card: the shared page section wrapper (the modern row surface). */
 function Card(props: { title: string; note?: string; children?: JSX.Element }): JSX.Element {
   return (
-    <View class="gap-2 rounded-(--radius) border border-border bg-card p-3">
+    <View class={CARD_CLASS}>
       <Text role="header" class="text-sm font-semibold text-foreground">
         {props.title}
       </Text>
@@ -266,12 +279,15 @@ function Card(props: { title: string; note?: string; children?: JSX.Element }): 
 /** General: appearance, the shared general rows and the version card. */
 function GeneralPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
-      <Card title="Theme">
+    <View class="gap-3">
+      <View class={CARD_CLASS}>
         <View class="flex-row items-center justify-between gap-3">
-          <Text testID="scheme-label" class="text-sm text-foreground">
-            {`Appearance: ${props.context.dark() ? "Dark" : "Light"}`}
-          </Text>
+          <View class="gap-0.5">
+            <Text class="text-sm font-semibold text-foreground">Theme</Text>
+            <Text testID="scheme-label" class="text-xs text-muted-foreground">
+              {`Appearance: ${props.context.dark() ? "Dark" : "Light"}`}
+            </Text>
+          </View>
           <Button
             variant="outline"
             size="icon"
@@ -283,7 +299,7 @@ function GeneralPage(props: { context: SettingsHubContext }): JSX.Element {
             <Icon name={props.context.dark() ? "moon" : "sun"} size={16} testID="icon-theme-toggle" />
           </Button>
         </View>
-      </Card>
+      </View>
       <SettingsSectionFields section="general" controller={props.context.settings} scope="global" />
       <Card title="About">
         <Text testID="core-version" class="text-xs text-muted-foreground">
@@ -300,7 +316,7 @@ function GeneralPage(props: { context: SettingsHubContext }): JSX.Element {
 /** Playback defaults: the shared playback rows. */
 function PlaybackPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
+    <View class="gap-3">
       <SettingsSectionFields section="playback" controller={props.context.settings} scope="global" />
     </View>
   );
@@ -309,10 +325,15 @@ function PlaybackPage(props: { context: SettingsHubContext }): JSX.Element {
 /** Audio: the master mute switch and the master volume slider. */
 function AudioPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
-      <Card title="Master audio" note="Applies to the active cell and to every new one.">
+    <View class="gap-3">
+      <View class={CARD_CLASS}>
         <View class="flex-row items-center justify-between gap-3">
-          <Text class="text-sm text-foreground">Mute audio</Text>
+          <View class="gap-0.5">
+            <Text class="text-sm font-semibold text-foreground">Mute audio</Text>
+            <Text class="text-xs text-muted-foreground">
+              Applies to the active cell and to every new one.
+            </Text>
+          </View>
           <View class="flex-row items-center gap-2">
             <Switch
               checked={props.context.muted()}
@@ -320,14 +341,14 @@ function AudioPage(props: { context: SettingsHubContext }): JSX.Element {
               accessibilityLabel="Mute audio"
               testID="switch-mute"
             />
-            <Text testID="mute-value" class="text-xs text-muted-foreground">
+            <Text testID="mute-value" class="w-6 text-right text-xs text-muted-foreground">
               {props.context.muted() ? "On" : "Off"}
             </Text>
           </View>
         </View>
-        <View class="gap-1.5">
+        <View class="gap-1.5 border-t border-border pt-3">
           <View class="flex-row items-center justify-between gap-3">
-            <Text class="text-sm text-foreground">Volume</Text>
+            <Text class="text-sm font-semibold text-foreground">Volume</Text>
             <Text testID="volume-value" class="text-xs text-muted-foreground">
               {`${props.context.volume()}%`}
             </Text>
@@ -343,7 +364,7 @@ function AudioPage(props: { context: SettingsHubContext }): JSX.Element {
             }}
           />
         </View>
-      </Card>
+      </View>
     </View>
   );
 }
@@ -351,8 +372,10 @@ function AudioPage(props: { context: SettingsHubContext }): JSX.Element {
 /** Hardware decoding: the shipped section plus the media-keys toggle. */
 function DecodingPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
-      <View class="gap-3 rounded-(--radius) border border-border bg-card">
+    <View class="gap-3">
+      {/* `DecodeSettingsSection` draws its own 16 pt card padding, so this
+          wrapper supplies only the card surface. */}
+      <View class="rounded-(--radius) border border-border bg-card">
         <DecodeSettingsSection controller={props.context.decode} translate={tSource} />
       </View>
       <Card title="Media keys">
@@ -368,7 +391,7 @@ function DecodingPage(props: { context: SettingsHubContext }): JSX.Element {
 /** Overlay: the shared overlay rows. */
 function OverlayPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
+    <View class="gap-3">
       <SettingsSectionFields section="overlay" controller={props.context.settings} scope="global" />
     </View>
   );
@@ -377,7 +400,7 @@ function OverlayPage(props: { context: SettingsHubContext }): JSX.Element {
 /** Mouse & gestures: the shared mouse rows. */
 function MousePage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
+    <View class="gap-3">
       <SettingsSectionFields section="mouse" controller={props.context.settings} scope="global" />
     </View>
   );
@@ -386,7 +409,7 @@ function MousePage(props: { context: SettingsHubContext }): JSX.Element {
 /** Grid & playlist saving: the shared grid rows and the template entrance. */
 function GridPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
+    <View class="gap-3">
       <SettingsSectionFields section="grid" controller={props.context.settings} scope="global" />
       <Card title="Grid templates" note="Reusable arrangements of the cells on the canvas.">
         <View class="flex-row flex-wrap items-center gap-2">
@@ -407,10 +430,50 @@ function GridPage(props: { context: SettingsHubContext }): JSX.Element {
   );
 }
 
-/** Library: intake, bookmarks and the Trash action. */
+/** Library: adding media, intake, bookmarks and the Trash action. */
 function LibraryPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
+    <View class="gap-3">
+      {/* Add media (issue #87): the three ways to open files used to sit in a
+          44 pt strip under the canvas; they live here now, above the intake
+          card, so nothing covers a playing video. */}
+      <Card title="Add media" note="Local video and audio files only, or a GridPlayer .gpls playlist.">
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            testID="shell-add-files"
+            accessibilityLabel="Add Files…"
+            tooltip="Add Files…"
+            onPress={() => props.context.openFiles()}
+          >
+            <Icon name="plus" size={14} testID="icon-shell-add-files" />
+            <Text>Add Files…</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            testID="shell-add-folder"
+            accessibilityLabel="Add Folder…"
+            tooltip="Add Folder…"
+            onPress={() => props.context.openFolder()}
+          >
+            <Icon name="folder-open" size={14} testID="icon-shell-add-folder" />
+            <Text>Add Folder…</Text>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            testID="shell-open-playlist"
+            accessibilityLabel="Open Playlist"
+            tooltip="Open Playlist…"
+            onPress={() => props.context.openPlaylist()}
+          >
+            <Icon name="list-video" size={14} testID="icon-shell-open-playlist" />
+            <Text>Open Playlist…</Text>
+          </Button>
+        </View>
+      </Card>
       <IntakePanel />
       <Card
         title="Bookmarks"
@@ -468,7 +531,7 @@ function LibraryPage(props: { context: SettingsHubContext }): JSX.Element {
 /** Shortcuts: the Keymap Editor's entrance. */
 function ShortcutsPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
+    <View class="gap-3">
       <Card
         title="Keymap"
         note="Every action the player and the grid dispatch can carry its own chord."
@@ -494,8 +557,8 @@ function ShortcutsPage(props: { context: SettingsHubContext }): JSX.Element {
 /** Language & updates: the interface language and the update policy. */
 function LanguagePage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
-      <View class="gap-3 rounded-(--radius) border border-border bg-card p-3">
+    <View class="gap-3">
+      <View class={CARD_CLASS}>
         <I18nSettingsSection
           value={props.context.languageValue()}
           onChange={({ value }) => props.context.applyLanguage(value)}
@@ -503,7 +566,7 @@ function LanguagePage(props: { context: SettingsHubContext }): JSX.Element {
           testID="shell-i18n-section"
         />
       </View>
-      <View class="gap-3 rounded-(--radius) border border-border bg-card p-3">
+      <View class={CARD_CLASS}>
         <UpdateCenter controller={props.context.update} currentVersion={APP_VERSION} translate={tSource} />
       </View>
     </View>
@@ -513,7 +576,7 @@ function LanguagePage(props: { context: SettingsHubContext }): JSX.Element {
 /** System: Checkup, the GridPlayer import and the translation credits. */
 function SystemPage(props: { context: SettingsHubContext }): JSX.Element {
   return (
-    <View class="gap-4">
+    <View class="gap-3">
       <Card title="Checkup" note="Run the support checks and copy the report.">
         <View class="flex-row flex-wrap items-center gap-2">
           <Button
@@ -600,7 +663,12 @@ function setSearch(value: string): void {
 }
 
 /**
- * The Settings Hub: one wide dialog with the GridPlayer paged-dialog shape.
+ * The Settings Hub: one wide dialog with the GridPlayer paged-dialog shape,
+ * restyled in issue #87 as a modern macOS settings surface: a tinted index
+ * rail on the left, a page header with an icon tile and a hairline rule, and a
+ * stack of grouped row cards on the right. The dialog's own title/description
+ * header is suppressed (`headerless`) so the page header is the one heading;
+ * `title` still names the dialog for screen readers and `accessibility`.
  */
 export function SettingsHubDialog(props: SettingsHubDialogProps): JSX.Element {
   return (
@@ -610,6 +678,7 @@ export function SettingsHubDialog(props: SettingsHubDialogProps): JSX.Element {
       title={t("settings.title")}
       testID="settings-dialog"
       size="wide"
+      headerless
       footer={
         <Button
           variant="primary"
@@ -621,9 +690,14 @@ export function SettingsHubDialog(props: SettingsHubDialogProps): JSX.Element {
         </Button>
       }
     >
-      <View testID="settings-hub" class="flex-row gap-4" style={{ height: 500, flexShrink: 0 }}>
-        {/* The index: search over the pages, then one icon+label per page. */}
-        <View class="gap-2 border-r border-border pr-3" style={{ width: 224, flexShrink: 0 }}>
+      <View testID="settings-hub" class="flex-row gap-4" style={{ height: 540, flexShrink: 0 }}>
+        {/* The index rail: search over the pages above one icon+label row per
+            page. The rail is a tinted `bg-muted` panel, so the page it points
+            at reads as the content and the index as its navigation. */}
+        <View
+          class="gap-2.5 rounded-(--radius) bg-muted p-2.5"
+          style={{ width: 232, flexShrink: 0 }}
+        >
           <Field
             label="Search settings"
             value={searchQuery()}
@@ -633,26 +707,34 @@ export function SettingsHubDialog(props: SettingsHubDialogProps): JSX.Element {
             <Each of={visiblePages()} key={(page) => page.id}>
               {(page) => (
                 <Button
-                  variant={activeHubPage() === page().id ? "secondary" : "ghost"}
+                  variant={activeHubPage() === page().id ? "primary" : "ghost"}
                   class="w-full flex-row items-center justify-start gap-2.5"
                   testID={`settings-nav-${page().id}`}
                   accessibilityLabel={page().title}
                   onPress={() => activeHubPage.set(page().id)}
                 >
-                  <Icon name={page().icon} size={16} testID={`icon-settings-nav-${page().id}`} />
-                  <Text class="text-sm">{page().title}</Text>
+                  <Icon
+                    name={page().icon}
+                    size={16}
+                    tone={activeHubPage() === page().id ? "primary-foreground" : "muted-foreground"}
+                    testID={`icon-settings-nav-${page().id}`}
+                  />
+                  <Text class="text-sm font-medium">{page().title}</Text>
                 </Button>
               )}
             </Each>
           </Scroll>
         </View>
 
-        {/* The current page: icon, title, subtitle, then its own scroll. */}
-        <View class="min-w-0 flex-1 gap-3">
-          <View class="flex-row items-center gap-2.5">
-            <Icon name={currentPage().icon} size={24} testID="settings-page-icon" />
-            <View class="min-w-0 gap-0.5">
-              <Text testID="settings-page-title" role="header" class="text-base font-semibold text-foreground">
+        {/* The current page: an icon tile, its title and subtitle over a
+            hairline rule, then its own scroll of grouped row cards. */}
+        <View class="min-w-0 flex-1 gap-4 px-1 py-1">
+          <View class="flex-row items-center gap-3.5 border-b border-border pb-3">
+            <View class="size-10 items-center justify-center rounded-(--radius) bg-accent">
+              <Icon name={currentPage().icon} size={22} tone="primary" testID="settings-page-icon" />
+            </View>
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text testID="settings-page-title" role="header" class="text-lg font-semibold text-foreground">
                 {currentPage().title}
               </Text>
               <Text testID="settings-page-subtitle" class="text-xs text-muted-foreground">
@@ -660,7 +742,7 @@ export function SettingsHubDialog(props: SettingsHubDialogProps): JSX.Element {
               </Text>
             </View>
           </View>
-          <Scroll testID="settings-page-scroll" class="flex-1" contentClass="gap-4 pr-2">
+          <Scroll testID="settings-page-scroll" class="flex-1" contentClass="gap-3 pr-2 pb-2">
             {pageBody(props.context)}
           </Scroll>
         </View>

@@ -65,9 +65,16 @@ function matchesLine(testId: string, text: string): boolean {
   }
 }
 
-/** Open the Settings Hub from the transport strip's gear and wait for it. */
+/**
+ * Open the Settings Hub (issue #87: the empty canvas's gear, else `⌘,`).
+ *
+ * A fresh preview window has no cells, so its empty state carries the one gear
+ * button; every window that already plays videos has no persistent chrome and
+ * reaches the Hub through the shipped `Settings…` shortcut.
+ */
 async function openHub(app: App): Promise<void> {
-  await app.press("id:shell-open-settings");
+  if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
+  else await app.keyboard.press("mod+,");
   await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "Settings Hub");
 }
 
@@ -83,6 +90,20 @@ async function closeHub(app: App): Promise<void> {
   await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "Settings Hub closed");
 }
 
+/**
+ * Press one of the three open-media buttons and close the Hub again.
+ *
+ * They live on the Library page since issue #87 (the removed transport strip
+ * used to hold them), and the Hub must be closed before the canvas can take a
+ * press or a hover.
+ */
+async function pressMediaAction(app: App, testId: string): Promise<void> {
+  await openHubPage(app, "library");
+  await untilLocal(app, () => app.shows(`id:${testId}`), 15_000, `the library page's ${testId}`);
+  await app.press(`id:${testId}`);
+  await closeHub(app);
+}
+
 function deleteButtonId(): string {
   const key = fileKeyOf("/tmp/np-shell-demo/movie-a.mp4");
   return `${key}-15000`.replace(/[^A-Za-z0-9._-]/g, "_");
@@ -94,7 +115,9 @@ test("integrated shell mounts clean with dialogs closed, decode pool cap set and
     // The shipped window is the player only (ADR 0032): no header card, no
     // option toolbar, no intake card — those live in the Settings Hub.
     expect(app.shows("id:playback-canvas")).toBe(true);
-    expect(app.shows("id:player-transport-bar")).toBe(true);
+    // Issue #87: the 44 pt transport strip is gone, and the canvas fills the
+    // window instead of sitting above a bar.
+    expect(app.shows("id:player-transport-bar")).toBe(false);
     expect(app.shows("id:shell-card")).toBe(false);
     expect(app.shows("id:intake-panel")).toBe(false);
     expect(app.shows("id:shell-move-to-trash")).toBe(false);
@@ -119,6 +142,8 @@ test("integrated shell mounts clean with dialogs closed, decode pool cap set and
 test("shell intake toolbar buttons call injected intake ports and summarize plans", async () => {
   const app = await openPreview();
   try {
+    await openHubPage(app, "library");
+    await untilLocal(app, () => app.shows("id:shell-add-files"), 15_000, "the library page's Add Files");
     const pressFiles = app.press("id:shell-add-files").catch(() => {});
     await untilLocal(app, () => lineOf(app, "shell-status").includes("plan with 1 placement"), 15_000, "files intake summary");
     expect(lineOf(app, "shell-status")).toContain("intent=toolbar:addFiles");
@@ -394,17 +419,19 @@ test("preview host opts into the diagnostics footer, keeps all nine probe lines 
     expect(app.shows("id:shell-workspace-scroll")).toBe(false);
     expect(app.shows("id:shell-card")).toBe(false);
     expect(app.shows("id:playback-canvas")).toBe(true);
-    expect(app.shows("id:player-transport-bar")).toBe(true);
-    // The test host measures the same tall canvas a user gets: the probe
+    // Issue #87: the strip is gone, so the canvas is the whole window.
+    expect(app.shows("id:player-transport-bar")).toBe(false);
+    // The test host measures the same full-height canvas a user gets: the probe
     // overlay is absolute, never a flex row (ADR 0029, ADR 0032 §4).
     const previewCanvas = app.layout("id:playback-canvas");
-    const previewTransport = app.layout("id:player-transport-bar");
+    const previewColumn = app.layout("id:shell-main-column");
     expect(previewCanvas).not.toBeNull();
-    expect(previewTransport).not.toBeNull();
-    if (previewCanvas !== null && previewTransport !== null) {
-      expect(previewCanvas.height).toBeGreaterThanOrEqual(960 * 0.85);
-      expect(previewTransport.height).toBeGreaterThanOrEqual(42);
-      expect(previewTransport.y).toBeGreaterThanOrEqual(previewCanvas.y + previewCanvas.height - 1);
+    expect(previewColumn).not.toBeNull();
+    if (previewCanvas !== null && previewColumn !== null) {
+      // The canvas equals the content column (the native files' invariant).
+      expect(previewCanvas.height).toBe(previewColumn.height);
+      expect(previewCanvas.height).toBeGreaterThanOrEqual(960 - 4);
+      expect(previewCanvas.y).toBeLessThanOrEqual(2);
     }
     expect(app.shows("id:shell-active-cell")).toBe(true);
     expect(app.shows("id:playback-engine-status")).toBe(false);
@@ -445,7 +472,7 @@ test("the canvas opens an intake plan's file into a cell, pauses it and closes i
     expect(activeCellLine(app)).toContain("cells=0");
     expect(playbackEngineLine(app)).toBe("");
 
-    await app.press("id:shell-add-files");
+    await pressMediaAction(app, "shell-add-files");
     await untilLocal(
       app,
       () => activeCellLine(app).includes("cells=1"),
@@ -510,7 +537,7 @@ test("the canvas opens an intake plan's file into a cell, pauses it and closes i
 test("the canvas lays a folder's placements out as two cells with real rectangles", async () => {
   const app = await openPreview();
   try {
-    await app.press("id:shell-add-folder");
+    await pressMediaAction(app, "shell-add-folder");
     await untilLocal(
       app,
       () => activeCellLine(app).includes("cells=2"),
@@ -549,13 +576,19 @@ test("the canvas lays a folder's placements out as two cells with real rectangle
   }
 });
 
-test("the toolbar exposes Open Playlist and the stage's own buttons drive the same ports", async () => {
+test("the Hub's Library page exposes Open Playlist and the stage's own buttons drive the same ports", async () => {
   const app = await openPreview();
   try {
-    expect(app.shows("id:shell-open-playlist")).toBe(true);
+    // Issue #87: the three open-media buttons sit on the Hub's Library page,
+    // together with the intake card and the Trash action.
+    await openHubPage(app, "library");
+    await untilLocal(app, () => app.shows("id:shell-open-playlist"), 15_000, "the library page's Open Playlist");
     expect(app.enabled("id:shell-open-playlist")).toBe(true);
+    expect(app.shows("id:shell-add-files")).toBe(true);
+    expect(app.shows("id:shell-add-folder")).toBe(true);
+    await closeHub(app);
 
-    // The stage's Open Folder button runs the same intake port as the toolbar.
+    // The stage's Open Folder button runs the same intake port as the Hub.
     await app.press("id:canvas-open-folder");
     await untilLocal(
       app,
@@ -577,7 +610,7 @@ test("the toolbar exposes Open Playlist and the stage's own buttons drive the sa
 test("closing the window with cells open leaves a fresh mount with an empty canvas", async () => {
   const first = await openPreview();
   try {
-    await first.press("id:shell-add-files");
+    await pressMediaAction(first, "shell-add-files");
     await untilLocal(
       first,
       () => activeCellLine(first).includes("cells=1"),
@@ -611,16 +644,18 @@ test("closing the window with cells open leaves a fresh mount with an empty canv
 test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars still take presses", async () => {
   const app = await openPreview();
   try {
-    // The transport strip's four icon-only controls are on the player itself.
-    for (const id of [
-      "icon-shell-open-settings",
-      "icon-shell-add-files",
-      "icon-shell-add-folder",
-      "icon-shell-open-playlist",
-    ]) {
+    // Issue #87: the empty canvas keeps ONE icon-only control (the gear); the
+    // three open-media glyphs moved to the Hub's Library page.
+    expect(app.shows("id:icon-shell-open-settings")).toBe(true);
+    expect(app.enabled("id:shell-open-settings")).toBe(true);
+    for (const id of ["icon-shell-add-files", "icon-shell-add-folder", "icon-shell-open-playlist"]) {
+      expect(app.shows(`id:${id}`)).toBe(false);
+    }
+    await openHubPage(app, "library");
+    for (const id of ["icon-shell-add-files", "icon-shell-add-folder", "icon-shell-open-playlist"]) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
-    expect(app.enabled("id:shell-open-settings")).toBe(true);
+    await closeHub(app);
 
     // The theme toggle is one icon-only button on the Hub's General page, and
     // its visible scheme label stays beside it.
@@ -653,7 +688,7 @@ test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars
     await closeHub(app);
 
     // A cell's bars are icon-only too, and their presses still reach the engine.
-    await app.press("id:shell-add-files");
+    await pressMediaAction(app, "shell-add-files");
     await untilLocal(
       app,
       () => activeCellLine(app).includes("cells=1"),
@@ -691,7 +726,7 @@ test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars
 test("per-cell icon buttons update their label and glyph binding after play-pause and mute presses", async () => {
   const app = await openPreview();
   try {
-    await app.press("id:shell-add-files");
+    await pressMediaAction(app, "shell-add-files");
     await untilLocal(
       app,
       () => playbackEngineLine(app).includes("playing=1"),

@@ -116,16 +116,16 @@ test("every manifest entry mirrors a real upstream action and shortcut", () => {
     exact += 1;
   }
 
-  // Exact partition of the 102-entry manifest:
-  // 22 exact chord matches + 7 documented deviations + 51 upstream-named entries
-  // with no keyboard chord = 80 upstream-mapped entries, plus 22 local-only entries.
-  expect(exact).toBe(22);
+  // Exact partition of the 103-entry manifest:
+  // 23 exact chord matches + 7 documented deviations + 51 upstream-named entries
+  // with no keyboard chord = 81 upstream-mapped entries, plus 22 local-only entries.
+  expect(exact).toBe(23);
   expect(deviations).toBe(7);
   expect(Object.keys(KEYMAP_DEVIATIONS).length).toBe(7);
   expect(noUpstreamChord).toBe(51);
   expect(upstreamless).toBe(22);
   expect(exact + deviations + noUpstreamChord + upstreamless).toBe(ACTIONS.length);
-  expect(ACTIONS.length).toBe(102);
+  expect(ACTIONS.length).toBe(103);
 });
 
 test("the documented deviations cover the exact upstream actions intended", () => {

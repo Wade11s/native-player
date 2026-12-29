@@ -188,7 +188,10 @@ test("integrated root App.tsx renders native light and dark windows, closes the 
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:player-transport-bar");
+    // Issue #87: the window is the canvas only, and the fresh empty window's
+    // one Settings entrance is the gear on its `EmptyCell`.
+    await app.waitFor("id:playback-canvas");
+    expect(app.shows("id:player-transport-bar")).toBe(false);
     // ADR 0032: the version line and the theme toggle live in the Settings
     // Hub, so the Hub is opened first and the shell is captured with it closed.
     await app.press("id:shell-open-settings");

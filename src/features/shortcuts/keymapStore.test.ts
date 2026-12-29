@@ -292,12 +292,12 @@ test("a conflict names the other action, and Reassign takes the chord", () => {
   const binding = spyBindingPort();
   const { store, memory, handle } = memoryStore({ binding, autoApplyBindings: true });
   try {
-    // `Space` is Play/Pause's default.
+    // `Space` is `Play / Pause [ALL]`'s default (issue #87).
     const candidate = store.recordCandidate("playback.rateUp", "Space");
     expect(candidate.ok).toBe(true);
     expect(candidate.status).toBe("conflict");
     expect(candidate.conflicts).toEqual([
-      { actionId: "playback.playPause", title: "Play/Pause", isDefault: true },
+      { actionId: "playback.playPauseAll", title: "Play / Pause All", isDefault: true },
     ]);
 
     // Cancel writes nothing.
@@ -308,14 +308,20 @@ test("a conflict names the other action, and Reassign takes the chord", () => {
     // Reassign: the chord moves, and the other action keeps working from menus.
     const reassigned = store.applyAssignment("playback.rateUp", ["Space"], "reassign");
     expect(reassigned.ok).toBe(true);
-    expect(reassigned.reassignedFrom).toEqual(["playback.playPause"]);
+    expect(reassigned.reassignedFrom).toEqual(["playback.playPauseAll"]);
     expect(reassigned.lostChords).toBe(undefined);
     expect(store.effectiveMap()["playback.rateUp"]).toEqual(["Space"]);
-    // Only the conflicting chord moved: Play/Pause keeps upstream's click.
-    expect(store.effectiveMap()["playback.playPause"]).toEqual(["Click"]);
+    // Only the conflicting chord moved: the group action keeps upstream's two
+    // media keys (displayed, never bound), and the Active Cell's own Play/Pause
+    // was never the owner and keeps its Control+Space and click.
+    expect(store.effectiveMap()["playback.playPauseAll"]).toEqual([
+      "Media Play",
+      "Toggle Media Play/Pause",
+    ]);
+    expect(store.effectiveMap()["playback.playPause"]).toEqual(["Meta+Space", "Click"]);
     expect(memory.port.keymapOverrides(handle)).toEqual({
       "playback.rateUp": ["Space"],
-      "playback.playPause": ["Click"],
+      "playback.playPauseAll": ["Media Play", "Toggle Media Play/Pause"],
     });
 
     // The old owner is still a manifest action: a menu click runs it.
@@ -391,7 +397,7 @@ test("unbinding every key persists an empty list and survives a reload", () => {
     // Reset puts the default back and drops the entry.
     expect(store.resetAction("playback.playPause").ok).toBe(true);
     expect(memory.port.keymapOverrides(handle)).toEqual({});
-    expect(store.effectiveMap()["playback.playPause"]).toEqual(["Space", "Click"]);
+    expect(store.effectiveMap()["playback.playPause"]).toEqual(["Meta+Space", "Click"]);
   } finally {
     store.dispose();
     memory.port.destroy(handle);
@@ -715,9 +721,9 @@ test("the oracle's upstream defaults agree with what Reset restores", () => {
     compared += 1;
   }
 
-  expect(compared).toBe(24);
+  expect(compared).toBe(25);
   expect(deviationCount).toBe(6); // the seven deviations, minus About's empty upstream default
-  expect(extras).toBe(5); // the six extras, minus Play/Pause (a deviation)
+  expect(extras).toBe(6); // the seven extras, minus Play/Pause (a deviation)
 
   // The gestures are upstream's exactly.
   for (const id of ["gesture:drop_switch", "gesture:pan", "gesture:zoom_select"]) {

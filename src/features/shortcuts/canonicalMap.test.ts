@@ -40,31 +40,32 @@ import { defaultGestureKeymap, GESTURES, normalizeShortcut } from "./keymapRules
 const oracle = KEYMAP_GESTURES_ORACLE;
 const upstreamDefaults = oracle.constants.default_keymap_upstream_full;
 
-test("the local keymap defaults describe all 102 actions", () => {
-  // The registry's size is a fact of `main` (`#13`); the editor lists every
-  // action, so nothing local can silently go missing from the catalog.
-  expect(ACTIONS.length).toBe(102);
-  expect(keymappedActions().length).toBe(19);
+test("the local keymap defaults describe all 103 actions", () => {
+  // The registry's size is a fact of `main` (`#13`, one action added by #87);
+  // the editor lists every action, so nothing local can silently go missing
+  // from the catalog.
+  expect(ACTIONS.length).toBe(103);
+  expect(keymappedActions().length).toBe(20);
   expect(keymappedActions().every(isKeymappedAction)).toBe(true);
-  expect(ACTIONS.filter(isKeymappedAction).length).toBe(19);
+  expect(ACTIONS.filter(isKeymappedAction).length).toBe(20);
 
   const catalog = shortcutCatalog();
-  expect(catalog.length).toBe(102 + 1 + 4);
-  expect(catalog.filter((entry) => entry.kind === "action").length).toBe(102);
+  expect(catalog.length).toBe(103 + 1 + 4);
+  expect(catalog.filter((entry) => entry.kind === "action").length).toBe(103);
   expect(catalog.filter((entry) => entry.kind === "extra").length).toBe(1);
   expect(catalog.filter((entry) => entry.kind === "gesture").length).toBe(4);
   // Everything is editable but the fixed gesture: a menu-owned action's keys
   // are bound by the keymap too, and the keymap wins over the menu (P0.4).
-  expect(catalog.filter((entry) => entry.editable).length).toBe(102 + 1 + 3);
+  expect(catalog.filter((entry) => entry.editable).length).toBe(103 + 1 + 3);
   expect(catalog.filter((entry) => entry.menuOwned).length).toBe(10);
   // Nine of them carry a menu shortcut (About deliberately has none).
   expect(catalog.filter((entry) => entry.menuShortcut !== undefined).length).toBe(9);
 
   const defaults = localDefaults();
-  expect(Object.keys(defaults).length).toBe(102 + 1 + 3);
+  expect(Object.keys(defaults).length).toBe(103 + 1 + 3);
   expect(defaults[REOPEN_CLOSED_VIDEO_ID]).toEqual([REOPEN_CLOSED_VIDEO_DEFAULT]);
   // The upstream defaults a single `defaultKey` cannot carry, cited one by one.
-  expect(Object.keys(EXTRA_DEFAULT_BINDINGS).length).toBe(6);
+  expect(Object.keys(EXTRA_DEFAULT_BINDINGS).length).toBe(7);
 });
 
 test("every local default keystroke round-trips NSH → Qt → NSH exactly", () => {
@@ -78,7 +79,7 @@ test("every local default keystroke round-trips NSH → Qt → NSH exactly", () 
     expect(toNshKeystroke(canonical as string)).toBe(keystroke);
     checked += 1;
   }
-  expect(checked).toBe(28); // 19 keymap-owned + 9 menu-owned (About has none)
+  expect(checked).toBe(29); // 20 keymap-owned + 9 menu-owned (About has none)
   expect(toNshKeystroke(normalizeShortcut(nshChordToQtChord("mod+shift+t")) as string)).toBe(
     "mod+shift+t",
   );
@@ -149,8 +150,8 @@ test("the local defaults match upstream's for the non-deviating subset", () => {
     compared += 1;
   }
 
-  expect(compared).toBe(18);
-  expect(deviations).toBe(1); // playback.playPause
+  expect(compared).toBe(19);
+  expect(deviations).toBe(1); // playback.playPause (Cmd+Space is Spotlight)
   expect(Object.keys(KEYMAP_DEVIATIONS).length).toBe(7);
 
   // The three settable gestures are upstream's, exactly; the fixed one is

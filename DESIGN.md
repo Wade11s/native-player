@@ -1363,3 +1363,107 @@ Kinds with **no** motion, stated explicitly:
   on a target with real silent clips; the orchestrator reviews them and commits
   curated copies under `docs/screenshots/file-drop/`. Pure headless runs
   never open the app in that file.
+
+## Player polish — whole-window canvas, global OSD pill and modern Settings (issue #87, ADR 0034)
+
+The 44 pt transport strip is gone: `playback-canvas` now fills **900 of 900 pt**
+(it measured 856 with the strip), the open-media buttons live on the Hub's
+Library page, and the two remaining pieces of canvas chrome float over the video
+— one translucent **OSD status pill** near the bottom edge and one **global
+control capsule** at `top-12 left-2` holding the group play/pause toggle, the
+group mute toggle, the summary sentence and *Close All*. The Settings Hub keeps
+its 880 × 540 pt wide box but is rebuilt as a macOS Settings surface: a 232 pt
+`bg-muted` index rail, then a page header with a 40 pt icon tile, the page title
+(`text-lg`) and subtitle over a hairline rule, then a scroll of grouped row
+cards.
+
+**Tokens.** Only existing semantic tokens, in both appearances:
+`bg-video-bg` (canvas), `bg-overlay-surface` + `text-overlay-text` (status pill,
+control capsule, empty-state hint), `bg-card` + `border-border` (every Settings
+card), `bg-muted` (index rail), `bg-accent` (page icon tile),
+`bg-primary` + `text-primary-foreground` (selected index row),
+`text-foreground` / `text-muted-foreground` (labels, values, subtitles).
+`src/ui/Button`'s `secondary` variant is what the capsule's three controls use,
+exactly like the per-cell bars on the same surface. No new token, no hex, no
+palette class in `.tsx`.
+
+| State change | Tool and tokens (final implementation) | Reduced-motion behaviour | Where verified |
+|---|---|---|---|
+| The last cell closes / the first cell opens | **Instant.** The status pill and the control capsule are `If`-mounted with no transition: an OSD whose only job is to be readable in the next frame must not fade | Instant by design (no transition to reduce) | `App.test.tsx :: Space toggles every video…`; `AppShell.test.tsx :: the canvas opens an intake plan's file…` |
+| The status sentence changes (`ready` → `Open files: …` → `Drop: added …`) | **Instant** text swap inside the existing pill; no entrance, no slide | Instant by design | `App.test.tsx :: root shell intake buttons…`; `CanvasFileDropVisual.native.test.tsx` |
+| `Space`, the group play/pause button, the group mute button | **Instant** glyph and label swap (`play` ↔ `pause`, `volume-2` ↔ `volume-x`) driven by the same signal read; the control is a plain `ui` `Button`, so its own hover wash and press scale are `motion.fast` (180 ms) | `Button` carries `motion-reduce:transition-none` | `App.test.tsx :: Space toggles every video…`; `playbackController.test.ts :: the canvas's global mute toggle…` |
+| Opening the Hub from the empty state's gear or `⌘,` | `ui` `Dialog`'s host fade (`animation="fade"`), `headerless`, same `w-[880px]` box; the app runs no layout motion of its own | The host's fade is the platform's; no app transition to reduce | `App.test.tsx` (both entrances, `settings-hub` measures 838×540) |
+| Switching Hub pages | **Instant.** The active row swells to `bg-primary` with a `primary-foreground` glyph, the right pane's body mounts in one frame | Instant by design | `SettingsHub.test.tsx :: only the active page's body is mounted…` |
+| Hovering an index row, a card action or a global toggle | `src/ui/Button`'s hover wash over `motion.fast` (180 ms) and press scale (`pressScaleIcon` 0.95 on the icon buttons) | `motion-reduce:transition-none` (in `Button`'s class) | `src/ui/gallery.test.tsx :: button variant and icon tone restyle after mount (reactive props)` |
+| Closing the Hub | Dialog unmounts; the four cells keep playing behind it | Not applicable (no app motion) | `PlayerPolishVisual.native.test.tsx :: … Space toggles every video …` |
+
+Kinds with **no** motion, stated explicitly:
+
+- **The canvas never re-lays out** when the strip's controls or the Hub move:
+  the OSD pill is `absolute` at `bottom: 44`, the capsule `absolute` at
+  `top-12 left-2`, and neither is a flex child of the stage.
+- **The status pill does not enter or leave** with a transparent-to-opaque fade:
+  it is either mounted (with text) or not, so a drop confirmation cannot flicker.
+- **The Settings cards do not stagger or slide** when a page changes; the whole
+  page body is replaced in one frame, like upstream's `CurrentPageStackedWidget`.
+- **The group toggles do not animate their glyph swap** beyond the button's own
+  press feedback; a rotating play/pause icon would read as a spinner.
+
+### OSD geometry (measured, not estimated)
+
+| Element | Box | Notes |
+|---|---|---|
+| `playback-canvas` | the whole content viewport, at `y = 0`: 900 pt in pure headless, **891 pt** on a real 900 pt AppKit window (title-bar inset) | was 856 with the strip; `App.test.tsx` asserts `height === shell-main-column.height` and `900 ± 2`, `AppShell.test.tsx` the same at `960 ± 2`, and the three native visual files assert `|canvas − shell-main-column| ≤ 1.5` plus `≥ windowHeight − 16` on the real host |
+| status pill wrapper | `absolute`, `bottom: 44`, `left: 0`, `right: 0`, `alignItems: "center"`, `zIndex: 70`, `pointerEvents: "none"` | sits **above** the per-cell bottom bars (32 pt tall at `bottom-1`), which is why it never covers a seek bar |
+| status pill | `bg-overlay-surface`, `rounded-(--radius)`, `px-3 py-1`, `max-w-[560px]`, `text-xs text-overlay-text` | one line (`line-clamp-1`); the 560 pt cap is what makes a long drop sentence clamp instead of spanning the window |
+| control capsule | `absolute top-12 left-2`, `bg-overlay-surface`, `rounded-(--radius)`, `px-2 py-1`, `gap-2`, `zIndex: 60` | below the per-cell top bars (`top-1`, ~28 pt) and far above the bottom bars of a 2×2 grid |
+| global toggles | `variant="secondary" size="icon"`, `size-6`, 14 pt glyph | same hit area and look as every per-cell control |
+| Hub body | 838 × 540 pt inside the 880 pt dialog | rail 232 pt (`bg-muted p-2.5`, `gap-2.5`), `gap-4` between panes, right pane `px-1 py-1` |
+| page header | 40 pt icon tile, `text-lg` title, `text-xs` subtitle, `border-b border-border pb-3` | `settings-page-icon` is the 22 pt glyph inside the tile |
+| row cards | `border border-border bg-card px-4 py-3`, `rounded-(--radius)`, `gap-2.5` between cards | `inline` (Switch/Select on the right) or `stacked` (full-width Slider/Field, and every Select row in the 384 pt playlist scope, where a `Reset` shares the row and an inline control would squeeze the label) |
+
+### Finishing checklist (player polish)
+
+- **Radius**: `rounded-(--radius)` on the status pill, the capsule, the empty
+  state's frame, the icon tile, the index rail and every row card; the empty
+  state's `+` stays `rounded-full` because it is a target. No one-off radii.
+- **Typography**: page title `text-lg font-semibold`, subtitle
+  `text-xs text-muted-foreground`; card titles and row labels
+  `text-sm font-semibold` / `text-sm font-medium`; row values
+  `text-xs text-muted-foreground`; the OSD sentence and the capsule's labels
+  `text-xs text-overlay-text`. The subtitle keeps `testID="settings-page-subtitle"`.
+- **Spacing**: 12 pt (`gap-3`) between Hub page cards, 10 pt (`gap-2.5`) between
+  inline rows, `p-4` inside a card and `px-4 py-3` inside a row card, `gap-2.5`
+  inside the rail and `gap-1` between rail rows, `gap-4` between the panes, and
+  `py-1` / `gap-2` inside the OSD capsule — all on the 4-pt/8-pt scale.
+- **Alignment**: the rail's rows are `justify-start` with a 16 pt glyph and
+  `gap-2.5`; the page header is a `gap-3.5` row (40 pt tile, then title over
+  subtitle); the OSD pill is centred by its full-width wrapper; the capsule's
+  items are vertically centred with a fixed 24 pt control height, so the summary
+  text and the two glyphs share one baseline.
+- **Colour & contrast**: the canvas is `video-bg` (near-black in both
+  appearances) and every piece of chrome on it is `bg-overlay-surface` with
+  `text-overlay-text`; the capsule's controls are `secondary` like the per-cell
+  bars, so their glyphs read in light and dark. The Settings surfaces are
+  `card`/`muted`/`accent`/`popover` with `foreground` and `muted-foreground`
+  text. No raw colour anywhere in `.tsx`.
+- **Hover, pressed, focus and disabled states**: inherited from `src/ui`
+  `Button` for the gear, both group toggles, *Close All* and every card action;
+  `focus-visible:outline-2 outline-ring` and `disabled:opacity-50` come with it.
+  The status pill takes no pointer events at all, so it has no hover state by
+  design.
+- **Accessibility**: the two new icon-only buttons carry required
+  `accessibilityLabel`s and tooltips that state the *action*
+  (`Pause all videos` / `Play all videos`, `Unmute all videos` / `Mute all
+  videos`), and their labels are bound to live state, so a screen reader (and
+  `app.accessibility`) always hears what pressing will do. The empty-state gear
+  keeps `Open Settings`; every rail row is named by its page title; the Hub's
+  dialog keeps its accessible name through `title` even though the header is
+  suppressed.
+- **Native visual verification**: `PlayerPolishVisual.native.test.tsx` captures
+  `/tmp/np-i87-visual-evidence/{polish-empty-canvas-light,
+  polish-4-videos-muted-light,polish-settings-general-dark,
+  polish-4-videos-paused-dark}.png` on a target with four silent clips, asserting
+  the 900 pt canvas, the absent strip, the OSD pill clear of the seek bars, the
+  muted-by-default label, and that `Space` pauses and resumes all four real
+  sources. Pure headless runs never open the app in that file.

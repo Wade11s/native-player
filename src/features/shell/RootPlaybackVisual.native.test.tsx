@@ -116,8 +116,14 @@ async function untilLocal(app: App, cond: () => boolean, ms: number, label: stri
 }
 
 /** Open the Settings Hub (the one place the theme toggle lives, ADR 0032). */
+/**
+ * Open the Settings Hub: the empty canvas's gear when it is on screen, else the
+ * shipped `Settings…` shortcut (`⌘,`), the only entrance once videos play
+ * (issue #87 removed the persistent gear from the player column).
+ */
 async function openHub(app: App): Promise<void> {
-  await app.press("id:shell-open-settings");
+  if (app.shows("id:shell-open-settings")) await app.press("id:shell-open-settings");
+  else await app.keyboard.press("mod+,");
   await untilLocal(app, () => app.shows("id:settings-dialog"), 15_000, "the Settings Hub");
 }
 
@@ -202,7 +208,7 @@ test("production App.tsx opens four local clips into live cells and plays, pause
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:player-transport-bar");
+    await app.waitFor("id:playback-canvas");
 
     // All four real sources load, and the stage's summary says so.
     await untilLocal(
@@ -292,7 +298,7 @@ test("production App.tsx opens a .gpls playlist's local videos and skips its rem
   });
   try {
     if (!(await nativeHost(app))) return;
-    await app.waitFor("id:player-transport-bar");
+    await app.waitFor("id:playback-canvas");
 
     // The fixture is written by `scripts/make_playback_visual_fixture.py` before
     // this run. Its three local entries must load and render: a missing or
