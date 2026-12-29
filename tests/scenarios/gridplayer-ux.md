@@ -37,6 +37,8 @@ Design and the two measured layout traps are recorded in
 | 2.8 | Grid, Shortcuts, System, Language carry the shipped sub-dialog entries (Grid Templates, Keymap Editor, Checkup, Legacy Import, Credits, i18n + update centre), and each one closes the Hub first so only one modal is on screen | `src/features/shell/SettingsHub.test.tsx :: each page's action button opens the shipped sub-dialog after the Hub closes`; `src/features/shell/AppShell.test.tsx :: Grid Template Manager applies a built-in preset through the real Rust planner`; `src/features/shell/AppShell.test.tsx :: Keymap Editor filters real rows by search and unbinds store cleanly on unmount` |
 | 2.9 | Language & Updates lives inline on the Language page: the manual check still makes exactly one fetch and offers `0.2.0` | `src/features/shell/AppShell.test.tsx :: Language & Updates runs a manual update check against fake fetcher and never auto-fetches at startup` |
 | 2.10 | Credits and the GridPlayer import still open from the System page and never reach a browser | `src/features/shell/AppShell.test.tsx :: Credits dialog opens Crowdin link through injected OpenUrlPort and never opens a browser`; `src/features/shell/AppShell.test.tsx :: Legacy Import manual open presents review dialog over memory port and closes cleanly` |
+| 2.10b | One entrance to the Hub: the gear, the menu's `Settings…` (`⌘,`) and any settings action all open it on General with a cleared search, never the page or query of the last visit | `src/features/shell/SettingsHub.test.tsx :: the Hub always opens on General with a cleared search, never a stale page` |
+| 2.10c | A page action that jumps to a sub-dialog flushes pending debounced writes first, the same commit the Hub's own close path performs | `src/features/shell/SettingsHub.test.tsx :: each page's action button opens the shipped sub-dialog after the Hub closes` |
 | 2.11 | Closing the window with the Hub open or closed releases the store handles and leaves no dialog behind | `src/features/shell/AppShell.test.tsx :: Window close runs shell cleanup so a fresh mount starts with zero leftover state`; `src/features/shell/handleLifecycle.headless.test.tsx :: root App shell releases every real SettingsStore and MediaSession handle on window close` |
 | 2.12 | The five shared settings sections are the same component in both surfaces: `SettingsDialog`'s tree, labels and behaviour are unchanged (its suite passes unmodified) | `src/features/settings/SettingsDialog.test.tsx :: every section's controls are reachable by label`; `src/features/settings/SettingsDialog.test.tsx :: Escape closes the dialog without writing` |
 | 2.13 | Reduced motion keeps every flow working (the Hub opens, the theme flips, mute flips, the Hub closes) | `App.test.tsx :: the shell works with reduced motion` |
@@ -227,7 +229,16 @@ PY
 
 ## 7. Recorded verification results
 
-Filled in after the final local run (see the PR body): pure headless
-`nsh check` / `nsh build` with zero warnings, every tracked TS test file green,
-`cargo check --locked` clean, and this verifier exiting `0` with
-`missing: none` / `problems: none`.
+Final local run on the polished branch (logs named in the report): pure headless
+`nsh check` and `nsh build` exit `0` with **0** warnings; every tracked TS test
+file passes per-file in pure headless (**113** files, **1026** tests, **0**
+failed, **0** warnings counted with the strict `^(warn |warning(:| in ))` line
+rule); `cargo check --locked` is clean; and this verifier exits `0` with
+**`missing: none`** / **`problems: none`**.
+
+Capture hygiene: every native PNG is taken after the pointer is parked on a
+tooltip-free spot (the Hub's page subtitle for Settings pages, the transport
+strip's status line for the canvas, a cell's hit layer for a grid capture) and
+the host's tooltip delay has lapsed, so no hint bubble from a button pressed just
+before the capture (the theme toggle, `Done`, a bar icon) can appear in the
+image.

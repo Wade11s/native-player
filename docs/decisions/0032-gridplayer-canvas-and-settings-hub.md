@@ -174,6 +174,14 @@ dialog changed shape (`gallery.test.tsx` unchanged and green).
   `playback-engine-status` joined it, and production mounts none of them.
 - Playback is never restarted by opening or closing the Hub: `settings.flush()`
   runs on close and the controller is untouched.
+- One entrance to the Hub: the gear, the menu's `Settings…` (`⌘,`, dispatched as
+  the `openSettings` action intent) and any other settings action all call
+  `openSettingsHub("general")`, which clears the index search and points at
+  General, so a menu invocation never lands on the page or query of the last
+  visit.
+- A page action that jumps to a sub-dialog flushes first (`closeHubThen`), the
+  same write the Hub's own close path performs: a slider still inside its 300 ms
+  debounce is committed before the dialog that shows it unmounts.
 
 ## 4. Files and tests
 
@@ -191,7 +199,11 @@ dialog changed shape (`gallery.test.tsx` unchanged and green).
   measured layout and no-restart assertions).
 - Historical screenshots are untouched; the new native evidence goes to
   `/tmp/np-i83-visual-evidence/` and `/tmp/np-i83-shell-visual/` for the
-  orchestrator to curate into `docs/screenshots/gridplayer-ux/`.
+  orchestrator to curate into `docs/screenshots/gridplayer-ux/`. Every capture
+  parks the pointer on a tooltip-free spot first (the Hub's page subtitle, the
+  transport strip's status line, or a cell's hit layer) and waits out the host's
+  tooltip delay, so pressing `theme-toggle`, `Done` or a bar button can no
+  longer leave a hint bubble in the PNG.
 
 ## 5. Risks and follow-ups
 
