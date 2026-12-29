@@ -147,7 +147,9 @@ match nothing.
   `bottom-1`, ~32 pt tall), `alignItems: "center"`, `pointerEvents: "none"` all
   the way down, in `bg-overlay-surface` with `text-overlay-text` so it reads on
   the black canvas in both appearances. It keeps `testID="shell-footer-status"`
-  and every existing sentence (`ready`, `Open files: …`, `Drop: added …`).
+  and every existing sentence (`ready`, `Open files: …`, `Drop: added …`), and
+  is capped at 560 pt so the long streaming-refusal sentence clamps to one line
+  instead of spanning the window.
 - The canvas's own summary pill keeps its `top-12 left-2` position (so it never
   covers a cell's top or bottom bars) and becomes one translucent OSD capsule:
   the global play/pause toggle, the global mute toggle, the summary sentence and

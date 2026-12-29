@@ -1415,7 +1415,7 @@ Kinds with **no** motion, stated explicitly:
 |---|---|---|
 | `playback-canvas` | 900 pt of a 900 pt window, at `y = 0` | was 856 with the strip; `App.test.tsx` asserts `900 ± 2`, `AppShell.test.tsx` `960 ± 2` in the 960 pt test host |
 | status pill wrapper | `absolute`, `bottom: 44`, `left: 0`, `right: 0`, `alignItems: "center"`, `zIndex: 70`, `pointerEvents: "none"` | sits **above** the per-cell bottom bars (32 pt tall at `bottom-1`), which is why it never covers a seek bar |
-| status pill | `bg-overlay-surface`, `rounded-(--radius)`, `px-3 py-1`, `text-xs text-overlay-text` | one line, `line-clamp-1` |
+| status pill | `bg-overlay-surface`, `rounded-(--radius)`, `px-3 py-1`, `max-w-[560px]`, `text-xs text-overlay-text` | one line (`line-clamp-1`); the 560 pt cap is what makes a long drop sentence clamp instead of spanning the window |
 | control capsule | `absolute top-12 left-2`, `bg-overlay-surface`, `rounded-(--radius)`, `px-2 py-1`, `gap-2`, `zIndex: 60` | below the per-cell top bars (`top-1`, ~28 pt) and far above the bottom bars of a 2×2 grid |
 | global toggles | `variant="secondary" size="icon"`, `size-6`, 14 pt glyph | same hit area and look as every per-cell control |
 | Hub body | 838 × 540 pt inside the 880 pt dialog | rail 232 pt (`bg-muted p-2.5`, `gap-2.5`), `gap-4` between panes, right pane `px-1 py-1` |
