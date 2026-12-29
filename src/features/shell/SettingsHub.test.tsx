@@ -218,6 +218,35 @@ test("the index search filters pages by title and keyword and keeps a visible pa
   }
 });
 
+test("the Hub always opens on General with a cleared search, never a stale page", async () => {
+  const app = await openPreview();
+  try {
+    // Leave the Hub on the Library page with a filtered index, then close it.
+    await openHub(app);
+    await app.press("id:settings-nav-library");
+    await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "the library page");
+    await app.type("label:Search settings", "checkup");
+    await untilLocal(
+      app,
+      () => !app.shows("id:settings-nav-audio"),
+      15_000,
+      "the index to filter to the system page",
+    );
+    await app.press("id:settings-hub-done");
+    await untilLocal(app, () => !app.shows("id:settings-dialog"), 15_000, "the Hub to close");
+
+    // Reopening takes the one entrance path (`openSettingsHub("general")`): the
+    // General page and the full index, never the page or query of the last visit.
+    await openHub(app);
+    await untilLocal(app, () => showsPage(app, SUBTITLES.general), 15_000, "General again");
+    expect(app.shows("id:settings-nav-audio")).toBe(true);
+    expect(app.shows("id:settings-nav-system")).toBe(true);
+    expect(app.shows("id:intake-panel")).toBe(false);
+  } finally {
+    await closePreview(app);
+  }
+});
+
 test("each page's action button opens the shipped sub-dialog after the Hub closes", async () => {
   const app = await openPreview();
   try {

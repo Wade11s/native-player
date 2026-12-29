@@ -248,7 +248,17 @@ export function AppShell(props: AppShellProps) {
     state: actionStateSnapshot,
     engine: routeEngine(playback, deps.engine),
     intents: {
-      ...createSettingsActionIntents({ session: playlistSession, openSettings: () => settingsOpen.set(true) }),
+      ...createSettingsActionIntents({
+        session: playlistSession,
+        // One entrance to every option: the menu's Settings… (⌘,) and any
+        // dispatched settings action open the Hub on General with a cleared
+        // search, never whatever page the last visit left behind (ADR 0032
+        // §2.2). The gear button takes the same path.
+        openSettings: () => {
+          lastIntent.set("menu:settings");
+          openSettingsHub("general");
+        },
+      }),
       ...shellExtraIntents(deps, () => {
         lastIntent.set("checkForUpdates");
         void updateController.checkNowManual();
@@ -519,8 +529,13 @@ export function AppShell(props: AppShellProps) {
     settingsOpen.set(true);
   };
 
-  /** Close the Hub first, so only one modal dialog is ever on screen. */
+  /** Close the Hub first, so only one modal dialog is ever on screen.
+   *
+   * The flush is the same one the Hub's own close path runs: a slider still
+   * inside its 300 ms debounce must be written before the dialog that shows it
+   * goes away (ADR 0032 §3). */
   const closeHubThen = (open: () => void): void => {
+    settings.flush();
     settingsOpen.set(false);
     open();
   };
