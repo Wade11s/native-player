@@ -219,11 +219,11 @@ test("production window is the player only and the Settings Hub holds every opti
     expect(viewport).not.toBeNull();
     if (canvas === null || viewport === null) return;
     // The canvas must be 100% of the CONTENT viewport, not of the outer window:
-    // on real AppKit an `open(..., height: {window})` window has a title-bar
-    // inset, so a 900 pt window reports an 891 pt content view (the same file
-    // asserts the exact 900 in pure headless). Comparing against
+    // since issue #91 the title bar is hidden (ADR 0036), so the content view
+    // starts at the window's top edge and is the whole 900 pt window (before
+    // #91 a system title bar taxed it 9 pt, 891 of 900). The comparison against
     // `shell-main-column` — the column that fills the content view — is the
-    // honest measurement; the loose floor allows that native inset.
+    // honest measurement, and the floor below tolerates both geometries.
     expect(Math.abs(canvas.height - viewport.height)).toBeLessThanOrEqual(1.5);
     expect(canvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 16);
     expect(canvas.y).toBeLessThanOrEqual(2);
@@ -259,8 +259,9 @@ test("production window is the player only and the Settings Hub holds every opti
       "four real libmpv sources playing",
     );
 
-    // Numeric layout: with the strip gone the canvas is the whole content
-    // viewport (891 pt of the 900 pt native window; 900 exact in headless).
+    // Numeric layout: with the strip gone and the title bar hidden (ADR 0036)
+    // the canvas is the whole content viewport — the whole 900 pt window on the
+    // native host since #91 (891 before it; both pass the floor below).
     const canvas = app.layout("id:playback-canvas");
     const viewport = app.layout("id:shell-main-column");
     expect(canvas).not.toBeNull();

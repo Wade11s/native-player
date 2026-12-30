@@ -22,13 +22,28 @@ function App() {
         </View>
       )}
     >
-      <AppShell />
+      <AppShell windowDragStripPt={WINDOW_TITLE_BAR_PT} />
     </ErrorBoundary>
   );
 }
 
+// The root window is the player: a HIDDEN title bar (ADR 0036) puts the dark
+// `bg-video-bg` canvas on the window's top edge instead of under a light system
+// title bar strip. macOS keeps its traffic lights (`controls: "system"`), and
+// `title` stays so the Dock, the app switcher and accessibility still name the
+// window. `PlaybackCanvas` keeps its top-left cell's title pill clear of those
+// lights and owns the explicit window-drag strip (`desktop={{ windowDrag }}`).
+/** The root window's hidden title bar height in points (ADR 0036): shared by
+ * `<Window>` and the canvas's explicit window-drag strip so they never drift. */
+const WINDOW_TITLE_BAR_PT = 28;
+
 mount(() => (
-  <Window id="main" title="NativePlayer" defaultSize={{ width: 1440, height: 900 }}>
+  <Window
+    id="main"
+    title="NativePlayer"
+    defaultSize={{ width: 1440, height: 900 }}
+    titleBar={{ style: "hidden", height: WINDOW_TITLE_BAR_PT }}
+  >
     <View class="h-full flex-1 bg-video-bg">
       <App />
     </View>

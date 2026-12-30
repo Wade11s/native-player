@@ -15,7 +15,7 @@ Design and the three measured layout/parity traps are recorded in
 
 | # | Behaviour | Test |
 |---|---|---|
-| 1.1 | The 44 pt bottom strip is gone: `player-transport-bar` is not mounted anywhere, and `playback-canvas` measures the whole content viewport from the top edge — exactly the 900 pt window in pure headless (`900 ± 2`, equal to `shell-main-column`), 891 pt of a real 900 pt AppKit window (title-bar inset) | `App.test.tsx :: renders a player-only main window and keeps every option inside Settings`; `src/features/shell/AppShell.test.tsx :: preview host opts into the diagnostics footer, keeps all nine probe lines and scrolls its workspace` |
+| 1.1 | The 44 pt bottom strip is gone: `player-transport-bar` is not mounted anywhere, and `playback-canvas` measures the whole content viewport from the top edge — exactly the 900 pt window in pure headless (`900 ± 2`, equal to `shell-main-column`) and, since issue #91 hides the title bar (ADR 0036), the whole 900 pt window on the real AppKit host too (it was 891 pt under the system bar) | `App.test.tsx :: renders a player-only main window and keeps every option inside Settings`; `src/features/shell/AppShell.test.tsx :: preview host opts into the diagnostics footer, keeps all nine probe lines and scrolls its workspace` |
 | 1.2 | The empty window carries exactly one chrome control — the Settings gear inside the `EmptyCell` dashed frame — and no open-media button; the gear and the shipped `⌘,` both open the Hub on General | `App.test.tsx :: renders a player-only main window and keeps every option inside Settings`; `App.stubs.test.tsx :: stand-ins replace player-core exports (headless)` |
 | 1.3 | The three open-media buttons live on the Hub's Library page with their old testIDs, labels, tooltips, intents and handlers (`toolbar:addFiles` / `toolbar:addFolder` / `toolbar:openPlaylist`) | `App.test.tsx :: root shell intake buttons stay in-process under host launch overrides and never open real panels or browsers`; `src/features/shell/AppShell.test.tsx :: shell intake toolbar buttons call injected intake ports and summarize plans` |
 | 1.4 | The status sentence is a floating OSD pill above the per-cell bottom bars, keeps `shell-footer-status`, and still reports intake and drop outcomes as one human sentence | `App.test.tsx :: production window shows one clean human status line and no developer probes`; `App.test.tsx :: a Finder drop of local files on the shipped canvas adds cells and states the outcome` |
@@ -66,7 +66,7 @@ Design and the three measured layout/parity traps are recorded in
 | 5.4 | The dark modern Settings page renders over the still-playing grid from the `⌘,` entrance, and closing it never restarts playback | same test |
 | 5.5 | Captures are real PNGs (asserted larger than a blank frame), inspected and curated under `docs/screenshots/player-polish/` | same test (`/tmp/np-i89-visual-evidence/` since issue #89; the pre-#89 captures came from `/tmp/np-i87-visual-evidence/`) |
 | 5.5b | The single test's worst-case inner wait budget sums to 220 s inner (~223.6 s with park waits) (3 Hub opens, 3 closings, 2 appearance checks, 7 group/play-state budget waits, 2 mute round trips, 2 page switches, 2 four-source waits, 4 hide graces), comfortably inside its 240 s outer timeout | same test (`BUDGET` table in the module header) |
-| 5.6 | All three measuring files compare `playback-canvas` against `shell-main-column` (±1.5 pt = 100% of the content viewport) with a `windowHeight − 16` floor that tolerates the native title-bar inset (891 of 900 pt), and the older files still measure the new layout the same way (no strip, Hub from the gear or `⌘,`) | `src/features/shell/AppShellVisual.native.test.tsx :: production root shell is the player only, with the Settings Hub holding every option`; `src/features/shell/GridPlayerUxVisual.native.test.tsx :: production window is the player only and the Settings Hub holds every option` |
+| 5.6 | All three measuring files compare `playback-canvas` against `shell-main-column` (±1.5 pt = 100% of the content viewport) with a `windowHeight − 16` floor that holds for both the old 891 pt native title-bar inset and the hidden bar's 900 pt (issue #91), and the older files still measure the new layout the same way (no strip, Hub from the gear or `⌘,`) | `src/features/shell/AppShellVisual.native.test.tsx :: production root shell is the player only, with the Settings Hub holding every option`; `src/features/shell/GridPlayerUxVisual.native.test.tsx :: production window is the player only and the Settings Hub holds every option` |
 | 5.7 | The icon-only controls keep their glyphs and their presses in their new homes, and the four-clip and drop paths still drive real playback | `src/features/shell/IconButtonsVisual.native.test.tsx :: production App.tsx renders icon-only controls over four playing videos and drives them`; `src/features/shell/RootPlaybackVisual.native.test.tsx :: production App.tsx opens four local clips into live cells and plays, pauses and closes them silently`; `src/features/shell/CanvasFileDropVisual.native.test.tsx :: Finder drops on the production canvas open real clips, and a drop on a cell adds one` |
 | 5.8 | On the real host, a fresh empty window's gear opens the Hub and native Escape closes it | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: integrated root App.tsx renders native light and dark windows, closes the Settings Hub via native keyboard Escape, and closes cleanly` |
 
@@ -211,9 +211,13 @@ for name in changed:
     for limit in off_limits:
         if name == limit or name.startswith(limit):
             problems.append(f"off-limits file changed: {name}")
-# Issues #87 and #89 each add only their own new evidence directory; every other screenshot dir stays protected.
+# Issues #87, #89 and #91 each add only their own new evidence directory; every other screenshot dir stays protected.
 for name in changed:
-    allowed_shot_dirs = ("docs/screenshots/player-polish/", "docs/screenshots/canvas-topbar-drop-flash/")
+    allowed_shot_dirs = (
+        "docs/screenshots/player-polish/",
+        "docs/screenshots/canvas-topbar-drop-flash/",
+        "docs/screenshots/window-titlebar/",
+    )
     if name.startswith("docs/screenshots/") and not any(name.startswith(d) for d in allowed_shot_dirs):
         problems.append(f"historical screenshot changed: {name}")
 

@@ -1536,3 +1536,58 @@ Kinds with **no** motion, stated explicitly:
   optimises and commits the curated copies under
   `docs/screenshots/canvas-topbar-drop-flash/`. Pure headless runs never open the
   app there.
+
+## Hidden window title bar — the dark canvas reaches the window's top edge (issue #91, ADR 0036)
+
+Supersedes, for the shipped player window only, the title-bar wording above:
+- "**Native AppKit chrome.** The system title bar and traffic lights stay" (Visual
+  direction) — the traffic lights stay, the *bar's surface* does not.
+- the `891 pt` content-view figure and the "title-bar inset" note in the
+  "Playback canvas" and "Player polish" geometry tables.
+
+**The decision.** `<Window id="main">` ships
+`titleBar={{ style: "hidden", height: 28 }}` (`App.tsx`): NSH's
+`FullSizeContentView` + transparent, untitled title bar. macOS keeps its native
+traffic lights (`controls: "system"`, no app-drawn buttons), the window `title`
+stays `"NativePlayer"` for the Dock, the app switcher and accessibility, and the
+dark `video-bg` canvas is the window's top edge in **both** appearances.
+
+**Geometry (measured, not estimated).**
+
+| Element | Box | Notes |
+|---|---|---|
+| `playback-canvas` | the whole window, at `y = 0`: **900 pt**, in pure headless and on the real 900 pt AppKit window alike | the hidden title bar removes the old 891 pt content-view inset; `App.test.tsx` asserts `y === 0`, `height === shell-main-column.height` and `900 ± 2`; the native visual files keep `\|canvas − shell-main-column\| ≤ 1.5` and `≥ windowHeight − 16`, which hold for both geometries |
+| `titleBar().height` | **28 pt** | the traffic-light band and the drag band; `titleBar()` is reactive (full screen included) |
+| `canvas-window-drag-strip` (empty canvas) | `absolute`, `top: 0`, `left: 0`, `right: 0`, `height: 28`, `zIndex: 40`, `pointerEvents: "auto"`, `desktop={{ windowDrag: true }}` | full canvas width while no cell exists; the window's own draggable bar |
+| `canvas-window-drag-strip-<cell>` | same box inside each open cell | per-cell because `zIndex` orders siblings: a stage-wide band would cover every cell's top bar (50) and eat its Mute/Close presses |
+| corner cell's title pill | `left = round(titleBar().left) + 10` (≈ 80 pt with the traffic lights), `right = 4`, `top-1` | only the cell touching the canvas's top-left corner; every other cell keeps the `left-1` 4 pt inset, and `titleBar().left = 0` in full screen returns it to 4 |
+| global top bar (issue #89) | unchanged: `top: 10`, centered, `zIndex: 60` | still above the bands (`40`), so its group toggles and Close All keep their presses |
+
+**Motion.** None added: the chrome is instant. Revealing the issue #89 bar keeps
+its existing 250 ms hide grace; the title pill moves only when the platform
+reports a new `titleBar().left` (entering or leaving full screen), which is a
+layout change with no app animation, and `reduceMotion` has nothing to reduce.
+
+**Finishing checklist.**
+
+| Item | Result |
+|---|---|
+| Radius | unchanged (`--radius` on the pill, bars and capsule); the window chrome has no drawn radius |
+| Typography | unchanged; no new text at the top edge |
+| Spacing | traffic-light gap 10 pt, cell bar inset 4 pt, drag band 28 pt — all multiples of the 2/4 pt rhythm |
+| Alignment | the canvas's top edge is the window's top edge (`y = 0`); the band and canvas share edges exactly |
+| Color | tokens only (`bg-video-bg`, `bg-overlay-surface`); no light surface at the top in either appearance |
+| Hover | the band reveals the issue #89 bar (asserted); the pill and bars hover as before |
+| Pressed | native traffic lights; bar buttons keep the `ui/Button` wash and press scale |
+| States | empty canvas vs playing grid both covered; full screen covered by `titleBar().left = 0` |
+| Motion | none added (see above) |
+
+**Pixel evidence** (native, orchestrator): `docs/screenshots/window-titlebar/` —
+empty canvas in Light, four videos in Light, the revealed bar in Light and in
+Dark, each captured from a real `app.screenshot` by
+`WindowTitleBarVisual.native.test.tsx`.
+
+
+### Preview-host window drag strips (append-only note for issue #91 review L1)
+
+`PlaybackCanvas`'s explicit `desktop={{ windowDrag: true }}` strips mount only when the host passes `windowDragStripPt > 0` (production `App.tsx` passes `28` via the same `WINDOW_TITLE_BAR_PT` constant used by `<Window titleBar>`). Preview hosts that keep a default system title bar (such as `AppShellPreview`) omit the prop (`0`), so they mount **no** window-drag strip above `canvas-hit` — cell top-strip focus clicks and context menus stay untouched and dragging uses the native system title bar. Instant mount/unmount, no motion; `motion-reduce` unaffected. Verified by `CanvasDropPreview.test.tsx` and `App.test.tsx`.

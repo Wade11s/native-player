@@ -15,6 +15,12 @@
 // on native targets), using `src/ui` controls only and semantic tokens only.
 // A pure-headless run renders a plain surface instead of the `gpuView`: the view
 // factory is reached only when `nativeViews` is true.
+//
+// The root window has a HIDDEN title bar (ADR 0036), so the canvas fills the
+// window up to its top edge and the system's traffic lights float over its
+// top-left corner: a cell that touches that corner starts its title pill after
+// them (`topBarLeft`), and an explicit `desktop={{ windowDrag }}` strip
+// (`canvas-window-drag-strip`) keeps the top band draggable as a title bar.
 
 import {
   cleanup,
@@ -26,6 +32,8 @@ import {
   View,
   type MouseEvent,
 } from "nsh";
+
+import { titleBar } from "nsh/desktop";
 
 import { Button, Icon, Slider, type SliderValue } from "../../ui";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
@@ -53,6 +61,12 @@ const TOP_CONTROLS_HYSTERESIS_PT = 4;
 const TOP_CONTROLS_HIDE_GRACE_MS = 250;
 /** The top hover anchor's height, in points (its middle is at y = 36). */
 const TOP_HOVER_ZONE_HEIGHT_PT = 72;
+/** The clear gap between the traffic lights and a corner cell's title pill. */
+const TRAFFIC_LIGHTS_GAP_PT = 10;
+/** A cell bar's own inset from its cell's edges (`left-1`/`right-1`), in points. */
+const CELL_BAR_INSET_PT = 4;
+
+
 
 type VideoGpuProps = {
   sourceId: string;
@@ -88,6 +102,12 @@ export interface PlaybackCanvasProps {
   onToggleAllPause?: () => void;
   /** Toggle mute for EVERY cell (muted → unmute all, otherwise mute all). */
   onToggleAllMute?: () => void;
+  /**
+   * Hidden title bar height in points when the host `<Window>` has one
+   * (`App.tsx` passes 28). `0` / omitted on system-titlebar preview hosts:
+   * then no window-drag strip is mounted over the cells (issue #91 review L1).
+   */
+  windowDragStripPt?: number;
 }
 
 function cellRect(
@@ -109,7 +129,8 @@ function cellRect(
   const index = Math.max(view.cells.findIndex((cell) => cell.cellId === cellId), 0);
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
   const rows = Math.max(1, Math.ceil(count / columns));
-  // Never a magic `320×180` in the corner when the canvas is really 1440×891:
+  // Never a magic `320×180` in the corner when the canvas is really 1440×900
+  // (the whole window since issue #91 hid the title bar, ADR 0036):
   // the controller publishes the container size it was last given, so an
   // unnamed cell still gets the canvas's own geometry (issue #89, ADR 0035).
   const knownWidth = view.containerWidth > 0 ? view.containerWidth : columns * 320;
@@ -123,6 +144,24 @@ function cellRect(
     h: height / rows,
     zIndex: 0,
   };
+}
+
+/**
+ * How far from its cell's left edge a cell's top bar starts, in points.
+ *
+ * With the hidden title bar the macOS traffic lights (`titleBar().left` wide)
+ * float over the canvas's top-left corner, so the ONE cell that touches that
+ * corner starts its title pill after them with a clean gap; every other cell
+ * keeps the `left-1` inset it always had (ADR 0036). `titleBar()` subscribes,
+ * so entering and leaving full screen moves the pill aside and back.
+ */
+function topBarLeft(controller: PlaybackController, cellId: string): number {
+  const rect = cellRect(controller, cellId);
+  const bar = titleBar();
+  if (rect.x <= 1 && rect.y <= 1 && bar.left > 0) {
+    return Math.round(bar.left) + TRAFFIC_LIGHTS_GAP_PT;
+  }
+  return CELL_BAR_INSET_PT;
 }
 
 function cellStyle(controller: PlaybackController, cellId: string): {
@@ -178,6 +217,7 @@ function CanvasCell(props: {
   controller: PlaybackController;
   cellId: string;
   nativeViews: boolean;
+  windowDragStripPt: number;
 }) {
   const cellNow = () => props.controller.cellView(props.cellId);
   // Reuse the controller's already unit-tested per-cell action callbacks.
@@ -234,12 +274,41 @@ function CanvasCell(props: {
         }}
       />
 
-      {/* Top bar: title / list position + Prev/Next, Mute and Close. */}
+      {/* This cell's share of the window's drag band (ADR 0036): the hidden
+          title bar has no system bar to grab, and `canvas-hit-<cell>`'s own
+          `onPress` stops the implicit hidden-bar drag. Below this cell's bars
+          (50), so the title pill, Prev/Next, Mute and Close keep their presses;
+          above the hit layer, so the empty band drags the window. */}
+      <If when={props.windowDragStripPt > 0}>
+        <View
+          testID={`canvas-window-drag-strip-${props.cellId}`}
+          desktop={{ windowDrag: true }}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: Math.round(props.windowDragStripPt),
+            zIndex: 40,
+            pointerEvents: "auto",
+          }}
+        />
+      </If>
+
+      {/* Top bar: title / list position + Prev/Next, Mute and Close. Its left
+          edge is computed (`topBarLeft`): the hidden title bar's traffic lights
+          own the canvas's top-left corner (ADR 0036). */}
       <View
-        class="absolute top-1 right-1 left-1 flex-row items-center justify-between gap-2"
-        style={{ pointerEvents: "box-none", zIndex: 50 }}
+        class="absolute top-1 flex-row items-center justify-between gap-2"
+        style={{
+          left: topBarLeft(props.controller, props.cellId),
+          right: CELL_BAR_INSET_PT,
+          pointerEvents: "box-none",
+          zIndex: 50,
+        }}
       >
         <View
+          testID={`canvas-title-pill-${props.cellId}`}
           class="flex-row items-center gap-1.5 rounded-(--radius) bg-overlay-surface px-2 py-0.5"
           style={{ pointerEvents: "auto", zIndex: 50 }}
         >
@@ -451,12 +520,43 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
         if (cells().length > 0) scheduleHide();
       }}
     >
+      {/* The window's own drag band (ADR 0036): a hidden title bar leaves no
+          system title bar to grab, and a press on `canvas-hit-c1` (which has an
+          `onPress`) would otherwise stop the implicit hidden-bar drag. It sits
+          BELOW the revealed top bar (60), so the bar's controls still take
+          their own press; pressing the band drags the window, as the system
+          title bar would. File drops still reach the canvas: this View has no
+          `onFileDrop`, so the nearest handler above it (`playback-canvas`)
+          takes them.
+
+          It is also a SIBLING-level claim, so with cells open the band lives
+          inside each cell (`canvas-window-drag-strip-<cell>`, below that
+          cell's own bars at 50) — a stage-level band here would cover every
+          cell's top bar buttons, which is exactly what it must not do. This one
+          covers the empty canvas, where there is no cell to carry it. */}
+      <If when={cells().length === 0 && (props.windowDragStripPt ?? 0) > 0}>
+        <View
+          testID="canvas-window-drag-strip"
+          desktop={{ windowDrag: true }}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: Math.round(props.windowDragStripPt ?? 0),
+            zIndex: 40,
+            pointerEvents: "auto",
+          }}
+        />
+      </If>
+
       <Each of={cells()} key={(cell) => cell.cellId}>
         {(cell) => (
           <CanvasCell
             controller={props.controller}
             cellId={cell().cellId}
             nativeViews={props.nativeViews}
+            windowDragStripPt={props.windowDragStripPt ?? 0}
           />
         )}
       </Each>

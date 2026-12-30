@@ -160,10 +160,10 @@ test("renders a player-only main window and keeps every option inside Settings",
       expect(app.shows(`id:${id}`)).toBe(false);
     }
 
-    // The canvas owns the WHOLE content viewport (issue #87): there is no
-    // bottom strip to subtract, so the 900 pt window's column is 900 pt of
-    // video stage. The native visual files assert the same equality on AppKit,
-    // where the content view is 891 pt of a 900 pt window (title-bar inset).
+    // The canvas owns the WHOLE window (issues #87 and #91): there is no bottom
+    // strip to subtract, and since ADR 0036 the title bar is HIDDEN, so the
+    // content view starts at the window's top edge — 900 pt of video stage in
+    // pure headless (a system title bar would have inset it).
     const window900 = 900;
     const canvas = app.layout("id:playback-canvas");
     const column = app.layout("id:shell-main-column");
@@ -173,7 +173,9 @@ test("renders a player-only main window and keeps every option inside Settings",
     expect(canvas.height).toBe(column.height);
     expect(canvas.height).toBeGreaterThanOrEqual(window900 - 4);
     expect(canvas.height).toBeLessThanOrEqual(window900 + 2);
-    expect(canvas.y).toBeLessThanOrEqual(2);
+    // No title-bar strip above it: the dark video surface is the window's top.
+    expect(canvas.y).toBe(0);
+    expect(column.y).toBe(0);
     // The old 44 pt transport strip is gone from the mounted tree entirely.
     expect(app.shows("id:player-transport-bar")).toBe(false);
 
@@ -841,6 +843,106 @@ test("the global control bar lives at the top, appears on hover and hides again"
     expect(playPauseLabel(app, "c1")).toBe("Pause");
     await revealTopControls(app);
     await untilLocal(() => summary(app) === "1 video playing", 15_000, "the cell still playing");
+    expect(app.openedUrls()).toEqual([]);
+  } finally {
+    await closeRoot(app);
+  }
+});
+
+// --- Issue #91: the hidden title bar and the top window-drag band -----------
+//
+// The root window ships `titleBar={{ style: "hidden", height: 28 }}` (ADR
+// 0036): the system's light title bar strip is gone, the dark `video-bg`
+// canvas is the window's top edge, macOS keeps its traffic lights over the
+// canvas's top-left corner, and an explicit `desktop={{ windowDrag }}` band
+// keeps that top strip draggable. Everything below is a rendered layout or a
+// real drop, never an internal call.
+test("the canvas reaches the window's top edge and carries the window-drag band", async () => {
+  const app: App = await openShell("titlebar");
+  try {
+    await untilLocal(() => app.shows("id:canvas-open-files"), 15_000, "the empty canvas");
+
+    // (1) The canvas IS the window's top edge, and the whole content viewport:
+    // no system title bar strip above it, no gap between the two columns.
+    const canvas = app.layout("id:playback-canvas");
+    const column = app.layout("id:shell-main-column");
+    expect(canvas).not.toBeNull();
+    expect(column).not.toBeNull();
+    if (canvas === null || column === null) return;
+    expect(canvas.y).toBe(0);
+    expect(column.y).toBe(0);
+    expect(canvas.height).toBe(column.height);
+
+    // (2) The window-drag band covers the hidden title bar's own height at the
+    // canvas's top edge, exactly as wide as the canvas.
+    const strip = app.layout("id:canvas-window-drag-strip");
+    expect(strip).not.toBeNull();
+    if (strip === null) return;
+    expect(strip.y).toBe(canvas.y);
+    expect(strip.x).toBe(canvas.x);
+    expect(strip.width).toBe(canvas.width);
+    expect(strip.height).toBeGreaterThanOrEqual(20);
+    expect(strip.height).toBeLessThanOrEqual(30);
+
+    // (3) The band never eats the empty state's controls: the dashed frame's
+    // Open Videos button and the one Settings gear are both on screen.
+    expect(app.shows("id:canvas-open-files")).toBe(true);
+    expect(app.shows("id:shell-open-settings")).toBe(true);
+
+    // (4) A Finder drop still reaches the canvas through the band (it has no
+    // `onFileDrop`, so the nearest handler — `playback-canvas` — takes it).
+    await app.dropFiles("id:playback-canvas", [fileUrl("App.test.tsx")]);
+    await untilLocal(() => app.shows("id:canvas-cell-c1"), 15_000, "the dropped cell");
+
+    // (5) The corner cell's title pill clears the hidden bar's window-control
+    // zone when the platform reports one (`titleBar().left`), and always keeps
+    // the bar's own 4 pt inset — never pushed off the cell either.
+    const pill = app.layout("id:canvas-title-pill-c1");
+    const cell = app.layout("id:canvas-cell-c1");
+    expect(pill).not.toBeNull();
+    expect(cell).not.toBeNull();
+    if (pill === null || cell === null) return;
+    expect(pill.x - cell.x).toBeGreaterThanOrEqual(4);
+    expect(pill.x - cell.x).toBeLessThan(cell.width / 4);
+    // ... and it never collides with the cell's own right-hand button cluster.
+    const mute = app.layout("id:overlay-mute-c1");
+    expect(mute).not.toBeNull();
+    if (mute !== null) expect(pill.x + pill.width).toBeLessThanOrEqual(mute.x + 2);
+
+    // (6) With a cell open the band is the cell's own (`...-c1`), as wide as the
+    // cell and just as tall: the stage-level band is unmounted so it can never
+    // cover a cell's top bar. It is no dead zone either — hovering IT (below the
+    // bars) reaches the stage's pointer tracker and reveals the global top bar,
+    // and that bar sits ABOVE the cells, so its group controls take their press.
+    expect(app.shows("id:canvas-window-drag-strip")).toBe(false);
+    const cellStrip = app.layout("id:canvas-window-drag-strip-c1");
+    expect(cellStrip).not.toBeNull();
+    if (cellStrip === null) return;
+    // The strips sit in the cell's CONTENT box: the Active Cell's 2 pt border
+    // (drawn inside the same rect) is the only offset they can have.
+    expect(cellStrip.x - cell.x).toBeGreaterThanOrEqual(0);
+    expect(cellStrip.x - cell.x).toBeLessThanOrEqual(2);
+    expect(cellStrip.y - cell.y).toBeGreaterThanOrEqual(0);
+    expect(cellStrip.y - cell.y).toBeLessThanOrEqual(2);
+    expect(cell.width - cellStrip.width).toBeGreaterThanOrEqual(0);
+    expect(cell.width - cellStrip.width).toBeLessThanOrEqual(4);
+    expect(cellStrip.height).toBeGreaterThanOrEqual(20);
+    expect(cellStrip.height).toBeLessThanOrEqual(30);
+    await app.hover("id:canvas-window-drag-strip-c1");
+    await untilLocal(
+      () => app.shows("id:playback-summary-pill"),
+      5_000,
+      "the top bar revealed from the drag band",
+    );
+    expect(muteAllLabel(app)).toBe("Unmute all videos");
+    await app.press("id:canvas-toggle-all-mute");
+    await untilLocal(
+      () => muteAllLabel(app) === "Mute all videos",
+      10_000,
+      "the drag band's overlay button unmuting every cell",
+    );
+
+    // The drag band changed nothing about the shell's OS side effects.
     expect(app.openedUrls()).toEqual([]);
   } finally {
     await closeRoot(app);

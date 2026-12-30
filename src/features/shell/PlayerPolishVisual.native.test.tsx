@@ -323,11 +323,12 @@ test("production canvas fills the window, Space toggles every video and the mode
     expect(emptyViewport).not.toBeNull();
     if (emptyCanvas === null || emptyViewport === null) return;
     // The canvas must be 100% of the CONTENT viewport, not of the outer window:
-    // on real AppKit an `open(..., height: {window})` window has a title-bar
-    // inset, so a 900 pt window reports an 891 pt content view (the same file
-    // asserts the exact 900 in pure headless). Comparing against
-    // `shell-main-column` — the column that fills the content view — is the
-    // honest measurement; the loose floor allows that native inset.
+    // since issue #91 the title bar is hidden (ADR 0036), so the content view
+    // starts at the window's top edge and is the whole 900 pt window (before
+    // #91 a system title bar taxed it 9 pt: 891 of 900; the same file asserts
+    // 900 in pure headless). Comparing against `shell-main-column` — the column
+    // that fills the content view — is the honest measurement; the loose floor
+    // allows that native inset.
     expect(Math.abs(emptyCanvas.height - emptyViewport.height)).toBeLessThanOrEqual(1.5);
     expect(emptyCanvas.height).toBeGreaterThanOrEqual(WINDOW_HEIGHT - 16);
     expect(emptyCanvas.y).toBeLessThanOrEqual(2);

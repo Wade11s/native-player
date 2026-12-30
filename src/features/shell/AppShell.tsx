@@ -98,6 +98,13 @@ export interface AppShellProps {
    * shows only the single human-readable `shell-footer-status` line.
    */
   showDiagnostics?: boolean;
+  /**
+   * Height (points) of a hidden title bar owned by the host `<Window>` (ADR 0036).
+   * Production `App.tsx` passes its hidden bar's height; preview hosts with a
+   * normal system title bar omit it (default `0`), so the canvas mounts no
+   * window-drag strip over cells (issue #91 review L1).
+   */
+  windowDragStripPt?: number;
 }
 
 function describeIntakeOutcome(outcome: unknown): string {
@@ -697,6 +704,7 @@ export function AppShell(props: AppShellProps) {
           <PlaybackCanvasStage
             controller={playback}
             nativeViews={playback.nativeViews}
+            windowDragStripPt={props.windowDragStripPt ?? 0}
             onOpenFiles={() => void openFiles()}
             onOpenFolder={() => void openFolder()}
             onOpenPlaylist={() => void playlistSession.open()}
