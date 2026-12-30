@@ -389,7 +389,7 @@ impl GpuRenderer for VideoGpuRenderer {
                 if !rect.is_drawable() {
                     continue;
                 }
-                let Some(source) = sources().get(&cell.source_id) else {
+                let Some(source) = sources().surface(&cell.source_id) else {
                     // Not open (yet): the view stays black until it is.
                     continue;
                 };
@@ -474,7 +474,7 @@ impl GpuRenderer for VideoGpuRenderer {
             .cloned()
             .collect();
         for id in stale {
-            if let Some(source) = sources().get(&id) {
+            if let Some(source) = sources().surface(&id) {
                 source.detach(self.view_id);
                 source.set_visible(false);
             }

@@ -5,6 +5,7 @@
 //! reload, which is the P1.1 session ownership rule (SPEC §5.3) in its
 //! smallest form: hot reload never creates or destroys an mpv core.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
@@ -16,6 +17,7 @@ use crate::ffi::LoadedLibmpv;
 use super::pixels::software_format;
 use super::source::{SourceMetrics, SourceStatus, VideoSource};
 use super::source_control::PlaybackOpenOptions;
+use super::surface::RenderSurface;
 
 /// What this machine's libmpv is: the Checkup row and the benchmark's
 /// hardware note read it (`VideoGrid.engine()`).
@@ -103,6 +105,7 @@ struct Engine {
 #[derive(Default)]
 pub struct SourceRegistry {
     sources: Mutex<Vec<(String, Arc<VideoSource>)>>,
+    surfaces: Mutex<BTreeMap<String, Arc<dyn RenderSurface>>>,
     next_id: AtomicU64,
     engine: Mutex<Option<Engine>>,
 }
@@ -169,6 +172,43 @@ impl SourceRegistry {
             .unwrap_or_else(|error| error.into_inner())
             .push((id.clone(), Arc::new(source)));
         Ok(id)
+    }
+
+    /// Register a `RenderSurface` (from a unified `PlayerEngine` session) for
+    /// `VideoGpuRenderer` to draw.
+    pub fn register_surface(&self, id: String, surface: Arc<dyn RenderSurface>) {
+        self.surfaces
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(id, surface);
+    }
+
+    /// Unregister a `RenderSurface` when its owning session closes.
+    pub fn unregister_surface(&self, id: &str) {
+        self.surfaces
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(id);
+    }
+
+    /// Look up any drawable surface by id: unified `PlayerEngine` surfaces
+    /// first, then legacy `VideoSource` entries.
+    pub fn surface(&self, id: &str) -> Option<Arc<dyn RenderSurface>> {
+        if let Some(surface) = self
+            .surfaces
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(id)
+            .cloned()
+        {
+            return Some(surface);
+        }
+        self.get(id).map(|source| source as Arc<dyn RenderSurface>)
+    }
+
+    /// Whether the loaded libmpv supports `zimg` (cached once per process).
+    pub fn has_zimg(&self) -> bool {
+        self.engine().map(|engine| engine.has_zimg).unwrap_or(false)
     }
 
     /// The source with this id, while it is open.

@@ -14,7 +14,7 @@
 
 import { cleanup, colorScheme, effect, host, signal, Text, View } from "nsh";
 import { Menu } from "nsh/desktop";
-import { PlayerCore } from "player-core";
+import { PlayerCore, Windowing } from "player-core";
 
 import { dispatchAction } from "../../runtime/actions";
 import { actionStateSnapshot } from "../../runtime/activeCellStore";
@@ -217,6 +217,7 @@ export function AppShell(props: AppShellProps) {
       volumeMaxPercent: settings.number("video_defaults/volume_max", 100),
       muted: defaultMuted(),
       defaultMuted,
+      getDecodePolicy: () => readDecodePolicy(decodeController),
       ...decodePolicy,
     },
     onContextMenu: (cellId, at) => {
@@ -349,10 +350,77 @@ export function AppShell(props: AppShellProps) {
     native: deps.mediaSessionNative,
     config: { dataDir: deps.dataDir, targetPolicy: "active" },
     applyEffect: deps.mediaSessionApplyEffect ?? ((effectItem) => {
-      if (effectItem.kind === "triggerAction") {
-        dispatchAction(effectItem.actionId, localizedActionContext);
+      switch (effectItem.kind) {
+        case "triggerAction":
+          dispatchAction(effectItem.actionId, localizedActionContext);
+          return;
+        case "seekAbsolute":
+          if (playback.hasCell(effectItem.cellId)) {
+            playback.seekAbsolute(effectItem.cellId, effectItem.positionMs, true);
+          } else {
+            deps.seekAbsolute(effectItem.cellId, effectItem.positionMs, true);
+          }
+          return;
+        case "forgetMinimizePause":
+          try {
+            Windowing.forgetMinimizePause("main");
+          } catch {
+            // Optional on non-native / mock hosts.
+          }
+          return;
+        case "activateWindow":
+          return;
       }
     }),
+  });
+
+  // Push live canvas cells & playback state into MediaSession (issue #99).
+  // Deferred out of the effect via `queueMicrotask` so updating `media`'s
+  // snapshot signal never writes a signal synchronously inside an effect.
+  let shellDisposed = false;
+  let lastMediaSignature = "";
+  cleanup(() => {
+    shellDisposed = true;
+  });
+  effect(() => {
+    const view = playback.view();
+    const activeCellId = actionStateSnapshot().activeCellId;
+    const anyUnpaused = view.cells.some((c) => !c.paused);
+    const context = {
+      cells: view.cells.map((c) => ({
+        id: c.cellId,
+        title: c.title,
+        uriName: c.title,
+        positionMs: c.positionMs,
+        durationMs: c.durationMs,
+      })),
+      activeCellId,
+      anyUnpaused,
+    };
+    const sig = JSON.stringify(context);
+    if (sig === lastMediaSignature) return;
+    lastMediaSignature = sig;
+    queueMicrotask(() => {
+      if (shellDisposed) return;
+      try {
+        media.setContext(context);
+      } catch {
+        // Ignore if host media session port is disposed or unavailable.
+      }
+    });
+  });
+
+  // Keep macOS display-sleep assertion synchronized with live playback (issue #99).
+  effect(() => {
+    if (deps.playback?.nativeViews !== true) return;
+    const inhibit = settings.value("player/inhibit_screensaver") !== false;
+    // Read `playback.view()` so play/pause transitions re-evaluate the assertion.
+    void playback.view().cells.some((c) => !c.paused);
+    try {
+      Windowing.powerRefresh(inhibit);
+    } catch {
+      // Guard against hosts where Windowing is unavailable.
+    }
   });
 
   // 1 Hz pump only while `timerActive`; effect cleanup clears the interval.
@@ -368,24 +436,52 @@ export function AppShell(props: AppShellProps) {
   cleanup(() => media.dispose());
 
   // 7. Bookmarks controller (one per shell; shared by Bookmarks & Library dialogs).
+  const liveBookmarkCells = () => {
+    const override = deps.bookmarkCells();
+    if (override.length > 0) return override;
+    return playback.view().cells.map((c) => ({
+      cell: c.cellId,
+      uri: c.uri,
+      title: c.title,
+      fileName: c.title,
+    }));
+  };
   const bookmarks: BookmarkController = createBookmarkController({
     port: deps.bookmarksPort,
     format: deps.bookmarkFormat,
     dataDir: deps.dataDir,
-    cells: deps.bookmarkCells,
-    playback: (cellId) => ({
-      positionMs: deps.bookmarkPositionMs(cellId),
-      durationMs: 120_000,
-      loopStartMs: 0,
-      loopEndMs: 0,
-    }),
-    seek: { seekAbsolute: (cellId, ms, exact) => deps.seekAbsolute(cellId, ms, exact) },
+    cells: liveBookmarkCells,
+    playback: (cellId) => {
+      const cell = playback.cellView(cellId);
+      if (cell !== undefined) {
+        return {
+          positionMs: cell.positionMs,
+          durationMs: cell.durationMs,
+          loopStartMs: 0,
+          loopEndMs: 0,
+        };
+      }
+      return {
+        positionMs: deps.bookmarkPositionMs(cellId),
+        durationMs: 120_000,
+        loopStartMs: 0,
+        loopEndMs: 0,
+      };
+    },
+    seek: {
+      seekAbsolute: (cellId, ms, exact) => {
+        if (playback.hasCell(cellId)) playback.seekAbsolute(cellId, ms, exact);
+        else deps.seekAbsolute(cellId, ms, exact);
+      },
+    },
     settings: { bookmarksShared: true, overlayLine: true, overlayMarks: true },
     persistShared: () => note("Playlist bookmark sharing updated in playlist settings"),
-    activeCell: () => actionStateSnapshot().activeCellId ?? deps.bookmarkCells()[0]?.cell ?? null,
+    activeCell: () => actionStateSnapshot().activeCellId ?? liveBookmarkCells()[0]?.cell ?? null,
     onSetLoopRange: (startMs, endMs) => {
       const activeId = actionStateSnapshot().activeCellId;
-      if (activeId !== null) deps.engine.setLoopRange?.(activeId, startMs, endMs);
+      if (activeId === null) return;
+      if (playback.hasCell(activeId)) playback.setLoopRange(activeId, startMs, endMs);
+      else deps.engine.setLoopRange?.(activeId, startMs, endMs);
     },
     notify: (message) => note(message),
   });

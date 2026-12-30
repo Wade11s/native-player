@@ -36,6 +36,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::ffi::{abi, LoadedLibmpv, MpvError, MpvEventSnapshot, MpvHandle};
+use crate::render::pixels::software_format;
+use crate::render::surface::{RenderPipeline, RenderSurface};
 
 use super::backend::{BackendError, BackendEvent, BackendEventKind, EndFileReason, EventSink, MpvBackend};
 use super::model::{MediaSource, TrackKind, DEFAULT_MUTED, DEFAULT_VOLUME_PERCENT};
@@ -67,10 +69,22 @@ const VOLUME_MAX_OPTION_PERCENT: u16 = 200;
 ///   is not clamped by mpv.
 pub fn pre_init_options(extra: &[(&str, &str)]) -> Vec<(String, String)> {
     let mut options: Vec<(String, String)> = vec![
-        ("pause".to_owned(), "yes".to_owned()),
+        ("vo".to_owned(), "libmpv".to_owned()),
+        ("hwdec".to_owned(), "no".to_owned()),
+        ("hwdec-extra-frames".to_owned(), "0".to_owned()),
+        ("config".to_owned(), "no".to_owned()),
         ("load-scripts".to_owned(), "no".to_owned()),
+        ("idle".to_owned(), "yes".to_owned()),
         ("keep-open".to_owned(), "always".to_owned()),
+        ("keepaspect".to_owned(), "no".to_owned()),
         ("osd-level".to_owned(), "0".to_owned()),
+        ("video-timing-offset".to_owned(), "0".to_owned()),
+        ("vd-lavc-threads".to_owned(), "4".to_owned()),
+        ("vd-lavc-dr".to_owned(), "no".to_owned()),
+        ("audio-fallback-to-null".to_owned(), "yes".to_owned()),
+        ("input-default-bindings".to_owned(), "no".to_owned()),
+        ("terminal".to_owned(), "no".to_owned()),
+        ("pause".to_owned(), "yes".to_owned()),
         ("volume".to_owned(), format!("{DEFAULT_VOLUME_PERCENT}")),
         (
             "volume-max".to_owned(),
@@ -86,12 +100,28 @@ pub fn pre_init_options(extra: &[(&str, &str)]) -> Vec<(String, String)> {
     options
 }
 
+/// Option keys forwarded from `MediaSource::options` before `mpv_initialize`.
+const PRE_INIT_SOURCE_KEYS: &[&str] = &[
+    "vo",
+    "ao",
+    "hwdec",
+    "hwdec-extra-frames",
+    "mute",
+    "volume",
+    "volume-max",
+    "loop-file",
+    "sws-allow-zimg",
+    "sws-scaler",
+];
+
 /// State shared with the event thread. Nothing here needs the session lock,
 /// so the event thread never competes with commands.
 struct Shared {
     closing: AtomicBool,
     generation: AtomicU64,
     sink: Mutex<Option<EventSink>>,
+    hwdec_current: Mutex<Option<String>>,
+    pipeline: Mutex<Option<Arc<RenderPipeline>>>,
 }
 
 impl Shared {
@@ -115,6 +145,7 @@ pub struct RealMpvBackend {
     state: Arc<Shared>,
     handle: Mutex<Option<Arc<MpvHandle>>>,
     events: Mutex<Option<JoinHandle<()>>>,
+    pipeline: Mutex<Option<Arc<RenderPipeline>>>,
     library_path: String,
 }
 
@@ -141,13 +172,43 @@ impl RealMpvBackend {
     /// integration test in `tests/real_session.rs` — must be able to prove
     /// playback without ever making a sound.
     pub fn open_with_options(
-        _source: &MediaSource,
+        source: &MediaSource,
         extra_options: &[(&str, &str)],
     ) -> Result<Arc<Self>, BackendError> {
         let library = LoadedLibmpv::load().map_err(|error| BackendError::local(error.to_string()))?;
         let library_path = library.path().to_owned();
-        let options = pre_init_options(extra_options);
-        let pairs: Vec<(&str, &str)> = options
+
+        let mut merged_extras: Vec<(&str, &str)> = Vec::new();
+        for (name, value) in &source.options {
+            if PRE_INIT_SOURCE_KEYS.contains(&name.as_str()) {
+                merged_extras.push((name.as_str(), value.as_str()));
+            }
+        }
+        merged_extras.extend_from_slice(extra_options);
+
+        let options = pre_init_options(&merged_extras);
+        let effective_vo = options
+            .iter()
+            .rev()
+            .find(|(name, _)| name == "vo")
+            .map(|(_, value)| value.as_str())
+            .unwrap_or("libmpv");
+        let use_render_api = effective_vo == "libmpv";
+        let has_zimg = if use_render_api {
+            crate::render::sources().has_zimg()
+        } else {
+            false
+        };
+        let mut final_options = options;
+        if use_render_api && has_zimg {
+            if !final_options.iter().any(|(k, _)| k == "sws-allow-zimg") {
+                final_options.push(("sws-allow-zimg".to_owned(), "no".to_owned()));
+            }
+            if !final_options.iter().any(|(k, _)| k == "sws-scaler") {
+                final_options.push(("sws-scaler".to_owned(), "fast-bilinear".to_owned()));
+            }
+        }
+        let pairs: Vec<(&str, &str)> = final_options
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))
             .collect();
@@ -156,10 +217,28 @@ impl RealMpvBackend {
             .map_err(to_backend_error)?;
         let handle = Arc::new(handle);
 
+        let pipeline = if use_render_api {
+            let format = software_format(has_zimg);
+            let id = format!("session-{}", uuid::Uuid::new_v4());
+            match RenderPipeline::start(Arc::clone(&handle), id, format) {
+                Ok(pipeline) => Some(pipeline),
+                Err(error) => {
+                    if let Ok(handle) = Arc::try_unwrap(handle) {
+                        terminate_bounded(handle);
+                    }
+                    return Err(BackendError::local(error));
+                }
+            }
+        } else {
+            None
+        };
+
         let state = Arc::new(Shared {
             closing: AtomicBool::new(false),
             generation: AtomicU64::new(1),
             sink: Mutex::new(None),
+            hwdec_current: Mutex::new(None),
+            pipeline: Mutex::new(pipeline.clone()),
         });
         let events = std::thread::Builder::new()
             .name("mpv-session-events".to_owned())
@@ -168,12 +247,18 @@ impl RealMpvBackend {
                 let state = Arc::clone(&state);
                 move || event_worker(handle, state)
             })
-            .map_err(|error| BackendError::local(format!("spawn the event thread: {error}")))?;
+            .map_err(|error| {
+                if let Some(p) = pipeline.as_ref() {
+                    p.shutdown();
+                }
+                BackendError::local(format!("spawn the event thread: {error}"))
+            })?;
 
         Ok(Arc::new(Self {
             state,
             handle: Mutex::new(Some(handle)),
             events: Mutex::new(Some(events)),
+            pipeline: Mutex::new(pipeline),
             library_path,
         }))
     }
@@ -363,6 +448,20 @@ impl MpvBackend for RealMpvBackend {
 
     fn shutdown(&self) {
         self.begin_teardown();
+        // Free the render context on its worker thread BEFORE terminating the core (SPEC §7.3.5).
+        if let Some(pipeline) = self
+            .pipeline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            pipeline.shutdown();
+        }
+        self.state
+            .pipeline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         if let Some(events) = self.events().take() {
             // After a non-blocking shutdown this is the detached teardown
             // thread (bounded by its own terminate wait); otherwise it is the
@@ -391,6 +490,16 @@ impl MpvBackend for RealMpvBackend {
 
     fn shutdown_nonblocking(&self) {
         self.begin_teardown();
+        let pipeline = self
+            .pipeline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.state
+            .pipeline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         let handle = self
             .handle
             .lock()
@@ -400,6 +509,9 @@ impl MpvBackend for RealMpvBackend {
         let spawned = std::thread::Builder::new()
             .name("mpv-session-teardown".to_owned())
             .spawn(move || {
+                if let Some(pipeline) = pipeline {
+                    pipeline.shutdown();
+                }
                 if let Some(events) = events {
                     let _ = events.join();
                 }
@@ -421,6 +533,50 @@ impl MpvBackend for RealMpvBackend {
                 eprintln!("nativeplayer: cannot spawn the mpv teardown thread: {error}");
             }
         }
+    }
+
+    fn render_surface(&self) -> Option<Arc<dyn RenderSurface>> {
+        self.pipeline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+            .map(|p| p as Arc<dyn RenderSurface>)
+    }
+
+    fn free_render_context(&self) -> Result<(), BackendError> {
+        let Some(pipeline) = self
+            .pipeline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+        else {
+            return Ok(());
+        };
+        pipeline
+            .free_render_context()
+            .map_err(BackendError::local)
+    }
+
+    fn create_software_render_context(&self) -> Result<(), BackendError> {
+        let Some(pipeline) = self
+            .pipeline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+        else {
+            return Ok(());
+        };
+        pipeline
+            .create_software_render_context()
+            .map_err(BackendError::local)
+    }
+
+    fn hwdec_current(&self) -> Option<String> {
+        self.state
+            .hwdec_current
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 
     fn is_alive(&self) -> bool {
@@ -555,6 +711,7 @@ fn event_worker(handle: Arc<MpvHandle>, state: Arc<Shared>) {
     const EOF_REACHED: u64 = 7;
     const WIDTH: u64 = 8;
     const HEIGHT: u64 = 9;
+    const HWDEC_CURRENT: u64 = 10;
     for (id, name, format) in [
         (TIME_POS, "time-pos", abi::format::DOUBLE),
         (DURATION, "duration", abi::format::DOUBLE),
@@ -565,6 +722,7 @@ fn event_worker(handle: Arc<MpvHandle>, state: Arc<Shared>) {
         (EOF_REACHED, "eof-reached", abi::format::FLAG),
         (WIDTH, "width", abi::format::INT64),
         (HEIGHT, "height", abi::format::INT64),
+        (HWDEC_CURRENT, "hwdec-current", abi::format::STRING),
     ] {
         // Failures are not fatal: a property this libmpv does not have simply
         // stays unreported, and playback goes on.
@@ -575,7 +733,25 @@ fn event_worker(handle: Arc<MpvHandle>, state: Arc<Shared>) {
         let event = handle.wait_event(EVENT_WAIT_SECONDS);
         match event.id() {
             abi::event::PROPERTY_CHANGE => {
+                if let Some(hwdec) = string_property_event(&event, "hwdec-current") {
+                    *state
+                        .hwdec_current
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner()) = Some(hwdec);
+                }
                 if let Some(kind) = property_event(&event) {
+                    if let Some(pipeline) = state
+                        .pipeline
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .clone()
+                    {
+                        match kind {
+                            BackendEventKind::VideoWidth(w) => pipeline.set_video_size(Some(w), None),
+                            BackendEventKind::VideoHeight(h) => pipeline.set_video_size(None, Some(h)),
+                            _ => {}
+                        }
+                    }
                     state.emit(kind);
                 }
             }
@@ -675,6 +851,24 @@ fn property_event(event: &MpvEventSnapshot) -> Option<BackendEventKind> {
     }
 }
 
+fn string_property_event(event: &MpvEventSnapshot, name: &str) -> Option<String> {
+    let property = event.property()?;
+    if property.name != name || property.format != abi::format::STRING || property.data.is_null() {
+        return None;
+    }
+    // SAFETY: libmpv owns the C string pointer for the duration of this event.
+    unsafe {
+        let ptr = *(property.data.cast::<*const std::ffi::c_char>());
+        if ptr.is_null() {
+            return None;
+        }
+        std::ffi::CStr::from_ptr(ptr)
+            .to_str()
+            .ok()
+            .map(str::to_owned)
+    }
+}
+
 /// Map libmpv's structured error to the engine's (both carry `mpv_error_string`
 /// text, so the UI never shows a bare code).
 fn to_backend_error(error: MpvError) -> BackendError {
@@ -722,10 +916,16 @@ mod tests {
     #[test]
     fn per_run_options_are_appended_last_so_a_caller_can_override_one() {
         let options = pre_init_options(&[("ao", "null"), ("volume-max", "130")]);
-        // Seven defaults, then the run's own options in the order given.
-        assert_eq!(options.len(), 9);
+        assert!(options.iter().any(|(k, v)| k == "vo" && v == "libmpv"));
+        assert!(options.iter().any(|(k, v)| k == "config" && v == "no"));
+        assert!(options.iter().any(|(k, v)| k == "keepaspect" && v == "no"));
+        assert!(options.iter().any(|(k, v)| k == "hwdec" && v == "no"));
+        assert!(options.iter().any(|(k, v)| k == "hwdec-extra-frames" && v == "0"));
+        assert!(options.iter().any(|(k, v)| k == "vd-lavc-threads" && v == "4"));
+        assert!(options.iter().any(|(k, v)| k == "vd-lavc-dr" && v == "no"));
+        assert!(options.iter().any(|(k, v)| k == "input-default-bindings" && v == "no"));
         assert_eq!(
-            &options[7..],
+            &options[options.len() - 2..],
             &[
                 ("ao".to_owned(), "null".to_owned()),
                 ("volume-max".to_owned(), "130".to_owned()),

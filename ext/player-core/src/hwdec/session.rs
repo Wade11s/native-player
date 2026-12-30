@@ -397,17 +397,18 @@ impl<'session> PlayerSessionRecovery<'session> {
 
 impl RecoveryPort for PlayerSessionRecovery<'_> {
     fn free_failed_context(&mut self) -> Result<(), String> {
-        // The render context belongs to the render worker
-        // (`render::VideoSource`), which frees it on its own thread; by the
-        // time a loss is reported there is nothing left for the session to do
-        // but stop publishing frames, and the software context replaces it.
-        Ok(())
+        self.session
+            .free_render_context()
+            .map_err(|error| error.to_string())
     }
 
     fn create_software_context(&mut self) -> Result<(), String> {
-        // The software context is created by the source's render worker as
-        // soon as it has one to create; the session only has to keep playing.
-        Ok(())
+        self.session
+            .set_av_property("hwdec", "no")
+            .map_err(|error| error.to_string())?;
+        self.session
+            .create_software_render_context()
+            .map_err(|error| error.to_string())
     }
 
     fn reload(&mut self) -> Result<(), String> {
@@ -468,4 +469,49 @@ pub mod properties {
     pub const VIDEO_PARAMS_HEIGHT: &str = "video-params/h";
     /// The picture's position in the file.
     pub const TIME_POS: &str = "time-pos";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{BackendCall, FakeMpvBackend, MediaSource, MpvBackend};
+    use std::sync::Arc;
+
+    #[test]
+    fn player_session_recovery_invokes_render_context_and_sets_hwdec_no() {
+        let backend = FakeMpvBackend::new();
+        let source = MediaSource::local("/tmp/recovery-test.mp4").expect("local source");
+        let notifier = Arc::new(|| {});
+        let session = PlayerSession::open(
+            "rec-1".to_owned(),
+            source,
+            Arc::clone(&backend) as Arc<dyn MpvBackend>,
+            notifier,
+            false,
+        )
+        .expect("open session");
+
+        let mut recovery = PlayerSessionRecovery::new(&session);
+        recovery
+            .free_failed_context()
+            .expect("free_failed_context succeeds");
+        recovery
+            .create_software_context()
+            .expect("create_software_context succeeds");
+
+        let calls = backend.calls();
+        assert!(
+            calls.contains(&BackendCall::FreeRenderContext),
+            "expected FreeRenderContext in {calls:?}"
+        );
+        assert!(
+            calls.contains(&BackendCall::CreateSoftwareRenderContext),
+            "expected CreateSoftwareRenderContext in {calls:?}"
+        );
+        let props = backend.custom_property_calls();
+        assert!(
+            props.contains(&("hwdec".to_owned(), "no".to_owned())),
+            "expected hwdec=no property write in {props:?}"
+        );
+    }
 }

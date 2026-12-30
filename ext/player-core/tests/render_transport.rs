@@ -135,7 +135,7 @@ fn open_visible(path: &Path) -> String {
         Some(CANVAS_OPTIONS.to_owned()),
     )
     .expect("the canvas options open a local clip");
-    if let Some(source) = sources().get(&id) {
+    if let Some(source) = sources().surface(&id) {
         source.set_visible(true);
         source.request_size(320.0, 180.0);
     }
@@ -156,8 +156,7 @@ fn wait_until(description: &str, mut predicate: impl FnMut() -> bool) {
 
 /// One source's cached status, or `None` once it closed.
 fn status_of(id: &str) -> Option<SourceStatus> {
-    sources()
-        .statuses()
+    VideoGrid::statuses()
         .into_iter()
         .find(|status| status.id == id)
 }
@@ -170,7 +169,7 @@ fn a_canvas_source_loads_reports_its_status_and_renders_frames() {
         return;
     }
     let clip = clip_path();
-    let baseline = sources().count();
+    let baseline = VideoGrid::statuses().len();
     let id = open_visible(clip);
 
     wait_until("the source to load, know its size and render a frame", || {
@@ -190,9 +189,9 @@ fn a_canvas_source_loads_reports_its_status_and_renders_frames() {
     assert!(status.muted, "the canvas option set mutes the source");
     assert_eq!(status.volume_percent, 100);
 
-    assert_eq!(sources().count(), baseline + 1);
+    assert_eq!(VideoGrid::statuses().len(), baseline + 1);
     assert!(VideoGrid::close_source(id.clone()));
-    assert_eq!(sources().count(), baseline, "closing returns to the baseline");
+    assert_eq!(VideoGrid::statuses().len(), baseline, "closing returns to the baseline");
     assert!(status_of(&id).is_none(), "a closed source leaves the statuses");
     assert!(!VideoGrid::close_source("source-not-open".to_owned()));
 }
