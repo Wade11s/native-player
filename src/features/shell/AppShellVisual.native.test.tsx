@@ -15,9 +15,13 @@
 //
 // - `playback-canvas` owns the WHOLE content viewport (issue #87 removed the
 //   44 pt transport strip): its height equals `shell-main-column`'s within
-//   1.5 pt — 900 pt in pure headless, 891 pt on a real 900 pt AppKit window
-//   (the title-bar inset) — it starts at the window's top edge, and
-//   `player-transport-bar` is not mounted at all.
+//   1.5 pt and it starts at the window's top edge, and `player-transport-bar`
+//   is not mounted at all. Since issue #91 the title bar is HIDDEN (ADR 0036),
+//   so the content view is the whole 900 pt window (`900 pt` in pure headless
+//   and on the real AppKit window; before #91 the native content view was
+//   891 pt because the system title bar took its strip). The assertions below
+//   (`>= WINDOW_HEIGHT - 16`, `canvas.y <= 2`, `|canvas - column| <= 1.5`) hold
+//   on both geometries, so this file keeps verifying the same invariant.
 // - The shipped window carries NO option surface: no header card, no intake
 //   card, no toolbar of options and no developer probe line. All of it is in the
 //   Hub, which opens from the empty state's gear or the `Settings…` shortcut.
@@ -160,11 +164,11 @@ test("production root shell is the player only, with the Settings Hub holding ev
     expect(viewport).not.toBeNull();
     if (canvas === null || viewport === null) return;
     // The canvas must be 100% of the CONTENT viewport, not of the outer window:
-    // on real AppKit an `open(..., height: {window})` window has a title-bar
-    // inset, so a 900 pt window reports an 891 pt content view (the same file
-    // asserts the exact 900 in pure headless). Comparing against
+    // since issue #91 the title bar is hidden (ADR 0036), so the content view
+    // starts at the window's top edge and is the whole 900 pt window (before
+    // #91 a system title bar taxed it 9 pt, 891 of 900). The comparison against
     // `shell-main-column` — the column that fills the content view — is the
-    // honest measurement; the loose floor allows that native inset.
+    // honest measurement, and the floor below tolerates both geometries.
     expect(Math.abs(canvas.height - viewport.height)).toBeLessThanOrEqual(1.5);
     expect(canvas.height).toBeGreaterThanOrEqual(900 - 16);
     expect(canvas.y).toBeLessThanOrEqual(2);
