@@ -358,7 +358,9 @@ pub fn write_text_atomically(path: &Path, contents: &str) -> std::io::Result<()>
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| SETTINGS_FILE.to_owned());
-    let temporary = directory.join(format!(".{file_name}.tmp-{}", std::process::id()));
+    static TEMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TEMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = directory.join(format!(".{file_name}.tmp-{}-{seq}", std::process::id()));
 
     let write = || -> std::io::Result<()> {
         let mut file = std::fs::File::create(&temporary)?;
@@ -604,25 +606,33 @@ mod tests {
         let path = store.path();
         let good = std::fs::read_to_string(&path).unwrap();
 
-        // Simulate the failure by making the temporary path unwritable: put a
-        // directory where the temp file would go.
-        let blocker = directory.join(format!(".{SETTINGS_FILE}.tmp-{}", std::process::id()));
-        std::fs::create_dir(&blocker).unwrap();
+        // Simulate the failure by making the data directory read-only so any
+        // uniquely-named temporary file fails to create.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let orig_mode = std::fs::metadata(&directory).unwrap().permissions().mode();
+            let mut ro = std::fs::metadata(&directory).unwrap().permissions();
+            ro.set_mode(0o555);
+            std::fs::set_permissions(&directory, ro).unwrap();
 
-        let error = store.set("video_defaults/rate", json!(2.0)).unwrap_err();
-        assert!(error.contains("could not save"), "{error}");
-        assert_eq!(
-            store.get("video_defaults/rate"),
-            json!(1.5),
-            "the in-memory snapshot is the last known good one",
-        );
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            good,
-            "the file on disk is untouched",
-        );
+            let error = store.set("video_defaults/rate", json!(2.0)).unwrap_err();
+            assert!(error.contains("could not save"), "{error}");
+            assert_eq!(
+                store.get("video_defaults/rate"),
+                json!(1.5),
+                "the in-memory snapshot is the last known good one",
+            );
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                good,
+                "the file on disk is untouched",
+            );
 
-        std::fs::remove_dir_all(&blocker).ok();
+            let mut rw = std::fs::metadata(&directory).unwrap().permissions();
+            rw.set_mode(orig_mode);
+            std::fs::set_permissions(&directory, rw).unwrap();
+        }
 
         // And the store works again once the obstacle is gone.
         store.set("video_defaults/rate", json!(2.0)).unwrap();

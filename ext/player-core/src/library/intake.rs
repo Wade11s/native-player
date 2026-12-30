@@ -240,16 +240,11 @@ pub fn classify_input(input: &str) -> Option<IntakeGroup> {
 /// `^[a-z]+://`, plus the codecs mpv would otherwise try to open).
 pub fn is_streaming_url(uri: &str) -> bool {
     let lower = uri.to_ascii_lowercase();
-
-    for scheme in [
-        "http://", "https://", "rtsp://", "rtsps://", "rtmp://", "rtmps://", "mms://", "ftp://",
-        "sftp://", "smb://", "s3://", "hls://", "udp://", "tcp://",
-    ] {
-        if lower.starts_with(scheme) {
+    if let Some((scheme, _)) = lower.split_once("://") {
+        if scheme != "file" {
             return true;
         }
     }
-
     // `webloc` files are plist documents holding a URL, never media.
     lower.ends_with(".webloc")
 }

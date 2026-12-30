@@ -210,14 +210,22 @@ pub fn build_support_bundle(
         bytes: options.report_text.clone().into_bytes(),
     });
 
-    // The settings, redacted, when the app has written them.
+    // The settings, redacted, when the app has written them. If settings.json
+    // is corrupt, still export a text-redacted copy instead of aborting the bundle.
     let settings_path = data_dir.join(SETTINGS_FILE);
     if settings_path.is_file() {
         let text = std::fs::read_to_string(&settings_path)
             .map_err(|error| format!("{}: {error}", settings_path.display()))?;
+        let redacted = match redacted_settings_json(&text) {
+            Ok(json_text) => json_text,
+            Err(error) => format!(
+                "// settings.json could not be parsed as JSON ({error}); text-redacted fallback:\n{}",
+                super::logging::redact_sensitive(&text)
+            ),
+        };
         entries.push(Entry {
             name: SETTINGS_FILE.to_owned(),
-            bytes: redacted_settings_json(&text)?.into_bytes(),
+            bytes: redacted.into_bytes(),
         });
     }
 
@@ -253,11 +261,16 @@ pub fn build_support_bundle(
             return Err(format!("{} is not a file", source.display()));
         }
         let bytes = std::fs::read(source).map_err(|error| format!("{}: {error}", source.display()))?;
-        let name = options
+        let raw_name = options
             .playlist_name
             .clone()
             .filter(|name| safe_entry_name(name))
             .unwrap_or_else(|| PLAYLIST_ENTRY.to_owned());
+        let name = if is_reserved_bundle_entry(&raw_name) {
+            format!("playlist-{raw_name}")
+        } else {
+            raw_name
+        };
         entries.push(Entry { name, bytes });
         playlist_included = true;
     }
@@ -297,13 +310,20 @@ fn safe_entry_name(name: &str) -> bool {
         && name.len() <= 200
 }
 
-/// The archive's sibling partial file: `report.zip` → `report.zip.partial-<pid>`.
+fn is_reserved_bundle_entry(name: &str) -> bool {
+    matches!(name, "report.txt" | SETTINGS_FILE | LOG_FILE_NAME | PANIC_FILE_NAME)
+        || name.starts_with(&format!("{LOG_FILE_NAME}."))
+}
+
+/// The archive's sibling partial file: `report.zip` → `report.zip.partial-<pid>-<seq>`.
 fn partial_path(dest: &Path) -> PathBuf {
+    static TEMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TEMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let name = dest
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "nativeplayer-diagnostics.zip".to_owned());
-    dest.with_file_name(format!("{name}.partial-{}", std::process::id()))
+    dest.with_file_name(format!("{name}.partial-{}-{seq}", std::process::id()))
 }
 
 /// Write the entries into a real zip file.

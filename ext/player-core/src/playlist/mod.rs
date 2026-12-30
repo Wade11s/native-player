@@ -402,6 +402,18 @@ fn rewrite_raw_entry(raw: &Value, relative: bool, base_dir: Option<&Path>) -> Va
         }
     }
 
+    for key in ["audio_selection", "subtitle_selection"] {
+        if let Some(Value::Object(selection)) = entry.get_mut(key) {
+            let is_external = selection.get("kind").and_then(Value::as_str) == Some("external");
+            if is_external
+                && let Some(file) = selection.get("file").and_then(Value::as_str)
+            {
+                let dumped = uri::dump_uri(file, relative, base_dir);
+                selection.insert("file".to_owned(), Value::from(dumped));
+            }
+        }
+    }
+
     Value::Object(entry)
 }
 
@@ -441,7 +453,9 @@ pub fn write_text_atomically(path: &Path, contents: &str) -> PlaylistResult<()> 
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "playlist.gpls".to_owned());
-    let temporary = directory.join(format!(".{file_name}.tmp-{}", std::process::id()));
+    static TEMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TEMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = directory.join(format!(".{file_name}.tmp-{}-{seq}", std::process::id()));
 
     let io_error = |operation: &'static str, message: String| PlaylistError::Io {
         operation,
