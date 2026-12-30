@@ -139,7 +139,8 @@ function cellRect(
   const index = Math.max(view.cells.findIndex((cell) => cell.cellId === cellId), 0);
   const columns = Math.max(1, Math.ceil(Math.sqrt(count)));
   const rows = Math.max(1, Math.ceil(count / columns));
-  // Never a magic `320×180` in the corner when the canvas is really 1440×891:
+  // Never a magic `320×180` in the corner when the canvas is really 1440×900
+  // (the whole window since issue #91 hid the title bar, ADR 0036):
   // the controller publishes the container size it was last given, so an
   // unnamed cell still gets the canvas's own geometry (issue #89, ADR 0035).
   const knownWidth = view.containerWidth > 0 ? view.containerWidth : columns * 320;
