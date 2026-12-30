@@ -77,8 +77,10 @@ pub fn render_target_bytes(width: u32, height: u32) -> Option<usize> {
 
 /// `value` rounded up to the next multiple of `alignment` (`alignment != 0`).
 pub fn align_up(value: usize, alignment: usize) -> usize {
-    assert!(alignment > 0, "alignment must not be zero");
-    value.div_ceil(alignment) * alignment
+    if alignment == 0 {
+        return value;
+    }
+    value.checked_next_multiple_of(alignment).unwrap_or(usize::MAX)
 }
 
 /// The software frame stride for `width` logical pixels: `width * 4` rounded

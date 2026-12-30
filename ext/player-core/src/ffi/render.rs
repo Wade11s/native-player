@@ -22,16 +22,27 @@ use super::library::LibmpvInner;
 
 /// Storage for one render parameter's value.
 ///
-/// Every variant owns a heap allocation so the pointer stored in
-/// [`MpvRenderParam::data`] stays valid while the chain grows. The boxes are
-/// never read from Rust — libmpv reads the pointee through the parameter's
-/// data pointer — so the fields are deliberately unread.
-#[allow(dead_code)]
-enum ParamData {
-    Int(Box<c_int>),
-    Size(Box<usize>),
-    Pair(Box<[c_int; 2]>),
-    Text(Box<CString>),
+/// A single owned render parameter entry. Raw pointers passed to libmpv are
+/// materialized inside [`RenderParams::as_ptr`] so moving or growing `items`
+/// never invalidates a previously derived pointer (no Stacked Borrows UB).
+enum ParamEntry {
+    Int(MpvRenderParamType, c_int),
+    Size(MpvRenderParamType, usize),
+    Pair(MpvRenderParamType, [c_int; 2]),
+    Text(MpvRenderParamType, CString),
+    Raw(MpvRenderParamType, *mut c_void),
+}
+
+impl ParamEntry {
+    fn param_type(&self) -> MpvRenderParamType {
+        match self {
+            ParamEntry::Int(t, _)
+            | ParamEntry::Size(t, _)
+            | ParamEntry::Pair(t, _)
+            | ParamEntry::Text(t, _)
+            | ParamEntry::Raw(t, _) => *t,
+        }
+    }
 }
 
 /// A NUL-terminated `mpv_render_param` array under construction.
@@ -41,14 +52,14 @@ enum ParamData {
 /// chain lives.
 #[derive(Default)]
 pub struct RenderParams {
-    entries: Vec<MpvRenderParam>,
-    owned: Vec<ParamData>,
+    items: Vec<ParamEntry>,
+    built: Vec<MpvRenderParam>,
 }
 
 impl std::fmt::Debug for RenderParams {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_list()
-            .entries(self.entries.iter().map(|param| param.type_))
+            .entries(self.items.iter().map(ParamEntry::param_type))
             .finish()
     }
 }
@@ -61,34 +72,34 @@ impl RenderParams {
 
     /// Select the render backend, e.g. [`abi::RENDER_API_TYPE_SW`].
     pub fn push_api_type(&mut self, api_type: &str) -> &mut Self {
-        let text = self.own_text(api_type);
-        self.push_entry(abi::render_param::API_TYPE, text)
+        self.items
+            .push(ParamEntry::Text(abi::render_param::API_TYPE, sanitize_c_string(api_type)));
+        self
     }
 
     /// The software target size `[width, height]` in pixels
     /// (`MPV_RENDER_PARAM_SW_SIZE`, `int[2]`).
     pub fn push_sw_size(&mut self, width: c_int, height: c_int) -> &mut Self {
-        let pair = Box::new([width, height]);
-        let data = pair.as_ptr().cast_mut().cast::<c_void>();
-        self.owned.push(ParamData::Pair(pair));
-        self.push_entry(abi::render_param::SW_SIZE, data)
+        self.items
+            .push(ParamEntry::Pair(abi::render_param::SW_SIZE, [width, height]));
+        self
     }
 
     /// The software target pixel format string (`"bgra"`/`"bgr0"`, see
     /// SPEC §7.4).
     pub fn push_sw_format(&mut self, format: &str) -> &mut Self {
-        let text = self.own_text(format);
-        self.push_entry(abi::render_param::SW_FORMAT, text)
+        self.items
+            .push(ParamEntry::Text(abi::render_param::SW_FORMAT, sanitize_c_string(format)));
+        self
     }
 
     /// The software target stride in bytes (`MPV_RENDER_PARAM_SW_STRIDE`,
     /// `size_t`). Must be a multiple of the pixel size and of 4 at least;
     /// the 256-byte `wgpu` row alignment is handled by the renderer.
     pub fn push_sw_stride(&mut self, stride: usize) -> &mut Self {
-        let stride = Box::new(stride);
-        let data = (&*stride as *const usize).cast_mut().cast::<c_void>();
-        self.owned.push(ParamData::Size(stride));
-        self.push_entry(abi::render_param::SW_STRIDE, data)
+        self.items
+            .push(ParamEntry::Size(abi::render_param::SW_STRIDE, stride));
+        self
     }
 
     /// The software target pixel pointer (`MPV_RENDER_PARAM_SW_POINTER`).
@@ -99,34 +110,37 @@ impl RenderParams {
     /// until libmpv finished rendering into it, and 64-byte aligned for the
     /// fast path (SPEC §7.4).
     pub unsafe fn push_sw_pointer(&mut self, pixels: *mut u8) -> &mut Self {
-        self.push_entry(abi::render_param::SW_POINTER, pixels.cast::<c_void>())
+        self.items
+            .push(ParamEntry::Raw(abi::render_param::SW_POINTER, pixels.cast::<c_void>()));
+        self
     }
 
     /// `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME` (`int`): keep it `false` so
     /// the render worker never sleeps on the audio clock (SPEC §7.4).
     pub fn push_block_for_target_time(&mut self, block: bool) -> &mut Self {
-        let value = Box::new(c_int::from(block));
-        let data = (&*value as *const c_int).cast_mut().cast::<c_void>();
-        self.owned.push(ParamData::Int(value));
-        self.push_entry(abi::render_param::BLOCK_FOR_TARGET_TIME, data)
+        self.items.push(ParamEntry::Int(
+            abi::render_param::BLOCK_FOR_TARGET_TIME,
+            c_int::from(block),
+        ));
+        self
     }
 
     /// `MPV_RENDER_PARAM_SKIP_RENDERING` (`int`): advance mpv's queue
     /// without drawing — the hidden-cell drain path (SPEC §7.4).
     pub fn push_skip_rendering(&mut self, skip: bool) -> &mut Self {
-        let value = Box::new(c_int::from(skip));
-        let data = (&*value as *const c_int).cast_mut().cast::<c_void>();
-        self.owned.push(ParamData::Int(value));
-        self.push_entry(abi::render_param::SKIP_RENDERING, data)
+        self.items.push(ParamEntry::Int(
+            abi::render_param::SKIP_RENDERING,
+            c_int::from(skip),
+        ));
+        self
     }
 
     /// A `FLIP_Y` flag (`int`). Unsupported by the software renderer; kept
     /// for parity with `render.h`.
     pub fn push_flip_y(&mut self, flip: bool) -> &mut Self {
-        let value = Box::new(c_int::from(flip));
-        let data = (&*value as *const c_int).cast_mut().cast::<c_void>();
-        self.owned.push(ParamData::Int(value));
-        self.push_entry(abi::render_param::FLIP_Y, data)
+        self.items
+            .push(ParamEntry::Int(abi::render_param::FLIP_Y, c_int::from(flip)));
+        self
     }
 
     /// Any other parameter with a caller-owned data pointer.
@@ -136,61 +150,48 @@ impl RenderParams {
     /// `data` must point at a value of the type `type_` documents, and stay
     /// valid while the chain is used.
     pub unsafe fn push_raw(&mut self, type_: MpvRenderParamType, data: *mut c_void) -> &mut Self {
-        self.push_entry(type_, data)
+        self.items.push(ParamEntry::Raw(type_, data));
+        self
     }
 
     /// The number of entries, excluding the terminator.
     pub fn len(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|param| param.type_ != abi::render_param::INVALID)
-            .count()
+        self.items.len()
     }
 
     /// Whether no parameter has been pushed yet.
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.items.is_empty()
     }
 
     /// The NUL-terminated array to pass to libmpv.
     ///
-    /// The returned pointer is valid until the next `push_*` call on this
-    /// chain.
+    /// The returned pointer is valid until the next `push_*` or `as_ptr` call
+    /// on this chain.
     pub fn as_ptr(&mut self) -> *mut MpvRenderParam {
-        if self
-            .entries
-            .last()
-            .is_none_or(|param| param.type_ != abi::render_param::INVALID)
-        {
-            self.entries.push(MpvRenderParam::terminator());
+        self.built.clear();
+        self.built.reserve(self.items.len() + 1);
+        for item in &mut self.items {
+            let (type_, data) = match item {
+                ParamEntry::Int(t, v) => (*t, (v as *mut c_int).cast::<c_void>()),
+                ParamEntry::Size(t, v) => (*t, (v as *mut usize).cast::<c_void>()),
+                ParamEntry::Pair(t, v) => (*t, v.as_mut_ptr().cast::<c_void>()),
+                ParamEntry::Text(t, v) => (*t, v.as_ptr().cast_mut().cast::<c_void>()),
+                ParamEntry::Raw(t, p) => (*t, *p),
+            };
+            self.built.push(MpvRenderParam { type_, data });
         }
-        self.entries.as_mut_ptr()
+        self.built.push(MpvRenderParam::terminator());
+        self.built.as_mut_ptr()
     }
+}
 
-    fn own_text(&mut self, text: &str) -> *mut c_void {
-        // Interior NUL bytes cannot come from valid render parameters; strip
-        // them rather than risk a panic deep in the render path.
-        let sanitized: String = text
-            .chars()
-            .filter(|character| *character != '\0')
-            .collect();
-        let text = Box::new(CString::new(sanitized).unwrap_or_default());
-        let data = text.as_ptr().cast_mut().cast::<c_void>();
-        self.owned.push(ParamData::Text(text));
-        data
-    }
-
-    fn push_entry(&mut self, type_: MpvRenderParamType, data: *mut c_void) -> &mut Self {
-        if self
-            .entries
-            .last()
-            .is_some_and(|param| param.type_ == abi::render_param::INVALID)
-        {
-            self.entries.pop();
-        }
-        self.entries.push(MpvRenderParam { type_, data });
-        self
-    }
+fn sanitize_c_string(text: &str) -> CString {
+    let sanitized: String = text
+        .chars()
+        .filter(|character| *character != '\0')
+        .collect();
+    CString::new(sanitized).unwrap_or_default()
 }
 
 /// An owned `mpv_render_context *`.
@@ -206,12 +207,11 @@ pub struct MpvRenderContext<'h> {
     _handle: PhantomData<&'h MpvHandle>,
 }
 
-// SAFETY: the render context may be moved to the render worker thread that
-// owns it; libmpv documents the render API as usable from that one thread
-// (and, with a `0` timeout, from the event thread for `wait_event` only).
-// Nothing here exposes shared mutable state.
+// SAFETY: the render context may be moved to the single render worker thread
+// that owns it. It is deliberately `!Sync` because libmpv requires all
+// `mpv_render_context_*` calls to be serialized on one render thread, and all
+// mutating methods take `&mut self`.
 unsafe impl Send for MpvRenderContext<'_> {}
-unsafe impl Sync for MpvRenderContext<'_> {}
 
 impl std::fmt::Debug for MpvRenderContext<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -254,7 +254,7 @@ impl<'h> MpvRenderContext<'h> {
     /// flag and wake the render worker (SPEC §7.4). `data` must stay valid
     /// until the callback is replaced or the context is freed.
     pub unsafe fn set_update_callback(
-        &self,
+        &mut self,
         callback: Option<unsafe extern "C" fn(*mut c_void)>,
         data: *mut c_void,
     ) {
@@ -266,13 +266,13 @@ impl<'h> MpvRenderContext<'h> {
     /// `mpv_render_context_update`: a bitset of [`abi::RENDER_UPDATE_FRAME`]
     /// and future flags. Call it after an update callback fired, on the
     /// render thread.
-    pub fn update(&self) -> u64 {
-        // SAFETY: the context is alive and we are on its render thread.
+    pub fn update(&mut self) -> u64 {
+        // SAFETY: the context is alive and we hold exclusive `&mut self`.
         unsafe { (self.api.symbols.render_context_update)(self.raw_ptr()) }
     }
 
     /// `mpv_render_context_render` with the given parameters.
-    pub fn render(&self, params: &mut RenderParams) -> Result<(), MpvError> {
+    pub fn render(&mut self, params: &mut RenderParams) -> Result<(), MpvError> {
         // SAFETY: as `update`; the chain is NUL terminated.
         let code =
             unsafe { (self.api.symbols.render_context_render)(self.raw_ptr(), params.as_ptr()) };
@@ -284,8 +284,8 @@ impl<'h> MpvRenderContext<'h> {
 
     /// `mpv_render_context_report_swap`: tell mpv a frame reached the screen.
     /// Optional for the software path; harmless to call after a swap.
-    pub fn report_swap(&self) {
-        // SAFETY: the context is alive.
+    pub fn report_swap(&mut self) {
+        // SAFETY: the context is alive and we hold exclusive `&mut self`.
         unsafe { (self.api.symbols.render_context_report_swap)(self.raw_ptr()) };
     }
 

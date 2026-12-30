@@ -432,7 +432,7 @@ impl Probe<'_> {
         {
             let mut create = RenderParams::new();
             create.push_api_type(abi::RENDER_API_TYPE_SW);
-            let context =
+            let mut context =
                 MpvRenderContext::create(&handle, &mut create).expect("the software render context");
 
             let (width, height) = self.target;
@@ -533,7 +533,7 @@ impl Probe<'_> {
         {
             let mut create = RenderParams::new();
             create.push_api_type(abi::RENDER_API_TYPE_SW);
-            let context =
+            let mut context =
                 MpvRenderContext::create(&handle, &mut create).expect("the software render context");
             handle
                 .command(&["loadfile", &self.path.to_string_lossy(), "replace"])
