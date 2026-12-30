@@ -103,7 +103,7 @@ function detailLine(): string {
 }
 
 /** The intake panel: status, notices and the two "add" actions. */
-export function IntakePanel() {
+export function IntakePanel(props?: { onAddFiles?: () => void; onAddFolder?: () => void }) {
   return (
     <View
       testID="intake-panel"
@@ -143,7 +143,8 @@ export function IntakePanel() {
           accessibilityLabel="Add files"
           testID="intake-add-files"
           onPress={() => {
-            void addFiles();
+            if (props?.onAddFiles) props.onAddFiles();
+            else void addFiles();
           }}
         >
           <Text>Add files…</Text>
@@ -154,7 +155,8 @@ export function IntakePanel() {
           accessibilityLabel="Add folder"
           testID="intake-add-folder"
           onPress={() => {
-            void addFolder();
+            if (props?.onAddFolder) props.onAddFolder();
+            else void addFolder();
           }}
         >
           <Text>Add folder…</Text>

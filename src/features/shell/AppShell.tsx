@@ -64,7 +64,8 @@ import {
 import type { PlaylistSession } from "../settings/playlistSession";
 import { createLegacyImportController, LegacyImportDialog, LegacyImportPrompt } from "../settingsImport";
 import {
-  UpdateCenter,
+  UpdateAvailableBanner,
+  UpdateNoticeDialog,
   buildCheckForUpdatesItem,
   createUpdateController,
   type UpdateController,
@@ -105,6 +106,8 @@ export interface AppShellProps {
    * window-drag strip over cells (issue #91 review L1).
    */
   windowDragStripPt?: number;
+  /** Registers the shell's dirty-guarded close handler for `<Window onClosePress>`. */
+  registerCloseHandler?: (handler: ((closeWindow: () => void) => void) | null) => void;
 }
 
 function describeIntakeOutcome(outcome: unknown): string {
@@ -248,6 +251,22 @@ export function AppShell(props: AppShellProps) {
     quit: () => deps.quitApp(),
   });
 
+  // Register the main window close handler so the red traffic light runs the
+  // unsaved-playlist dirty guard before closing the window.
+  if (props.registerCloseHandler !== undefined) {
+    const register = props.registerCloseHandler;
+    register((closeWindow) => {
+      if (!playlistSession.isDirty()) {
+        closeWindow();
+        return;
+      }
+      void playlistSession.requestClose();
+    });
+    cleanup(() => {
+      register(null);
+    });
+  }
+
   // 4b. Native file drop onto the canvas (issue #85, ADR 0033): ONE listener
   //     set mounted on the `playback-canvas` wrapper below, and the overlay it
   //     drives. The wrapper's origin is captured by its `onLayout` (a plain
@@ -312,8 +331,11 @@ export function AppShell(props: AppShellProps) {
       }),
       ...shellExtraIntents(deps, () => {
         lastIntent.set("checkForUpdates");
+        settingsOpen.set(false);
         void updateController.checkNowManual();
       }),
+      openFiles: () => void openFiles(),
+      openFolder: () => void openFolder(),
       openAbout: () => creditsOpen.set(true),
       // The canvas intents come last: they own the cells that are playing.
       closeCell: (cellId) => playback.closeCell(cellId),
@@ -341,6 +363,50 @@ export function AppShell(props: AppShellProps) {
   });
   keymapStore.load();
   keymapStore.applyLive();
+
+  const anyModalOpen = (): boolean =>
+    settingsOpen() ||
+    checkupOpen() ||
+    shortcutsOpen() ||
+    bookmarksOpen() ||
+    libraryOpen() ||
+    templatesOpen() ||
+    creditsOpen() ||
+    updateController.state().dialog !== "closed" ||
+    legacyImport.state().phase !== "idle";
+
+  // Suspend global keymap bindings while any shell modal dialog is open so
+  // single-key shortcuts (`f`, `c`, `x`, `z`, `,`, `.`, etc.) do not mutate
+  // background playback behind a dialog. Defer the transition off the effect
+  // run to avoid NSH's debug warning for signal writes inside an effect.
+  let wasModalOpen = false;
+  let disposed = false;
+  cleanup(() => {
+    disposed = true;
+  });
+  effect(() => {
+    const open = anyModalOpen();
+    if (open === wasModalOpen) return;
+    wasModalOpen = open;
+    queueMicrotask(() => {
+      if (disposed) return;
+      if (open) {
+        keymapStore.beginRecording();
+      } else {
+        keymapStore.endRecording();
+      }
+    });
+  });
+
+  // Never stack UpdateNoticeDialog on top of SettingsHubDialog (e.g. when
+  // clicking "Check Now" inside Language & Updates).
+  effect(() => {
+    if (updateController.state().dialog !== "closed" && settingsOpen()) {
+      queueMicrotask(() => {
+        if (!disposed) settingsOpen.set(false);
+      });
+    }
+  });
 
   // 7. Media session controller (the decoding controller was created with the
   //    playback stage, which reads its policy).
@@ -412,6 +478,9 @@ export function AppShell(props: AppShellProps) {
     dataDir: deps.dataDir,
     ...(deps.legacyChooseFile !== undefined ? { chooseFile: deps.legacyChooseFile } : {}),
     applySettings: () => {
+      settings.reload();
+      keymapStore.load();
+      keymapStore.applyLive();
       note("Legacy settings imported");
     },
     onNotice: (_kind, message) => note(message),
@@ -898,7 +967,38 @@ export function AppShell(props: AppShellProps) {
           onOpenChange={({ open }) => creditsOpen.set(open)}
           onOpenUrl={(url) => trackedOpenUrl(url)}
         />
+        <UpdateNoticeDialog
+          state={updateController.state()}
+          translate={tSource}
+          onOpenChange={(open) => {
+            if (!open) updateController.later();
+          }}
+          onOpenDownloadPage={() => {
+            void updateController.openDownloadPage();
+          }}
+          onLater={() => updateController.later()}
+          onSkip={() => {
+            void updateController.skipThisVersion();
+          }}
+        />
       </View>
+      <If when={updateController.state().banner !== null && !anyModalOpen()}>
+        <View style={{ position: "absolute", right: 16, bottom: 16, zIndex: 50 }}>
+          <UpdateAvailableBanner
+            update={updateController.state().banner ?? { version: "", releaseUrl: "", notes: "" }}
+            appName="NativePlayer"
+            translate={tSource}
+            onView={() => {
+              settingsOpen.set(false);
+              updateController.viewUpdate();
+            }}
+            onSkip={() => {
+              void updateController.skipThisVersion();
+            }}
+            onDismiss={() => updateController.dismissBanner()}
+          />
+        </View>
+      </If>
     </View>
   );
 
