@@ -177,13 +177,10 @@ fn state() -> MutexGuard<'static, WindowingState> {
 impl WindowingState {
     /// This window's state, created on first use.
     fn window(&mut self, window_id: &str) -> &mut WindowState {
-        if !self.windows.contains_key(window_id) {
-            let state = WindowState::new(&self.app_name);
-            self.windows.insert(window_id.to_owned(), state);
-        }
+        let app_name = self.app_name.clone();
         self.windows
-            .get_mut(window_id)
-            .expect("the window was just inserted")
+            .entry(window_id.to_owned())
+            .or_insert_with(|| WindowState::new(&app_name))
     }
 
     /// Whether the window is away (minimized or hidden); an unknown window is

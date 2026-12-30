@@ -1084,7 +1084,7 @@ fn render_worker(
 ) {
     let mut params = RenderParams::new();
     params.push_api_type(abi::RENDER_API_TYPE_SW);
-    let context = match MpvRenderContext::create(&handle, &mut params) {
+    let mut context = match MpvRenderContext::create(&handle, &mut params) {
         Ok(context) => context,
         Err(error) => {
             let _ = ready.send(Err(format!("mpv_render_context_create(sw): {error}")));

@@ -314,11 +314,11 @@ pub(crate) fn pushed_aside(
         let width = rect.map_or(0.0, |r| r.width());
         let was = kept.and_then(|kept| get_rect(kept, video_id));
         let is_out = was.is_some_and(|was| !was.is_inside(*spot));
-        if rect.is_none()
-            || rect.unwrap().width().min(rect.unwrap().height()) < least(*spot) - HAIR
-            || width < spot.width() * ROOM_SHARE
-            || (is_out && width < spot.width())
-        {
+        if rect.is_none_or(|r| {
+            r.width().min(r.height()) < least(*spot) - HAIR
+                || width < spot.width() * ROOM_SHARE
+                || (is_out && width < spot.width())
+        }) {
             let toward = left.unwrap_or(*spot);
             let near = (toward.center_x(), toward.center_y());
             let mut taken = vec![by];
