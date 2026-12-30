@@ -180,6 +180,8 @@ export interface PlaybackControllerDeps {
   onDocumentChange?: () => void;
   /** Kept for diagnostics: a bridge refusal or a malformed plan. */
   notify?: (text: string) => void;
+  /** Called right before a cell is closed so `closedVideos` can record it. */
+  onCellClosedRecord?: (info: { cellId: string; uri: string; title: string }) => void;
 }
 
 /** The config `ShellDeps` hands the controller. */
@@ -205,6 +207,10 @@ export interface PlaybackControllerConfig {
    * A `.gpls` entry that names its own `muted` still wins per cell.
    */
   defaultMuted?: () => boolean;
+  /** Live default volume percent getter (queried when opening new cells). */
+  defaultVolumePercent?: () => number;
+  /** Live default volume cap getter (queried when opening new cells). */
+  defaultVolumeMaxPercent?: () => number;
 }
 
 /** One cell's record (never handed out: `view()` publishes copies). */
@@ -328,6 +334,7 @@ export interface PlaybackController {
   toggleSingleModeForCell(cellId: string): void;
   applyLayout(actionJson: string): void;
   setPicture(cellId: string, patch: CellPicturePatch): void;
+  loadExternalSubtitle(cellId: string, path: string): void;
   setSingleMode(cellId: string | null): void;
 }
 
@@ -368,6 +375,31 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       // A getter that cannot answer must never break opening a cell: fall back
       // to the frozen policy it was meant to refine.
       return baseOptions.muted === true;
+    }
+  }
+
+  function defaultVolumeMaxPercentNow(): number {
+    const live = config.defaultVolumeMaxPercent;
+    if (live === undefined) return volumeMaxPercent;
+    try {
+      const value = live();
+      if (!Number.isFinite(value)) return volumeMaxPercent;
+      return Math.round(Math.min(Math.max(value, 100), 200));
+    } catch {
+      return volumeMaxPercent;
+    }
+  }
+
+  function defaultVolumePercentNow(): number {
+    const live = config.defaultVolumePercent;
+    const fallback = baseOptions.volumePercent ?? 100;
+    if (live === undefined) return fallback;
+    try {
+      const value = live();
+      if (!Number.isFinite(value)) return fallback;
+      return Math.max(value, 0);
+    } catch {
+      return fallback;
     }
   }
 
@@ -537,6 +569,23 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
 
   function syncStore(): void {
     for (const cell of cells.values()) setCellActionState(cell.cellId, actionStateFor(cell));
+    if (gridSnapshot !== null) {
+      setActionUiState({
+        grid: {
+          mode: gridSnapshot.mode,
+          resolvedMode: gridSnapshot.resolvedMode,
+          isFit: gridSnapshot.isFit,
+          isLinked: gridSnapshot.isLinked,
+          size: gridSnapshot.size,
+          rows: gridSnapshot.rows,
+          cols: gridSnapshot.cols,
+        },
+        singleMode: {
+          active: gridSnapshot.singleMode.active,
+          videoId: gridSnapshot.singleMode.videoId,
+        },
+      });
+    }
   }
 
   // -- opening ---------------------------------------------------------
@@ -663,6 +712,11 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       // frozen `baseOptions.muted`), and a `.gpls` entry's own `muted` wins
       // over both.
       const muted = entry.muted ?? defaultMutedNow();
+      const cellVolumeMaxPercent = defaultVolumeMaxPercentNow();
+      const rawVolume = entry.volumePercent ?? defaultVolumePercentNow();
+      const cellVolumePercent = Math.round(
+        Math.min(Math.max(Number.isFinite(rawVolume) ? rawVolume : 100, 0), cellVolumeMaxPercent),
+      );
       const record: CellRecord = {
         cellId,
         title: entry.title ?? titleFromUri(local),
@@ -674,9 +728,8 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
           ...baseOptions,
           loopFile: (entry.endAction ?? "loop_file") === "loop_file" ? "inf" : "no",
           muted,
-          ...(entry.volumePercent !== undefined
-            ? { volumePercent: entry.volumePercent }
-            : {}),
+          volumePercent: cellVolumePercent,
+          volumeMaxPercent: cellVolumeMaxPercent,
         },
         rate: entry.rate !== undefined && Number.isFinite(entry.rate) ? entry.rate : null,
         loading: true,
@@ -687,7 +740,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         durationMs: 0,
         paused: false,
         muted,
-        volumePercent: Math.round(entry.volumePercent ?? baseOptions.volumePercent ?? 100),
+        volumePercent: cellVolumePercent,
         rateNow: entry.rate !== undefined && Number.isFinite(entry.rate) ? entry.rate : 1,
         sourceWidth: 0,
         sourceHeight: 0,
@@ -695,7 +748,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         optimisticUntil: 0,
         shapeKey: "",
         endAction: entry.endAction ?? "loop_file",
-        volumeMaxPercent,
+        volumeMaxPercent: cellVolumeMaxPercent,
       };
       cells.set(cellId, record);
       order.push(cellId);
@@ -712,6 +765,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   function removeCell(cellId: string): boolean {
     const cell = cells.get(cellId);
     if (cell === undefined) return false;
+    deps.onCellClosedRecord?.({ cellId: cell.cellId, uri: cell.uri, title: cell.title });
     if (cell.sourceId !== "") {
       try {
         deps.bridge.closeSource(cell.sourceId);
@@ -1120,6 +1174,23 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       // The three the allowlist carries: the aspect override, the zoom and the
       // 90° rotations. A flip needs a `vf` chain, which this app does not add
       // yet — the menu's state still records it (ADR `0030` §7).
+      if (patch.viewMode !== undefined) {
+        if (patch.viewMode === "stretch") {
+          deps.bridge.setProperty(sourceId, "keepaspect", "no");
+          deps.bridge.setProperty(sourceId, "panscan", "0");
+        } else if (patch.viewMode === "fill") {
+          deps.bridge.setProperty(sourceId, "keepaspect", "yes");
+          deps.bridge.setProperty(sourceId, "panscan", "1");
+        } else {
+          deps.bridge.setProperty(sourceId, "keepaspect", "yes");
+          deps.bridge.setProperty(sourceId, "panscan", "0");
+        }
+      }
+      if (patch.anchor !== undefined) {
+        const align = anchorAlign(patch.anchor);
+        deps.bridge.setProperty(sourceId, "video-align-x", align.x);
+        deps.bridge.setProperty(sourceId, "video-align-y", align.y);
+      }
       if (patch.aspectRatio !== undefined) {
         deps.bridge.setProperty(sourceId, "video-aspect-override", patch.aspectRatio ?? "no");
       }
@@ -1135,9 +1206,17 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
               ? "270"
               : "0";
         deps.bridge.setProperty(sourceId, "video-rotate", degrees);
+        const vf = transformVf(patch.transform);
+        deps.bridge.setProperty(sourceId, "vf", vf);
       }
     });
     refresh();
+  }
+
+  function loadExternalSubtitle(cellId: string, path: string): void {
+    withSource(cellId, (sourceId) => {
+      deps.bridge.command(sourceId, JSON.stringify(["sub-add", path]));
+    });
   }
 
   function applyGridState(gridState: Record<string, unknown> | null): void {
@@ -1473,6 +1552,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     toggleSingleModeForCell,
     applyLayout,
     setPicture,
+    loadExternalSubtitle,
     setSingleMode(cellId) {
       if (cellId === null) {
         applyGrid({ type: "exitSingleMode" });
@@ -1484,6 +1564,44 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   };
 
   return controller;
+}
+
+function anchorAlign(anchor: string | null): { x: string; y: string } {
+  switch (anchor) {
+    case "top_left":
+      return { x: "-1", y: "-1" };
+    case "top":
+      return { x: "0", y: "-1" };
+    case "top_right":
+      return { x: "1", y: "-1" };
+    case "left":
+      return { x: "-1", y: "0" };
+    case "right":
+      return { x: "1", y: "0" };
+    case "bottom_left":
+      return { x: "-1", y: "1" };
+    case "bottom":
+      return { x: "0", y: "1" };
+    case "bottom_right":
+      return { x: "1", y: "1" };
+    default:
+      return { x: "0", y: "0" };
+  }
+}
+
+function transformVf(transform: string): string {
+  switch (transform) {
+    case "hflip":
+      return "hflip";
+    case "vflip":
+      return "vflip";
+    case "transpose":
+      return "transpose=1";
+    case "antitranspose":
+      return "transpose=2";
+    default:
+      return "";
+  }
 }
 
 /** One cell's published copy. */

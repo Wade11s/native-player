@@ -252,13 +252,17 @@ pub fn decide_loop(
 /// A tight allowlist on purpose: the shell forwards a *named* picture property,
 /// never an arbitrary string from outside the app, so nothing here can become
 /// `script-message` or a file-writing option.
-pub const ALLOWED_PROPERTIES: [&str; 9] = [
+pub const ALLOWED_PROPERTIES: [&str; 13] = [
     "video-aspect-override",
+    "keepaspect",
     "panscan",
+    "video-align-x",
+    "video-align-y",
     "video-pan-x",
     "video-pan-y",
     "video-zoom",
     "video-rotate",
+    "vf",
     "brightness",
     "contrast",
     "loop-file",

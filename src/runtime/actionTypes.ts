@@ -422,6 +422,8 @@ export interface ActionContext {
   /** Called after every dispatch with the action and the cells it ran on.
    * The preview's dispatch counter proves single execution. */
   observe?: (actionId: string, targetCellIds: string[], result: DispatchResult) => void;
+  /** Optional live seek step sizes in milliseconds (falls back to `SEEK_STEP_MS`). */
+  seekStepsMs?: () => { short: number; medium: number; long: number };
 }
 
 /** A native menu item, re-exported so feature code imports one type. */

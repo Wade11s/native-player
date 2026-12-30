@@ -82,6 +82,12 @@ impl Panel {
         native::pick(PanelSpec::open_playlist(directory)).await
     }
 
+    /// Shows the open panel filtered to external subtitle files and resolves
+    /// the chosen path (`[]` when cancelled).
+    pub async fn pick_subtitle(directory: Option<String>) -> Vec<String> {
+        native::pick(PanelSpec::open_subtitle(directory)).await
+    }
+
     /// Shows the save panel for a new `.gpls` playlist, with `defaultName` in
     /// the name field and the extension appended when the user leaves it out,
     /// and resolves the chosen absolute path (`null` when cancelled). The file

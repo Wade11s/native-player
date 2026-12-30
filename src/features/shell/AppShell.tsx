@@ -17,7 +17,7 @@ import { Menu } from "nsh/desktop";
 import { PlayerCore } from "player-core";
 
 import { dispatchAction } from "../../runtime/actions";
-import { actionStateSnapshot } from "../../runtime/activeCellStore";
+import { actionStateSnapshot, setActionUiState } from "../../runtime/activeCellStore";
 import { keystrokeLabel } from "../../runtime/actionKeymap";
 import { showCellContextMenu } from "../../runtime/actionMenus";
 import type { ActionContext, ActionEngine } from "../../runtime/actionTypes";
@@ -105,6 +105,13 @@ export interface AppShellProps {
    * window-drag strip over cells (issue #91 review L1).
    */
   windowDragStripPt?: number;
+  /** Optional window control hooks from root `App.tsx` (omitted in headless previews). */
+  windowControls?: {
+    setFullscreen?: (enabled: boolean) => void;
+    setAlwaysOnTop?: (enabled: boolean) => void;
+    minimize?: () => void;
+    toggleMaximize?: () => void;
+  };
 }
 
 function describeIntakeOutcome(outcome: unknown): string {
@@ -207,6 +214,16 @@ export function AppShell(props: AppShellProps) {
   // *Start new videos muted* takes effect on the videos opened afterwards in
   // this session (review M1) instead of only after a restart.
   const defaultMuted = (): boolean => settings.value("video_defaults/muted") !== false;
+  const closedHistory: Array<{ uri: string; title: string }> = [];
+  const reopenClosed = (): void => {
+    const entry = closedHistory.pop();
+    if (entry !== undefined) {
+      playback.openLocalPaths([entry.uri]);
+      note(`Reopened closed video: ${entry.title}`);
+      return;
+    }
+    deps.reopenClosedVideo();
+  };
   const playback: PlaybackController = createPlaybackController({
     // A `ShellDeps` without a bridge gets the simulation, never the real one:
     // a test host must never spawn an mpv core through a missing field.
@@ -217,11 +234,19 @@ export function AppShell(props: AppShellProps) {
       volumeMaxPercent: settings.number("video_defaults/volume_max", 100),
       muted: defaultMuted(),
       defaultMuted,
+      defaultVolumePercent: () => Math.round(settings.number("video_defaults/volume", 1) * 100),
+      defaultVolumeMaxPercent: () => settings.number("video_defaults/volume_max", 100),
       ...decodePolicy,
     },
     onContextMenu: (cellId, at) => {
       const context = actionContextRef;
       if (context !== null) showCellContextMenu(cellId, at, context);
+    },
+    onCellClosedRecord: (info) => {
+      if (info.uri !== "") {
+        closedHistory.push({ uri: info.uri, title: info.title });
+        if (closedHistory.length > 10) closedHistory.shift();
+      }
     },
     onDocumentChange: () => syncPlaylistDocument(),
     notify: (message) => note(message),
@@ -298,6 +323,11 @@ export function AppShell(props: AppShellProps) {
   const localizedActionContext: ActionContext = createLocalizedActionContext({
     state: actionStateSnapshot,
     engine: routeEngine(playback, deps.engine),
+    seekStepsMs: () => ({
+      short: Math.max(1, settings.number("player/seek_step_short", 5)) * 1000,
+      medium: Math.max(1, settings.number("player/seek_step_medium", 15)) * 1000,
+      long: Math.max(1, settings.number("player/seek_step_long", 30)) * 1000,
+    }),
     intents: {
       ...createSettingsActionIntents({
         session: playlistSession,
@@ -326,6 +356,72 @@ export function AppShell(props: AppShellProps) {
       applyLayout: (actionJson) => playback.applyLayout(actionJson),
       setSingleMode: (cellId) => playback.setSingleMode(cellId),
       setCellPicture: (cellId, patch) => playback.setPicture(cellId, patch),
+      setViewSetting: (setting, value) => {
+        switch (setting) {
+          case "showOverlayBorder":
+            setActionUiState({ showOverlayBorder: value === true });
+            settings.set("overlay/show_border", value === true);
+            break;
+          case "showGridLines":
+            setActionUiState({ showGridLines: value === true });
+            settings.set("grid/show_lines", value === true);
+            break;
+          case "overlayShow":
+            if (value === "pointer" || value === "always" || value === "never") {
+              setActionUiState({ overlayShow: value });
+              settings.set("overlay/show", value);
+            }
+            break;
+          case "pauseSync":
+            setActionUiState({ pauseSync: value === true });
+            settings.set("playlist/pause_sync", value === true);
+            break;
+          case "rateSync":
+            setActionUiState({ rateSync: value === true });
+            settings.set("playlist/rate_sync", value === true);
+            break;
+          case "viewSync":
+            setActionUiState({ viewSync: value === true });
+            settings.set("playlist/view_sync", value === true);
+            break;
+          case "seekSyncMode":
+            if (typeof value === "string") {
+              setActionUiState({ seekSyncMode: value as "disabled" | "percent" | "timecode" });
+              settings.set("playlist/seek_sync_mode", value);
+            }
+            break;
+        }
+      },
+      setFullscreen: (enabled) => {
+        setActionUiState({ fullscreen: enabled });
+        props.windowControls?.setFullscreen?.(enabled);
+      },
+      setAlwaysOnTop: (enabled) => {
+        setActionUiState({ alwaysOnTop: enabled });
+        props.windowControls?.setAlwaysOnTop?.(enabled);
+      },
+      minimizeWindow: () => {
+        props.windowControls?.minimize?.();
+      },
+      zoomWindow: () => {
+        props.windowControls?.toggleMaximize?.();
+      },
+      openParameters: (cellId) => {
+        lastIntent.set(`parameters:${cellId ?? "none"}`);
+        openSettingsHub("audio");
+      },
+      loadExternalSubtitle: (cellId) => {
+        if (deps.pickExternalSubtitle === undefined) {
+          note("External subtitle picker is unavailable in this environment");
+          return;
+        }
+        void Promise.resolve(deps.pickExternalSubtitle()).then((picked) => {
+          if (typeof picked === "string" && picked !== "") {
+            playback.loadExternalSubtitle(cellId, picked);
+            note(`Loaded subtitle: ${picked}`);
+          }
+        });
+      },
     },
   });
   actionContextRef = localizedActionContext;
@@ -334,7 +430,7 @@ export function AppShell(props: AppShellProps) {
   const keymapStore = createKeymapStore({
     port: deps.settingsPort,
     handle: settings.state().handle,
-    binding: deps.keymapBinding ?? createKeymapBindingPort({ reopenClosedVideo: () => deps.reopenClosedVideo() }),
+    binding: deps.keymapBinding ?? createKeymapBindingPort({ reopenClosedVideo: reopenClosed }),
     dispatchContext: () => localizedActionContext,
     autoApplyBindings: true,
     labelOf: (chord) => qtChordLabel(chord, keystrokeLabel),
@@ -397,7 +493,12 @@ export function AppShell(props: AppShellProps) {
     session: initialGridSession(),
     onTemplates: () => note("Grid templates updated"),
     onPlaylistSettings: () => note("Playlist grid settings updated"),
-    onCloseVideos: (ids) => note(`Grid template closed ${ids.length} cell(s)`),
+    onCloseVideos: (ids) => {
+      for (const id of ids) {
+        if (playback.hasCell(id)) playback.closeCell(id);
+      }
+      note(`Grid template closed ${ids.length} cell(s)`);
+    },
   });
   const templatesSuggested = signal<string | null>(null);
   const templateApplyResult = signal("not-run");
@@ -618,12 +719,14 @@ export function AppShell(props: AppShellProps) {
     muted: () => muted(),
     setMuted: (value) => {
       muted.set(value);
+      settings.set("video_defaults/muted", value);
       deps.audio.setMuted(value);
       playback.setActiveMuted(value);
     },
     volume: () => volume(),
     setVolume: (value) => {
       volume.set(value);
+      settings.set("video_defaults/volume", Math.max(0, Math.min(2, value / 100)));
       deps.audio.setVolumePercent(value);
       playback.setActiveVolume(value);
     },
@@ -871,12 +974,20 @@ export function AppShell(props: AppShellProps) {
               .applyBuiltIn(name)
               .then((ok) => {
                 templateApplyResult.set(`${name}=${String(ok)}`);
+                if (ok && playback.view().cells.length > 0) {
+                  playback.applyGridState(templatesController.session().grid_state);
+                }
                 syncTemplates();
               })
               .catch((e: unknown) => templateApplyResult.set(`threw:${String(e)}`));
           }}
           onApplyOwn={(index) => {
-            void templatesController.applyOwn(index).then(syncTemplates);
+            void templatesController.applyOwn(index).then((ok) => {
+              if (ok && playback.view().cells.length > 0) {
+                playback.applyGridState(templatesController.session().grid_state);
+              }
+              syncTemplates();
+            });
           }}
           onSave={(name) => {
             void templatesController.saveCurrent(name).then(syncTemplates);

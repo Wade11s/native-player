@@ -1,11 +1,26 @@
 import { mount, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { currentWindow, Window } from "nsh/desktop";
 
 import { ErrorBoundary } from "nsh";
 import { Button } from "./src/ui";
 import { AppShell } from "./src/features/shell/AppShell";
 
 function App() {
+  const win = currentWindow();
+  const windowControls = {
+    setFullscreen: (enabled: boolean) => {
+      win.setMode(enabled ? "fullScreen" : "normal");
+    },
+    setAlwaysOnTop: (enabled: boolean) => {
+      win.set({ level: enabled ? "floating" : "normal" });
+    },
+    minimize: () => {
+      win.minimize();
+    },
+    toggleMaximize: () => {
+      win.setMode(win.state()?.mode === "maximized" ? "normal" : "maximized");
+    },
+  };
   return (
     <ErrorBoundary
       fallback={(error, reset) => (
@@ -22,7 +37,10 @@ function App() {
         </View>
       )}
     >
-      <AppShell windowDragStripPt={WINDOW_TITLE_BAR_PT} />
+      <AppShell
+        windowDragStripPt={WINDOW_TITLE_BAR_PT}
+        windowControls={windowControls}
+      />
     </ErrorBoundary>
   );
 }

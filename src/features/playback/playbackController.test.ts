@@ -798,3 +798,63 @@ test("a container resize republishes the cell rectangles even when nothing else 
     controller.dispose();
   }
 });
+
+test("setPicture forwards viewMode, anchor, flip/transpose, and loadExternalSubtitle runs sub-add", async () => {
+  const { bridge, controller } = make();
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    await settle();
+    bridge.log.length = 0;
+
+    controller.setPicture("c1", {
+      viewMode: "stretch",
+      anchor: "top_right",
+      transform: "hflip",
+    });
+    controller.loadExternalSubtitle("c1", "/tmp/np-canvas/a.srt");
+
+    expect(bridge.log.some((entry) => entry.includes("keepaspect=no"))).toBe(true);
+    expect(bridge.log.some((entry) => entry.includes("panscan=0"))).toBe(true);
+    expect(bridge.log.some((entry) => entry.includes("video-align-x=1"))).toBe(true);
+    expect(bridge.log.some((entry) => entry.includes("video-align-y=-1"))).toBe(true);
+    expect(bridge.log.some((entry) => entry.includes("vf=hflip"))).toBe(true);
+    expect(bridge.log.some((entry) => entry.includes("sub-add"))).toBe(true);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("live defaultVolumePercent and defaultVolumeMaxPercent apply to newly opened cells", async () => {
+  let liveVolume = 65;
+  let liveMax = 150;
+  const bridge = new InMemoryPlaybackBridge();
+  const controller = createPlaybackController({
+    bridge,
+    config: {
+      silent: true,
+      volumePercent: 100,
+      volumeMaxPercent: 100,
+      defaultVolumePercent: () => liveVolume,
+      defaultVolumeMaxPercent: () => liveMax,
+    },
+  });
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    await settle();
+    expect(controller.view().cells[0]?.volumePercent).toBe(65);
+
+    liveVolume = 180;
+    liveMax = 140;
+    controller.openLocalPaths(["/tmp/np-canvas/b.mp4"]);
+    await settle();
+    expect(controller.view().cells[1]?.volumePercent).toBe(140);
+
+    const playlist = playlistResult("/tmp/np-canvas", ["/tmp/np-canvas/c.mp4"]);
+    playlist.videos = [{ uri: "/tmp/np-canvas/c.mp4", volume: 40 }];
+    controller.loadPlaylist(playlist);
+    await settle();
+    expect(controller.view().cells[0]?.volumePercent).toBe(40);
+  } finally {
+    controller.dispose();
+  }
+});
