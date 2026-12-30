@@ -112,4 +112,3 @@ jobs:
             .nsh/*.png
             .nsh/visual-evidence/*.png
           if-no-files-found: ignore
-          if-no-files-found: ignore
