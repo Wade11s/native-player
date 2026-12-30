@@ -1,10 +1,9 @@
-# Release secrets (GitHub Actions)
+# Releasing NativePlayer
 
-This file is the **template** for the six repository secrets
-`.github/workflows/release.yml` reads when a `v*` tag is pushed. It lives in
-`packaging/` next to the packaging scripts because it belongs to the signing
-half of the release, not to the app. It is a template: the real values are
-never committed, never echoed and never passed on a command line.
+This guide explains how NativePlayer releases are built, signed, notarized, and
+published by `.github/workflows/release.yml`, and documents the six GitHub
+Actions repository secrets used when cutting a `v*` tag release. Secret values
+are never committed, never echoed, and never passed on a command line.
 
 Two values are base64 of a binary file, because GitHub secrets are text:
 
@@ -58,7 +57,7 @@ committed file is not masked anywhere.
 
 | Trigger | Job | Result |
 | --- | --- | --- |
-| `workflow_dispatch` (Actions → release → Run workflow) | `build` | Ad-hoc (`SIGN_IDENTITY=-`, `REQUIRE_NOTARIZATION=0`) `.app` + DMG, `SHA256SUMS.txt`, uploaded as the `nativeplayer-adhoc-<run>` workflow artifact. No release, no `latest.json`, no secrets touched. |
+| `workflow_dispatch` (Actions → release → Run workflow) | `build` | Ad-hoc (`SIGN_IDENTITY=-`, `REQUIRE_NOTARIZATION=0`) `.app` + DMG, `SHA256SUMS.txt`, uploaded as the `nativeplayer-adhoc-<tag>` workflow artifact (for example `nativeplayer-adhoc-v0.1.0`). No release, no `latest.json`, no secrets touched. |
 | Push of a `v*` tag **with** the six secrets | `build` then `release` | Developer ID signed, notarized, stapled DMG; `SHA256SUMS.txt`; `latest.json` for a stable tag (prerelease tags get a GitHub prerelease and **no** `latest.json`); a GitHub Release with the DMG, the sums and (stable only) the manifest. |
 | Push of a `v*` tag **without** the secrets | `build` then `release` | `build` still proves check/build/test and produces the ad-hoc artifact; `release` fails its first guard with `Tag release requires maintainer signing/notarization secrets` and publishes nothing. |
 
@@ -69,7 +68,7 @@ committed file is not masked anywhere.
    section makes the workflow fall back to `--generate-notes`).
 2. Run the dry run first and check the artifact:
    `gh workflow run release.yml --ref main`, then
-   `gh run watch`, then download `nativeplayer-adhoc-<run>` and verify
+   `gh run watch`, then download `nativeplayer-adhoc-<tag>` and verify
    `(cd dist && shasum -a 256 -c SHA256SUMS.txt)`.
 3. Tag and push: `git tag -a v0.2.0 -m "NativePlayer 0.2.0" && git push origin v0.2.0`.
 4. Watch the `release` job. It logs the exact packaging, signing, notarization

@@ -465,8 +465,12 @@ export interface UpdateBridge {
 export function updatesAvailable(module: UpdatesModule = Updates): boolean {
   try {
     return module.settingKeys().includes("player/update_check");
-  } catch {
-    return false;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("is not available in the test file under --target")) {
+      return false;
+    }
+    throw error;
   }
 }
 

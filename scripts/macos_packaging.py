@@ -521,6 +521,39 @@ def otool_rpaths(path):
     return rpaths
 
 
+def otool_min_macos(path):
+    """Minimum macOS deployment target from ``otool -l`` (e.g. ``'12.0'``)."""
+    result = run(["otool", "-l", str(path)], timeout=60)
+    lines = result.stdout.splitlines()
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped == "cmd LC_BUILD_VERSION":
+            for inner in lines[index + 1 : index + 8]:
+                inner_stripped = inner.strip()
+                if inner_stripped.startswith("minos "):
+                    return inner_stripped.split(None, 1)[1].strip()
+                if inner_stripped.startswith("cmd "):
+                    break
+        elif stripped == "cmd LC_VERSION_MIN_MACOSX":
+            for inner in lines[index + 1 : index + 6]:
+                inner_stripped = inner.strip()
+                if inner_stripped.startswith("version "):
+                    return inner_stripped.split(None, 1)[1].strip()
+                if inner_stripped.startswith("cmd "):
+                    break
+    return None
+
+
+def _version_tuple(raw):
+    parts = re.findall(r"\d+", str(raw))
+    if not parts:
+        return ()
+    values = [int(p) for p in parts[:3]]
+    while len(values) < 3:
+        values.append(0)
+    return tuple(values)
+
+
 def nm_exported_symbols(path):
     result = run(["nm", "-gU", str(path)], timeout=120)
     symbols = []
@@ -795,7 +828,7 @@ def compile_swift_search_paths():
 
 
 def verify_linked_dylib(path, *, arch, min_macos=None):
-    """Post-link gates: install name, arch, mpv_create export, system-only deps."""
+    """Post-link gates: install name, arch, mpv_create export, min macOS, system-only deps."""
     path = Path(path)
     if not path.is_file() or path.stat().st_size == 0:
         raise PackagingError(f"link produced no dylib at {path}")
@@ -808,11 +841,23 @@ def verify_linked_dylib(path, *, arch, min_macos=None):
     symbols = nm_exported_symbols(path)
     if "_mpv_create" not in symbols:
         raise PackagingError(f"{path}: mpv_create is not exported")
-    result = audit_dylib(path, arch=arch)
+    result = audit_dylib(path, arch=arch, forbid_homebrew_rpath=True)
+    detected_min = None
+    if min_macos is not None:
+        detected_min = otool_min_macos(path)
+        if not detected_min:
+            raise PackagingError(
+                f"{path}: could not determine minimum macOS version from otool -l (expected <= {min_macos})"
+            )
+        if _version_tuple(detected_min) > _version_tuple(min_macos):
+            raise PackagingError(
+                f"{path}: minimum macOS version {detected_min} exceeds lock min_macos {min_macos}"
+            )
     return {
         "install_name": names,
         "archs": archs,
         "symbols": len(symbols),
+        "min_macos": detected_min,
         "dependencies": result["dependencies"],
     }
 
@@ -1298,9 +1343,14 @@ def notarize_and_assess(*, dmg, app, profile, hardened):
         )
     log("  notarization: Accepted")
 
+    # Submitting the DMG notarizes both the DMG container and the inner .app
+    # bundle with Apple. Staple and validate both so the published standalone
+    # .app and the DMG each carry an offline ticket.
     run(build_stapler_staple_command(dmg), timeout=600)
     run(build_stapler_validate_command(dmg), timeout=600)
-    log("  stapler: stapled and validated")
+    run(build_stapler_staple_command(app), timeout=600)
+    run(build_stapler_validate_command(app), timeout=600)
+    log("  stapler: stapled and validated dmg and app")
 
     for command, label in (
         (build_spctl_app_command(app), "app"),
@@ -1368,6 +1418,14 @@ def cmd_fetch_libmpv(args):
             + (" (cached extraction)" if reused else " (extracted)")
         )
 
+    # Remove stale static archives left over from older lock revisions so they
+    # cannot be linked into the new dylib.
+    expected_archives = {f"{component['name']}.a" for component in components}
+    for archive in sorted(libs_dir.glob("*.a")):
+        if archive.name not in expected_archives:
+            archive.unlink()
+            log(f"  pruned stale archive: {archive.name}")
+
     exports = cache_dir / "exports.txt"
     exports.write_text(lock["exports_prefix"] + "*\n", encoding="utf-8")
 
@@ -1392,8 +1450,6 @@ def cmd_fetch_libmpv(args):
     run(command, timeout=900)
     verify_linked_dylib(pending_dylib, arch=arch, min_macos=lock["min_macos"])
 
-    if out_file.exists():
-        out_file.unlink()
     os.replace(pending_dylib, out_file)
     shutil.rmtree(pending_dir, ignore_errors=True)
 
@@ -1537,6 +1593,11 @@ def cmd_package(args):
             "Set SIGN_IDENTITY to 'Developer ID Application: …' or unset "
             "REQUIRE_NOTARIZATION; nothing was built, signed or notarized."
         )
+    if hardened and require_notarization and not profile:
+        raise PackagingError(
+            "REQUIRE_NOTARIZATION=1 requires NOTARYTOOL_PROFILE to be set; "
+            "nothing was built, signed or notarized."
+        )
 
     require_tools(["codesign", "otool", "install_name_tool", "lipo", "plutil", "hdiutil"])
     assert_minimal_entitlements(read_entitlements(entitlements_path))
@@ -1656,14 +1717,15 @@ def cmd_package(args):
         )
         verify_signed_app(built, adhoc=adhoc)
 
-        # 6. DMG: staging with the app and the /Applications symlink.
+        # 6. DMG: stage inside work_dir so a failed build/verify/notarization
+        # never writes a half-baked or rejected DMG into out_dir.
         staging = work_dir / "dmg"
         staging.mkdir(parents=True)
         shutil.copytree(built, staging / f"{name}.app", symlinks=True)
         os.symlink("/Applications", staging / "Applications")
-        dmg_path = out_dir / f"{name}-{version}-{arch}.dmg"
-        if dmg_path.exists():
-            dmg_path.unlink()
+        dmg_name = f"{name}-{version}-{arch}.dmg"
+        staged_dmg = work_dir / dmg_name
+        dmg_path = out_dir / dmg_name
         run(
             [
                 "hdiutil",
@@ -1675,27 +1737,27 @@ def cmd_package(args):
                 "-ov",
                 "-format",
                 "UDZO",
-                str(dmg_path),
+                str(staged_dmg),
             ],
             timeout=900,
         )
-        sign_command = build_codesign_dmg_command(dmg_path, identity, hardened)
+        sign_command = build_codesign_dmg_command(staged_dmg, identity, hardened)
         run(sign_command, timeout=300)
         verify = run(
-            ["codesign", "--verify", str(dmg_path)], check=False, quiet=True, timeout=120
+            ["codesign", "--verify", str(staged_dmg)], check=False, quiet=True, timeout=120
         )
         if verify.returncode != 0:
             raise PackagingError(
-                f"codesign --verify failed for the DMG {dmg_path}:\n{verify.stderr}"
+                f"codesign --verify failed for the DMG {staged_dmg}:\n{verify.stderr}"
             )
         verify_dmg_mount(
-            dmg_path, f"{name}.app", arch=arch, adhoc=adhoc, work_dir=work_dir / "mnt"
+            staged_dmg, f"{name}.app", arch=arch, adhoc=adhoc, work_dir=work_dir / "mnt"
         )
 
         # 7. Notarization only in Developer ID mode with a keychain profile.
         if hardened and profile:
             notarize_and_assess(
-                dmg=dmg_path, app=built, profile=profile, hardened=hardened
+                dmg=staged_dmg, app=built, profile=profile, hardened=hardened
             )
         elif hardened and require_notarization:
             raise PackagingError(
@@ -1704,13 +1766,24 @@ def cmd_package(args):
         elif hardened:
             log("  NOTARYTOOL_PROFILE unset: signed but not notarized")
 
-        # 8. Publish the final app next to the DMG (from the verified copy).
+        # 8. Publish the verified DMG and .app into out_dir atomically.
+        os.replace(staged_dmg, dmg_path)
+        staged_final_app = work_dir / "final" / f"{name}.app"
+        staged_final_app.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(built, staged_final_app, symlinks=True)
         final_app = out_dir / f"{name}.app"
+        backup_app = None
         if final_app.exists():
             if final_app.parent != out_dir:
                 raise PackagingError(f"refusing to replace {final_app}")
-            shutil.rmtree(final_app)
-        shutil.copytree(built, final_app, symlinks=True)
+            backup_app = work_dir / f"previous-{name}.app"
+            os.replace(final_app, backup_app)
+        try:
+            os.replace(staged_final_app, final_app)
+        except Exception:
+            if backup_app is not None and backup_app.exists() and not final_app.exists():
+                os.replace(backup_app, final_app)
+            raise
         log(
             f"OK package: app={final_app} dmg={dmg_path} "
             f"arch={arch} version={version} mode={'ad-hoc' if adhoc else 'Developer ID'}"

@@ -6,7 +6,7 @@ Inspired by — and behaviorally compatible with local playback features of — 
 
 ## Status
 
-📋 **Specification and phased implementation plan published** — implementation starts at Phase 0 (`P0.1`).
+🚧 **Phases 0–3 roadmap implemented** — hardening, architecture unification, and interactive feature integration are actively tracked in GitHub issues (see `#93`–`#102`).
 
 | Resource | Link |
 |---|---|
