@@ -46,6 +46,7 @@ jobs:
           fi
           gh release download v0.10.1 --repo longbridge/nsh \
             --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          printf '%s  %s\n' "cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678" "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" | shasum -a 256 -c -
           # The archive holds nsh/bin/nsh plus nsh/runtime/macos/*; the CLI
           # finds its runtime relative to itself, so keep the layout intact.
           tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"

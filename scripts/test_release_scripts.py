@@ -608,6 +608,38 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("--keychain", run_text)
         self.assertIn("REQUIRE_NOTARIZATION=1", run_text)
 
+    def test_all_actions_are_sha_pinned(self):
+        uses = re.findall(r"(?m)^\s*(?:-\s+)?uses:\s*(\S+)", self.text)
+        self.assertGreater(len(uses), 5)
+        for target in uses:
+            self.assertRegex(
+                target,
+                r"^[^@]+@[0-9a-f]{40}$",
+                f"workflow action is not pinned to a 40-char SHA: {target}",
+            )
+
+    def test_nsh_archive_sha256_is_verified_and_kp_is_not_exported(self):
+        digest = "cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678"
+        self.assertGreaterEqual(self.text.count(digest), 2)
+        self.assertNotIn('echo "KP=$KP" >> "$GITHUB_ENV"', self.text)
+        self.assertIn('echo "::add-mask::$KP"', self.text)
+
+    def test_release_metadata_checks_tag_and_cargo_version(self):
+        meta = next(step for step in self.release_steps if "Compute release metadata" in step_name(step))
+        run = step_run(meta) or ""
+        self.assertIn('ref_name != f"v{version}"', run)
+        self.assertIn("ext/player-core/Cargo.toml", run)
+
+    def test_manifest_rejects_mismatched_dmg_version(self):
+        mod = load_script("generate_update_manifest.py")
+        with self.assertRaises(ValueError):
+            mod.build_latest_manifest(
+                "v0.2.0",
+                "Wade11s/native-player",
+                "NativePlayer-0.1.0-arm64.dmg",
+                "a" * 64,
+            )
+
 
 class SourceAuditTests(unittest.TestCase):
     """No new script invokes a forbidden tool or shells out with a string."""

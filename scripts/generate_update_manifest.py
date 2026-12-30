@@ -143,6 +143,10 @@ def build_latest_manifest(
         raise ValueError(f"repo must be 'owner/name': {repo!r}")
     if not dmg_filename or "/" in dmg_filename or "\\" in dmg_filename:
         raise ValueError(f"dmg_filename must be a bare file name: {dmg_filename!r}")
+    if f"-{version}-" not in dmg_filename:
+        raise ValueError(
+            f"dmg_filename {dmg_filename!r} does not match tag version {version!r}"
+        )
     if not SHA256_HEX.match(dmg_sha256):
         raise ValueError("dmg_sha256 must be 64 lowercase hex characters")
     manifest = {
