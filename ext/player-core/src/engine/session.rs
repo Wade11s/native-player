@@ -573,6 +573,12 @@ impl PlayerSession {
     /// A track that appears or disappears is reported by mpv's own property
     /// events, so the snapshot is not published optimistically here.
     pub fn run_av_command(&self, args: &[String]) -> Result<(), SessionError> {
+        if let Some((cmd, rest)) = args.split_first() {
+            if matches!(cmd.as_str(), "sub-add" | "audio-add") {
+                let path = rest.first().ok_or(SessionError::EmptyUri)?;
+                MediaSource::local(path.as_str())?;
+            }
+        }
         self.command(|_core, backend| {
             let refs: Vec<&str> = args.iter().map(String::as_str).collect();
             backend.run_custom_command(&refs)?;

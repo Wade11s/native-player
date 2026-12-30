@@ -285,6 +285,8 @@ pub fn parse_sub_add(args_json: &str) -> Result<Vec<String>, String> {
     if args[1].is_empty() {
         return Err("sub-add needs a path".to_owned());
     }
+    crate::engine::model::MediaSource::local(&args[1])
+        .map_err(|error| format!("sub-add requires a local file path: {error}"))?;
     Ok(args)
 }
 
@@ -486,6 +488,10 @@ mod tests {
             r#"["sub-add","/tmp/a.srt","select"]"#,
             r#"["script-message","x"]"#,
             r#"["sub-add",""]"#,
+            r#"["sub-add","https://evil.test/s.srt"]"#,
+            r#"["sub-add","file://https://evil.test/s.srt"]"#,
+            r#"["sub-add","file://evil.test/s.srt"]"#,
+            r#"["sub-add","-"]"#,
             r#""sub-add""#,
             "not json",
         ] {

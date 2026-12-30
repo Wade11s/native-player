@@ -55,18 +55,21 @@ pub const LOG_MAX_BYTES: u64 = 10 * 1024 * 1024;
 pub const LOG_KEEP_ROTATED: usize = 3;
 
 /// Keys whose values never reach a log line.
-const SENSITIVE_KEYS: [&str; 11] = [
+const SENSITIVE_KEYS: [&str; 14] = [
     "access_token",
     "api_key",
     "apikey",
     "authorization",
     "client_secret",
+    "cookie",
     "credential",
     "credentials",
     "password",
     "refresh_token",
     "secret",
+    "set-cookie",
     "token",
+    "x-api-key",
 ];
 
 /// The `logs` directory for a data directory.
@@ -140,7 +143,9 @@ pub fn format_log_line(now_text: &str, level: Level, target: &str, message: &str
 /// - `Authorization: Bearer abc.def` — the header's whole value;
 /// - a quoted JSON value, `"password": "hunter2"`.
 pub fn redact_sensitive(text: &str) -> String {
-    let lower = text.to_lowercase();
+    // ASCII-only lowercasing preserves exact UTF-8 byte lengths and char
+    // boundaries (unlike `str::to_lowercase()`, which expands `İ`, `ẞ`, `K`).
+    let lower = text.to_ascii_lowercase();
     let mut out = String::with_capacity(text.len());
     let mut index = 0usize;
 
@@ -154,7 +159,7 @@ pub fn redact_sensitive(text: &str) -> String {
                     || !lower[..index]
                         .chars()
                         .next_back()
-                        .is_some_and(|c| c.is_alphanumeric() || c == '_');
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-');
                 if word_start {
                     matched = Some((index, index + key.len()));
                     break;
@@ -164,6 +169,11 @@ pub fn redact_sensitive(text: &str) -> String {
 
         let Some((start, after_key)) = matched else {
             if let Some((next_index, replacement)) = bearer_at(index, &lower, text) {
+                out.push_str(&replacement);
+                index = next_index;
+                continue;
+            }
+            if let Some((next_index, replacement)) = url_userinfo_at(index, text) {
                 out.push_str(&replacement);
                 index = next_index;
                 continue;
@@ -219,8 +229,20 @@ pub fn redact_sensitive(text: &str) -> String {
         if let Some(quote) = quote {
             out.push_str(quote);
             cursor += 1;
-            while cursor < text.len() && !text[cursor..].starts_with(quote) {
+            let quote_char = quote.chars().next().unwrap_or('"');
+            while cursor < text.len() {
                 let character = text[cursor..].chars().next().unwrap_or(' ');
+                if character == '\\' {
+                    cursor += character.len_utf8();
+                    if cursor < text.len() {
+                        let escaped = text[cursor..].chars().next().unwrap_or(' ');
+                        cursor += escaped.len_utf8();
+                    }
+                    continue;
+                }
+                if character == quote_char {
+                    break;
+                }
                 cursor += character.len_utf8();
             }
             out.push_str(scheme);
@@ -290,6 +312,21 @@ fn bearer_at(index: usize, lower: &str, text: &str) -> Option<(usize, String)> {
     let scheme = &text[index..index + SCHEME.len()];
     let gap = &text[spaces_start..token_start];
     Some((cursor, format!("{scheme}{gap}<redacted>")))
+}
+
+/// Redacts `scheme://user:pass@host` to `scheme://<redacted>@host`.
+fn url_userinfo_at(index: usize, text: &str) -> Option<(usize, String)> {
+    let rest = &text[index..];
+    if !rest.starts_with("://") {
+        return None;
+    }
+    let after = index + 3;
+    let authority = &text[after..];
+    let authority_end = authority
+        .find(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#' | '"' | '\'' | ',' | ';' | ')'))
+        .unwrap_or(authority.len());
+    let at_offset = authority[..authority_end].rfind('@')?;
+    Some((after + at_offset + 1, "://<redacted>@".to_owned()))
 }
 
 /// The rotating writer: one directory, one file name, a size and a count.
@@ -1028,6 +1065,52 @@ mod tests {
         assert_eq!(
             lines[1],
             "2026-12-26T01:30:01.000Z [PANIC] [<unnamed>] second (at <unknown location>)"
+        );
+    }
+
+    #[test]
+    fn redact_sensitive_handles_unicode_escapes_headers_and_url_userinfo() {
+        // Length-changing Unicode under `str::to_lowercase()`: must never panic.
+        for sample in [
+            "İsmail token=secret123",
+            "ẞ foo api_key=key456",
+            "Kelvin password: pw789",
+        ] {
+            let redacted = redact_sensitive(sample);
+            assert!(redacted.contains("<redacted>"), "{sample:?} -> {redacted:?}");
+            assert!(!redacted.contains("secret123"), "{redacted:?}");
+            assert!(!redacted.contains("key456"), "{redacted:?}");
+            assert!(!redacted.contains("pw789"), "{redacted:?}");
+        }
+
+        // Escaped quotes inside a JSON secret must not terminate redaction early.
+        let json_secret = r#"{"password": "abc\"def", "ok": true}"#;
+        let redacted_json = redact_sensitive(json_secret);
+        assert!(
+            redacted_json.contains(r#""password": "<redacted>""#),
+            "{redacted_json}"
+        );
+        assert!(!redacted_json.contains("def"), "{redacted_json}");
+        assert!(redacted_json.contains(r#""ok": true"#), "{redacted_json}");
+
+        // Hyphenated and cookie headers.
+        assert_eq!(
+            redact_sensitive("x-api-key: s3cr3t"),
+            "x-api-key: <redacted>"
+        );
+        assert_eq!(
+            redact_sensitive("Cookie: session=xyz"),
+            "Cookie: <redacted>"
+        );
+        assert_eq!(
+            redact_sensitive("Set-Cookie: sid=abc"),
+            "Set-Cookie: <redacted>"
+        );
+
+        // URL userinfo.
+        assert_eq!(
+            redact_sensitive("fetch https://user:pass@example.com/path"),
+            "fetch https://<redacted>@example.com/path"
         );
     }
 }

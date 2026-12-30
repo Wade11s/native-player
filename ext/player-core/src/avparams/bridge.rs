@@ -388,7 +388,9 @@ impl AudioSubParams {
         let mut commands: Vec<Value> = Vec::new();
         for (op, pick) in [("audio-add", &plan.audio), ("sub-add", &plan.subtitle)] {
             if let TrackPick::AttachExternal { file, .. } = pick {
-                commands.push(json!({"op": "command", "args": [op, file]}));
+                if crate::engine::model::MediaSource::local(file.as_str()).is_ok() {
+                    commands.push(json!({"op": "command", "args": [op, file]}));
+                }
             }
         }
         commands.extend(plan.commands().iter().map(|(kind, id)| {
@@ -821,6 +823,8 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
                 .get("file")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "no file".to_owned())?;
+            crate::engine::model::MediaSource::local(file)
+                .map_err(|error| format!("external audio requires a local file path: {error}"))?;
             let added = params.attach_external_audio(file);
             if added {
                 commands.push(SessionCommand::RunCommand(vec![
@@ -868,6 +872,8 @@ fn reduce(entry: &mut Entry, action: &Value) -> Result<Vec<SessionCommand>, Stri
                 .get("file")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "no file".to_owned())?;
+            crate::engine::model::MediaSource::local(file)
+                .map_err(|error| format!("external subtitle requires a local file path: {error}"))?;
             let added = params.attach_external_subtitle(file);
             if added {
                 commands.push(SessionCommand::RunCommand(vec![

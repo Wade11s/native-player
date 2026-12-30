@@ -18,6 +18,7 @@ import {
   UPDATE_FETCH_TIMEOUT_MS,
 } from "./types";
 import { fetchManifestJson, timeoutReason, type FetchLike } from "./fetcher";
+import { isSafeHttpsUrl } from "./openUrlPort";
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -78,6 +79,15 @@ test("a stalled fetch is aborted with the timeout reason", async () => {
   expect(message).toContain("timed out after");
   expect(signal?.aborted).toBe(true);
   expect(elapsed).toBeLessThan(1_000);
+});
+
+test("isSafeHttpsUrl rejects non-HTTPS and control-char URLs", () => {
+  expect(isSafeHttpsUrl("https://github.com/Wade11s/native-player/releases/tag/v0.2.0")).toBe(true);
+  expect(isSafeHttpsUrl("file:///System/Applications/Calculator.app")).toBe(false);
+  expect(isSafeHttpsUrl("smb://evil.invalid/share")).toBe(false);
+  expect(isSafeHttpsUrl("http://insecure.invalid/x")).toBe(false);
+  expect(isSafeHttpsUrl("javascript:alert(1)")).toBe(false);
+  expect(isSafeHttpsUrl("https://github.com/Wade11s/native-player\n")).toBe(false);
 });
 
 test("a non-2xx answer rejects before the body is parsed", async () => {

@@ -271,9 +271,18 @@ pub fn audio_chain(
         audio_filter = FROM_STEREO.replace("{}", pan);
     } else if mode == AudioChannelMode::Headphones && track_channels > 2 {
         match room_file {
-            Some(path) if capabilities.sofalizer => {
-                audio_filter = ROOM_FILTER.replace("{}", path);
-            }
+            Some(path) if capabilities.sofalizer => match escape_lavfi_option_value(path) {
+                Some(escaped) => {
+                    audio_filter = ROOM_FILTER.replace("{}", &escaped);
+                }
+                None => {
+                    degraded = true;
+                    note = Some(
+                        "VLC's headphone room file path contains invalid characters; playing the plain stereo mix."
+                            .to_owned(),
+                    );
+                }
+            },
             _ => {
                 // Upstream's fallback: the plain mix, never silence.
                 degraded = true;
@@ -364,9 +373,52 @@ pub fn with_levelling(effects: &AudioEffects, levelling: Levelling) -> AudioEffe
     next
 }
 
+/// Escapes FFmpeg `lavfi` filter-graph metacharacters in a file path.
+/// Returns `None` if the path contains control characters or newlines.
+pub fn escape_lavfi_option_value(path: &str) -> Option<String> {
+    if path.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    let mut out = String::with_capacity(path.len());
+    for ch in path.chars() {
+        if matches!(ch, '\\' | '\'' | ':' | ',' | '[' | ']' | ';') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    Some(out)
+}
+
 /// `with_setting` for night mode.
 pub fn with_night_mode(effects: &AudioEffects, is_night_mode: bool) -> AudioEffects {
     let mut next = effects.clone();
     next.is_night_mode = is_night_mode;
     next
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn room_file_metacharacters_are_escaped_and_control_chars_degrade() {
+        let escaped = escape_lavfi_option_value(r"/tmp/a:b'c,d[e]f;g\h.sofa").expect("safe");
+        assert_eq!(escaped, r"/tmp/a\:b\'c\,d\[e\]f\;g\\h.sofa");
+        assert!(escape_lavfi_option_value("/tmp/bad\nfile.sofa").is_none());
+        assert!(escape_lavfi_option_value("/tmp/bad\0file.sofa").is_none());
+
+        let caps = Capabilities {
+            sofalizer: true,
+            ..Capabilities::unknown()
+        };
+        let chain = audio_chain(
+            AudioChannelMode::Headphones,
+            6,
+            None,
+            &caps,
+            Some("/tmp/bad\n:gain=99.sofa"),
+        );
+        assert!(chain.headphones_degraded);
+        assert!(!chain.af.contains("gain=99"));
+    }
 }

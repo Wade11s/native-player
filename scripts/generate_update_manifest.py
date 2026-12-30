@@ -183,8 +183,12 @@ def validate_manifest(value) -> tuple[bool, str]:
     if strip_v_tag(tag) != version:
         return False, "tag must be the version with an optional leading 'v'"
     notes_url = value.get("notes_url")
-    if not isinstance(notes_url, str) or not notes_url:
-        return False, "latest.json.notes_url must be a non-empty string"
+    if (
+        not isinstance(notes_url, str)
+        or not notes_url.startswith("https://")
+        or any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in notes_url)
+    ):
+        return False, "latest.json.notes_url must be a valid https:// URL"
     if "notes" in value and value["notes"] is not None and not isinstance(value["notes"], str):
         return False, "latest.json.notes must be a string"
     asset = value.get("macos_arm64")
