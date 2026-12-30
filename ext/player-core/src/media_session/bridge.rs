@@ -603,11 +603,18 @@ impl MediaSession {
         let result = with_session(&handle, |session| {
             let context = session.context.clone();
             session.core.set_enabled(enabled, &context, &mut session.host);
-            (session.envelope(), persist(session.data_dir.as_deref(), enabled))
+            (session.envelope(), session.data_dir.clone())
         });
         match result {
-            Ok((envelope, Ok(()))) => envelope,
-            Ok((_, Err(error))) => failure(format!("the media session toggle could not be saved: {error}")),
+            Ok((envelope, data_dir)) => {
+                // Persist after releasing the global `sessions()` mutex.
+                match persist(data_dir.as_deref(), enabled) {
+                    Ok(()) => envelope,
+                    Err(error) => {
+                        failure(format!("the media session toggle could not be saved: {error}"))
+                    }
+                }
+            }
             Err(error) => failure(error),
         }
     }
