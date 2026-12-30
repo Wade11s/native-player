@@ -62,164 +62,204 @@ async function openDialog(app: App, cell: "a" | "b"): Promise<void> {
 
 test("the dialog opens on the cell's offset in upstream's format", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await openDialog(app, "b");
+    await openDialog(app, "b");
 
-  expect(app.texts()).toContain("Set sync offset");
-  await app.waitFor("id:sync-offset-value");
-  expect(app.texts()).toContain("-0:03");
-  expect(app.texts()).toContain("-3000 ms");
-  expect(app.texts()).toContain("Shared moment: 0:10.000");
-  expect(app.texts()).toContain("This cell: 0:07.000");
+    expect(app.texts()).toContain("Set sync offset");
+    await app.waitFor("id:sync-offset-value");
+    expect(app.texts()).toContain("-0:03");
+    expect(app.texts()).toContain("-3000 ms");
+    expect(app.texts()).toContain("Shared moment: 0:10.000");
+    expect(app.texts()).toContain("This cell: 0:07.000");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("a frame step moves by the file's frame time", async () => {
   const app = await openPreview();
-  if (app === null) return;
-  await openDialog(app, "b");
+  try {
+    if (app === null) return;
+    await openDialog(app, "b");
 
-  await app.press("id:sync-offset-frame-forward");
-  await app.waitFor("text:-0:02.980");
-  expect(stateOf(app).cells[1].syncOffsetMs).toBe(-2980);
+    await app.press("id:sync-offset-frame-forward");
+    await app.waitFor("text:-0:02.980");
+    expect(stateOf(app).cells[1].syncOffsetMs).toBe(-2980);
 
-  await app.press("id:sync-offset-frame-back");
-  await app.waitFor("text:-0:03");
-  expect(stateOf(app).cells[1].syncOffsetMs).toBe(-3000);
+    await app.press("id:sync-offset-frame-back");
+    await app.waitFor("text:-0:03");
+    expect(stateOf(app).cells[1].syncOffsetMs).toBe(-3000);
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("the second and tenth steps are their exact milliseconds", async () => {
   const app = await openPreview();
-  if (app === null) return;
-  await openDialog(app, "b");
+  try {
+    if (app === null) return;
+    await openDialog(app, "b");
 
-  await app.press("id:sync-offset-step-100");
-  await app.waitFor("text:-0:02.900");
-  expect(stateOf(app).cells[1].syncOffsetMs).toBe(-2900);
+    await app.press("id:sync-offset-step-100");
+    await app.waitFor("text:-0:02.900");
+    expect(stateOf(app).cells[1].syncOffsetMs).toBe(-2900);
 
-  await app.press("id:sync-offset-step-1000");
-  await app.waitFor("text:-0:01.900");
-  expect(stateOf(app).cells[1].syncOffsetMs).toBe(-1900);
+    await app.press("id:sync-offset-step-1000");
+    await app.waitFor("text:-0:01.900");
+    expect(stateOf(app).cells[1].syncOffsetMs).toBe(-1900);
 
-  await app.press("id:sync-offset-step--1000");
-  await app.waitFor("text:-0:02.900");
-  expect(stateOf(app).cells[1].syncOffsetMs).toBe(-2900);
+    await app.press("id:sync-offset-step--1000");
+    await app.waitFor("text:-0:02.900");
+    expect(stateOf(app).cells[1].syncOffsetMs).toBe(-2900);
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("a typed offset applies and an invalid one changes nothing", async () => {
   const app = await openPreview();
-  if (app === null) return;
-  await openDialog(app, "b");
+  try {
+    if (app === null) return;
+    await openDialog(app, "b");
 
-  await app.type("label:Offset", "1500");
-  await app.press("id:sync-offset-apply");
-  await app.waitFor("text:+0:01.500");
-  expect(stateOf(app).cells[1].syncOffsetMs).toBe(1500);
+    await app.type("label:Offset", "1500");
+    await app.press("id:sync-offset-apply");
+    await app.waitFor("text:+0:01.500");
+    expect(stateOf(app).cells[1].syncOffsetMs).toBe(1500);
 
-  await app.type("label:Offset", "abc");
-  await app.press("id:sync-offset-apply");
-  await app.waitFor("text:Type a whole number of milliseconds.");
-  expect(stateOf(app).cells[1].syncOffsetMs).toBe(1500);
+    await app.type("label:Offset", "abc");
+    await app.press("id:sync-offset-apply");
+    await app.waitFor("text:Type a whole number of milliseconds.");
+    expect(stateOf(app).cells[1].syncOffsetMs).toBe(1500);
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("Reset takes this cell to 0:00 and Clear sync offsets takes them all", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await openDialog(app, "a");
-  await app.press("id:sync-offset-step-1000");
-  await app.waitFor("id:sync-offset-value");
+    await openDialog(app, "a");
+    await app.press("id:sync-offset-step-1000");
+    await app.waitFor("id:sync-offset-value");
 
-  await app.press("id:sync-offset-reset");
-  await app.waitFor("text:0:00");
-  expect(stateOf(app).cells[0].syncOffsetMs).toBe(0);
+    await app.press("id:sync-offset-reset");
+    await app.waitFor("text:0:00");
+    expect(stateOf(app).cells[0].syncOffsetMs).toBe(0);
 
-  await app.press("id:sync-offset-close");
-  await app.waitFor("text:Set sync offset", { state: "gone" });
+    await app.press("id:sync-offset-close");
+    await app.waitFor("text:Set sync offset", { state: "gone" });
 
-  await openDialog(app, "b");
-  await app.press("id:sync-offset-reset-all");
-  await app.waitFor("text:0:00");
-  expect(stateOf(app).cells.every((cell) => cell.syncOffsetMs === 0)).toBe(true);
+    await openDialog(app, "b");
+    await app.press("id:sync-offset-reset-all");
+    await app.waitFor("text:0:00");
+    expect(stateOf(app).cells.every((cell) => cell.syncOffsetMs === 0)).toBe(true);
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("the seek-sync select offers the three upstream modes", async () => {
   const app = await openPreview();
-  if (app === null) return;
-  await openDialog(app, "a");
+  try {
+    if (app === null) return;
+    await openDialog(app, "a");
 
-  await app.press("label:Seek sync");
-  await app.waitFor("text:Sync by percent");
-  expect(app.texts()).toContain("Disabled");
-  expect(app.texts()).toContain("Sync by timecode");
+    await app.press("label:Seek sync");
+    await app.waitFor("text:Sync by percent");
+    expect(app.texts()).toContain("Disabled");
+    expect(app.texts()).toContain("Sync by timecode");
 
-  await app.press("text:Sync by timecode");
-  await app.waitFor("label:Seek sync");
-  expect(stateOf(app).config.seekSyncMode).toBe("timecode");
+    await app.press("text:Sync by timecode");
+    await app.waitFor("label:Seek sync");
+    expect(stateOf(app).config.seekSyncMode).toBe("timecode");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("the three switches toggle and the state follows", async () => {
   const app = await openPreview();
-  if (app === null) return;
-  await openDialog(app, "a");
+  try {
+    if (app === null) return;
+    await openDialog(app, "a");
 
-  await app.press("label:Play / pause");
-  expect(stateOf(app).config.pauseSync).toBe(true);
-  await app.press("label:Play / pause");
-  expect(stateOf(app).config.pauseSync).toBe(false);
+    await app.press("label:Play / pause");
+    expect(stateOf(app).config.pauseSync).toBe(true);
+    await app.press("label:Play / pause");
+    expect(stateOf(app).config.pauseSync).toBe(false);
 
-  await app.press("label:Speed");
-  expect(stateOf(app).config.rateSync).toBe(true);
+    await app.press("label:Speed");
+    expect(stateOf(app).config.rateSync).toBe(true);
 
-  await app.press("label:Zoom and position");
-  expect(stateOf(app).config.viewSync).toBe(true);
+    await app.press("label:Zoom and position");
+    expect(stateOf(app).config.viewSync).toBe(true);
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("in timecode mode an offset step moves the cell at once", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await openDialog(app, "b");
-  await app.press("label:Seek sync");
-  await app.waitFor("text:Sync by timecode");
-  await app.press("text:Sync by timecode");
-  await app.waitFor("label:Seek sync");
+    await openDialog(app, "b");
+    await app.press("label:Seek sync");
+    await app.waitFor("text:Sync by timecode");
+    await app.press("text:Sync by timecode");
+    await app.waitFor("label:Seek sync");
 
-  await app.press("id:sync-offset-frame-forward");
+    await app.press("id:sync-offset-frame-forward");
 
-  await app.waitFor("id:sync-offset-moved-to");
-  const outcome = outcomeOf(app);
-  expect(outcome?.commands).toContainEqual({
-    kind: "seek",
-    cell: "b",
-    positionMs: 7020,
-  });
-  expect(app.texts()).toContain("Moved to 0:07.020");
-  expect(stateOf(app).cells[1].positionMs).toBe(7020);
+    await app.waitFor("id:sync-offset-moved-to");
+    const outcome = outcomeOf(app);
+    expect(outcome?.commands).toContainEqual({
+      kind: "seek",
+      cell: "b",
+      positionMs: 7020,
+    });
+    expect(app.texts()).toContain("Moved to 0:07.020");
+    expect(stateOf(app).cells[1].positionMs).toBe(7020);
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("Escape closes the dialog and it reopens", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await openDialog(app, "a");
-  await app.keyboard.press("escape");
-  await app.waitFor("text:Set sync offset", { state: "gone" });
+    await openDialog(app, "a");
+    await app.keyboard.press("escape");
+    await app.waitFor("text:Set sync offset", { state: "gone" });
 
-  await openDialog(app, "b");
-  await app.waitFor("id:sync-offset-value");
-  expect(app.texts()).toContain("-0:03");
+    await openDialog(app, "b");
+    await app.waitFor("id:sync-offset-value");
+    expect(app.texts()).toContain("-0:03");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("Line up here makes what the two cells show now the same moment", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.press("id:line-up");
-  await app.waitFor("id:sync-state");
+    await app.press("id:line-up");
+    await app.waitFor("id:sync-state");
 
-  const state = stateOf(app);
-  expect(state.cells[0].syncOffsetMs).toBe(0);
-  expect(state.cells[1].syncOffsetMs).toBe(-3000);
-  expect(state.config.seekSyncMode).toBe("timecode");
+    const state = stateOf(app);
+    expect(state.cells[0].syncOffsetMs).toBe(0);
+    expect(state.cells[1].syncOffsetMs).toBe(-3000);
+    expect(state.config.seekSyncMode).toBe("timecode");
+  } finally {
+    app?.dispose();
+  }
 });

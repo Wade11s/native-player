@@ -67,7 +67,10 @@ if [ "$duration_s" -gt 25 ] || [ "$duration_s" -lt 1 ]; then
 fi
 
 # Local media: generated, never committed (SPEC §4.5).
-clips="$(ls testdata/clip-*.mp4 2>/dev/null | wc -l | tr -d ' ')"
+shopt -s nullglob
+clip_files=(testdata/clip-*.mp4)
+shopt -u nullglob
+clips="${#clip_files[@]}"
 if [ "$clips" -lt 16 ]; then
     echo "generating test clips (16 × 30 s, 1920×1080@30)…"
     ./scripts/make_test_media.sh 16 30 >/dev/null
@@ -80,6 +83,7 @@ mkdir -p "$out_dir"
 host_pattern="nsh-app-player-core-macos-host"
 rss_kb=0
 sampler_pid=""
+steps_dir="$(mktemp -d "${TMPDIR:-/tmp}/np-bench-steps.XXXXXX")"
 
 start_rss_sampler() {
     rm -f "$out_dir/rss.txt"
@@ -105,6 +109,8 @@ stop_rss_sampler() {
     rss_kb="${rss_kb:-0}"
 }
 
+trap 'stop_rss_sampler; rm -rf "$steps_dir"' EXIT
+
 {
     printf '%s\n' '| mode | cells | per-stream fps (min/mean) | total fps | playback rate | CPU % | peak RSS | errors |'
     printf '%s\n' '| --- | --- | --- | --- | --- | --- | --- | --- |'
@@ -113,7 +119,7 @@ stop_rss_sampler() {
 run_config() {
     local mode="$1" cells="$2"
     local slug="$out_dir/$mode-$cells"
-    local steps="/tmp/np-bench-steps-$mode-$cells.txt"
+    local steps="$steps_dir/$mode-$cells.txt"
 
     cat >"$steps" <<EOF
 await app.setViewport(1280, 800)

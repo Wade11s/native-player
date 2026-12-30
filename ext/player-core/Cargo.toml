@@ -71,6 +71,3 @@ block2 = "0.6.2"
 # Temporary directories for the playlist codec's path, save and round-trip
 # tests, and for the oracle fixtures' `${BASE_DIR}`.
 tempfile = "3.27.0"
-# Verifies the Rust `#[repr(C)]` bindings against the committed C ABI
-# fixture (`tests/fixtures/mpv_abi_layout.json`) so CI needs no mpv headers.
-serde_json = "1"

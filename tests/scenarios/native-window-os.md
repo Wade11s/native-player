@@ -11,11 +11,11 @@ Full measured local non-headless run report, `CGWindowList` OS cross-checks, pac
 | 1 | On-screen probe window renders its real controls for OS window sampling | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: on-screen probe window renders its real controls for OS window sampling` |
 | 2 | Real native MPNowPlayingInfoCenter & MPRemoteCommandCenter session drives silent libmpv pause/play and disposes cleanly | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: real native MPNowPlayingInfoCenter & MPRemoteCommandCenter session drives silent libmpv pause/play and disposes cleanly` |
 | 3 | Real AppKit NSOpenPanel and NSSavePanel inspect configuration without modal panels, and openUrl is recorded only | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: real AppKit NSOpenPanel and NSSavePanel inspect configuration without modal panels, and openUrl is recorded only` |
-| 4 | Integrated root App.tsx renders native light and dark windows, closes Settings via native keyboard Escape, and closes cleanly | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: integrated root App.tsx renders native light and dark windows, closes Settings via native keyboard Escape, and closes cleanly` |
+| 4 | Integrated root App.tsx renders native light and dark windows, closes Settings via native keyboard Escape, and closes cleanly | `src/features/nativeCheck/NativeOsBehavior.native.test.tsx :: integrated root App.tsx renders native light and dark windows, closes the Settings Hub via native keyboard Escape, and closes cleanly` |
 | 5 | Root App shell releases every real SettingsStore and MediaSession handle on window close | `src/features/shell/handleLifecycle.headless.test.tsx :: root App shell releases every real SettingsStore and MediaSession handle on window close` |
-| 6 | Renders the shell with the Rust core's version | `./App.test.tsx :: renders the shell with the Rust core's version` |
+| 6 | Renders the shell with the Rust core's version | `./App.test.tsx :: renders a player-only main window and keeps every option inside Settings` |
 | 7 | The shell renders both appearances with real screenshots (on a target) | `./App.test.tsx :: the shell renders both appearances with real screenshots (on a target)` |
-| 8 | Root shell opens and closes Settings, Checkup and Shortcuts dialogs safely | `./App.test.tsx :: root shell opens and closes Settings, Checkup and Shortcuts dialogs safely` |
+| 8 | Root shell opens and closes Settings, Checkup and Shortcuts dialogs safely | `./App.test.tsx :: root shell opens and closes the Settings Hub, Checkup and Shortcuts safely` |
 
 ## Commands for a native host run on macOS
 

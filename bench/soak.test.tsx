@@ -21,43 +21,47 @@ test(
   "four cells keep playing for three minutes",
   async () => {
     const app = await open("./RenderBenchApp.tsx", { width: 1280, height: 800 });
-    const marker = app.texts().find((text) => text.startsWith("soak:"));
-    if (marker !== "soak:on") {
-      // Not asked for (a plain `nsh test`): nothing is loaded, nothing plays.
-      expect(marker).toBe("soak:off");
-      return;
-    }
-    // The benchmark screen opens four sources; its own 15 s window is the
-    // warm-up for the soak.
-    await app.press("id:run-per-cell-4");
-    await app.wait(SOAK_MS);
+    try {
+      const marker = app.texts().find((text) => text.startsWith("soak:"));
+      if (marker !== "soak:on") {
+        // Not asked for (a plain `nsh test`): nothing is loaded, nothing plays.
+        expect(marker).toBe("soak:off");
+        return;
+      }
+      // The benchmark screen opens four sources; its own 15 s window is the
+      // warm-up for the soak.
+      await app.press("id:run-per-cell-4");
+      await app.wait(SOAK_MS);
 
-    // Still responsive after three minutes, and every stream advanced.
-    await app.press("id:report");
-    await app.waitFor("text:/SOAK/", { timeout: 15_000 });
-    const line = app.texts().find((text) => text.startsWith("SOAK"));
-    expect(typeof line).toBe("string");
-    const report = JSON.parse(String(line).slice("SOAK ".length)) as {
-      count: number;
-      elapsedMs: number;
-      streams: { id: string; frames: number; fps: number; timePosMs: number; error: string }[];
-      errors: string[];
-    };
+      // Still responsive after three minutes, and every stream advanced.
+      await app.press("id:report");
+      await app.waitFor("text:/SOAK/", { timeout: 15_000 });
+      const line = app.texts().find((text) => text.startsWith("SOAK"));
+      expect(typeof line).toBe("string");
+      const report = JSON.parse(String(line).slice("SOAK ".length)) as {
+        count: number;
+        elapsedMs: number;
+        streams: { id: string; frames: number; fps: number; timePosMs: number; error: string }[];
+        errors: string[];
+      };
 
-    expect(report.count).toBe(4);
-    expect(report.elapsedMs > SOAK_MS).toBe(true);
-    expect(report.errors).toEqual([]);
-    for (const stream of report.streams) {
-      // ~30 fps for three minutes: a stalled stream cannot reach this
-      // (4 000 frames is 22.8 fps averaged over 175 s).
-      expect(stream.frames > 4_000).toBe(true);
-      // `loop-file=inf` restarts the 30 s clip, so `time-pos` is inside the
-      // clip and the loop kept it playing rather than ending the file.
-      expect(stream.timePosMs > 0).toBe(true);
-      expect(stream.timePosMs < 31_000).toBe(true);
-      expect(stream.error).toBe("");
+      expect(report.count).toBe(4);
+      expect(report.elapsedMs > SOAK_MS).toBe(true);
+      expect(report.errors).toEqual([]);
+      for (const stream of report.streams) {
+        // ~30 fps for three minutes: a stalled stream cannot reach this
+        // (4 000 frames is 22.8 fps averaged over 175 s).
+        expect(stream.frames > 4_000).toBe(true);
+        // `loop-file=inf` restarts the 30 s clip, so `time-pos` is inside the
+        // clip and the loop kept it playing rather than ending the file.
+        expect(stream.timePosMs > 0).toBe(true);
+        expect(stream.timePosMs < 31_000).toBe(true);
+        expect(stream.error).toBe("");
+      }
+      await app.screenshot(".nsh/bench/soak-4cells-3min.png");
+    } finally {
+      app.dispose();
     }
-    await app.screenshot(".nsh/bench/soak-4cells-3min.png");
   },
   240_000,
 );

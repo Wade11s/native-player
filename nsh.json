@@ -12,7 +12,7 @@
   "theme": "theme.json",
   "window": {
     "title": "NativePlayer",
-    "defaultSize": { "width": 1280, "height": 800 },
+    "defaultSize": { "width": 1440, "height": 900 },
     "minSize": { "width": 640, "height": 420 },
     "restoreBounds": true
   },

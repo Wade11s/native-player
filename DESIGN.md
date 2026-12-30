@@ -13,9 +13,11 @@ issue extends this document before writing screen code (see `AGENTS.md` §5 and
 - **Compact desktop density.** macOS-only, pointer + keyboard first: controls
   24–32 pt tall (32 default), rows 28–36 Pt, small radii (8 pt `--radius`),
   sharp cell edges (0 px on video cells; the grid is the content, not a card).
-- **Native AppKit chrome.** The system title bar and traffic lights stay; the
-  app's own surfaces (cards, popups, dialogs) follow `colorScheme` (`system`,
-  user-toggleable), never custom window chrome.
+- **Hidden macOS title bar over the dark canvas (ADR 0036).** The window uses
+  a hidden native title bar (`titleBar={{ style: "hidden", height: 28 }}`) so
+  the dark video canvas reaches the top edge while the system traffic lights
+  stay overlaid; the app's own surfaces (cards, popups, dialogs) follow
+  `colorScheme` (`system`, user-toggleable).
 - **One accent.** A calm blue-violet accent for the single primary action of a
   group (Open, Apply). Destructive stays for data loss only. No per-cell
   palette colors: a playing-cell highlight comes from `overlay-accent`, and any

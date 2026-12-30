@@ -53,129 +53,157 @@ function stateOf(app: App): Record<string, string> {
 
 test("the dialog opens with every row pending and the upstream tags", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.waitFor("text:NativePlayer Checkup");
-  // The intro says what it does, and that nothing leaves the Mac.
-  await app.waitFor("text:/Nothing leaves your Mac/i");
+    await app.waitFor("text:NativePlayer Checkup");
+    // The intro says what it does, and that nothing leaves the Mac.
+    await app.waitFor("text:/Nothing leaves your Mac/i");
 
-  for (const title of [
-    "App and hardware",
-    "Data directory",
-    "libmpv library",
-    "libmpv runtime",
-    "Filters and effects",
-    "Decode self-check",
-    "VideoToolbox support",
-    "Settings file",
-    "Logs folder",
-    "Screenshots folder",
-    "Free disk space",
-  ]) {
-    await app.waitFor(`text:${title}`);
-    await app.waitFor(`id:checkup-summary-${title}`);
+    for (const title of [
+      "App and hardware",
+      "Data directory",
+      "libmpv library",
+      "libmpv runtime",
+      "Filters and effects",
+      "Decode self-check",
+      "VideoToolbox support",
+      "Settings file",
+      "Logs folder",
+      "Screenshots folder",
+      "Free disk space",
+    ]) {
+      await app.waitFor(`text:${title}`);
+      await app.waitFor(`id:checkup-summary-${title}`);
+    }
+
+    // The four group headings are there, and every row is pending.
+    // The headings render uppercased by their class; the labels are the plan's.
+    for (const heading of ["Environment", "Playback", "Storage"]) {
+      await app.waitFor(`text:/^${heading}$/i`);
+    }
+    await app.waitFor("text:Run Checks");
+    expect(stateOf(app).progress).toContain("/11 - ");
+
+    // The first row's tag is the pending one, and its summary says Not run.
+    await app.press("id:checkup-close");
+    expect(app.shows("text:Run Checks")).toBe(false);
+  } finally {
+    app?.dispose();
   }
-
-  // The four group headings are there, and every row is pending.
-  // The headings render uppercased by their class; the labels are the plan's.
-  for (const heading of ["Environment", "Playback", "Storage"]) {
-    await app.waitFor(`text:/^${heading}$/i`);
-  }
-  await app.waitFor("text:Run Checks");
-  expect(stateOf(app).progress).toContain("/11 - ");
-
-  // The first row's tag is the pending one, and its summary says Not run.
-  await app.press("id:checkup-close");
-  expect(app.shows("text:Run Checks")).toBe(false);
 });
 
 test("Run Checks fills the rows, shows the summary line and keeps the tags", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.waitFor("text:Run Checks");
-  await app.press("id:checkup-run");
-  await app.waitFor("text:/Nothing failed, 1 to look at/");
+    await app.waitFor("text:Run Checks");
+    await app.press("id:checkup-run");
+    await app.waitFor("text:/Nothing failed, 1 to look at/");
 
-  // Every row answered: no row says Not run any more.
-  await app.waitFor("text:/picture and sound decoded/");
-  await app.waitFor("text:/H.264 true, HEVC true/");
-  await app.waitFor("text:/40.0 GB free|GB free/");
-  expect(app.texts().some((text) => text === "Not run")).toBe(false);
+    // Every row answered: no row says Not run any more.
+    await app.waitFor("text:/picture and sound decoded/");
+    await app.waitFor("text:/H.264 true, HEVC true/");
+    await app.waitFor("text:/40.0 GB free|GB free/");
+    expect(app.texts().some((text) => text === "Not run")).toBe(false);
 
-  // The button offers a second run now.
-  await app.waitFor("text:Run Again");
-  expect(stateOf(app).summary).toBe("Nothing failed, 1 to look at");
+    // The button offers a second run now.
+    await app.waitFor("text:Run Again");
+    expect(stateOf(app).summary).toBe("Nothing failed, 1 to look at");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("the privacy note, the label and the unchecked playlist box follow the issue", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.waitFor("id:checkup-privacy-notice");
-  await app.waitFor("text:/may contain local file paths/i");
-  await app.waitFor("text:Include current playlist (contains local file paths)");
+    await app.waitFor("id:checkup-privacy-notice");
+    await app.waitFor("text:/may contain local file paths/i");
+    await app.waitFor("text:Include current playlist (contains local file paths)");
 
-  // The box starts off; pressing it turns it on and the controller agrees.
-  expect(stateOf(app).playlist).toBe("false");
-  await app.press("label:Include current playlist (contains local file paths)");
-  await app.waitFor("text:/state=.*playlist=true/");
+    // The box starts off; pressing it turns it on and the controller agrees.
+    expect(stateOf(app).playlist).toBe("false");
+    await app.press("label:Include current playlist (contains local file paths)");
+    await app.waitFor("text:/state=.*playlist=true/");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("Copy Report to Clipboard reaches the injected port once", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.waitFor("text:Run Checks");
-  await app.press("id:checkup-copy-report");
-  await app.waitFor("text:/state=.*copied=1/");
-  const state = stateOf(app);
-  expect(state.copyHead).toContain("NativePlayer Checkup - ");
+    await app.waitFor("text:Run Checks");
+    await app.press("id:checkup-copy-report");
+    await app.waitFor("text:/state=.*copied=1/");
+    const state = stateOf(app);
+    expect(state.copyHead).toContain("NativePlayer Checkup - ");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("Open Logs Folder and Open Data Folder reach the folder port", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.waitFor("text:Run Checks");
-  // Run first: the logs path comes from the storage probe's answer.
-  await app.press("id:checkup-run");
-  await app.waitFor("text:Run Again");
-  await app.press("id:checkup-open-logs");
-  await app.waitFor("text:/state=.*folders=\\/tmp\\/np-preview\\/data\\/logs/");
-  await app.press("id:checkup-open-data");
-  await app.waitFor("text:/folders=\\/tmp\\/np-preview\\/data\\/logs,\\/tmp\\/np-preview\\/data/");
+    await app.waitFor("text:Run Checks");
+    // Run first: the logs path comes from the storage probe's answer.
+    await app.press("id:checkup-run");
+    await app.waitFor("text:Run Again");
+    await app.press("id:checkup-open-logs");
+    await app.waitFor("text:/state=.*folders=\\/tmp\\/np-preview\\/data\\/logs/");
+    await app.press("id:checkup-open-data");
+    await app.waitFor("text:/folders=\\/tmp\\/np-preview\\/data\\/logs,\\/tmp\\/np-preview\\/data/");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("the debug logging switch toggles the persisted level and says which one is on", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.waitFor("text:Debug logging");
-  // No stored debug level in the preview: the switch starts off (Info, 20).
-  await app.waitFor("text:/Info is recorded; debug details are off/");
+    await app.waitFor("text:Debug logging");
+    // No stored debug level in the preview: the switch starts off (Info, 20).
+    await app.waitFor("text:/Info is recorded; debug details are off/");
 
-  await app.press("label:Debug logging");
-  await app.waitFor("text:/Debug details are on/");
+    await app.press("label:Debug logging");
+    await app.waitFor("text:/Debug details are on/");
 
-  await app.press("label:Debug logging");
-  await app.waitFor("text:/Info is recorded; debug details are off/");
+    await app.press("label:Debug logging");
+    await app.waitFor("text:/Info is recorded; debug details are off/");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("Export Support Bundle asks the panel for the documented name and offers Reveal", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.waitFor("text:Export Support Bundle…");
-  await app.press("id:checkup-run");
-  await app.waitFor("text:Run Again");
+    await app.waitFor("text:Export Support Bundle…");
+    await app.press("id:checkup-run");
+    await app.waitFor("text:Run Again");
 
-  await app.press("id:checkup-export-bundle");
-  await app.waitFor("text:/state=.*bundle=done:\\/tmp\\/np-preview\\/bundle.zip/");
-  const state = stateOf(app);
-  expect(state.saving).toBe("nativeplayer-diagnostics-20261226-013000.zip");
+    await app.press("id:checkup-export-bundle");
+    await app.waitFor("text:/state=.*bundle=done:\\/tmp\\/np-preview\\/bundle.zip/");
+    const state = stateOf(app);
+    expect(state.saving).toBe("nativeplayer-diagnostics-20261226-013000.zip");
 
-  await app.waitFor("text:Reveal in Finder");
-  await app.press("id:checkup-reveal-bundle");
-  await app.waitFor("text:/revealed=\\/tmp\\/np-preview\\/bundle.zip/");
+    await app.waitFor("text:Reveal in Finder");
+    await app.press("id:checkup-reveal-bundle");
+    await app.waitFor("text:/revealed=\\/tmp\\/np-preview\\/bundle.zip/");
+  } finally {
+    app?.dispose();
+  }
 });
