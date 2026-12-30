@@ -135,6 +135,9 @@ function toWire(status: {
   loaded: boolean;
   eof: boolean;
   framesRendered: number;
+  audioTrack?: number | null;
+  subtitleTrack?: number | null;
+  hwdecCurrent?: string;
   error: string;
 }): SourceStatusWire {
   return copyStatus({
@@ -151,6 +154,9 @@ function toWire(status: {
     loaded: status.loaded,
     eof: status.eof,
     framesRendered: status.framesRendered,
+    audioTrack: status.audioTrack ?? null,
+    subtitleTrack: status.subtitleTrack ?? null,
+    hwdecCurrent: status.hwdecCurrent ?? "",
     error: status.error,
   });
 }
