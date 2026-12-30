@@ -183,10 +183,15 @@ for name in changed:
     for limit in off_limits:
         if name == limit or name.startswith(limit):
             problems.append(f"off-limits file changed: {name}")
-# This issue's own new evidence directory is the one screenshot path it may add.
+# This issue's own new evidence directory (plus issue #91's, added later by
+# the same orchestrator) are the only screenshot paths that may appear.
 for name in changed:
-    if name.startswith("docs/screenshots/") and not name.startswith(
-        "docs/screenshots/canvas-topbar-drop-flash/"
+    if name.startswith("docs/screenshots/") and not any(
+        name.startswith(d)
+        for d in (
+            "docs/screenshots/canvas-topbar-drop-flash/",
+            "docs/screenshots/window-titlebar/",
+        )
     ):
         problems.append(f"historical screenshot changed: {name}")
 
