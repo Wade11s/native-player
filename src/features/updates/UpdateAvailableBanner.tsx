@@ -34,13 +34,13 @@ export function UpdateAvailableBanner(props: UpdateAvailableBannerProps) {
         {`${props.appName} ${props.update.version} ${t("is available")}`}
       </Text>
       <Button testID="update-view" variant="primary" size="sm" onPress={props.onView}>
-        {t("View Update")}
+        <Text>{t("View Update")}</Text>
       </Button>
       <Button testID="update-skip" variant="ghost" size="sm" onPress={props.onSkip}>
-        {t("Skip This Version")}
+        <Text>{t("Skip This Version")}</Text>
       </Button>
       <Button testID="update-dismiss" variant="ghost" size="sm" onPress={props.onDismiss}>
-        {t("Dismiss")}
+        <Text>{t("Dismiss")}</Text>
       </Button>
     </View>
   );

@@ -27,6 +27,7 @@ import {
   computed,
   gpuView,
   linkedSignal,
+  signal,
   Text,
   token,
   View,
@@ -164,6 +165,22 @@ function topBarLeft(controller: PlaybackController, cellId: string): number {
   return CELL_BAR_INSET_PT;
 }
 
+const SEEK_SLIDER_MAX = 1000;
+const TOP_BAR_CLEAR_CAPSULE_PT = 46;
+
+function isTopRowCell(controller: PlaybackController, cellId: string): boolean {
+  return cellRect(controller, cellId).y <= 1;
+}
+
+function dragStripLeft(controller: PlaybackController, cellId: string): number {
+  const rect = cellRect(controller, cellId);
+  const bar = titleBar();
+  if (rect.x <= 1 && rect.y <= 1 && bar.left > 0) {
+    return Math.round(bar.left);
+  }
+  return 0;
+}
+
 function cellStyle(controller: PlaybackController, cellId: string): {
   position: "absolute";
   left: number;
@@ -175,7 +192,8 @@ function cellStyle(controller: PlaybackController, cellId: string): {
   borderColor: string;
 } {
   const rect = cellRect(controller, cellId);
-  const active = actionStateSnapshot().activeCellId === cellId;
+  const state = actionStateSnapshot();
+  const active = state.activeCellId === cellId && state.showOverlayBorder;
   return {
     position: "absolute",
     left: rect.x,
@@ -218,23 +236,51 @@ function CanvasCell(props: {
   cellId: string;
   nativeViews: boolean;
   windowDragStripPt: number;
+  topControlsVisible: () => boolean;
 }) {
   const cellNow = () => props.controller.cellView(props.cellId);
   // Reuse the controller's already unit-tested per-cell action callbacks.
   const actions = props.controller.overlayActions(props.cellId);
+  const scrubbingValue = signal<number | null>(null);
 
-  const seekChanged = (value: SliderValue): void => {
-    const percent = typeof value === "number" ? value : value[0];
+  const displayedSliderValue = (): number => {
+    const pending = scrubbingValue();
+    if (pending !== null) return pending;
+    const cell = cellNow();
+    if (!cell || cell.durationMs <= 0) return 0;
+    return Math.min(SEEK_SLIDER_MAX, Math.max(0, Math.round((cell.positionMs / cell.durationMs) * SEEK_SLIDER_MAX)));
+  };
+
+  const displayedTimeMs = (): number => {
+    const pending = scrubbingValue();
+    const cell = cellNow();
+    if (!cell) return 0;
+    if (pending !== null && cell.durationMs > 0) {
+      return (pending / SEEK_SLIDER_MAX) * cell.durationMs;
+    }
+    return cell.positionMs;
+  };
+
+  const sliderChanged = (value: SliderValue): void => {
+    const v = typeof value === "number" ? value : value[0];
+    scrubbingValue.set(Math.min(SEEK_SLIDER_MAX, Math.max(0, v)));
+  };
+
+  const sliderCommitted = (value: SliderValue): void => {
+    const v = typeof value === "number" ? value : value[0];
+    scrubbingValue.set(null);
     const cell = cellNow();
     if (!cell || cell.durationMs <= 0) return;
-    const targetMs = (percent / 100) * cell.durationMs;
-    actions.onSeek(targetMs);
+    actions.onSeek((Math.min(SEEK_SLIDER_MAX, Math.max(0, v)) / SEEK_SLIDER_MAX) * cell.durationMs);
   };
+
+  const topRow = () => isTopRowCell(props.controller, props.cellId);
+  const topBarTop = () => (topRow() && props.topControlsVisible() ? TOP_BAR_CLEAR_CAPSULE_PT : CELL_BAR_INSET_PT);
 
   return (
     <View
       testID={`canvas-cell-${props.cellId}`}
-      class="absolute overflow-hidden rounded-(--radius) bg-video-bg"
+      class="absolute overflow-hidden bg-video-bg"
       style={cellStyle(props.controller, props.cellId)}
     >
       <If
@@ -279,14 +325,14 @@ function CanvasCell(props: {
           `onPress` stops the implicit hidden-bar drag. Below this cell's bars
           (50), so the title pill, Prev/Next, Mute and Close keep their presses;
           above the hit layer, so the empty band drags the window. */}
-      <If when={props.windowDragStripPt > 0}>
+      <If when={props.windowDragStripPt > 0 && topRow()}>
         <View
           testID={`canvas-window-drag-strip-${props.cellId}`}
           desktop={{ windowDrag: true }}
           style={{
             position: "absolute",
             top: 0,
-            left: 0,
+            left: dragStripLeft(props.controller, props.cellId),
             right: 0,
             height: Math.round(props.windowDragStripPt),
             zIndex: 40,
@@ -297,10 +343,12 @@ function CanvasCell(props: {
 
       {/* Top bar: title / list position + Prev/Next, Mute and Close. Its left
           edge is computed (`topBarLeft`): the hidden title bar's traffic lights
-          own the canvas's top-left corner (ADR 0036). */}
+          own the canvas's top-left corner (ADR 0036). Top-row bars shift down
+          when the global hover capsule is visible so nothing overlaps. */}
       <View
-        class="absolute top-1 flex-row items-center justify-between gap-2"
+        class="absolute flex-row items-center justify-between gap-2"
         style={{
+          top: topBarTop(),
           left: topBarLeft(props.controller, props.cellId),
           right: CELL_BAR_INSET_PT,
           pointerEvents: "box-none",
@@ -396,18 +444,18 @@ function CanvasCell(props: {
         </Button>
         <View class="min-w-24 flex-1">
           <Slider
-            value={cellNow() && (cellNow()?.durationMs ?? 0) > 0
-              ? Math.min(100, Math.max(0, ((cellNow()?.positionMs ?? 0) / (cellNow()?.durationMs ?? 1)) * 100))
-              : 0}
+            value={displayedSliderValue()}
             min={0}
-            max={100}
+            max={SEEK_SLIDER_MAX}
+            step={1}
             accessibilityLabel="Seek cell position"
             testID={`overlay-seek-${props.cellId}`}
-            onChange={({ value }) => seekChanged(value)}
+            onChange={({ value }) => sliderChanged(value)}
+            onChangeEnd={({ value }) => sliderCommitted(value)}
           />
         </View>
         <Text testID={`overlay-time-${props.cellId}`} class="text-[10px] text-overlay-text">
-          {`${formatClock(cellNow()?.positionMs ?? 0)}/${formatClock(cellNow()?.durationMs ?? 0)}`}
+          {`${formatClock(displayedTimeMs())}/${formatClock(cellNow()?.durationMs ?? 0)}`}
         </Text>
         <Button
           variant="secondary"
@@ -557,6 +605,7 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
             cellId={cell().cellId}
             nativeViews={props.nativeViews}
             windowDragStripPt={props.windowDragStripPt ?? 0}
+            topControlsVisible={topControlsVisible}
           />
         )}
       </Each>

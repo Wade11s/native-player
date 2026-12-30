@@ -19,7 +19,7 @@
 // (`src/features/settings/unsavedFlow.ts`) or drive the mounted dialog through
 // `app.onDialog(...)`, which never opens a native modal loop.
 
-import { AlertDialog } from "nsh/base";
+import { showCustomAlert } from "../../ui";
 
 import { unsavedActionLabels } from "./i18n";
 import type { UnsavedPrompt, UnsavedPromptOutcome } from "./types";
@@ -36,7 +36,7 @@ export function createNativeUnsavedPrompt(): UnsavedPrompt {
   return async (request) => {
     const labels = unsavedActionLabels();
 
-    const result = await AlertDialog.show({
+    const result = await showCustomAlert({
       title: request.title,
       description: request.description,
       closeOnEscape: true,
@@ -47,7 +47,7 @@ export function createNativeUnsavedPrompt(): UnsavedPrompt {
       ],
     });
 
-    return actionOf(result.action ?? null);
+    return actionOf(result.action);
   };
 }
 

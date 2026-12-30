@@ -59,20 +59,20 @@ export function UpdateNoticeDialog(props: UpdateNoticeDialogProps) {
       return (
         <>
           <Button testID="update-later" variant="ghost" onPress={props.onLater}>
-            {t("Later")}
+            <Text>{t("Later")}</Text>
           </Button>
           <Button testID="update-dialog-skip" variant="outline" onPress={props.onSkip}>
-            {t("Skip This Version")}
+            <Text>{t("Skip This Version")}</Text>
           </Button>
           <Button testID="update-open-page" variant="primary" onPress={props.onOpenDownloadPage}>
-            {t("Open Download Page")}
+            <Text>{t("Open Download Page")}</Text>
           </Button>
         </>
       );
     }
     return (
       <Button testID="update-close" variant="outline" onPress={props.onLater}>
-        {t("Close")}
+        <Text>{t("Close")}</Text>
       </Button>
     );
   };

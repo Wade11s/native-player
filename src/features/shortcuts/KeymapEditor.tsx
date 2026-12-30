@@ -25,7 +25,6 @@
 
 import { effect, type JSX, List, signal, Text, View } from "nsh";
 import { Button, Dialog, Field, Select, showAlert, Switch } from "../../ui";
-import { motion } from "../../ui/motion";
 import { gestureChoices, SHORTCUT_CATEGORIES } from "./canonicalMap";
 import type {
   AssignmentResolution,
@@ -336,17 +335,14 @@ export function KeymapEditor(props: KeymapEditorProps): JSX.Element {
       <View class="flex-row gap-1">
         <Each of={[...TABS]} key={(tab) => tab.value}>
           {(tab) => (
-            <Text
+            <Button
               testID={tab().testID}
+              size="sm"
+              variant={kind() === tab().value ? "primary" : "secondary"}
               onPress={() => kind.set(tab().value)}
-              class={`rounded-(--radius) px-2 py-1 text-xs transition-colors duration-[${motion.instant}ms] ease-out motion-reduce:transition-none ${
-                kind() === tab().value
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-secondary-foreground hover:bg-accent"
-              }`}
             >
-              {tab().title}
-            </Text>
+              <Text>{tab().title}</Text>
+            </Button>
           )}
         </Each>
       </View>
