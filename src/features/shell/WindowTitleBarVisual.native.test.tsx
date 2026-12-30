@@ -53,16 +53,20 @@ const MIN_PNG_BYTES = 10_000;
  * topBar           1_500 x 5  =   7_500   gone at rest, reveal (anchor),
  *                                         reveal (cell band), reveal (dark),
  *                                         gone again after the dark capture
- * hubOpen          8_000 x 2  =  16_000   the two `setAppearance` calls
- * hubClose         8_000 x 2  =  16_000   the same two closings
- * appearance       6_000 x 2  =  12_000   worst case: Light, then Dark
- *                     total   = 141_500   < 185_000 budget
+ * hubOpen          8_000 x 2  =  16_000   `openHub` runs inside the two `setAppearance` calls
+ * hubClose         8_000 x 2  =  16_000   `closeHub` runs inside the same two closings
+ * appearance       6_000 x 2  =  12_000   worst case: both Light and Dark flip
+ *                     total   = 141_500   inner `untilLocal`/`untilSummary` budgets
  * ```
  *
- * The three `parkPointer` calls add 3 x 600 ms = 1_800 ms of fixed `app.wait`,
- * the two frame waits 2 x 1_500 ms = 3_000 ms and the five `revealTopControls`
- * calls 5 x 40 ms = 200 ms (worst case 146_500 ms, ~93 s of headroom before the
- * 240 s timeout, before IPC overhead).
+ * Fixed waits outside those loop budgets: three `parkPointer` calls add
+ * 3 x 600 ms = 1_800 ms, two `settleFrames` calls 2 x 1_500 ms = 3_000 ms, four
+ * direct `revealTopControls` calls (lines calling it directly, excluding the
+ * per-iteration call inside `untilSummary`, which is already bounded by that
+ * loop's `openFourClips` budget) 4 x 40 ms = 160 ms, and `finally` adds one
+ * `localPause(200)` = 200 ms — fixed total 5_160 ms, so 146_660 ms in all
+ * (~93.3 s of headroom before the 240 s outer timeout; each polling loop's
+ * single-iteration sleep overshoot also stays well inside that margin).
  */
 const BUDGET = {
   /** Four real `libmpv` sources opening, and their own playing state. */

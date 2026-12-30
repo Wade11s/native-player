@@ -91,6 +91,9 @@ test("a Finder drop on the canvas adds cells through the intake port", async () 
     await untilLocal(() => app.shows("id:playback-canvas"), 15_000, "the canvas");
     // The empty canvas offers the empty state; no cell is open yet.
     expect(app.shows("id:canvas-open-files")).toBe(true);
+    // System-titlebar preview window (`titleBar().height === 0`): no explicit
+    // hidden-bar drag strip is mounted over the canvas (issue #91 review L1).
+    expect(app.shows("id:canvas-window-drag-strip")).toBe(false);
     expect(app.shows("id:canvas-drop-overlay")).toBe(false);
     expect(app.shows("id:canvas-cell-c1")).toBe(false);
 
@@ -103,6 +106,7 @@ test("a Finder drop on the canvas adds cells through the intake port", async () 
     const probe = () => app.texts().find((text) => text.includes("events=")) ?? "";
     expect(probe()).toContain("intake:drop:1:none:insert");
     expect(app.shows("id:canvas-cell-c1")).toBe(true);
+    expect(app.shows("id:canvas-window-drag-strip-c1")).toBe(false);
     expect(app.shows("id:canvas-open-files")).toBe(false);
     // The global control bar (and the summary sentence in it) is hidden until
     // the pointer reaches the canvas's top band (issue #89); the drop itself

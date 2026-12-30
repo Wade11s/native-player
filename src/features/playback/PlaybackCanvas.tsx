@@ -61,28 +61,12 @@ const TOP_CONTROLS_HYSTERESIS_PT = 4;
 const TOP_CONTROLS_HIDE_GRACE_MS = 250;
 /** The top hover anchor's height, in points (its middle is at y = 36). */
 const TOP_HOVER_ZONE_HEIGHT_PT = 72;
-/**
- * The window-drag band's height when the platform reports no title bar area,
- * in points: the hidden bar's shipped height (`App.tsx` `titleBar.height`), so
- * the band is never absent off desktops or before the window shows (ADR 0036).
- */
-const WINDOW_DRAG_STRIP_FALLBACK_PT = 28;
 /** The clear gap between the traffic lights and a corner cell's title pill. */
 const TRAFFIC_LIGHTS_GAP_PT = 10;
 /** A cell bar's own inset from its cell's edges (`left-1`/`right-1`), in points. */
 const CELL_BAR_INSET_PT = 4;
 
-/**
- * The hidden title bar's own height, in points: the drag band's height.
- *
- * `titleBar().height` is the shipped bar (`App.tsx` `titleBar.height`, 28 pt)
- * and subscribes, so the band follows the platform; the fallback is that same
- * height for the frames before the window reports one.
- */
-function windowDragStripHeight(): number {
-  const height = titleBar().height;
-  return height > 0 ? Math.round(height) : WINDOW_DRAG_STRIP_FALLBACK_PT;
-}
+
 
 type VideoGpuProps = {
   sourceId: string;
@@ -118,6 +102,12 @@ export interface PlaybackCanvasProps {
   onToggleAllPause?: () => void;
   /** Toggle mute for EVERY cell (muted → unmute all, otherwise mute all). */
   onToggleAllMute?: () => void;
+  /**
+   * Hidden title bar height in points when the host `<Window>` has one
+   * (`App.tsx` passes 28). `0` / omitted on system-titlebar preview hosts:
+   * then no window-drag strip is mounted over the cells (issue #91 review L1).
+   */
+  windowDragStripPt?: number;
 }
 
 function cellRect(
@@ -227,6 +217,7 @@ function CanvasCell(props: {
   controller: PlaybackController;
   cellId: string;
   nativeViews: boolean;
+  windowDragStripPt: number;
 }) {
   const cellNow = () => props.controller.cellView(props.cellId);
   // Reuse the controller's already unit-tested per-cell action callbacks.
@@ -288,19 +279,21 @@ function CanvasCell(props: {
           `onPress` stops the implicit hidden-bar drag. Below this cell's bars
           (50), so the title pill, Prev/Next, Mute and Close keep their presses;
           above the hit layer, so the empty band drags the window. */}
-      <View
-        testID={`canvas-window-drag-strip-${props.cellId}`}
-        desktop={{ windowDrag: true }}
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: windowDragStripHeight(),
-          zIndex: 40,
-          pointerEvents: "auto",
-        }}
-      />
+      <If when={props.windowDragStripPt > 0}>
+        <View
+          testID={`canvas-window-drag-strip-${props.cellId}`}
+          desktop={{ windowDrag: true }}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: Math.round(props.windowDragStripPt),
+            zIndex: 40,
+            pointerEvents: "auto",
+          }}
+        />
+      </If>
 
       {/* Top bar: title / list position + Prev/Next, Mute and Close. Its left
           edge is computed (`topBarLeft`): the hidden title bar's traffic lights
@@ -541,7 +534,7 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
           cell's own bars at 50) — a stage-level band here would cover every
           cell's top bar buttons, which is exactly what it must not do. This one
           covers the empty canvas, where there is no cell to carry it. */}
-      <If when={cells().length === 0}>
+      <If when={cells().length === 0 && (props.windowDragStripPt ?? 0) > 0}>
         <View
           testID="canvas-window-drag-strip"
           desktop={{ windowDrag: true }}
@@ -550,7 +543,7 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
             top: 0,
             left: 0,
             right: 0,
-            height: windowDragStripHeight(),
+            height: Math.round(props.windowDragStripPt ?? 0),
             zIndex: 40,
             pointerEvents: "auto",
           }}
@@ -563,6 +556,7 @@ export function PlaybackCanvasStage(props: PlaybackCanvasProps) {
             controller={props.controller}
             cellId={cell().cellId}
             nativeViews={props.nativeViews}
+            windowDragStripPt={props.windowDragStripPt ?? 0}
           />
         )}
       </Each>
