@@ -227,43 +227,39 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
         contentClass="gap-1"
         testID="grid-own-template-list"
       >
-        {(item) => {
-          // `item()` is the live row the list holds: the store index is what
-          // Apply, Rename and Delete act on, never the row's position.
-          const row = item();
-          return (
+        {(item) => (
           <View class="gap-1.5 rounded-(--radius) border border-border p-2">
             <View class="flex-row items-center justify-between gap-2">
               <View class="gap-0.5">
-                <Text class="text-sm text-foreground">{row.name}</Text>
-                <Text class="text-xs text-muted-foreground">{templateSummary(row)}</Text>
+                <Text class="text-sm text-foreground">{item().name}</Text>
+                <Text class="text-xs text-muted-foreground">{templateSummary(item())}</Text>
               </View>
               <View class="flex-row gap-1.5">
                 <Button
                   size="sm"
-                  testID={`grid-own-apply-${row.index}`}
-                  onPress={() => props.onApplyOwn(row.index)}
+                  testID={`grid-own-apply-${item().index}`}
+                  onPress={() => props.onApplyOwn(item().index)}
                 >
                   Apply
                 </Button>
                 <Button
                   size="sm"
-                  testID={`grid-own-rename-${row.index}`}
-                  onPress={() => beginRename(row)}
+                  testID={`grid-own-rename-${item().index}`}
+                  onPress={() => beginRename(item())}
                 >
                   Rename
                 </Button>
                 <Button
                   size="sm"
-                  testID={`grid-own-delete-${row.index}`}
-                  onPress={() => props.onDelete(row.index)}
+                  testID={`grid-own-delete-${item().index}`}
+                  onPress={() => props.onDelete(item().index)}
                 >
                   Delete
                 </Button>
               </View>
             </View>
 
-            <If when={renaming() === row.index}>
+            <If when={renaming() === item().index}>
               <View class="gap-2">
                 <Field
                   label="New name"
@@ -294,8 +290,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
               </View>
             </If>
           </View>
-          );
-        }}
+        )}
       </List>
 
       <If when={props.view.own.length > 0}>

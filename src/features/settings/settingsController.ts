@@ -95,6 +95,8 @@ export interface SettingsController {
   flush(): boolean;
   /** Drop one setting back to its default. */
   resetKey(key: string): boolean;
+  /** Re-read `settings.json` from disk (after an external writer such as LegacyImport). */
+  reload(): boolean;
   /** The keymap overrides (P1.7's `effectiveBindings` reads these). */
   keymapOverrides(): Record<string, string[]>;
   /** The current BCP 47 language tag, `null` for the default. */
@@ -320,6 +322,18 @@ export function createSettingsController(deps: SettingsControllerDeps): Settings
       }
       adopt(answer.snapshot);
       applySideEffects({ [key]: answer.snapshot.settings[key] });
+      return true;
+    },
+
+    reload() {
+      cancelTimer();
+      pending = {};
+      const next = port.reload ? port.reload(handle) : port.snapshot(handle);
+      if (next.dataDir === "" && Object.keys(next.settings).length === 0) {
+        return false;
+      }
+      adopt(next);
+      applySideEffects(next.settings);
       return true;
     },
 
