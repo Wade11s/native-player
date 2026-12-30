@@ -369,6 +369,36 @@ fn message(error: super::model::SessionError) -> String {
     error.to_string()
 }
 
+/// Allowlisted per-file mpv option names accepted from `options_json`.
+const ALLOWED_SESSION_OPTIONS: &[&str] = &[
+    "af",
+    "aid",
+    "ao",
+    "brightness",
+    "contrast",
+    "end",
+    "gamma",
+    "hue",
+    "hwdec",
+    "hwdec-codecs",
+    "hwdec-extra-frames",
+    "keep-open",
+    "loop-file",
+    "mute",
+    "pause",
+    "saturation",
+    "sid",
+    "speed",
+    "start",
+    "sub-visibility",
+    "vf",
+    "video-aspect-override",
+    "video-rotate",
+    "vo",
+    "volume",
+    "volume-max",
+];
+
 /// `{"hwdec":"auto"}` → the `MediaSource` option pairs.
 fn parse_options(options_json: Option<String>) -> Result<Vec<(String, String)>, String> {
     let Some(json) = options_json else {
@@ -379,6 +409,11 @@ fn parse_options(options_json: Option<String>) -> Result<Vec<(String, String)>, 
     }
     let parsed: BTreeMap<String, String> = serde_json::from_str(&json)
         .map_err(|error| format!("per-file options must be a JSON object of strings: {error}"))?;
+    for key in parsed.keys() {
+        if !ALLOWED_SESSION_OPTIONS.contains(&key.as_str()) {
+            return Err(format!("per-file mpv option `{key}` is not allowed"));
+        }
+    }
     Ok(parsed.into_iter().collect())
 }
 
@@ -421,6 +456,19 @@ mod tests {
         );
         assert!(parse_options(Some("[1,2]".into())).is_err());
         assert!(parse_options(Some(r#"{"hwdec":1}"#.into())).is_err());
+        for dangerous in [
+            r#"{"ytdl":"yes"}"#,
+            r#"{"script":"/tmp/evil.lua"}"#,
+            r#"{"scripts":"/tmp/evil"}"#,
+            r#"{"stream-record":"/tmp/out.mkv"}"#,
+            r#"{"ao-pcm-file":"/tmp/out.wav"}"#,
+            r#"{"config":"yes"}"#,
+        ] {
+            assert!(
+                parse_options(Some(dangerous.into())).is_err(),
+                "expected rejection for {dangerous}"
+            );
+        }
     }
 
     #[test]

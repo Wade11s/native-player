@@ -411,6 +411,9 @@ pub fn entry_uri(entry: &str, base_dir: Option<&Path>) -> Option<(String, bool)>
     }
 
     if entry.to_lowercase().starts_with("file:") {
+        if !entry[..entry.len().min(7)].eq_ignore_ascii_case("file://") {
+            return None;
+        }
         return file_url_path(entry).map(|path| (path, true));
     }
 
@@ -1112,12 +1115,17 @@ impl From<M3uError> for ListFileError {
 pub fn parse_m3u_local(text: &str, base_dir: Option<&Path>) -> Result<M3uLocalList, M3uError> {
     let list = parse_m3u(text, base_dir, None)?;
 
-    let network_skipped = list.items.iter().filter(|item| !item.uri_is_path).count();
+    let is_safe_local = |item: &M3uItem| {
+        item.uri_is_path
+            && crate::engine::model::MediaSource::local(&item.uri).is_ok()
+    };
+
+    let network_skipped = list.items.iter().filter(|item| !is_safe_local(item)).count();
 
     let items: Vec<M3uItem> = list
         .items
         .into_iter()
-        .filter(|item| item.uri_is_path)
+        .filter(is_safe_local)
         .collect();
 
     let notice = if network_skipped > 0 {

@@ -96,6 +96,13 @@ pub fn parse_latest_manifest(value: &Value) -> Result<LatestManifest, String> {
     if notes_url.is_empty() {
         return Err("latest.json.notes_url must not be empty".to_owned());
     }
+    if !notes_url.starts_with("https://")
+        || notes_url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err("latest.json.notes_url must be a valid https:// URL".to_owned());
+    }
 
     let notes = match object.get("notes") {
         None | Some(Value::Null) => None,
@@ -199,6 +206,21 @@ mod tests {
         let mut empty_notes = valid();
         empty_notes["notes_url"] = serde_json::json!("");
         assert!(parse_latest_manifest(&empty_notes).is_err());
+
+        for bad_notes_url in [
+            "file:///System/Applications/Calculator.app",
+            "smb://evil.invalid/share",
+            "http://insecure.invalid/notes",
+            "javascript:alert(1)",
+            "https://github.com/Wade11s/native-player/releases/tag/v0.2.0\n",
+        ] {
+            let mut bad = valid();
+            bad["notes_url"] = serde_json::json!(bad_notes_url);
+            assert!(
+                parse_latest_manifest(&bad).is_err(),
+                "expected rejection for notes_url {bad_notes_url:?}"
+            );
+        }
 
         let mut missing_asset = valid();
         missing_asset.as_object_mut().unwrap().remove("macos_arm64");

@@ -58,11 +58,15 @@ pub struct MediaSource {
 }
 
 impl MediaSource {
-    /// Accept a local path or a `file://` URI; refuse anything network-based.
+    /// Rejects non-local URIs, `file://` URLs with remote hosts or embedded
+    /// schemes, NUL bytes, mpv's `"-"` stdin token, and pseudo-protocol prefixes.
     pub fn local(uri: impl Into<String>) -> Result<Self, SessionError> {
         let uri = uri.into();
         if uri.trim().is_empty() {
             return Err(SessionError::EmptyUri);
+        }
+        if uri.contains('\0') {
+            return Err(SessionError::MalformedUri("NUL byte in media URI".to_owned()));
         }
         match uri.find("://") {
             Some(scheme_end) => {
@@ -70,22 +74,57 @@ impl MediaSource {
                 if !scheme.eq_ignore_ascii_case("file") {
                     return Err(SessionError::UnsupportedScheme(scheme.to_owned()));
                 }
-                let path = percent_decode(&uri[scheme_end + 3..])?;
-                let path = path
-                    .strip_prefix("localhost")
-                    .map_or(path.as_str(), |rest| rest);
+                let rest = &uri[scheme_end + 3..];
+                let raw_path = if rest.starts_with('/') {
+                    rest
+                } else if rest.len() >= 9
+                    && rest[..9].eq_ignore_ascii_case("localhost")
+                    && rest.as_bytes().get(9) == Some(&b'/')
+                {
+                    &rest[9..]
+                } else if rest.is_empty() || rest.eq_ignore_ascii_case("localhost") {
+                    return Err(SessionError::EmptyUri);
+                } else {
+                    return Err(SessionError::UnsupportedScheme(
+                        "file (remote authority)".to_owned(),
+                    ));
+                };
+                let path = percent_decode(raw_path)?;
                 if path.trim().is_empty() {
                     return Err(SessionError::EmptyUri);
                 }
+                if path.contains('\0') {
+                    return Err(SessionError::MalformedUri("NUL byte in decoded file URI".to_owned()));
+                }
+                if !path.starts_with('/') {
+                    return Err(SessionError::MalformedUri(
+                        "decoded file URI path must be absolute".to_owned(),
+                    ));
+                }
+                if path.contains("://") {
+                    return Err(SessionError::UnsupportedScheme(
+                        "embedded scheme in file URI".to_owned(),
+                    ));
+                }
                 Ok(Self {
-                    uri: path.to_owned(),
+                    uri: path,
                     options: Vec::new(),
                 })
             }
-            None => Ok(Self {
-                uri,
-                options: Vec::new(),
-            }),
+            None => {
+                let trimmed = uri.trim();
+                if trimmed == "-" {
+                    return Err(SessionError::UnsupportedScheme("stdin (-)".to_owned()));
+                }
+                if has_disallowed_protocol_prefix(&uri) {
+                    let prefix = uri.split(':').next().unwrap_or("unknown");
+                    return Err(SessionError::UnsupportedScheme(prefix.to_owned()));
+                }
+                Ok(Self {
+                    uri,
+                    options: Vec::new(),
+                })
+            }
         }
     }
 
@@ -441,6 +480,45 @@ pub fn is_valid_volume_max(percent: u16) -> bool {
     VOLUME_MAXIMUMS.contains(&percent)
 }
 
+/// True if a plain string (not starting with `/`) uses an mpv pseudo-protocol
+/// or bare `file:` prefix rather than a local filesystem path.
+fn has_disallowed_protocol_prefix(uri: &str) -> bool {
+    if uri.starts_with('/') {
+        return false;
+    }
+    let Some((prefix, _)) = uri.split_once(':') else {
+        return false;
+    };
+    matches!(
+        prefix.to_ascii_lowercase().as_str(),
+        "file"
+            | "edl"
+            | "ytdl"
+            | "av"
+            | "fd"
+            | "fdclose"
+            | "memory"
+            | "hex"
+            | "lavf"
+            | "mf"
+            | "archive"
+            | "appending"
+            | "slice"
+            | "null"
+            | "http"
+            | "https"
+            | "rtsp"
+            | "rtmp"
+            | "ftp"
+            | "smb"
+            | "sftp"
+            | "mms"
+            | "mmsh"
+            | "rtp"
+            | "srt"
+    )
+}
+
 /// Decode `%XX` escapes in a `file://` URI path (`%23` → `#`, `%25` → `%`).
 fn percent_decode(input: &str) -> Result<String, SessionError> {
     if !input.contains('%') {
@@ -518,6 +596,39 @@ mod tests {
         assert!(matches!(error, SessionError::MalformedUri(_)));
         let truncated = MediaSource::local("file:///tmp/a%2").expect_err("truncated");
         assert!(matches!(truncated, SessionError::MalformedUri(_)));
+    }
+
+    #[test]
+    fn file_uri_smuggling_and_pseudo_protocols_are_rejected() {
+        assert_eq!(
+            MediaSource::local("file:///tmp/ok.mp4").expect("local file uri").uri,
+            "/tmp/ok.mp4"
+        );
+        assert_eq!(
+            MediaSource::local("file://localhost/tmp/ok.mp4")
+                .expect("localhost file uri")
+                .uri,
+            "/tmp/ok.mp4"
+        );
+        for bad in [
+            "file://https://attacker.com/live.m3u8",
+            "file://%68%74%74%70://attacker.com/live.m3u8",
+            "file:///tmp/https://attacker.com/live.m3u8",
+            "file://evil.com/share/a.mp4",
+            "file:///tmp/a%00b.mp4",
+            "/tmp/a\0b.mp4",
+            "-",
+            " - ",
+            "file:/tmp/a.mp4",
+            "file:https://attacker.com/live.m3u8",
+            "edl://foo",
+            "ytdl:abc",
+        ] {
+            assert!(
+                MediaSource::local(bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
     }
 
     #[test]

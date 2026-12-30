@@ -26,10 +26,18 @@ export class MemoryOpenUrlPort implements OpenUrlPort {
   }
 }
 
+/** True when `url` is a syntactically safe `https://` URL without control or whitespace chars. */
+export function isSafeHttpsUrl(url: string): boolean {
+  return url.startsWith("https://") && !/[\s\x00-\x1f\x7f]/.test(url);
+}
+
 /** The production port over NSH's `openUrl`. Never constructed in tests. */
 export function createNshOpenUrlPort(): OpenUrlPort {
   return {
     async open(url: string): Promise<void> {
+      if (!isSafeHttpsUrl(url)) {
+        throw new Error(`Refusing to open non-HTTPS URL: ${url}`);
+      }
       await openUrl(url);
     },
   };
