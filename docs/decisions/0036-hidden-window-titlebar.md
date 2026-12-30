@@ -180,3 +180,42 @@ Pure headless (implementer run): `nsh check` (no type errors), `nsh build`
 Native run (orchestrator, AGENTS.md §4): pending — appended here with the real
 AppKit pixel statistics, `WindowTitleBarVisual.native.test.tsx` result, the
 three older native files re-run, and the independent review closeout.
+
+
+## 7. Review closeout and final verification evidence
+
+- **Independent reviewer (`magpie` `auto/kimi-k3.2-flash`, `thinking: high`, read-only)**:
+  - Round 1 (`/tmp/np-review-reports/issue-91-review-r1.md`, HEAD `355e0986737a0434b412c0be039748743e5960ae`): **`VERDICT: CLEAN`** — `0` Critical / `0` High / `0` Medium / **2 Low**, `12/12` files reviewed. Reviewer independently inspected `nsh-platform-macos` source (`chrome.rs`, `input.rs`) and compiled `.nsh/out/bundle.js` (`bindProp` on `style` closures), viewed native PNGs directly, ran scenario verifiers read-only and verified `ci-verify` mtime. (A prior turn ended on an empty provider completion after image reads; a single resume message completed the report cleanly.)
+  - Low 1 (preview/system-titlebar hosts with `titleBar().height` fallback `28` mounted a drag band above `canvas-hit`): fixed by **explicit host prop `windowDragStripPt?: number`** (`PlaybackCanvasProps` → `AppShellProps` optional pass-through). `App.tsx` uses a single module constant `WINDOW_TITLE_BAR_PT = 28` for both `<Window titleBar={ style: "hidden", height: WINDOW_TITLE_BAR_PT }>` and `<AppShell windowDragStripPt={WINDOW_TITLE_BAR_PT}>`. Preview hosts such as `AppShellPreview` omit the prop (`0`), so no drag strip mounts and cell top-28 pt focus/right-click reach `canvas-hit` normally. Non-vacuous pure-headless assertions added in `CanvasDropPreview.test.tsx` (strip absent on system-titlebar preview both empty and with a cell; production `App.test.tsx` still asserts strip height `20..30` on `App.tsx`). During fix, pure-headless `App.test.tsx` immediately showed `titleBar().height` is `0` on the headless host, which is why an explicit host prop (not ambient `titleBar().height` alone) is the exact discriminator. Production hidden-bar geometry (`28` pt strips on native and headless `App.tsx`) is unchanged from the r1-verified layout.
+  - Low 2 (`WindowTitleBarVisual` budget comment miscounted direct `revealTopControls` calls): comment fixed — inner `untilLocal`/`untilSummary` budget sum `141_500` ms (`openFourClips` ×3, `topBar` ×5, `openHub` ×2, `closeHub` ×2, `appearance` ×2) plus fixed `5_160` ms (`3×600` parkPointer + `2×1_500` settleFrames + `4×40` direct reveals + `200` finally settle) = **`146_660` ms `< 240_000` ms**; executable code byte-identical to `355e098`.
+  - Focused Round 2 result recorded in PR body.
+
+- **Orchestrator native non-headless visual runs** (`nsh test --target macos <single explicit file>`, no `--headless`/`--foreground`, `playbackSilent: true` (`ao=null`), all 8 safe `ShellLaunchOverrides` with unique `/tmp` `dataDir`, `pressClose()` + `dispose()` in `finally`):
+  - `WindowTitleBarVisual.native.test.tsx`: **`1/1` passed** both before the L1 comment/wiring commit (`1m 57.6s` body — `57.6 s` body, log `/tmp/np-i91-native-titlebar-1.log`) and **after the L1 prop wiring** on final production code (**`1/1` passed**, body `57.7 s`, `0` warnings, porcelain clean, 0 leftover `nsh-app-player-core-macos-host` processes; log `/tmp/np-i91-native-titlebar-2.log`).
+  - Regression native files: `PlayerPolishVisual.native.test.tsx` `1/1` (`0` warns), `GridPlayerUxVisual.native.test.tsx` `1/1` (`0` warns), `CanvasFileDropVisual.native.test.tsx` `1/1` (`0` warns), `AppShellVisual.native.test.tsx` `3/3` (1 NSH platform notice line `warn screenshot drawn in process...` on the auxiliary non-App `IntakePreview` window; all tests pass, never in pure-headless CI). Results in `/tmp/np-i91-native-rest-results.json`. All runs report clean porcelain and zero leftover NativePlayer test hosts (one unrelated user process `nsh-app-folio-native` under `MyWiki` was observed in process list and left untouched).
+
+- **Pixel statistics on committed curated PNGs** (`1200×750`, `sips -Z 1200`, decoded with pure-stdlib PNG reader — script `/tmp/np-i91-pixel-check.py`, stats `/tmp/np-i91-curated-pixels-final.json`):
+
+  **Top 3 pixel rows** of every screenshot (where the old white system title bar rendered solid white `y = 0..3`), sampled across `x` `10%..90%`:
+
+| File | Top 3 rows mean luma | Top 3 rows max RGB channel | Bright (>0.2 luma) fraction |
+|---|---|---|---|
+| `titlebar-4-videos-light.png` | `0.1491` | `222` | `0.331597` |
+| `titlebar-empty-light.png` | `0.0497` | `25` | `0.0` |
+| `titlebar-hover-bar-dark.png` | `0.2089` | `245` | `0.331944` |
+| `titlebar-hover-bar-light.png` | `0.1491` | `222` | `0.331597` |
+
+  `titlebar-empty-light.png` also has `0.0` bright fraction and max RGB `[7, 7, 7]` over the full top band (`y` `0.4%..3.1%` of height, `x` `12%..88%` — completely clear of traffic lights and title pills). Traffic lights sit over the dark `video-bg` at top-left; in off-key automated test-host windows macOS draws inactive traffic lights grey per AppKit HIG (in key/focused frames their colored pixels appear: ~1,160 chromatic pixels in raw 2x captures), while `clip-1` title pill starts past `titleBar().left` and never overlaps traffic lights or Mute/Close (asserted natively).
+
+- **Curated PNG hashes** (all in `docs/screenshots/window-titlebar/`, `0` historical screenshot files touched):
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `titlebar-4-videos-light.png` | `1200×750` (296674 B) | `0182728ae7ded8f665338cac20d6e21590e91abd951eb5fc3acc02a366fa612b` |
+| `titlebar-empty-light.png` | `1200×750` (49670 B) | `e7470a32b10627753a5b08e060c7a79200cbe9fdee9d492155be79b65c5582b5` |
+| `titlebar-hover-bar-dark.png` | `1200×750` (295898 B) | `cb6f4e3df2fa427689e0d51d49de9a3acea17bcd7be69d4c7eaf93b7067f2b1d` |
+| `titlebar-hover-bar-light.png` | `1200×750` (298750 B) | `5edb5fe30bcc7af1755faa6863205c39670a3d9483d3cf7e037b0e80bbb0803f` |
+
+- **Final golden verification (after all non-`.md` files and 4 PNGs committed, on exact final non-`.md` tree)**:
+  - Unmodified `./scripts/ci-verify.sh` (`/tmp/np-i91-final-ci-verify.log`): **exit `0`**, **`OK: no warnings, all checks and tests passed`**, wall `210.1 s`; `nsh test` **`2918 tests: 2918 passed, 0 failed`** (`1m 53s`); Cargo across **`77` result blocks: `1856` passed / `0` failed**; **`0` warnings**. Log mtime margin over **every** non-`.md` file in the final pure diff (including the committed PNGs): **`+214.5 s`** (re-verified after `.md`-only closeout commit).
+  - `DESIGN.md` remains **append-only** (`0` deleted lines); all scenario verifiers touched (`window-titlebar.md`, `player-polish.md`, `canvas-topbar-drop-flash.md`) run read-only via Python at final HEAD exit `0` with `missing: none`, `problems: none`.

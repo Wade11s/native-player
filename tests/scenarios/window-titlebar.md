@@ -14,7 +14,7 @@ headless.
 
 | # | Behaviour | Test |
 |---|---|---|
-| 1.1 | The root window hides the system title bar (`titleBar: { style: "hidden", height: 28 }`): `playback-canvas` and `shell-main-column` start at `y = 0`, and the canvas's height equals the column's — no light strip and no title-bar inset above the video | `App.test.tsx :: the canvas reaches the window's top edge and carries the window-drag band`; `src/features/shell/WindowTitleBarVisual.native.test.tsx :: the hidden title bar puts the dark canvas on the window's top edge` |
+| 1.1 | The root window hides the system title bar (`titleBar: { style: "hidden", height: WINDOW_TITLE_BAR_PT }` (`WINDOW_TITLE_BAR_PT = 28`)): `playback-canvas` and `shell-main-column` start at `y = 0`, and the canvas's height equals the column's — no light strip and no title-bar inset above the video | `App.test.tsx :: the canvas reaches the window's top edge and carries the window-drag band`; `src/features/shell/WindowTitleBarVisual.native.test.tsx :: the hidden title bar puts the dark canvas on the window's top edge` |
 | 1.2 | The window keeps its name and its native controls: `title` is still `"NativePlayer"` (Dock, app switcher, accessibility) and no app-drawn window buttons exist (traffic lights stay the system's) | `src/features/window/windowController.test.tsx :: the title is pushed only when it changed`; §3 structural checks |
 | 1.3 | The empty canvas carries the window's drag band at its top edge: `canvas-window-drag-strip` is `0..30` pt tall (the bar's 28 pt), as wide as the canvas, and flagged `desktop={{ windowDrag: true }}` | `App.test.tsx :: the canvas reaches the window's top edge and carries the window-drag band`; `src/features/shell/WindowTitleBarVisual.native.test.tsx :: the hidden title bar puts the dark canvas on the window's top edge` |
 | 1.4 | With cells open the band is each cell's own (`canvas-window-drag-strip-<cell>`), as wide as its cell, and the stage-level band is gone — a stage-wide band would cover every cell's top bar | `App.test.tsx :: the canvas reaches the window's top edge and carries the window-drag band`; `src/features/shell/WindowTitleBarVisual.native.test.tsx :: the hidden title bar puts the dark canvas on the window's top edge` |
@@ -69,7 +69,7 @@ required = {
         '<Window',
         'id="main"',
         'title="NativePlayer"',
-        'titleBar={{ style: "hidden", height: 28 }}',
+        'titleBar={{ style: "hidden", height: WINDOW_TITLE_BAR_PT }}',
     ],
     "src/features/playback/PlaybackCanvas.tsx": [
         'import { titleBar } from "nsh/desktop";',
@@ -78,11 +78,11 @@ required = {
         'testID="canvas-window-drag-strip"',
         "canvas-window-drag-strip-",
         "desktop={{ windowDrag: true }}",
-        "windowDragStripHeight",
+        "windowDragStripPt",
         "zIndex: 40",
         "zIndex: 50",
         "zIndex: 60",
-        "WINDOW_DRAG_STRIP_FALLBACK_PT",
+        "windowDragStripPt",
         "TRAFFIC_LIGHTS_GAP_PT",
     ],
 }

@@ -1586,3 +1586,8 @@ layout change with no app animation, and `reduceMotion` has nothing to reduce.
 empty canvas in Light, four videos in Light, the revealed bar in Light and in
 Dark, each captured from a real `app.screenshot` by
 `WindowTitleBarVisual.native.test.tsx`.
+
+
+### Preview-host window drag strips (append-only note for issue #91 review L1)
+
+`PlaybackCanvas`'s explicit `desktop={{ windowDrag: true }}` strips mount only when the host passes `windowDragStripPt > 0` (production `App.tsx` passes `28` via the same `WINDOW_TITLE_BAR_PT` constant used by `<Window titleBar>`). Preview hosts that keep a default system title bar (such as `AppShellPreview`) omit the prop (`0`), so they mount **no** window-drag strip above `canvas-hit` — cell top-strip focus clicks and context menus stay untouched and dragging uses the native system title bar. Instant mount/unmount, no motion; `motion-reduce` unaffected. Verified by `CanvasDropPreview.test.tsx` and `App.test.tsx`.
