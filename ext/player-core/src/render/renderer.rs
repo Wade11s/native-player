@@ -46,13 +46,18 @@ struct Cell {
     rect: Rect,
 }
 
-/// What one source's texture and uniform buffer are, as this view holds them.
+/// What one source's texture is, as this view holds it.
 #[derive(Default)]
 struct DrawState {
     texture: Option<Texture>,
     uploaded_seq: u64,
-    uniform: Option<wgpu::Buffer>,
-    uniform_bind: Option<wgpu::BindGroup>,
+}
+
+/// Per-cell uniform buffer slot so duplicate `source_id` cells in shared-grid
+/// mode never overwrite each other's quad coordinates.
+struct UniformSlot {
+    buffer: wgpu::Buffer,
+    bind: wgpu::BindGroup,
 }
 
 /// The view's texture for one source (recreated only when its size changes).
@@ -86,6 +91,7 @@ pub struct VideoGpuRenderer {
     cells: Vec<Cell>,
     gpu: Option<Gpu>,
     draws: HashMap<String, DrawState>,
+    cell_uniforms: Vec<UniformSlot>,
 }
 
 impl std::fmt::Debug for VideoGpuRenderer {
@@ -120,6 +126,7 @@ impl VideoGpuRenderer {
             cells: Vec::new(),
             gpu: None,
             draws: HashMap::new(),
+            cell_uniforms: Vec::new(),
         }
     }
 
@@ -383,7 +390,8 @@ impl GpuRenderer for VideoGpuRenderer {
                 return;
             };
             let draws_by_source = &mut self.draws;
-            for cell in &cells {
+            let cell_uniforms = &mut self.cell_uniforms;
+            for (slot_index, cell) in cells.iter().enumerate() {
                 seen.push(cell.source_id.clone());
                 let rect = cell.rect.scaled(view.0, view.1);
                 if !rect.is_drawable() {
@@ -394,26 +402,23 @@ impl GpuRenderer for VideoGpuRenderer {
                     continue;
                 };
                 if let Some(waker) = &waker {
-                    source.attach(self.view_id, waker.clone());
+                    source.attach_visible(self.view_id, waker.clone(), visible);
+                } else {
+                    source.set_visible(visible);
                 }
-                source.set_visible(visible);
                 // Pixel size in floats: `VideoSource` clamps it (a rect can be
                 // anything at all; an unchecked cast of `inf` would ask libmpv
                 // for a heap-overflowing buffer).
                 source.request_size(rect.width, rect.height);
                 let Some(latest) = source.latest() else {
+                    // A view mounted on a paused (or just opened) source has
+                    // no frame yet: request one render before returning early.
+                    source.request_redraw();
                     continue;
                 };
                 let state = draws_by_source
                     .entry(cell.source_id.clone())
                     .or_default();
-                if state.texture.is_none() {
-                    // A view mounted on a paused (or just opened) source has
-                    // nothing to upload yet: ask for one render of the current
-                    // frame instead of waiting for the next one, which a
-                    // paused source never sends (P1.1 remounts paused cells).
-                    source.request_redraw();
-                }
                 if state.texture.is_none() || state.uploaded_seq != latest.seq {
                     upload(device, queue, gpu, state, &latest);
                     state.uploaded_seq = latest.seq;
@@ -436,37 +441,31 @@ impl GpuRenderer for VideoGpuRenderer {
                     continue;
                 }
                 let uniforms = quad_uniforms(fitted, view, Rect::full(1.0, 1.0));
-                let uniform = match &state.uniform {
-                    Some(buffer) => buffer.clone(),
-                    None => {
-                        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                            label: Some("nativeplayer/video uniforms"),
-                            size: UNIFORM_SIZE,
-                            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                            mapped_at_creation: false,
-                        });
-                        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                            label: Some("nativeplayer/video uniform bind"),
-                            layout: &gpu.uniform_layout,
-                            entries: &[wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: buffer.as_entire_binding(),
-                            }],
-                        });
-                        state.uniform = Some(buffer.clone());
-                        state.uniform_bind = Some(bind);
-                        buffer
-                    }
-                };
-                queue.write_buffer(&uniform, 0, &uniform_bytes(&uniforms));
-                if let Some(uniform_bind) = &state.uniform_bind {
-                    draws.push((uniform_bind.clone(), texture.bind.clone()));
+                while cell_uniforms.len() <= slot_index {
+                    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("nativeplayer/video uniforms"),
+                        size: UNIFORM_SIZE,
+                        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("nativeplayer/video uniform bind"),
+                        layout: &gpu.uniform_layout,
+                        entries: &[wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: buffer.as_entire_binding(),
+                        }],
+                    });
+                    cell_uniforms.push(UniformSlot { buffer, bind });
                 }
+                let slot = &cell_uniforms[slot_index];
+                queue.write_buffer(&slot.buffer, 0, &uniform_bytes(&uniforms));
+                draws.push((slot.bind.clone(), texture.bind.clone()));
             }
         }
 
-        // Sources this view no longer shows stop waking it, and a hidden
-        // (unmounted) view stops its sources from publishing entirely.
+        // Sources this view no longer shows stop waking it; visibility is
+        // recomputed by `detach` from any remaining live views.
         let stale: Vec<String> = self
             .draws
             .keys()
@@ -476,7 +475,6 @@ impl GpuRenderer for VideoGpuRenderer {
         for id in stale {
             if let Some(source) = sources().get(&id) {
                 source.detach(self.view_id);
-                source.set_visible(false);
             }
             self.draws.remove(&id);
         }
@@ -520,11 +518,9 @@ impl Drop for VideoGpuRenderer {
     fn drop(&mut self) {
         for id in self.cell_ids() {
             if let Some(source) = sources().get(&id) {
+                // `detach` recomputes visibility from remaining views so a
+                // remounted view is never frozen when its predecessor drops.
                 source.detach(self.view_id);
-                // The cell left the screen with its view: hidden sources
-                // drain mpv's queue instead of rendering and waking (SPEC
-                // §8.5).
-                source.set_visible(false);
             }
         }
     }
