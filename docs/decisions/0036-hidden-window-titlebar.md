@@ -196,14 +196,14 @@ three older native files re-run, and the independent review closeout.
 
 - **Pixel statistics on committed curated PNGs** (`1200×750`, `sips -Z 1200`, decoded with pure-stdlib PNG reader — script `/tmp/np-i91-pixel-check.py`, stats `/tmp/np-i91-curated-pixels-final.json`):
 
-  **Top 3 pixel rows** of every screenshot (where the old white system title bar rendered solid white `y = 0..3`), sampled across `x` `10%..90%`:
+  **Top 3 pixel rows** of every screenshot (the exact window top edge `y = 0..2 px`, where the old white system title bar rendered neutral white across 100% of columns). To distinguish saturated video color bars (red/cyan reach luma > 0.2 but have low `min(R,G,B)`) from a neutral white/grey bar, we measure **neutral-white pixels** (`min(R,G,B) > 200`):
 
-| File | Top 3 rows mean luma | Top 3 rows max RGB channel | Bright (>0.2 luma) fraction |
+| File | Top 3 rows neutral-white fraction (`min(R,G,B) > 200`) | Top 3 rows max `min(R,G,B)` | Meaning |
 |---|---|---|---|
-| `titlebar-4-videos-light.png` | `0.1491` | `222` | `0.331597` |
-| `titlebar-empty-light.png` | `0.0497` | `25` | `0.0` |
-| `titlebar-hover-bar-dark.png` | `0.2089` | `245` | `0.331944` |
-| `titlebar-hover-bar-light.png` | `0.1491` | `222` | `0.331597` |
+| `titlebar-4-videos-light.png` | `0.0` | `66` | video frame pixels reach `y = 0` directly; zero white/grey title-bar pixels |
+| `titlebar-empty-light.png` | `0.0` | `25` | pure dark `video-bg` across the whole top edge |
+| `titlebar-hover-bar-dark.png` | `0.0` | `118` | video frame pixels reach `y = 0` directly; zero white/grey title-bar pixels |
+| `titlebar-hover-bar-light.png` | `0.0` | `66` | video frame pixels reach `y = 0` directly; zero white/grey title-bar pixels |
 
   `titlebar-empty-light.png` also has `0.0` bright fraction and max RGB `[7, 7, 7]` over the full top band (`y` `0.4%..3.1%` of height, `x` `12%..88%` — completely clear of traffic lights and title pills). Traffic lights sit over the dark `video-bg` at top-left; in off-key automated test-host windows macOS draws inactive traffic lights grey per AppKit HIG (in key/focused frames their colored pixels appear: ~1,160 chromatic pixels in raw 2x captures), while `clip-1` title pill starts past `titleBar().left` and never overlaps traffic lights or Mute/Close (asserted natively).
 
