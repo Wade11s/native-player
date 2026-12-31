@@ -30,17 +30,34 @@ pub struct OpenCommandLauncher;
 
 impl FinderLauncher for OpenCommandLauncher {
     fn launch(&self, argv: &[OsString]) -> Result<(), String> {
-        let status = Command::new("open")
+        let mut child = Command::new("/usr/bin/open")
             .args(argv)
-            .status()
-            .map_err(|error| format!("could not run open: {error}"))?;
-
-        if status.success() {
-            Ok(())
-        } else {
-            Err(format!("open exited with {status}"))
-        }
+            .spawn()
+            .map_err(|error| format!("could not run /usr/bin/open: {error}"))?;
+        // Reap off the JS thread so launching Finder never blocks UI and leaves no zombie.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
     }
+}
+
+/// Validates a local filesystem path before passing it to `/usr/bin/open`.
+pub fn validate_finder_path(path: &Path) -> Result<(), String> {
+    let text = path.to_string_lossy();
+    if text.is_empty() {
+        return Err("path must not be empty".to_owned());
+    }
+    if text.contains('\0') {
+        return Err("path must not contain NUL bytes".to_owned());
+    }
+    if text.contains("://") {
+        return Err("path must be a local filesystem path, not a URL".to_owned());
+    }
+    if text.starts_with('-') {
+        return Err("path must not start with '-'".to_owned());
+    }
+    Ok(())
 }
 
 /// The argv that reveals `path` in a Finder window (**no** shell string).
@@ -55,11 +72,13 @@ pub fn open_folder_argv(path: &Path) -> Vec<OsString> {
 
 /// Reveal `path` in Finder (select it).
 pub fn reveal_in_finder(launcher: &dyn FinderLauncher, path: &Path) -> Result<(), String> {
+    validate_finder_path(path)?;
     launcher.launch(&reveal_argv(path))
 }
 
 /// Open `path` (the screenshots folder) in Finder.
 pub fn open_folder(launcher: &dyn FinderLauncher, path: &Path) -> Result<(), String> {
+    validate_finder_path(path)?;
     launcher.launch(&open_folder_argv(path))
 }
 

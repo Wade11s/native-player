@@ -144,12 +144,12 @@ pub fn clamp_crop(frame_size: Option<(i64, i64)>, crop: VideoCrop) -> VideoCrop 
     let width = width.max(1);
     let height = height.max(1);
 
-    VideoCrop([
-        crop.0[0].clamp(0, width - 1),
-        crop.0[1].clamp(0, height - 1),
-        crop.0[2].clamp(0, width - 1),
-        crop.0[3].clamp(0, height - 1),
-    ])
+    let left = crop.0[0].clamp(0, width - 1);
+    let top = crop.0[1].clamp(0, height - 1);
+    let right = crop.0[2].clamp(0, (width - 1).saturating_sub(left));
+    let bottom = crop.0[3].clamp(0, (height - 1).saturating_sub(top));
+
+    VideoCrop([left, top, right, bottom])
 }
 
 /// The largest left+right and top+bottom margins that leave a pixel.

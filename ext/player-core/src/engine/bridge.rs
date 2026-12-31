@@ -351,6 +351,42 @@ impl PlayerEngine {
             .map_err(message)
     }
 
+    /// Set the hardware decoding mode (`hwdec`) and lookahead frames on a live session.
+    pub fn set_decode_mode(id: String, hwdec: String, extra_frames: String) -> Result<(), String> {
+        const ALLOWED_HWDEC: &[&str] = &[
+            "no",
+            "auto",
+            "auto-safe",
+            "auto-copy",
+            "videotoolbox",
+            "videotoolbox-copy",
+        ];
+        if !ALLOWED_HWDEC.contains(&hwdec.as_str()) {
+            return Err(format!("unsupported hwdec value `{hwdec}`"));
+        }
+        let frames: u32 = extra_frames
+            .trim()
+            .parse()
+            .map_err(|_| format!("hwdec-extra-frames must be a number: `{extra_frames}`"))?;
+        if frames > 64 {
+            return Err(format!("hwdec-extra-frames out of range (0..=64): {frames}"));
+        }
+        let s = session(&id)?;
+        s.set_av_property("hwdec", &hwdec).map_err(message)?;
+        s.set_av_property("hwdec-extra-frames", &frames.to_string())
+            .map_err(message)
+    }
+
+    /// Set an allowlisted mpv property on a live session.
+    pub fn set_property(id: String, name: String, value: String) -> Result<(), String> {
+        if !ALLOWED_SESSION_OPTIONS.contains(&name.as_str()) {
+            return Err(format!("mpv property `{name}` is not allowed"));
+        }
+        session(&id)?
+            .set_av_property(&name, &value)
+            .map_err(message)
+    }
+
     /// The quit hook: mark everything closing and return at once (well under
     /// NSH's 200 ms `Application.on("quit")` budget). The OS finishes the
     /// teardown; libmpv is never called synchronously here.

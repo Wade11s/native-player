@@ -150,19 +150,21 @@ fn a_failed_write_keeps_the_last_known_good_value_on_disk_and_in_memory() {
     store.set("video_defaults/volume", json!(0.5)).unwrap();
     let good = std::fs::read_to_string(directory.join(SETTINGS_FILE)).unwrap();
 
-    // A directory where the temporary file goes makes the atomic write fail.
-    let blocker = directory.join(format!(".{SETTINGS_FILE}.tmp-{}", std::process::id()));
-    std::fs::create_dir(&blocker).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o555)).unwrap();
 
-    let error = store.set("video_defaults/volume", json!(0.9)).unwrap_err();
-    assert!(error.contains("could not save"), "{error}");
-    assert_eq!(store.get("video_defaults/volume"), json!(0.5));
-    assert_eq!(
-        std::fs::read_to_string(directory.join(SETTINGS_FILE)).unwrap(),
-        good,
-    );
+        let error = store.set("video_defaults/volume", json!(0.9)).unwrap_err();
+        assert!(error.contains("could not save"), "{error}");
+        assert_eq!(store.get("video_defaults/volume"), json!(0.5));
+        assert_eq!(
+            std::fs::read_to_string(directory.join(SETTINGS_FILE)).unwrap(),
+            good,
+        );
 
-    std::fs::remove_dir(&blocker).unwrap();
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     store.set("video_defaults/volume", json!(0.9)).unwrap();
     assert_eq!(Store::open(&directory).get("video_defaults/volume"), json!(0.9));
 

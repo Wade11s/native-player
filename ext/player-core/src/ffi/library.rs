@@ -153,6 +153,9 @@ pub fn locate(override_path: Option<&Path>) -> Result<LibmpvLocation, LibLoadErr
             source: candidate.source,
             detail: DETAIL_NOT_FOUND.to_owned(),
         });
+        if candidate.explicit {
+            break;
+        }
     }
     Err(LibLoadError::LibraryNotFound { attempted })
 }

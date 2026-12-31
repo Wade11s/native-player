@@ -212,6 +212,26 @@ pub trait MpvBackend: Send + Sync + std::fmt::Debug {
     fn step_frame_back(&self) -> Result<(), BackendError> {
         Err(BackendError::local("this backend cannot step a frame back"))
     }
+
+    /// The live `RenderSurface` backing this backend, when `vo=libmpv` is active.
+    fn render_surface(&self) -> Option<Arc<dyn crate::render::surface::RenderSurface>> {
+        None
+    }
+
+    /// Free the current render context on the render worker thread (hwdec recovery).
+    fn free_render_context(&self) -> Result<(), BackendError> {
+        Ok(())
+    }
+
+    /// Recreate a software render context on the render worker thread (hwdec recovery).
+    fn create_software_render_context(&self) -> Result<(), BackendError> {
+        Ok(())
+    }
+
+    /// The latest observed `hwdec-current` property from libmpv, if any.
+    fn hwdec_current(&self) -> Option<String> {
+        None
+    }
 }
 
 /// A recorded backend call: the fake's proof of command ordering.
@@ -250,6 +270,10 @@ pub enum BackendCall {
     Muted(bool),
     /// [`MpvBackend::set_rate`].
     Rate(f64),
+    /// [`MpvBackend::free_render_context`].
+    FreeRenderContext,
+    /// [`MpvBackend::create_software_render_context`].
+    CreateSoftwareRenderContext,
     /// [`MpvBackend::select_track`].
     Track {
         /// Audio or subtitle.
@@ -581,6 +605,14 @@ impl MpvBackend for FakeMpvBackend {
 
     fn is_alive(&self) -> bool {
         self.alive.load(Ordering::SeqCst)
+    }
+
+    fn free_render_context(&self) -> Result<(), BackendError> {
+        self.record(BackendCall::FreeRenderContext)
+    }
+
+    fn create_software_render_context(&self) -> Result<(), BackendError> {
+        self.record(BackendCall::CreateSoftwareRenderContext)
     }
 }
 

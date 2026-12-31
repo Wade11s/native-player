@@ -146,8 +146,18 @@ fn a_corrupt_library_is_a_warning_and_is_not_destroyed_by_reading() {
     let store = BookmarkLibraryStore::open(dir.path());
     assert!(store.warning().is_some());
     assert!(store.files().is_empty());
+    let backup = std::fs::read_dir(dir.path())
+        .expect("read dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.contains(".corrupt-"))
+        })
+        .expect("corrupt backup file should be preserved");
     assert_eq!(
-        std::fs::read_to_string(&path).expect("still there"),
+        std::fs::read_to_string(&backup).expect("backup readable"),
         "{ this is not json",
         "reading never destroys a corrupt library"
     );

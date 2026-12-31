@@ -120,11 +120,18 @@ impl BookmarkLibraryStore {
                 files,
                 warning: None,
             },
-            Err(warning) => Self {
-                path,
-                files: Vec::new(),
-                warning: Some(warning),
-            },
+            Err(warning) => {
+                // Preserve the corrupt/newer-version file before a future write can replace it.
+                let warning = match backup_corrupt_bookmarks(&path) {
+                    Ok(backup) => format!("{warning}; moved aside to {}", backup.display()),
+                    Err(error) => format!("{warning}; backup failed: {error}"),
+                };
+                Self {
+                    path,
+                    files: Vec::new(),
+                    warning: Some(warning),
+                }
+            }
         }
     }
 
@@ -155,23 +162,25 @@ impl BookmarkLibraryStore {
     }
 
     /// Put `bookmarks` in place of the file's, writing the library; answering
-    /// whether anything changed.
+    /// whether anything changed. Write happens before committing `self.files`
+    /// so a failed write leaves in-memory state matching disk.
     pub fn set(&mut self, uri: &str, bookmarks: Vec<Bookmark>) -> Result<bool, BookmarkStoreError> {
         let bookmarks = normalize(bookmarks);
         let key = file_key(uri);
 
-        let existing = self.files.iter().position(|file| file_key(&file.uri) == key);
+        let mut next = self.files.clone();
+        let existing = next.iter().position(|file| file_key(&file.uri) == key);
 
         match existing {
             Some(index) => {
-                if self.files[index].bookmarks == bookmarks {
+                if next[index].bookmarks == bookmarks {
                     return Ok(false);
                 }
 
                 if bookmarks.is_empty() {
-                    self.files.remove(index);
+                    next.remove(index);
                 } else {
-                    self.files[index].bookmarks = bookmarks;
+                    next[index].bookmarks = bookmarks;
                 }
             }
             None => {
@@ -179,15 +188,22 @@ impl BookmarkLibraryStore {
                     return Ok(false);
                 }
 
-                self.files.push(LibraryFile {
+                next.push(LibraryFile {
                     uri: uri.to_owned(),
                     bookmarks,
                 });
             }
         }
 
-        self.sort();
-        self.write()?;
+        next.sort_by(|left, right| file_key(&left.uri).cmp(&file_key(&right.uri)));
+        let mut candidate = Self {
+            path: self.path.clone(),
+            files: next.clone(),
+            warning: self.warning.clone(),
+        };
+        candidate.write()?;
+        self.files = next;
+        self.warning = candidate.warning;
         Ok(true)
     }
 
@@ -402,6 +418,28 @@ impl BookmarkLibraryStore {
     }
 }
 
+fn backup_corrupt_bookmarks(path: &Path) -> std::io::Result<PathBuf> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let base = path.file_name().unwrap_or_default().to_string_lossy();
+    let mut attempt = 0u32;
+    loop {
+        let name = if attempt == 0 {
+            format!("{base}.corrupt-{stamp}")
+        } else {
+            format!("{base}.corrupt-{stamp}-{attempt}")
+        };
+        let target = path.with_file_name(name);
+        if !target.exists() {
+            std::fs::rename(path, &target)?;
+            return Ok(target);
+        }
+        attempt += 1;
+    }
+}
+
 /// One bookmark to a place, each validated, first to last.
 fn normalize(bookmarks: Vec<Bookmark>) -> Vec<Bookmark> {
     in_order(
@@ -452,8 +490,19 @@ mod tests {
         let store = BookmarkLibraryStore::open(dir.path());
         assert!(store.warning().is_some());
         assert!(store.files().is_empty());
+        let backups: Vec<_> = std::fs::read_dir(dir.path())
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(&format!("{BOOKMARKS_FILE}.corrupt-")))
+            })
+            .collect();
+        assert_eq!(backups.len(), 1, "corrupt file should be backed up once");
         assert_eq!(
-            std::fs::read_to_string(&path).expect("still there"),
+            std::fs::read_to_string(&backups[0]).expect("backup readable"),
             "{ not json"
         );
     }

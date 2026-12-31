@@ -163,11 +163,13 @@ export function createEngineDecodeSessionDriver(): DecodeSessionDriver {
                 PlayerEngine.setLoopRange(planned.id, step.start_ms, step.end_ms);
               }
               break;
-            case "set_decode_mode":
-              failed = `live ${step.mode} decoder switch uses session open options in this shell (see ADR 0028)`;
+            case "set_decode_mode": {
+              const hwdec = step.mode === "auto" ? "videotoolbox-copy" : "no";
+              PlayerEngine.setDecodeMode(planned.id, hwdec, "0");
               break;
+            }
             case "restore_property":
-              failed = `live session property ${step.name} is not exposed by PlayerEngine (see ADR 0028)`;
+              PlayerEngine.setProperty(planned.id, step.name, step.value);
               break;
           }
           if (failed !== null) break;

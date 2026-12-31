@@ -339,7 +339,11 @@ impl Snapshot {
 
     /// Show `path` in a Finder window (production; no test calls this).
     pub fn reveal_in_finder(path: String) -> String {
-        match reveal_in_finder(&OpenCommandLauncher, std::path::Path::new(&path)) {
+        let target = std::path::Path::new(&path);
+        if !target.exists() {
+            return failure(format!("cannot reveal missing path: {path}"));
+        }
+        match reveal_in_finder(&OpenCommandLauncher, target) {
             Ok(()) => json!({ "ok": true }).to_string(),
             Err(error) => failure(error),
         }
@@ -347,7 +351,11 @@ impl Snapshot {
 
     /// Open the folder `path` in Finder (production; no test calls this).
     pub fn open_folder(path: String) -> String {
-        match open_folder(&OpenCommandLauncher, std::path::Path::new(&path)) {
+        let target = std::path::Path::new(&path);
+        if !target.is_dir() {
+            return failure(format!("open_folder requires an existing directory: {path}"));
+        }
+        match open_folder(&OpenCommandLauncher, target) {
             Ok(()) => json!({ "ok": true }).to_string(),
             Err(error) => failure(error),
         }

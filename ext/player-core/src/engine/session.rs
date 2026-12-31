@@ -994,6 +994,39 @@ impl PlayerSession {
             None => Err(format!("session `{}` has no live libmpv handle", self.id)),
         }
     }
+
+    /// The `RenderSurface` backing this session for `VideoGpuRenderer`.
+    pub fn render_surface(&self) -> Option<Arc<dyn crate::render::surface::RenderSurface>> {
+        self.backend.render_surface()
+    }
+
+    /// Free this session's failed render context on its render worker thread.
+    pub fn free_render_context(&self) -> Result<(), SessionError> {
+        self.command(|_, backend| {
+            backend.free_render_context()?;
+            Ok(false)
+        })
+    }
+
+    /// Recreate a software render context on this session's render worker thread.
+    pub fn create_software_render_context(&self) -> Result<(), SessionError> {
+        self.command(|_, backend| {
+            backend.create_software_render_context()?;
+            Ok(false)
+        })
+    }
+
+    /// Latest observed `hwdec-current` string from the backend.
+    pub fn hwdec_current(&self) -> Option<String> {
+        self.backend.hwdec_current()
+    }
+
+    /// Frames rendered and published by this session's render surface.
+    pub fn frames_rendered(&self) -> u64 {
+        self.render_surface()
+            .map(|surface| surface.frames_rendered())
+            .unwrap_or(0)
+    }
 }
 
 impl super::engine::Engine {

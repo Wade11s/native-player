@@ -130,6 +130,16 @@ fn open_result(path: &Path, document: PlaylistDocument) -> Value {
         Value::from(playlist_base_dir(path).to_string_lossy().into_owned()),
     );
     result.insert("overrides".to_owned(), overrides_value);
+    if !document.playlist.settings.extra.is_empty() {
+        let extra_map: Map<String, Value> = document
+            .playlist
+            .settings
+            .extra
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        result.insert("settingsExtra".to_owned(), Value::Object(extra_map));
+    }
     result.insert(
         "videos".to_owned(),
         object.get("videos").cloned().unwrap_or_else(|| json!([])),
@@ -185,6 +195,7 @@ pub fn save_playlist(
     let overrides = read_overrides(session.get("overrides"))?;
     let is_keeping_all = overrides
         .get(super::schema::SAVE_ALL_KEY)
+        .or_else(|| globals.get(super::schema::SAVE_ALL_KEY))
         .and_then(Value::as_bool)
         .unwrap_or(false);
 
@@ -194,7 +205,12 @@ pub fn save_playlist(
     };
 
     let grid = grid_for_save(&live_grid, &overrides, globals, is_keeping_all);
-    let kwargs = playlist_kwargs_from_overrides(&overrides);
+    let kwargs = if is_keeping_all {
+        super::playlist_settings::PlaylistSettingsSession::with_overrides(overrides.clone())
+            .playlist_kwargs(globals)
+    } else {
+        playlist_kwargs_from_overrides(&overrides)
+    };
 
     // New videos resolve from tier 2 (the playlist's own defaults), then the
     // global settings — the codec's `Defaults` with the overrides over the
@@ -228,6 +244,11 @@ pub fn save_playlist(
     );
 
     let mut settings = kwargs.as_object().cloned().unwrap_or_default();
+    if let Some(Value::Object(extra)) = session.get("settingsExtra") {
+        for (key, value) in extra {
+            settings.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
     if let Some(grid) = grid.to_file_value() {
         settings.insert("grid_state".to_owned(), grid);
     }

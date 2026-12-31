@@ -111,6 +111,10 @@ export interface PlaybackCellView {
   framesRendered: number;
   /** Whether the file has loaded (`framesRendered` needs a visible view). */
   loaded: boolean;
+  /** Selected audio track id (`null` when disabled or unknown). */
+  audioTrack: number | null;
+  /** Selected subtitle track id (`null` when disabled or unknown). */
+  subtitleTrack: number | null;
 }
 
 /** Everything the canvas draws from. */
@@ -211,6 +215,12 @@ export interface PlaybackControllerConfig {
   defaultVolumePercent?: () => number;
   /** Live default volume cap getter (queried when opening new cells). */
   defaultVolumeMaxPercent?: () => number;
+  /**
+   * The LIVE decode policy getter, queried once per cell open so switching
+   * Hardware/Software decoding in Settings applies to newly opened cells
+   * without restarting the app (issue #99).
+   */
+  getDecodePolicy?: () => { hwdec?: string; hwdecExtraFrames?: string };
 }
 
 /** One cell's record (never handed out: `view()` publishes copies). */
@@ -227,6 +237,7 @@ interface CellRecord {
   error: string | null;
   loaded: boolean;
   loadedReported: boolean;
+  eofHandled: boolean;
   positionMs: number;
   durationMs: number;
   paused: boolean;
@@ -236,6 +247,8 @@ interface CellRecord {
   sourceWidth: number;
   sourceHeight: number;
   framesRendered: number;
+  audioTrack: number | null;
+  subtitleTrack: number | null;
   /** `Date.now()` until which the local transport values win over a status
    * that may still be one event tick old. */
   optimisticUntil: number;
@@ -329,6 +342,8 @@ export interface PlaybackController {
   // -- the shell's own hands (Close All, a cell's menu) ------------------
   closeCell(cellId: string): void;
   closeAll(): void;
+  seekAbsolute(cellId: string, positionMs: number, exact: boolean): void;
+  setLoopRange(cellId: string, startMs: number | null, endMs: number | null): void;
   nextFile(cellId: string): void;
   previousFile(cellId: string): void;
   toggleSingleModeForCell(cellId: string): void;
@@ -645,14 +660,27 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     // The end action chosen for this cell (or the one it opened with) is what
     // the new source opens with: `loop_file` repeats, everything else stops at
     // the end. This also applies an end action picked before the open.
+    let liveDecode: { hwdec?: string; hwdecExtraFrames?: string } = {};
+    if (config.getDecodePolicy !== undefined) {
+      try {
+        liveDecode = config.getDecodePolicy();
+      } catch {
+        liveDecode = {};
+      }
+    }
     cell.options = {
       ...cell.options,
+      ...(liveDecode.hwdec !== undefined ? { hwdec: liveDecode.hwdec } : {}),
+      ...(liveDecode.hwdecExtraFrames !== undefined
+        ? { hwdecExtraFrames: liveDecode.hwdecExtraFrames }
+        : {}),
       loopFile: cell.endAction === "loop_file" ? "inf" : "no",
     };
     cell.loading = true;
     cell.error = null;
     cell.loaded = false;
     cell.loadedReported = false;
+    cell.eofHandled = false;
     cell.positionMs = 0;
     cell.durationMs = 0;
     cell.framesRendered = 0;
@@ -736,6 +764,7 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         error: null,
         loaded: false,
         loadedReported: false,
+        eofHandled: false,
         positionMs: 0,
         durationMs: 0,
         paused: false,
@@ -745,6 +774,8 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
         sourceWidth: 0,
         sourceHeight: 0,
         framesRendered: 0,
+        audioTrack: null,
+        subtitleTrack: null,
         optimisticUntil: 0,
         shapeKey: "",
         endAction: entry.endAction ?? "loop_file",
@@ -844,6 +875,8 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       cell.muted,
       cell.volumePercent,
       cell.rateNow,
+      cell.audioTrack,
+      cell.subtitleTrack,
     ].join("|");
 
     cell.loaded = status.loaded;
@@ -857,6 +890,8 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     cell.framesRendered = status.framesRendered;
     if (status.sourceWidth > 0) cell.sourceWidth = status.sourceWidth;
     if (status.sourceHeight > 0) cell.sourceHeight = status.sourceHeight;
+    if (status.audioTrack !== undefined) cell.audioTrack = status.audioTrack;
+    if (status.subtitleTrack !== undefined) cell.subtitleTrack = status.subtitleTrack;
 
     // A value the user just changed wins until the observers confirm: a poll
     // one tick behind the command must never flip a toggle back.
@@ -869,6 +904,14 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
     if (!cell.loadedReported && cell.loaded) {
       cell.loadedReported = true;
       onCellLoaded(cell.cellId, false);
+    }
+
+    // Dispatch endAction once on each EOF rising edge (issue #99).
+    if (!status.eof) {
+      cell.eofHandled = false;
+    } else if (!cell.eofHandled) {
+      cell.eofHandled = true;
+      dispatchEndAction(cell);
     }
 
     // A loaded video's shape feeds the aspect-aware layouts.
@@ -897,8 +940,41 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       cell.muted,
       cell.volumePercent,
       cell.rateNow,
+      cell.audioTrack,
+      cell.subtitleTrack,
     ].join("|");
     return before !== after;
+  }
+
+  function dispatchEndAction(cell: CellRecord): void {
+    switch (cell.endAction) {
+      case "loop_file":
+        return;
+      case "next_file":
+        if (cell.list.length > 1) stepList(cell.cellId, 1);
+        return;
+      case "previous_file":
+        if (cell.list.length > 1) stepList(cell.cellId, -1);
+        return;
+      case "shuffle_file":
+        if (cell.list.length > 1) {
+          let next = Math.floor(Math.random() * cell.list.length);
+          if (next === cell.listIndex) next = (next + 1) % cell.list.length;
+          stepList(cell.cellId, next - cell.listIndex);
+        }
+        return;
+      case "pause":
+        if (cell.sourceId !== "") deps.bridge.pause(cell.sourceId);
+        cell.paused = true;
+        return;
+      case "stop":
+        if (cell.sourceId !== "") deps.bridge.stop(cell.sourceId);
+        cell.paused = true;
+        return;
+      case "close":
+        removeCell(cell.cellId);
+        return;
+    }
   }
 
   // -- transport helpers -------------------------------------------------
@@ -1543,6 +1619,21 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
       removeCell(cellId);
     },
     closeAll,
+    seekAbsolute(cellId, positionMs, exact) {
+      withSource(cellId, (sourceId, cell) => {
+        deps.bridge.seekAbsolute(sourceId, positionMs, exact);
+        cell.positionMs = Math.max(0, Math.round(positionMs));
+        cell.eofHandled = false;
+        markOptimistic(cell);
+        syncStore();
+        refresh();
+      });
+    },
+    setLoopRange(cellId, startMs, endMs) {
+      withSource(cellId, (sourceId) => {
+        deps.bridge.setLoopRange(sourceId, startMs, endMs);
+      });
+    },
     nextFile(cellId) {
       stepList(cellId, 1);
     },
@@ -1626,6 +1717,8 @@ function toView(cell: CellRecord): PlaybackCellView {
     sourceHeight: cell.sourceHeight,
     framesRendered: cell.framesRendered,
     loaded: cell.loaded,
+    audioTrack: cell.audioTrack,
+    subtitleTrack: cell.subtitleTrack,
   };
 }
 
@@ -1645,6 +1738,8 @@ function actionStateFor(cell: CellRecord): Parameters<typeof setCellActionState>
     // The cell really opened with `loop-file=inf` unless its end action says
     // otherwise, so the Loop menu's checkmark is true from the first render.
     endAction: cell.endAction,
+    audioTrack: cell.audioTrack,
+    subtitleTrack: cell.subtitleTrack,
     error: cell.error,
   };
 }

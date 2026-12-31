@@ -41,6 +41,12 @@ export interface SourceStatusWire {
   eof: boolean;
   /** Frames the render worker rendered and published. */
   framesRendered: number;
+  /** Selected audio track id (`null` when disabled or unknown). */
+  audioTrack?: number | null;
+  /** Selected subtitle track id (`null` when disabled or unknown). */
+  subtitleTrack?: number | null;
+  /** Active hardware decoder (`hwdec-current`), empty if unknown. */
+  hwdecCurrent?: string;
   /** The first structured error, empty when healthy. */
   error: string;
 }
@@ -190,6 +196,9 @@ export function sameStatus(left: SourceStatusWire, right: SourceStatusWire): boo
     left.sourceWidth === right.sourceWidth &&
     left.sourceHeight === right.sourceHeight &&
     left.framesRendered === right.framesRendered &&
+    left.audioTrack === right.audioTrack &&
+    left.subtitleTrack === right.subtitleTrack &&
+    left.hwdecCurrent === right.hwdecCurrent &&
     left.error === right.error
   );
 }

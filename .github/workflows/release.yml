@@ -66,6 +66,7 @@ jobs:
           fi
           gh release download v0.10.1 --repo longbridge/nsh \
             --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          printf '%s  %s\n' "cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678" "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
           echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
           NSH_BIN="$RUNNER_TEMP/nsh-dist/nsh/bin/nsh"
@@ -193,11 +194,11 @@ jobs:
             --no-latest-json
           (cd dist && shasum -a 256 -c SHA256SUMS.txt)
 
-      # actions/upload-artifact v4: `if-no-files-found: error` makes a missing
-      # DMG a failed job instead of a silently empty artifact.
+      # actions/upload-artifact v7.0.2 (pinned identical to ci.yml):
+      # `if-no-files-found: error` makes a missing DMG a failed job.
       - name: Upload ad-hoc workflow artifact
         if: ${{ github.event_name == 'workflow_dispatch' || env.HAS_APPLE_SIGNING != 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ${{ steps.meta.outputs.artifact }}
           path: |
@@ -236,6 +237,7 @@ jobs:
           fi
           gh release download v0.10.1 --repo longbridge/nsh \
             --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          printf '%s  %s\n' "cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678" "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
           echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
           NSH_BIN="$RUNNER_TEMP/nsh-dist/nsh/bin/nsh"
@@ -293,14 +295,22 @@ jobs:
           import json
           import os
           import sys
+          import tomllib
 
           with open("nsh.json", encoding="utf-8") as handle:
               version = json.load(handle)["version"]
+          if not version:
+              sys.exit("nsh.json has no version")
+          ref_name = os.environ.get("REF_NAME", "")
+          if ref_name != f"v{version}":
+              sys.exit(f"release tag {ref_name!r} does not match nsh.json version {version!r}")
+          with open("ext/player-core/Cargo.toml", "rb") as handle:
+              cargo_version = tomllib.load(handle)["package"]["version"]
+          if cargo_version != version:
+              sys.exit(f"ext/player-core/Cargo.toml version {cargo_version!r} does not match nsh.json version {version!r}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
               handle.write(f"version={version}\n")
               handle.write(f"dmg=NativePlayer-{version}-arm64.dmg\n")
-          if not version:
-              sys.exit("nsh.json has no version")
           PY
 
       - name: Import the signing identity into an ephemeral keychain
@@ -331,8 +341,8 @@ jobs:
           P8_PATH="$RUNNER_TEMP/key.p8"
           KC_PATH="$RUNNER_TEMP/np-release.keychain-db"
           KP="$(openssl rand -hex 24)"
+          echo "::add-mask::$KP"
           echo "KC_PATH=$KC_PATH" >> "$GITHUB_ENV"
-          echo "KP=$KP" >> "$GITHUB_ENV"
           security create-keychain -p "$KP" "$KC_PATH"
           security set-keychain-settings -lut 21600 "$KC_PATH"
           security unlock-keychain -p "$KP" "$KC_PATH"
