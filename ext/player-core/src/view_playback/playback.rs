@@ -119,6 +119,9 @@ pub fn clamp_list_fail_wait(seconds: i64) -> i64 {
 
 /// `_clamped`: the scale rounded to hundredths, within the zoom's range.
 fn clamped(scale: f64) -> f64 {
+    if !scale.is_finite() {
+        return 1.0;
+    }
     let rounded: f64 = format!("{scale:.2}").parse().unwrap_or(scale);
     rounded.clamp(MIN_SCALE, MAX_SCALE)
 }
@@ -128,6 +131,9 @@ fn clamped(scale: f64) -> f64 {
 /// `percent` is `playlist/zoom_step`, `proportional` is
 /// `playlist/zoom_proportional`, `direction` is 1 for in and -1 for out.
 pub fn zoom_stepped(scale: f64, direction: i64, percent: f64, proportional: bool) -> f64 {
+    if !scale.is_finite() || scale <= 0.0 || !percent.is_finite() || percent <= 0.0 {
+        return clamped(scale);
+    }
     let (rungs, rung_scale): (f64, Box<dyn Fn(f64) -> f64>) = if proportional {
         let ratio = 1.0 + percent / 100.0;
         let rungs = scale.ln() / ratio.ln();
@@ -239,7 +245,7 @@ pub fn parse_time_txt(text: &str) -> Option<i64> {
 
     let mut seconds = 0i64;
     for unit in &units {
-        seconds = seconds * 60 + unit;
+        seconds = seconds.checked_mul(60)?.checked_add(*unit)?;
     }
 
     let fraction_ms: i64 = {
@@ -251,7 +257,7 @@ pub fn parse_time_txt(text: &str) -> Option<i64> {
         padded.parse().unwrap_or(0)
     };
 
-    Some(seconds * 1000 + fraction_ms)
+    seconds.checked_mul(1000)?.checked_add(fraction_ms)
 }
 
 /// `timestamp_txt`: a time as a video's description lists one.

@@ -49,6 +49,13 @@ pub fn margins_for_ratio(
         };
     }
 
+    if crate::geometry::shape::parse_aspect_ratio(ratio).is_none() {
+        return RatioCrop {
+            crop: VideoCrop::default(),
+            crop_ratio: String::new(),
+        };
+    }
+
     let crop = calc_ratio_crop((width, height), Some(transform), ratio, 1.0);
 
     RatioCrop {

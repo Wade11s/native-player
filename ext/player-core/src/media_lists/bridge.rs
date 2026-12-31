@@ -211,9 +211,9 @@ impl MediaLists {
         }
     }
 
-    /// Write a text file (a saved `.m3u`): `{ok, path}`.
+    /// Write a text file (a saved `.m3u`) atomically: `{ok, path}`.
     pub fn write_text_file(path: String, text: String) -> String {
-        match std::fs::write(&path, text.as_bytes()) {
+        match crate::playlist::write_text_atomically(std::path::Path::new(&path), &text) {
             Ok(()) => json!({ "ok": true, "path": path }).to_string(),
             Err(error) => failure(error.to_string()),
         }

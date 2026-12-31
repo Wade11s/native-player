@@ -96,8 +96,9 @@ fn present(spec: PanelSpec, completer: Completer<Vec<String>>) -> Result<(), Ref
             let panel = NSOpenPanel::openPanel(mtm);
             apply_open(&spec, &panel);
             let answered = panel.clone();
+            let spec_for_finish = spec.clone();
             let handler = RcBlock::new(move |response: NSModalResponse| {
-                completer.complete(finish(response, open_paths(&answered)));
+                completer.complete(spec_for_finish.finish(finish(response, open_paths(&answered))));
             });
             begin(&panel, mtm, &handler);
         }
@@ -105,8 +106,9 @@ fn present(spec: PanelSpec, completer: Completer<Vec<String>>) -> Result<(), Ref
             let panel = NSSavePanel::savePanel(mtm);
             apply_save(&spec, &panel);
             let answered = panel.clone();
+            let spec_for_finish = spec.clone();
             let handler = RcBlock::new(move |response: NSModalResponse| {
-                completer.complete(finish(response, save_path(&answered)));
+                completer.complete(spec_for_finish.finish(finish(response, save_path(&answered))));
             });
             begin(&panel, mtm, &handler);
         }
