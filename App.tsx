@@ -5,6 +5,8 @@ import { ErrorBoundary } from "nsh";
 import { Button } from "./src/ui";
 import { AppShell } from "./src/features/shell/AppShell";
 
+let mainWindowCloseHandler: (() => void) | null = null;
+
 function App() {
   const win = currentWindow();
   const windowControls = {
@@ -40,6 +42,9 @@ function App() {
       <AppShell
         windowDragStripPt={WINDOW_TITLE_BAR_PT}
         windowControls={windowControls}
+        registerCloseHandler={(handler) => {
+          mainWindowCloseHandler = handler === null ? null : () => handler(() => win.close());
+        }}
       />
     </ErrorBoundary>
   );
@@ -61,6 +66,12 @@ mount(() => (
     title="NativePlayer"
     defaultSize={{ width: 1440, height: 900 }}
     titleBar={{ style: "hidden", height: WINDOW_TITLE_BAR_PT }}
+    closeOnPress={false}
+    onClosePress={() => {
+      if (mainWindowCloseHandler !== null) {
+        mainWindowCloseHandler();
+      }
+    }}
   >
     <View class="h-full flex-1 bg-video-bg">
       <App />

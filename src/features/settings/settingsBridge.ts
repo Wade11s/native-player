@@ -34,6 +34,7 @@ export type RecentKind = "videos" | "playlists";
  */
 export interface SettingsStoreModule {
   create(dataDir: string): string;
+  reload?(handle: string): string;
   snapshot(handle: string): string;
   get(handle: string, key: string): string;
   set(handle: string, key: string, valueJson: string): string;
@@ -58,6 +59,8 @@ export interface PlaylistSettingsModule {
 export interface SettingsPort {
   /** Open the store for `dataDir` and answer its handle. */
   create(dataDir: string): string;
+  /** Re-read `settings.json` from disk into this handle (optional on fakes). */
+  reload?(handle: string): SettingsSnapshot;
   /** The snapshot (resolved settings + load warnings). */
   snapshot(handle: string): SettingsSnapshot;
   /** One setting's value in effect. */
@@ -124,6 +127,21 @@ export function rustSettingsPort(module?: SettingsStoreModule): SettingsPort {
   const store: SettingsStoreModule = module ?? SettingsStore;
   return {
     create: (dataDir) => store.create(dataDir),
+
+    reload(handle) {
+      const fn = store.reload;
+      if (typeof fn !== "function") {
+        return emptySnapshot("", "SettingsStore.reload is unavailable");
+      }
+      const answer = parse<SettingsSnapshot & { ok?: boolean }>(
+        fn(handle),
+        "SettingsStore.reload",
+      );
+      if (answer.ok === false) {
+        return emptySnapshot("", answer.error ?? "the settings store could not be reloaded");
+      }
+      return answer;
+    },
 
     snapshot(handle) {
       // Rust answers the snapshot itself (`{ok, dataDir, settings, …}`), not a

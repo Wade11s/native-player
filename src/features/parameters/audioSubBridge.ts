@@ -29,8 +29,12 @@ export function bridgeAvailable(): boolean {
   try {
     AudioSubParams.defaults();
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("is not available in the test file under --target")) {
+      return false;
+    }
+    throw error;
   }
 }
 

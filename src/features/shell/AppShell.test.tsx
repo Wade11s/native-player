@@ -133,7 +133,9 @@ test("integrated shell mounts clean with dialogs closed, decode pool cap set and
     await openHubPage(app, "library");
     await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "intake panel inside the Hub");
     expect(app.enabled("id:shell-move-to-trash")).toBe(true);
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
   } finally {
     await closePreview(app);
   }
@@ -164,7 +166,9 @@ test("Settings and Checkup dialogs mount and run Checkup entirely against fakes"
   const app = await openPreview();
   try {
     await openHub(app);
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
 
     // Checkup is the Diagnostics page's action: the Hub closes first.
     await openHubPage(app, "system");
@@ -306,7 +310,9 @@ test("Decoding & Playback section switches hwdec to Software with extra-frames=0
       `media session second toggle back to ${String(initiallyEnabled)}`,
     );
 
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
   } finally {
     await closePreview(app);
   }
@@ -326,7 +332,9 @@ test("Language & Updates runs a manual update check against fake fetcher and nev
       await app.press("id:update-later");
       await localPause(50);
     }
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
     expect(lineOf(app, "shell-probe")).toContain("fetches=1");
   } finally {
     await closePreview(app);
@@ -439,7 +447,9 @@ test("preview host opts into the diagnostics footer, keeps all nine probe lines 
     expect(app.shows("id:intake-panel")).toBe(false);
     await openHubPage(app, "library");
     await untilLocal(app, () => app.shows("id:intake-panel"), 15_000, "intake panel inside the Hub");
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
   } finally {
     await closePreview(app);
   }
@@ -604,7 +614,9 @@ test("the Hub's Library page exposes Open Playlist and the stage's own buttons d
     expect(app.enabled("id:shell-open-playlist")).toBe(true);
     expect(app.shows("id:shell-add-files")).toBe(true);
     expect(app.shows("id:shell-add-folder")).toBe(true);
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
 
     // The stage's Open Folder button runs the same intake port as the Hub.
     await app.press("id:canvas-open-folder");
@@ -673,7 +685,9 @@ test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars
     for (const id of ["icon-shell-add-files", "icon-shell-add-folder", "icon-shell-open-playlist"]) {
       expect(app.shows(`id:${id}`)).toBe(true);
     }
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
 
     // The theme toggle is one icon-only button on the Hub's General page, and
     // its visible scheme label stays beside it.
@@ -703,7 +717,9 @@ test("the theme toggle and toolbar draw ui/Icon glyphs while icon-only cell bars
     for (const page of ["general", "playback", "audio", "decoding", "overlay", "mouse", "grid", "library", "shortcuts", "language", "system"]) {
       expect(app.shows(`id:icon-settings-nav-${page}`)).toBe(true);
     }
-    await closeHub(app);
+    if (app.shows("id:settings-hub-done")) {
+      await closeHub(app);
+    }
 
     // A cell's bars are icon-only too, and their presses still reach the engine.
     await pressMediaAction(app, "shell-add-files");

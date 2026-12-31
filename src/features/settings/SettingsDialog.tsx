@@ -177,7 +177,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
    * slider is long enough to aim at. */
   const row = (props2: {
     label: string;
-    value?: string;
+    valueText?: () => string;
     settingKey: string;
     control: JSX.Element;
     stacked?: boolean;
@@ -186,7 +186,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       scopeOf() === "playlist" && props.playlist?.isOverridden(props2.settingKey) === true;
 
     const labelText = (): string =>
-      props2.value === undefined ? props2.label : `${props2.label} — ${props2.value}`;
+      props2.valueText === undefined ? props2.label : `${props2.label} — ${props2.valueText()}`;
 
     const resetButton = () => (
       <Button
@@ -231,18 +231,14 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
     );
   };
 
-  /** A switch row. */
-  const toggle = (
-    label: string,
-    key: string,
-    checked: boolean,
-  ): JSX.Element =>
+  /** A switch row — reads `read(key)` only inside `<Switch checked={...}>`. */
+  const toggle = (label: string, key: string): JSX.Element =>
     row({
       label,
       settingKey: key,
       control: (
         <Switch
-          checked={checked}
+          checked={asBool(read(key))}
           accessibilityLabel={label}
           onChange={({ checked: next }) => write(key, next)}
         />
@@ -250,7 +246,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
     });
 
   /**
-   * A select row.
+   * A select row — reads `read(key)` only inside `<Select value={...}>`.
    *
    * Playlist scope stacks the row (issue #87 review L2): the standalone
    * `SettingsDialog` is only 384 pt wide and an overridden row also carries a
@@ -261,9 +257,11 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
   const select = (
     label: string,
     key: string,
-    value: string,
     items: { value: string; title: string }[],
-    convert?: (value: string) => unknown,
+    options?: {
+      convert?: (value: string) => unknown;
+      readValue?: () => string;
+    },
   ): JSX.Element =>
     row({
       label,
@@ -273,37 +271,44 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
         <View class={scopeOf() === "playlist" ? "w-full" : "w-48"}>
           <Select
             items={items}
-            value={value}
+            value={options?.readValue ? options.readValue() : asText(read(key))}
             accessibilityLabel={label}
             onChange={({ value: next }) => {
-              if (next !== null) write(key, convert === undefined ? next : convert(next));
+              if (next !== null) {
+                write(key, options?.convert === undefined ? next : options.convert(next));
+              }
             }}
           />
         </View>
       ),
     });
 
-  /** A slider row whose setting is `value / scale` (a full-width card). */
+  /** A slider row whose setting is `value / scale` (a full-width card).
+   * Reads `read(settingKey)` only inside the leaf `<Slider>` and label binding. */
   const slider = (options: {
     label: string;
     settingKey: string;
-    value: number;
+    fallback: number;
     min: number;
     max: number;
     step: number;
     scale?: number;
-  }): JSX.Element =>
-    row({
+  }): JSX.Element => {
+    const scaledValue = (): number => {
+      const raw = asNumber(read(options.settingKey), options.fallback);
+      return options.scale === undefined ? raw : Math.round(raw * options.scale);
+    };
+    return row({
       label: options.label,
-      value:
+      valueText: () =>
         options.scale === undefined
-          ? formatValue(options.value)
-          : (options.value / options.scale).toFixed(1),
+          ? formatValue(scaledValue())
+          : (scaledValue() / options.scale).toFixed(1),
       settingKey: options.settingKey,
       stacked: true,
       control: (
         <Slider
-          value={options.value}
+          value={scaledValue()}
           min={options.min}
           max={options.max}
           step={options.step}
@@ -315,64 +320,52 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
         />
       ),
     });
+  };
 
   /** The general (app-scoped) section. */
-  const generalSection = (): JSX.Element => {
-    const language = asText(read("player/language"));
-    const keymap = props.controller.keymapOverrides();
-
-    return (
-      <View class="gap-2.5">
-        {select(
-          t("settings.language"),
-          "player/language",
-          language === "" ? "system" : language,
-          languageOptions(),
-        )}
-        {select(t("settings.appearance"), "player/color_scheme", asText(read("player/color_scheme")), [
-          { value: "system", title: t("settings.appearanceSystem") },
-          { value: "dark", title: t("settings.appearanceDark") },
-          { value: "light", title: t("settings.appearanceLight") },
-        ])}
-        {toggle(
-          t("settings.keepAwake"),
-          "player/inhibit_screensaver",
-          asBool(read("player/inhibit_screensaver")),
-        )}
-        {toggle(
-          t("settings.pauseMinimized"),
-          "playlist/pause_minimized",
-          asBool(read("playlist/pause_minimized")),
-        )}
-        {toggle(t("settings.mouseHide"), "misc/mouse_hide", asBool(read("misc/mouse_hide")))}
-        {slider({
-          label: t("settings.mouseHideTimeout"),
-          settingKey: "misc/mouse_hide_timeout",
-          value: asNumber(read("misc/mouse_hide_timeout"), 5),
-          min: 0,
-          max: 60,
-          step: 1,
-        })}
-        {select(t("settings.screenshotFormat"), "screenshots/format", asText(read("screenshots/format")), [
-          { value: "png", title: "PNG" },
-          { value: "jpg", title: "JPEG" },
-        ])}
-        <View class={ROW_CARD_CLASS_STACKED}>
-          <Field
-            label={t("settings.screenshotDir")}
-            value={asText(read("screenshots/dir"))}
-            onChange={({ value }) => writeSoon("screenshots/dir", value)}
-          />
-        </View>
-        <View class={ROW_CARD_CLASS_STACKED}>
-          <Text class="text-sm font-medium text-foreground">{t("settings.keymapTitle")}</Text>
-          <Text class="text-xs text-muted-foreground">
-            {`${Object.keys(keymap).length} · ${t("settings.keymapHelp")}`}
-          </Text>
-        </View>
+  const generalSection = (): JSX.Element => (
+    <View class="gap-2.5">
+      {select(t("settings.language"), "player/language", languageOptions(), {
+        readValue: () => {
+          const language = asText(read("player/language"));
+          return language === "" ? "system" : language;
+        },
+      })}
+      {select(t("settings.appearance"), "player/color_scheme", [
+        { value: "system", title: t("settings.appearanceSystem") },
+        { value: "dark", title: t("settings.appearanceDark") },
+        { value: "light", title: t("settings.appearanceLight") },
+      ])}
+      {toggle(t("settings.keepAwake"), "player/inhibit_screensaver")}
+      {toggle(t("settings.pauseMinimized"), "playlist/pause_minimized")}
+      {toggle(t("settings.mouseHide"), "misc/mouse_hide")}
+      {slider({
+        label: t("settings.mouseHideTimeout"),
+        settingKey: "misc/mouse_hide_timeout",
+        fallback: 5,
+        min: 0,
+        max: 60,
+        step: 1,
+      })}
+      {select(t("settings.screenshotFormat"), "screenshots/format", [
+        { value: "png", title: "PNG" },
+        { value: "jpg", title: "JPEG" },
+      ])}
+      <View class={ROW_CARD_CLASS_STACKED}>
+        <Field
+          label={t("settings.screenshotDir")}
+          value={asText(read("screenshots/dir"))}
+          onChange={({ value }) => writeSoon("screenshots/dir", value)}
+        />
       </View>
-    );
-  };
+      <View class={ROW_CARD_CLASS_STACKED}>
+        <Text class="text-sm font-medium text-foreground">{t("settings.keymapTitle")}</Text>
+        <Text class="text-xs text-muted-foreground">
+          {`${Object.keys(props.controller.keymapOverrides()).length} · ${t("settings.keymapHelp")}`}
+        </Text>
+      </View>
+    </View>
+  );
 
   /** The playback defaults section. */
   const playbackSection = (): JSX.Element => (
@@ -380,7 +373,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {slider({
         label: t("settings.rate"),
         settingKey: "video_defaults/rate",
-        value: Math.round(asNumber(read("video_defaults/rate"), 1) * 100),
+        fallback: 1,
         min: 20,
         max: 1200,
         step: 5,
@@ -389,7 +382,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {slider({
         label: t("settings.volume"),
         settingKey: "video_defaults/volume",
-        value: Math.round(asNumber(read("video_defaults/volume"), 1) * 100),
+        fallback: 1,
         min: 0,
         max: 200,
         step: 5,
@@ -398,20 +391,22 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {select(
         t("settings.volumeMax"),
         "video_defaults/volume_max",
-        String(asNumber(read("video_defaults/volume_max"), 100)),
         [
           { value: "100", title: "100%" },
           { value: "150", title: "150%" },
           { value: "200", title: "200%" },
         ],
-        (value) => Number(value),
+        {
+          convert: (value) => Number(value),
+          readValue: () => String(asNumber(read("video_defaults/volume_max"), 100)),
+        },
       )}
-      {select(t("settings.fit"), "video_defaults/cell_view_mode", asText(read("video_defaults/cell_view_mode")), [
+      {select(t("settings.fit"), "video_defaults/cell_view_mode", [
         { value: "fill", title: t("settings.fitFill") },
         { value: "fit", title: t("settings.fitFit") },
         { value: "stretch", title: t("settings.fitStretch") },
       ])}
-      {select(t("settings.endAction"), "video_defaults/end_action", asText(read("video_defaults/end_action")), [
+      {select(t("settings.endAction"), "video_defaults/end_action", [
         { value: "loop_file", title: t("settings.endActionLoopFile") },
         { value: "next_file", title: t("settings.endActionNextFile") },
         { value: "previous_file", title: t("settings.endActionPreviousFile") },
@@ -420,18 +415,14 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
         { value: "stop", title: t("settings.endActionStop") },
         { value: "close", title: t("settings.endActionClose") },
       ])}
-      {toggle(
-        t("settings.initialMuted"),
-        "video_defaults/muted",
-        asBool(read("video_defaults/muted")),
-      )}
+      {toggle(t("settings.initialMuted"), "video_defaults/muted")}
     </View>
   );
 
   /** The overlay section. */
   const overlaySection = (): JSX.Element => (
     <View class="gap-2.5">
-      {select(t("settings.overlayShow"), "playlist/overlay_show", asText(read("playlist/overlay_show")), [
+      {select(t("settings.overlayShow"), "playlist/overlay_show", [
         { value: "pointer", title: t("settings.overlayShowPointer") },
         { value: "always", title: t("settings.overlayShowAlways") },
         { value: "never", title: t("settings.overlayShowNever") },
@@ -439,7 +430,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {slider({
         label: t("settings.overlayDelay"),
         settingKey: "playlist/overlay_delay",
-        value: Math.round(asNumber(read("playlist/overlay_delay"), 0.3) * 10),
+        fallback: 0.3,
         min: 0,
         max: 50,
         step: 1,
@@ -448,7 +439,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {slider({
         label: t("settings.overlayTimeout"),
         settingKey: "playlist/overlay_timeout",
-        value: asNumber(read("playlist/overlay_timeout"), 3),
+        fallback: 3,
         min: 0,
         max: 60,
         step: 1,
@@ -456,44 +447,32 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {slider({
         label: t("settings.overlayOpacity"),
         settingKey: "playlist/overlay_opacity",
-        value: asNumber(read("playlist/overlay_opacity"), 70),
+        fallback: 70,
         min: 10,
         max: 100,
         step: 5,
       })}
-      {toggle(
-        t("settings.overlayOnLoad"),
-        "playlist/overlay_on_load",
-        asBool(read("playlist/overlay_on_load")),
-      )}
+      {toggle(t("settings.overlayOnLoad"), "playlist/overlay_on_load")}
     </View>
   );
 
   /** The mouse and gestures section. */
   const mouseSection = (): JSX.Element => (
     <View class="gap-2.5">
-      {toggle(
-        t("settings.mouseClicks"),
-        "playlist/disable_mouse_click_events",
-        asBool(read("playlist/disable_mouse_click_events")),
-      )}
-      {select(t("settings.dropInternal"), "playlist/drop_action_internal", asText(read("playlist/drop_action_internal")), [
+      {toggle(t("settings.mouseClicks"), "playlist/disable_mouse_click_events")}
+      {select(t("settings.dropInternal"), "playlist/drop_action_internal", [
         { value: "insert", title: t("settings.dropInsert") },
         { value: "replace", title: t("settings.dropReplace") },
       ])}
-      {select(t("settings.dropExternal"), "playlist/drop_action_external", asText(read("playlist/drop_action_external")), [
+      {select(t("settings.dropExternal"), "playlist/drop_action_external", [
         { value: "insert", title: t("settings.dropInsert") },
         { value: "replace", title: t("settings.dropReplace") },
       ])}
-      {toggle(
-        t("settings.skipHidden"),
-        "playlist/folder_skip_hidden",
-        asBool(read("playlist/folder_skip_hidden")),
-      )}
+      {toggle(t("settings.skipHidden"), "playlist/folder_skip_hidden")}
       {slider({
         label: t("settings.seekShort"),
         settingKey: "playlist/seek_step_short",
-        value: asNumber(read("playlist/seek_step_short"), 5),
+        fallback: 5,
         min: 0,
         max: 120,
         step: 1,
@@ -501,7 +480,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {slider({
         label: t("settings.seekMedium"),
         settingKey: "playlist/seek_step_medium",
-        value: asNumber(read("playlist/seek_step_medium"), 15),
+        fallback: 15,
         min: 0,
         max: 300,
         step: 5,
@@ -509,7 +488,7 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
       {slider({
         label: t("settings.seekLong"),
         settingKey: "playlist/seek_step_long",
-        value: asNumber(read("playlist/seek_step_long"), 30),
+        fallback: 30,
         min: 0,
         max: 600,
         step: 10,
@@ -520,50 +499,24 @@ export function SettingsSectionFields(props: SettingsSectionFieldsProps) {
   /** The grid and playlist-saving section. */
   const gridSection = (): JSX.Element => (
     <View class="gap-2.5">
-      {select(t("settings.gridMode"), "playlist/grid_mode", asText(read("playlist/grid_mode")), [
+      {select(t("settings.gridMode"), "playlist/grid_mode", [
         { value: "auto_rows", title: t("settings.gridModeAutoRows") },
         { value: "auto_cols", title: t("settings.gridModeAutoCols") },
         { value: "auto_shapes", title: t("settings.gridModeAutoShapes") },
         { value: "fixed", title: t("settings.gridModeFixed") },
       ])}
-      {toggle(t("settings.gridFit"), "playlist/grid_fit", asBool(read("playlist/grid_fit")))}
-      {select(
-        t("settings.singleModeStrip"),
-        "playlist/single_mode_strip",
-        asText(read("playlist/single_mode_strip")),
-        [
-          { value: "off", title: t("settings.stripOff") },
-          { value: "swap", title: t("settings.stripSwap") },
-          { value: "fixed", title: t("settings.stripFixed") },
-        ],
-      )}
-      {toggle(
-        t("settings.savePosition"),
-        "playlist/save_position",
-        asBool(read("playlist/save_position")),
-      )}
-      {toggle(t("settings.saveState"), "playlist/save_state", asBool(read("playlist/save_state")))}
-      {toggle(
-        t("settings.saveWindow"),
-        "playlist/save_window",
-        asBool(read("playlist/save_window")),
-      )}
-      {toggle(
-        t("settings.savePathsRelative"),
-        "playlist/save_paths_relative",
-        asBool(read("playlist/save_paths_relative")),
-      )}
-      {toggle(
-        t("settings.saveAllSettings"),
-        "playlist/save_all_settings",
-        asBool(read("playlist/save_all_settings")),
-      )}
-      {select(
-        t("settings.unsavedChanges"),
-        "playlist/unsaved_changes",
-        asText(read("playlist/unsaved_changes")),
-        unsavedChangesOptions(),
-      )}
+      {toggle(t("settings.gridFit"), "playlist/grid_fit")}
+      {select(t("settings.singleModeStrip"), "playlist/single_mode_strip", [
+        { value: "off", title: t("settings.stripOff") },
+        { value: "swap", title: t("settings.stripSwap") },
+        { value: "fixed", title: t("settings.stripFixed") },
+      ])}
+      {toggle(t("settings.savePosition"), "playlist/save_position")}
+      {toggle(t("settings.saveState"), "playlist/save_state")}
+      {toggle(t("settings.saveWindow"), "playlist/save_window")}
+      {toggle(t("settings.savePathsRelative"), "playlist/save_paths_relative")}
+      {toggle(t("settings.saveAllSettings"), "playlist/save_all_settings")}
+      {select(t("settings.unsavedChanges"), "playlist/unsaved_changes", unsavedChangesOptions())}
     </View>
   );
 

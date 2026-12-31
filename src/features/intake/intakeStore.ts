@@ -144,15 +144,60 @@ export function streamingNotice(plan: IntakePlan): IntakeNotice | undefined {
   return plan.notices.find((notice) => notice.code === "streaming-unsupported");
 }
 
+/** Normalize Rust `snake_case` `ScanSummary` JSON (accepting camelCase fakes too). */
+export function normalizeScanSummary(raw: Record<string, unknown>): ScanSummary {
+  return {
+    root: typeof raw.root === "string" ? raw.root : "",
+    isRecursive: Boolean(raw.is_recursive ?? raw.isRecursive ?? false),
+    files: Array.isArray(raw.files) ? (raw.files as ScannedFile[]) : [],
+    count: typeof raw.count === "number" ? raw.count : 0,
+    isTruncated: Boolean(raw.is_truncated ?? raw.isTruncated ?? false),
+    notice: typeof raw.notice === "string" ? raw.notice : null,
+  };
+}
+
+/** Normalize Rust `snake_case` `IntakePlan` JSON (accepting camelCase fakes too). */
+export function normalizeIntakePlan(raw: Record<string, unknown>): IntakePlan {
+  const placements = Array.isArray(raw.placements)
+    ? raw.placements.map((entry) => {
+        const item = (entry ?? {}) as Record<string, unknown>;
+        return {
+          cellId:
+            typeof item.cell_id === "string"
+              ? item.cell_id
+              : typeof item.cellId === "string"
+                ? item.cellId
+                : null,
+          replacesTarget: Boolean(item.replaces_target ?? item.replacesTarget ?? false),
+          uri: typeof item.uri === "string" ? item.uri : "",
+          title: typeof item.title === "string" ? item.title : "",
+          kind: typeof item.kind === "string" ? item.kind : "",
+          isList: Boolean(item.is_list ?? item.isList ?? false),
+          listIndex: Number(item.list_index ?? item.listIndex ?? 0),
+          groupIndex: Number(item.group_index ?? item.groupIndex ?? 0),
+        } satisfies PlannedItem;
+      })
+    : [];
+  const intent = raw.intent === "ask" ? "ask" : "apply";
+  return {
+    placements,
+    intent,
+    options: Array.isArray(raw.options) ? (raw.options as string[]) : [],
+    skipped: Array.isArray(raw.skipped) ? (raw.skipped as SkippedPath[]) : [],
+    notices: Array.isArray(raw.notices) ? (raw.notices as IntakeNotice[]) : [],
+    isEmpty: Boolean(raw.is_empty ?? raw.isEmpty ?? placements.length === 0),
+  };
+}
+
 /** Scan a folder for the files a cell steps through. */
 export async function scanFolder(root: string, isRecursive: boolean): Promise<ScanSummary> {
   const request = beginRequest();
   setState({ ...intakeState(), status: "scanning", error: null, scan: null });
 
   try {
-    const summary = JSON.parse(
-      await Library.scanFolder(root, isRecursive, null, null),
-    ) as ScanSummary;
+    const summary = normalizeScanSummary(
+      JSON.parse(await Library.scanFolder(root, isRecursive, null, null)) as Record<string, unknown>,
+    );
 
     // A slower scan that a newer request overtook keeps its answer for its
     // own caller, but must not overwrite the newest state.
@@ -182,9 +227,12 @@ export async function intake(
   setState({ ...intakeState(), status: "planning", error: null });
 
   try {
-    const plan = JSON.parse(
-      await Library.intakePaths(paths, JSON.stringify(options)),
-    ) as IntakePlan;
+    const plan = normalizeIntakePlan(
+      JSON.parse(await Library.intakePaths(paths, JSON.stringify(options))) as Record<
+        string,
+        unknown
+      >,
+    );
 
     if (isLatest(request)) {
       setState({ status: "ready", plan, scan: intakeState().scan, error: null });

@@ -1088,8 +1088,8 @@ Owner-confirmed testing policy (see `AGENTS.md` §4, including its visual-accept
 
 **CI and branch protection:**
 
-- `P0.1` (#2) includes a lightweight `.github/workflows/ci.yml` on `macos-14` (free on public repositories) running `cargo test` (in `ext/player-core`), `nsh check`, `nsh build`, and headless `nsh test --junit test-results.xml` (NSH headless tests need no display per official docs). Add `nsh test --target macos --headless` to CI once verified reliable on GitHub's runner.
-- Branch protection on `main` is enabled after the first CI run, requiring PR + green status checks (`strict: false`) and squash merges (with `--auto` for `allow_auto_merge`). `e2e` desktop tests run locally before auto-merge for relevant PRs (or on demand per issue acceptance) because TCC Accessibility permissions on hosted runners are not assumed.
+- `P0.1` (#2) includes a lightweight `.github/workflows/ci.yml` on `macos-15` (arm64, free on public repositories) running `cargo test --locked` (in `ext/player-core`), `nsh check`, `nsh build`, headless `nsh test --junit test-results.xml`, and Python packaging/release/benchmark self-tests (NSH headless tests need no display per official docs). Native visual acceptance runs on demand through `.github/workflows/native-cloud-test.yml` (`workflow_dispatch`).
+- Branch protection on `main` is enabled after the first CI run, requiring PR + green status checks (`strict: false`) and squash merges (with `--auto` for `allow_auto_merge`). Optional `@e2e-dev/desktop` checks are not configured in-repo (there is no `package.json`); automated verification relies on headless `nsh test` and `native-cloud`.
 
 **Hardened release checks:** NSH hardens release bundles (`eval`/`Function` removed, shared prototypes frozen). `nsh test` already tests hardened bundles per NSH sandbox docs; verify packaged build smoke test (off-screen/CLI checks such as `codesign`, `spctl`, and headless launch smoke) and never rely on `eval` or string-generated code in app or dependencies.
 

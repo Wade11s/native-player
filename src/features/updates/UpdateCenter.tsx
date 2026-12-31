@@ -20,11 +20,14 @@ export interface UpdateCenterProps {
   /** The app name in the banner ("NativePlayer 0.2.0 is available"). */
   appName?: string;
   translate?: (text: string) => string;
+  /** When `false`, renders only the settings section (host mounts banner & dialog at root). */
+  showModals?: boolean;
 }
 
 /** The settings section plus the banner and dialog it drives. */
 export function UpdateCenter(props: UpdateCenterProps) {
   const appName = props.appName ?? "NativePlayer";
+  const showModals = props.showModals ?? true;
   const state = () => props.controller.state();
   return (
     <View class="gap-2">
@@ -33,7 +36,7 @@ export function UpdateCenter(props: UpdateCenterProps) {
         currentVersion={props.currentVersion}
         translate={props.translate}
       />
-      <If when={state().banner !== null}>
+      <If when={showModals && state().banner !== null}>
         <View class="px-4">
           <UpdateAvailableBanner
             update={state().banner ?? { version: "", releaseUrl: "", notes: "" }}
@@ -47,22 +50,24 @@ export function UpdateCenter(props: UpdateCenterProps) {
           />
         </View>
       </If>
-      <UpdateNoticeDialog
-        state={state()}
-        translate={props.translate}
-        onOpenChange={(open) => {
-          if (!open) {
-            props.controller.later();
-          }
-        }}
-        onOpenDownloadPage={() => {
-          void props.controller.openDownloadPage();
-        }}
-        onLater={() => props.controller.later()}
-        onSkip={() => {
-          void props.controller.skipThisVersion();
-        }}
-      />
+      <If when={showModals}>
+        <UpdateNoticeDialog
+          state={state()}
+          translate={props.translate}
+          onOpenChange={(open) => {
+            if (!open) {
+              props.controller.later();
+            }
+          }}
+          onOpenDownloadPage={() => {
+            void props.controller.openDownloadPage();
+          }}
+          onLater={() => props.controller.later()}
+          onSkip={() => {
+            void props.controller.skipThisVersion();
+          }}
+        />
+      </If>
     </View>
   );
 }
