@@ -68,6 +68,9 @@ export class InMemoryPlaybackBridge implements PlaybackBridge {
       loaded: true,
       eof: false,
       framesRendered: 100,
+      audioTrack: null,
+      subtitleTrack: null,
+      hwdecCurrent: "",
       error: "",
     });
     return id;

@@ -178,6 +178,12 @@ pub struct SourceStatus {
     pub eof: bool,
     /// Frames the render worker rendered and published.
     pub frames_rendered: u64,
+    /// Selected audio track id (`None` when disabled or unknown).
+    pub audio_track: Option<i64>,
+    /// Selected subtitle track id (`None` when disabled or unknown).
+    pub subtitle_track: Option<i64>,
+    /// Active hardware decoder reported by libmpv (`hwdec-current`), empty if unknown.
+    pub hwdec_current: String,
     /// The first structured error of the source, empty when healthy.
     pub error: String,
 }
@@ -670,6 +676,9 @@ impl VideoSource {
             loaded: self.shared.loaded.load(Ordering::SeqCst),
             eof: self.shared.eof.load(Ordering::SeqCst),
             frames_rendered: self.shared.frames_rendered.load(Ordering::SeqCst),
+            audio_track: None,
+            subtitle_track: None,
+            hwdec_current: String::new(),
             error: self
                 .shared
                 .failed

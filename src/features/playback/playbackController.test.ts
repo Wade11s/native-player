@@ -798,3 +798,89 @@ test("a container resize republishes the cell rectangles even when nothing else 
     controller.dispose();
   }
 });
+
+test("getDecodePolicy is queried live for every cell open", async () => {
+  const seenHwdec: Array<string | undefined> = [];
+  const bridge = new InMemoryPlaybackBridge();
+  const origOpen = bridge.openSource.bind(bridge);
+  bridge.openSource = (path, options) => {
+    seenHwdec.push(options.hwdec);
+    return origOpen(path, options);
+  };
+  let current = { hwdec: "no", hwdecExtraFrames: "0" };
+  const controller = createPlaybackController({
+    bridge,
+    config: {
+      silent: true,
+      getDecodePolicy: () => current,
+    },
+  });
+  try {
+    controller.openLocalPaths(["/tmp/np-canvas/a.mp4"]);
+    await settle();
+    current = { hwdec: "videotoolbox-copy", hwdecExtraFrames: "2" };
+    controller.openLocalPaths(["/tmp/np-canvas/b.mp4"]);
+    await settle();
+    expect(seenHwdec).toEqual(["no", "videotoolbox-copy"]);
+  } finally {
+    controller.dispose();
+  }
+});
+
+test("EOF rising edge dispatches endAction once without double-firing", async () => {
+  const bridge = new InMemoryPlaybackBridge();
+  let eofFlag = false;
+  const origStatuses = bridge.statuses.bind(bridge);
+  bridge.statuses = () => origStatuses().map((s) => ({ ...s, eof: eofFlag }));
+  const controller = createPlaybackController({
+    bridge,
+    config: { silent: true },
+  });
+  try {
+    controller.loadPlaylist({
+      ok: true,
+      path: "/tmp/np-canvas/eof.gpls",
+      baseDir: "/tmp/np-canvas",
+      overrides: {},
+      gridState: {},
+      videos: [
+        {
+          uri: "/tmp/np-canvas/a.mp4",
+          raw: { uri: "/tmp/np-canvas/a.mp4", end_action: "pause" },
+          end_action: "pause",
+          list: ["/tmp/np-canvas/a.mp4"],
+          isList: false,
+        },
+      ],
+      preserved: [],
+      bookmarks: [],
+      lists: [],
+      windowState: null,
+      snapshots: null,
+      saveFlags: {
+        position: false,
+        state: false,
+        window: false,
+        pathsRelative: false,
+      },
+      report: {
+        loadedCount: 1,
+        skippedNonLocal: [],
+        skippedMissingLocal: [],
+        skippedInvalid: 0,
+        skippedLists: [],
+        notice: null,
+      },
+      skippedRemoteCount: 0,
+    });
+    await settle();
+    eofFlag = true;
+    await settle(600);
+    const pauseCalls = bridge.log.filter((entry) => entry.startsWith("pause:")).length;
+    expect(pauseCalls).toBe(1);
+    await settle(600);
+    expect(bridge.log.filter((entry) => entry.startsWith("pause:")).length).toBe(1);
+  } finally {
+    controller.dispose();
+  }
+});

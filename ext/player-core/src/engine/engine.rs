@@ -174,6 +174,9 @@ impl Engine {
         let id = uuid::Uuid::new_v4().to_string();
         let dirty = self.dirty_notifier();
         let session = PlayerSession::open(id.clone(), source, backend, dirty, autoplay)?;
+        if let Some(surface) = session.render_surface() {
+            crate::render::sources().register_surface(id.clone(), surface);
+        }
         self.sessions().insert(id.clone(), session);
         self.bump_revision();
         self.queue.notify();
@@ -183,6 +186,7 @@ impl Engine {
     /// Close one session: it leaves the roster first, then its backend is shut
     /// down (bounded, SPEC §7.3.5).
     pub fn close_session(&self, id: &str) -> Result<(), SessionError> {
+        crate::render::sources().unregister_surface(id);
         let session = self.sessions().remove(id);
         match session {
             Some(session) => {
@@ -201,6 +205,7 @@ impl Engine {
         let sessions: Vec<Arc<PlayerSession>> =
             std::mem::take(&mut *self.sessions()).into_values().collect();
         for session in sessions {
+            crate::render::sources().unregister_surface(session.id());
             session.close();
         }
         self.bump_revision();
@@ -218,6 +223,7 @@ impl Engine {
         let sessions: Vec<Arc<PlayerSession>> =
             std::mem::take(&mut *self.sessions()).into_values().collect();
         for session in &sessions {
+            crate::render::sources().unregister_surface(session.id());
             session.begin_close_nonblocking();
         }
         if sessions.is_empty() {
@@ -307,6 +313,7 @@ impl Engine {
             .map(|(id, _)| id.clone())
             .collect();
         for id in doomed {
+            crate::render::sources().unregister_surface(&id);
             if let Some(session) = self.sessions().remove(&id) {
                 // Close off the engine/JS thread so reaping never stalls UI.
                 let _ = std::thread::Builder::new()
