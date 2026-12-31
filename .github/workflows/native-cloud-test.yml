@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-cloud-${ github.ref }
+  group: native-cloud-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -41,6 +41,7 @@ jobs:
           fi
           gh release download v0.10.1 --repo longbridge/nsh \
             --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
+          printf '%s  %s\n' "cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678" "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" | shasum -a 256 -c -
           # The archive holds nsh/bin/nsh plus nsh/runtime/macos/*; the CLI
           # finds its runtime relative to itself, so keep the layout intact.
           tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
@@ -72,20 +73,33 @@ jobs:
 
       - name: Prepare test media and run off-screen native tests (cloud VM only)
         shell: bash
+        env:
+          TEST_PATH: ${{ inputs.test_path }}
         run: |
           set -euo pipefail
+          if [ ! -f /opt/homebrew/lib/libmpv.2.dylib ]; then
+            bash scripts/fetch_libmpv.sh \
+              --cache-dir "$RUNNER_TEMP/mpvkit-cache" \
+              --out-dir "$RUNNER_TEMP/mpvkit-lib" \
+              --arch arm64
+            export NATIVEPLAYER_LIBMPV="$RUNNER_TEMP/mpvkit-lib/libmpv.2.dylib"
+          fi
           if command -v ffmpeg >/dev/null 2>&1; then
             chmod +x ./scripts/make_test_media.sh
             ./scripts/make_test_media.sh 4 10 || ./scripts/make_test_media.sh
+            if [ -f scripts/make_playback_visual_fixture.py ]; then
+              python3 scripts/make_playback_visual_fixture.py || echo "::notice::playback visual fixture generation failed"
+            fi
           else
             echo "::notice::ffmpeg not found on runner; tests needing generated clips will report exact unavailability"
           fi
-          TEST_PATH="${{ inputs.test_path }}"
           if [ -n "$TEST_PATH" ]; then
             nsh test --target macos --headless --junit native-test-results.xml "$TEST_PATH"
           else
             nsh test --target macos --headless --junit native-test-results.xml
           fi
+          mkdir -p .nsh/visual-evidence
+          find /tmp -maxdepth 2 -path '/tmp/np-*-visual-evidence/*.png' -exec cp {} .nsh/visual-evidence/ \; 2>/dev/null || true
 
       # actions/upload-artifact v7.0.2 (pinned identical to ci.yml)
       - name: Upload native test results and screenshots
@@ -96,4 +110,5 @@ jobs:
           path: |
             native-test-results.xml
             .nsh/*.png
+            .nsh/visual-evidence/*.png
           if-no-files-found: ignore
