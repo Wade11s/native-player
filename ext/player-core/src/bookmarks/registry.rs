@@ -515,8 +515,7 @@ impl BookmarksRegistry {
             let cell = entry
                 .cell
                 .as_deref()
-                .filter(|cell| uuid::Uuid::parse_str(cell).is_ok())
-                .map(|cell| uuid::Uuid::parse_str(cell).expect("checked just above"));
+                .and_then(|cell| uuid::Uuid::parse_str(cell).ok());
 
             if cell.is_none() && entry.cell.is_some() {
                 // A per-cell list whose id is not a UUID: merged into the

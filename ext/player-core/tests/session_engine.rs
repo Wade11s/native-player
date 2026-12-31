@@ -289,6 +289,11 @@ fn an_end_action_close_reaps_the_session_on_the_next_publish() {
         "the closed cell left the roster"
     );
     assert_eq!(harness.engine.session_count(), 0);
+    // `reap_finished` closes asynchronously off the engine thread.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    while harness.backend(0).shutdown_count() < 1 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     assert_eq!(harness.backend(0).shutdown_count(), 1);
 }
 

@@ -295,7 +295,7 @@ fn the_software_render_path_creates_renders_and_frees() {
 
     let mut create_params = RenderParams::new();
     create_params.push_api_type(abi::RENDER_API_TYPE_SW);
-    let context = ffi::MpvRenderContext::create(&handle, &mut create_params)
+    let mut context = ffi::MpvRenderContext::create(&handle, &mut create_params)
         .expect("the software render backend is built in");
 
     assert_eq!(

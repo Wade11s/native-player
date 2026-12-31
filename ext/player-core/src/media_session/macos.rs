@@ -53,11 +53,12 @@
 use std::collections::BTreeMap;
 use std::ffi::CStr;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
 use block2::RcBlock;
-use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, MessageReceiver, Sel};
 use objc2::msg_send;
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::{AnyClass, AnyObject, MessageReceiver, Sel};
 use objc2_foundation::NSString;
 
 use crate::media_session::model::{HANDLED, NowPlayingInfo, STATE_STOPPED};
@@ -92,7 +93,7 @@ pub(crate) struct MacosAdapter {
     command_center: Retained<AnyObject>,
     info_center: Retained<AnyObject>,
     targets: BTreeMap<String, Retained<AnyObject>>,
-    sender: Sender<IncomingRemoteEvent>,
+    sender: Arc<Mutex<Sender<IncomingRemoteEvent>>>,
     receiver: Receiver<IncomingRemoteEvent>,
     is_closed: bool,
 }
@@ -130,7 +131,7 @@ impl MacosAdapter {
             command_center,
             info_center,
             targets: BTreeMap::new(),
-            sender,
+            sender: Arc::new(Mutex::new(sender)),
             receiver,
             is_closed: false,
         })
@@ -143,90 +144,99 @@ impl MacosAdapter {
 
     /// Turn a command off without ever registering a target on it.
     pub(crate) fn disable_unused_command(&mut self, command: &str) {
-        let Some(object) = self.command_object(command) else {
-            return;
-        };
-        // SAFETY: `MPRemoteCommand`'s `enabled` property's setter takes a BOOL.
-        unsafe {
-            let _: () = msg_send![&*object, setEnabled: false];
-        }
+        autoreleasepool(|_| {
+            let Some(object) = self.command_object(command) else {
+                return;
+            };
+            // SAFETY: `MPRemoteCommand`'s `enabled` property's setter takes a BOOL.
+            unsafe {
+                let _: () = msg_send![&*object, setEnabled: false];
+            }
+        });
     }
 
     /// Register this session's handler on a command and retain the token the
     /// framework answers with, so it can be removed exactly once.
     pub(crate) fn add_command_target(&mut self, command: &str) {
-        if self.targets.contains_key(command) {
-            return;
-        }
-        let Some(object) = self.command_object(command) else {
-            return;
-        };
-        let Some(remote) = RemoteCommand::from_method_name(command) else {
-            return;
-        };
-
-        let sender = self.sender.clone();
-        // The block does one thing: read the scrubber's timestamp (a trivial
-        // property getter) and copy the event into the channel. No lock is
-        // taken, nothing blocks, no player is touched — the engine drains the
-        // channel on its own thread later.
-        let block = RcBlock::new(move |event: *mut AnyObject| -> isize {
-            let position_time_seconds = if remote == RemoteCommand::ChangePlaybackPosition {
-                // SAFETY: for `changePlaybackPositionCommand` the system passes an
-                // `MPChangePlaybackPositionCommandEvent`, whose `positionTime` is a
-                // readonly `NSTimeInterval` (double) property.
-                Some(unsafe { msg_send![event, positionTime] })
-            } else {
-                None
+        autoreleasepool(|_| {
+            if self.targets.contains_key(command) {
+                return;
+            }
+            let Some(object) = self.command_object(command) else {
+                return;
             };
-            let _ = sender.send(IncomingRemoteEvent {
-                command: remote,
-                position_time_seconds,
-            });
-            // `MPRemoteCommandHandlerStatusSuccess`; the real decision is made
-            // when the engine drains the event (upstream's block answers 0 too).
-            HANDLED as isize
-        });
+            let Some(remote) = RemoteCommand::from_method_name(command) else {
+                return;
+            };
 
-        // SAFETY: `addTargetWithHandler:` takes a block and answers the retained
-        // target token; the block's signature is
-        // `MPRemoteCommandHandlerStatus (^)(MPRemoteCommandEvent *)`, i.e.
-        // `isize` from one object pointer, which is what the block declares.
-        let raw: *mut AnyObject = unsafe { msg_send![&*object, addTargetWithHandler: &*block] };
-        if let Some(token) = unsafe { Retained::retain(raw) } {
-            self.targets.insert(command.to_owned(), token);
-        }
+            let sender = Arc::clone(&self.sender);
+            // The block reads the scrubber's timestamp (when non-null) and sends
+            // through a mutex-guarded `mpsc::Sender` so concurrent GCD dispatch is Sync.
+            let block = RcBlock::new(move |event: *mut AnyObject| -> isize {
+                let position_time_seconds = if remote == RemoteCommand::ChangePlaybackPosition {
+                    if event.is_null() {
+                        None
+                    } else {
+                        // SAFETY: `event` is verified non-null and for
+                        // `changePlaybackPositionCommand` is an
+                        // `MPChangePlaybackPositionCommandEvent`.
+                        Some(unsafe { msg_send![event, positionTime] })
+                    }
+                } else {
+                    None
+                };
+                if let Ok(guard) = sender.lock() {
+                    let _ = guard.send(IncomingRemoteEvent {
+                        command: remote,
+                        position_time_seconds,
+                    });
+                }
+                HANDLED as isize
+            });
+
+            // SAFETY: `addTargetWithHandler:` takes a block and answers the retained
+            // target token.
+            let raw: *mut AnyObject = unsafe { msg_send![&*object, addTargetWithHandler: &*block] };
+            if let Some(token) = unsafe { Retained::retain(raw) } {
+                self.targets.insert(command.to_owned(), token);
+            }
+        });
     }
 
-    /// Remove one command's handler token.
+    /// Remove one command's handler token and disable it.
     pub(crate) fn remove_command_target(&mut self, command: &str) {
-        let Some(token) = self.targets.remove(command) else {
-            return;
-        };
-        let Some(object) = self.command_object(command) else {
-            return;
-        };
-        // SAFETY: the token came from this command's `addTargetWithHandler:` and
-        // was not removed before (it left the map).
-        unsafe {
-            let _: () = msg_send![&*object, removeTarget: &*token];
-        }
+        autoreleasepool(|_| {
+            let Some(token) = self.targets.remove(command) else {
+                return;
+            };
+            let Some(object) = self.command_object(command) else {
+                return;
+            };
+            // SAFETY: the token came from this command's `addTargetWithHandler:` and
+            // was not removed before (it left the map).
+            unsafe {
+                let _: () = msg_send![&*object, removeTarget: &*token];
+                let _: () = msg_send![&*object, setEnabled: false];
+            }
+        });
     }
 
     /// Enable or disable a command's button.
     pub(crate) fn set_command_enabled(&mut self, command: &str, enabled: bool) {
-        let Some(object) = self.command_object(command) else {
-            return;
-        };
-        // SAFETY: `MPRemoteCommand.enabled`'s setter takes a BOOL.
-        unsafe {
-            let _: () = msg_send![&*object, setEnabled: enabled];
-        }
+        autoreleasepool(|_| {
+            let Some(object) = self.command_object(command) else {
+                return;
+            };
+            // SAFETY: `MPRemoteCommand.enabled`'s setter takes a BOOL.
+            unsafe {
+                let _: () = msg_send![&*object, setEnabled: enabled];
+            }
+        });
     }
 
     /// Set (or clear) `MPNowPlayingInfoCenter.nowPlayingInfo`.
     pub(crate) fn set_now_playing_info(&mut self, info: Option<&NowPlayingInfo>) {
-        match info {
+        autoreleasepool(|_| match info {
             None => {
                 // SAFETY: `setNowPlayingInfo:` takes a nullable dictionary.
                 unsafe {
@@ -246,8 +256,6 @@ impl MacosAdapter {
                     }
                 }
                 Err(_) => {
-                    // Without the constants there is no honest dictionary to set;
-                    // releasing is safer than showing a title with no keys.
                     unsafe {
                         let _: () = msg_send![
                             &*self.info_center,
@@ -256,16 +264,18 @@ impl MacosAdapter {
                     }
                 }
             },
-        }
+        });
     }
 
     /// Set `MPNowPlayingInfoCenter.playbackState` (macOS 10.12.2+).
     pub(crate) fn set_playback_state(&mut self, state: i64) {
-        // SAFETY: the property's setter takes the `MPNowPlayingPlaybackState`
-        // enum, an `NSUInteger` (`usize` on this platform).
-        unsafe {
-            let _: () = msg_send![&*self.info_center, setPlaybackState: state as usize];
-        }
+        autoreleasepool(|_| {
+            // SAFETY: the property's setter takes the `MPNowPlayingPlaybackState`
+            // enum, an `NSUInteger` (`usize` on this platform).
+            unsafe {
+                let _: () = msg_send![&*self.info_center, setPlaybackState: state as usize];
+            }
+        });
     }
 
     /// Release everything: the dictionary, the playback state and every target
@@ -276,18 +286,23 @@ impl MacosAdapter {
         }
         self.is_closed = true;
 
-        let commands: Vec<String> = self.targets.keys().cloned().collect();
-        for command in commands {
-            self.remove_command_target(&command);
-        }
+        autoreleasepool(|_| {
+            let commands: Vec<String> = self.targets.keys().cloned().collect();
+            for command in commands {
+                self.remove_command_target(&command);
+            }
 
-        self.set_now_playing_info(None);
-        self.set_playback_state(STATE_STOPPED);
+            self.set_now_playing_info(None);
+            self.set_playback_state(STATE_STOPPED);
+        });
     }
 
     /// The framework object for a command method name
     /// (`MPRemoteCommandCenter`'s readonly properties).
     fn command_object(&self, command: &str) -> Option<Retained<AnyObject>> {
+        if !is_allowed_command_selector(command) {
+            return None;
+        }
         let selector_text = format!("{command}\0");
         let selector = Sel::register(CStr::from_bytes_with_nul(selector_text.as_bytes()).ok()?);
         // SAFETY: every name this is called with is one of `MPRemoteCommandCenter`'s
@@ -411,6 +426,27 @@ pub(crate) fn command_selector_names() -> [&'static str; 6] {
     ]
 }
 
+/// Allowlist of `MPRemoteCommandCenter` readonly property selectors we may query.
+pub(crate) fn is_allowed_command_selector(command: &str) -> bool {
+    matches!(
+        command,
+        "togglePlayPauseCommand"
+            | "playCommand"
+            | "pauseCommand"
+            | "stopCommand"
+            | "nextTrackCommand"
+            | "previousTrackCommand"
+            | "changePlaybackPositionCommand"
+            | "changePlaybackRateCommand"
+            | "seekForwardCommand"
+            | "seekBackwardCommand"
+            | "skipForwardCommand"
+            | "skipBackwardCommand"
+            | "changeRepeatModeCommand"
+            | "changeShuffleModeCommand"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,5 +469,15 @@ mod tests {
         // This test documents the rule; `bridge::MediaSession::create_native`
         // is the only caller of `MacosAdapter::new`.
         assert!(cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn selector_allowlist_accepts_known_commands_and_rejects_arbitrary_names() {
+        assert!(is_allowed_command_selector("playCommand"));
+        assert!(is_allowed_command_selector("changePlaybackPositionCommand"));
+        assert!(is_allowed_command_selector("seekForwardCommand"));
+        assert!(!is_allowed_command_selector("dealloc"));
+        assert!(!is_allowed_command_selector("notACommand"));
+        assert!(!is_allowed_command_selector(""));
     }
 }

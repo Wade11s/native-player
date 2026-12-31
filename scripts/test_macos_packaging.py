@@ -1177,13 +1177,19 @@ class StubbedDeveloperIdTests(TempDirTest):
 
         tools = [(e["tool"], tuple(e["argv"][:2])) for e in entries]
         submit = tools.index(("xcrun", ("notarytool", "submit")))
-        staple = tools.index(("xcrun", ("stapler", "staple")))
-        validate = tools.index(("xcrun", ("stapler", "validate")))
+        staple_indices = [i for i, t in enumerate(tools) if t == ("xcrun", ("stapler", "staple"))]
+        validate_indices = [i for i, t in enumerate(tools) if t == ("xcrun", ("stapler", "validate"))]
+        self.assertEqual(len(staple_indices), 2, "staple both dmg and app")
+        self.assertEqual(len(validate_indices), 2, "validate both dmg and app")
+        self.assertTrue(any(entries[i]["argv"][2].endswith(".dmg") for i in staple_indices))
+        self.assertTrue(any(entries[i]["argv"][2].endswith("NativePlayer.app") for i in staple_indices))
+        self.assertTrue(any(entries[i]["argv"][2].endswith(".dmg") for i in validate_indices))
+        self.assertTrue(any(entries[i]["argv"][2].endswith("NativePlayer.app") for i in validate_indices))
         spctl_app = next(i for i, e in enumerate(entries) if e["tool"] == "spctl" and "exec" in e["argv"])
         spctl_dmg = next(i for i, e in enumerate(entries) if e["tool"] == "spctl" and "open" in e["argv"])
-        self.assertLess(submit, staple)
-        self.assertLess(staple, validate)
-        self.assertLess(validate, spctl_app)
+        self.assertLess(submit, min(staple_indices))
+        self.assertLess(max(staple_indices), spctl_app)
+        self.assertLess(max(validate_indices), spctl_app)
         self.assertLess(spctl_app, spctl_dmg)
         self.assertIn("context:primary-signature", entries[spctl_dmg]["argv"])
         notary_argv = entries[submit]["argv"]
@@ -1208,6 +1214,8 @@ class StubbedDeveloperIdTests(TempDirTest):
         self.assertIn(("notarytool", "submit"), tools)
         self.assertNotIn(("stapler", "staple"), tools)
         self.assertNotIn(("stapler", "validate"), tools)
+        self.assertFalse(list((self.tmp / "out").glob("*.dmg")), "failed notarization must leave no DMG in out_dir")
+        self.assertFalse((self.tmp / "out" / "NativePlayer.app").exists())
 
     def test_adhoc_never_timestamps_or_notarizes(self):
         env = self._env(SIGN_IDENTITY="-", STUB_SIGNATURE_MODE="adhoc", NOTARYTOOL_PROFILE="ignored-profile")
@@ -1225,6 +1233,35 @@ class StubbedDeveloperIdTests(TempDirTest):
         result = self._package(env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("REQUIRE_NOTARIZATION", result.stderr)
+        self.assertEqual([], self._entries(), "must fail fast before running any signing/notarization tool")
+        self.assertFalse(list((self.tmp / "out").glob("*.dmg")), "no DMG may be produced")
+        self.assertFalse((self.tmp / "out" / "NativePlayer.app").exists())
+
+    def test_verify_linked_dylib_enforces_homebrew_rpath_and_min_macos(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dylib = Path(tmp) / "libmpv.2.dylib"
+            dylib.write_bytes(b"fake")
+            with (
+                mock.patch.object(mp, "otool_install_name", return_value=[mp.INSTALL_NAME]),
+                mock.patch.object(mp, "lipo_archs", return_value=["arm64"]),
+                mock.patch.object(mp, "nm_exported_symbols", return_value=["_mpv_create"]),
+                mock.patch.object(mp, "audit_dylib", return_value={"dependencies": []}) as audit_mock,
+                mock.patch.object(mp, "otool_min_macos", return_value="14.0"),
+            ):
+                with self.assertRaises(mp.PackagingError) as ctx:
+                    mp.verify_linked_dylib(dylib, arch="arm64", min_macos="12.0")
+                self.assertIn("min_macos", str(ctx.exception))
+                audit_mock.assert_called_once_with(dylib, arch="arm64", forbid_homebrew_rpath=True)
+
+            with (
+                mock.patch.object(mp, "otool_install_name", return_value=[mp.INSTALL_NAME]),
+                mock.patch.object(mp, "lipo_archs", return_value=["arm64"]),
+                mock.patch.object(mp, "nm_exported_symbols", return_value=["_mpv_create"]),
+                mock.patch.object(mp, "audit_dylib", return_value={"dependencies": []}),
+                mock.patch.object(mp, "otool_min_macos", return_value="12.0"),
+            ):
+                info = mp.verify_linked_dylib(dylib, arch="arm64", min_macos="12.0")
+                self.assertEqual(info["min_macos"], "12.0")
 
     def test_adhoc_with_require_notarization_fails_before_any_work(self):
         """L3: an ad-hoc release job with REQUIRE_NOTARIZATION=1 must fail loudly."""

@@ -33,6 +33,8 @@ pub struct MpvHandle {
     /// Set by [`MpvHandle::terminate_destroy`] so `Drop` does not call
     /// `mpv_destroy` on a pointer libmpv already freed.
     destroyed: bool,
+    /// Serializes `mpv_wait_event` so concurrent callers cannot trigger UB.
+    event_wait_lock: std::sync::Mutex<()>,
 }
 
 // SAFETY: libmpv documents the client API as thread safe apart from
@@ -69,6 +71,7 @@ impl MpvHandle {
                 raw,
                 initialized: false,
                 destroyed: false,
+                event_wait_lock: std::sync::Mutex::new(()),
             }),
             None => Err(MpvError::new(
                 abi::error::NOMEM,
@@ -447,7 +450,12 @@ impl MpvHandle {
     /// dedicated event thread only (SPEC §7.3), never on the UI thread with a
     /// blocking timeout.
     pub fn wait_event(&self, timeout_seconds: f64) -> MpvEventSnapshot {
-        // SAFETY: the handle is alive; a single thread calls this at a time.
+        // SAFETY: the handle is alive and `event_wait_lock` enforces libmpv's
+        // single-caller-at-a-time requirement on `mpv_wait_event`.
+        let _guard = self
+            .event_wait_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let event = unsafe { (self.api.symbols.wait_event)(self.raw_ptr(), timeout_seconds) };
         MpvEventSnapshot::from_event(Arc::clone(&self.api), event)
     }

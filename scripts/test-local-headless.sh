@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Temporary local-Mac safety wrapper: runs ONLY pure headless nsh tests and refuses
-# any native --target or --headed flag so tests never steal the user's mouse/focus.
+# Local pure-headless test wrapper (AGENTS.md §4): refuses native --target or
+# --headed flags so routine local runs never take window focus. For scoped
+# visual-acceptance runs, follow AGENTS.md §4 directly or dispatch native-cloud.
 set -euo pipefail
 
 for arg in "$@"; do
   case "$arg" in
     --target|--target=*|--headed)
-      echo "error: native/--headed test runs are disabled on the local Mac (temporary owner rule: they steal mouse and frontmost window)." >&2
-      echo "Use pure headless ./scripts/ci-verify.sh or scripts/test-local-headless.sh [path], or dispatch native-cloud on a GitHub runner." >&2
+      echo "error: scripts/test-local-headless.sh runs pure headless tests only (no --target or --headed)." >&2
+      echo "Use ./scripts/ci-verify.sh or scripts/test-local-headless.sh [path], follow the AGENTS.md §4 visual-acceptance carve-out, or dispatch native-cloud." >&2
       exit 2
       ;;
   esac

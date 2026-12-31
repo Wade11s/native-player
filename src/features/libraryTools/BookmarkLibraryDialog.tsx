@@ -125,7 +125,8 @@ export function BookmarkLibraryDialog(props: BookmarkLibraryDialogProps) {
   return (
     <>
       <Dialog
-        open={props.open}
+        open={props.open && renaming() === null}
+        size="wide"
         onOpenChange={props.onOpenChange}
         title="Bookmark Library"
         description="Every bookmark this playlist holds, across its files."
@@ -153,7 +154,7 @@ export function BookmarkLibraryDialog(props: BookmarkLibraryDialogProps) {
           </>
         }
       >
-        <View class="w-[44rem] gap-3">
+        <View class="w-full gap-3">
           <If when={props.warning !== undefined && props.warning !== null}>
             <Text class="text-xs text-destructive">{props.warning}</Text>
           </If>

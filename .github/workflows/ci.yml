@@ -80,6 +80,14 @@ jobs:
       - name: Verify (checks, builds, tests; zero warnings)
         run: ./scripts/ci-verify.sh
 
+      - name: Run Python packaging, release, and benchmark unit tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 scripts/test_release_scripts.py
+          python3 scripts/test_macos_packaging.py
+          python3 scripts/bench_hwdec_aggregate.py --self-test
+
       # actions/upload-artifact v7.0.2
       - name: Upload test results
         if: always()

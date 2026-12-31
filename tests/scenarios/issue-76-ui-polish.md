@@ -9,10 +9,10 @@ All behavioral tests run in **pure headless** `nsh test` (and therefore on GitHu
 | # | Behaviour | Test |
 |---|---|---|
 | 1 | see test name | `./App.test.tsx :: root shell intake buttons stay in-process under host launch overrides and never open real panels or browsers` |
-| 2 | see test name | `./App.test.tsx :: production footer shows one clean human status line and no developer probes` |
+| 2 | see test name | `./App.test.tsx :: production window shows one clean human status line and no developer probes` |
 | 3 | see test name | `src/features/shell/AppShell.test.tsx :: shell intake toolbar buttons call injected intake ports and summarize plans` |
 | 4 | see test name | `src/features/shell/AppShell.test.tsx :: preview host opts into the diagnostics footer, keeps all nine probe lines and scrolls its workspace` |
-| 5 | see test name | `src/features/shell/AppShellVisual.native.test.tsx :: production root shell renders clean light and dark footers with separated cards` |
+| 5 | see test name | `src/features/shell/AppShellVisual.native.test.tsx :: production root shell is the player only, with the Settings Hub holding every option` |
 | 6 | see test name | `src/features/shell/AppShellVisual.native.test.tsx :: intake preview wraps its four host buttons inside the card` |
 | 7 | see test name | `src/features/shell/AppShellVisual.native.test.tsx :: intake preview buttons stay inside the card at a narrow window width` |
 

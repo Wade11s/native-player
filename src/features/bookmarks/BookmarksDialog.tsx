@@ -139,7 +139,8 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
   return (
     <>
       <Dialog
-        open={props.open}
+        open={props.open && renaming() === null && pendingShare() === null}
+        size="wide"
         onOpenChange={props.onOpenChange}
         title="Bookmarks"
         description={
@@ -166,7 +167,7 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
           </>
         }
       >
-        <View class="w-[34rem] gap-3">
+        <View class="w-full gap-3">
           <If when={props.warning !== undefined && props.warning !== null}>
             <Text class="text-xs text-destructive">{props.warning}</Text>
           </If>
@@ -213,47 +214,40 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
             empty={<Text class="p-3 text-sm text-muted-foreground">No bookmarks</Text>}
             contentClass="gap-1"
           >
-            {(item) => {
-              // The testID names the bookmark's own place (its file and time),
-              // which a rename does not change. Everything shown and every
-              // action reads `item()` — the live row the list holds — so a
-              // rename or a colour change is what the next press acts on.
-              const id = rowTestId(item());
-              return (
-                <View class="flex-row items-center gap-2 rounded-(--radius) px-2 py-1.5">
-                  <Text class="w-20 text-xs text-muted-foreground">
-                    {props.format.msTimeTxt(item().timeMs, null, true, 3)}
-                  </Text>
-                  <If when={item().color !== null}>
-                    <View
-                      class="size-3 rounded-full border border-border"
-                      style={{ backgroundColor: item().color ?? undefined }}
-                      testID={`bookmark-color-${id}`}
-                    />
-                  </If>
-                  <Text class="flex-1 text-sm text-foreground">{item().label}</Text>
-                  <Text class="w-28 text-xs text-muted-foreground">{item().fileName}</Text>
-                  <Button size="sm" testID={`bookmarks-go-${id}`} onPress={() => props.onGoTo(item())}>
-                    <Text>Go To</Text>
-                  </Button>
-                  <Button
-                    size="sm"
-                    testID={`bookmarks-rename-${id}`}
-                    onPress={() => renaming.set(item())}
-                  >
-                    <Text>Rename</Text>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    testID={`bookmarks-delete-${id}`}
-                    onPress={() => props.onDelete(item())}
-                  >
-                    <Text>Delete</Text>
-                  </Button>
-                </View>
-              );
-            }}
+            {(item) => (
+              <View class="flex-row items-center gap-2 rounded-(--radius) px-2 py-1.5">
+                <Text class="w-20 text-xs text-muted-foreground">
+                  {props.format.msTimeTxt(item().timeMs, null, true, 3)}
+                </Text>
+                <If when={item().color !== null}>
+                  <View
+                    class="size-3 rounded-full border border-border"
+                    style={{ backgroundColor: item().color ?? undefined }}
+                    testID={`bookmark-color-${rowTestId(item())}`}
+                  />
+                </If>
+                <Text class="flex-1 text-sm text-foreground">{item().label}</Text>
+                <Text class="w-28 text-xs text-muted-foreground">{item().fileName}</Text>
+                <Button size="sm" testID={`bookmarks-go-${rowTestId(item())}`} onPress={() => props.onGoTo(item())}>
+                  <Text>Go To</Text>
+                </Button>
+                <Button
+                  size="sm"
+                  testID={`bookmarks-rename-${rowTestId(item())}`}
+                  onPress={() => renaming.set(item())}
+                >
+                  <Text>Rename</Text>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  testID={`bookmarks-delete-${rowTestId(item())}`}
+                  onPress={() => props.onDelete(item())}
+                >
+                  <Text>Delete</Text>
+                </Button>
+              </View>
+            )}
           </List>
         </View>
       </Dialog>

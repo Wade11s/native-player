@@ -377,7 +377,7 @@ usage: vt_probe [--clips a.mp4,b.mkv] [--streams N] [--seconds S]
     ) {
         let mut params = RenderParams::new();
         params.push_api_type(abi::RENDER_API_TYPE_SW);
-        let context = match ffi::MpvRenderContext::create(handle, &mut params) {
+        let mut context = match ffi::MpvRenderContext::create(handle, &mut params) {
             Ok(context) => context,
             Err(error) => {
                 let _ = ready.send(Err(format!("mpv_render_context_create(sw): {error}")));
