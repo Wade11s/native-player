@@ -360,13 +360,15 @@ nsh.json            manifest: id, window, theme, fileTypes, dependencies
 theme.json          semantic tokens (cssVars: theme/light/dark) — see DESIGN.md
 tsconfig.json       extends the generated .nsh/tsconfig.json
 src/ui/             the app's styled layer over nsh/base (Button, Switch, …)
+src/features/       feature modules (shell, playback, settings, bookmarks, sync, loop, parameters, decoding, updates, diagnostics, i18n, …)
 src/assets/icons/   the single SVG icon family
 ext/player-core/    the Rust nshm crate (#[native_module("player-core")])
 ext/player-core/src/render/   libmpv SW frames → gpuView (wgpu) bridge
 bench/              the P0.3 benchmark entry and its soak test (not CI)
 ext/player-core/src/engine/     one libmpv playback session per cell (issue #7)
-src/runtime/        the TSX store over player-core (engineStore.ts)
+src/runtime/        the TSX store over player-core (engineStore.ts) and actions
 tests/panel-probe.tsx  the P0.5 panel read-back entry (only a test opens it)
+tests/scenarios/    manual/automated scenario checklists per feature
 ext/player-core/src/platform/   native panels + path/media rules (P0.5)
 ext/player-core/src/playlist/   the .gpls codec (issue #8)
 ext/player-core/src/geometry/   the picture-geometry port (issue #11)
@@ -416,7 +418,7 @@ git -C .cache/gridplayer-upstream rev-parse HEAD
 # 2. Regenerate the catalogs, manifest and required sources (pure stdlib)
 python3 scripts/i18n/import_upstream_qm.py
 
-# 3. What CI and reviewers run: exit 0 only when the committed files are current
+# 3. Run locally and in reviews after regenerating translations (exit 0 when current; not run automatically in CI)
 python3 scripts/i18n/import_upstream_qm.py --check
 
 # 4. Optional whole-catalog cross-check in an isolated Qt environment

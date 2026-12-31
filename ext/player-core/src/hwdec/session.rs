@@ -70,11 +70,15 @@ impl CommandSink for LibmpvCommandSink<'_> {
     fn send(&self, command: &MpvCommand) -> Result<(), String> {
         match command.name() {
             Some("set") => {
-                let name = command.args[1]
-                    .as_text()
+                let name = command
+                    .args
+                    .get(1)
+                    .and_then(|arg| arg.as_text())
                     .ok_or_else(|| "set: the option name is not text".to_owned())?;
-                let value = command.args[2]
-                    .as_text()
+                let value = command
+                    .args
+                    .get(2)
+                    .and_then(|arg| arg.as_text())
                     .ok_or_else(|| "set: the option value is not text".to_owned())?;
                 self.session
                     .set_av_property(name, value)

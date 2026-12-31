@@ -474,7 +474,10 @@ function LibraryPage(props: { context: SettingsHubContext }): JSX.Element {
           </Button>
         </View>
       </Card>
-      <IntakePanel />
+      <IntakePanel
+        onAddFiles={() => props.context.openFiles()}
+        onAddFolder={() => props.context.openFolder()}
+      />
       <Card
         title="Bookmarks"
         note="A bookmark marks a moment in the active video and travels with the playlist."
@@ -567,7 +570,12 @@ function LanguagePage(props: { context: SettingsHubContext }): JSX.Element {
         />
       </View>
       <View class={CARD_CLASS}>
-        <UpdateCenter controller={props.context.update} currentVersion={APP_VERSION} translate={tSource} />
+        <UpdateCenter
+          controller={props.context.update}
+          currentVersion={APP_VERSION}
+          translate={tSource}
+          showModals={false}
+        />
       </View>
     </View>
   );

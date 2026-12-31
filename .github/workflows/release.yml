@@ -47,7 +47,9 @@ jobs:
     env:
       # `env` may read secrets; an `if:` may not. The boolean becomes the
       # strings "true"/"false", which every `if:` below compares literally.
-      HAS_APPLE_SIGNING: ${{ secrets.MACOS_CERTIFICATE_P12 != '' && secrets.MACOS_SIGN_IDENTITY != '' }}
+      # Match `release.HAS_RELEASE_SECRETS` so a partial secret set does not
+      # skip the ad-hoc artifact build while `release` rejects the tag.
+      HAS_APPLE_SIGNING: ${{ secrets.MACOS_CERTIFICATE_P12 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && secrets.MACOS_SIGN_IDENTITY != '' && secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' }}
     steps:
       # actions/checkout v7.0.1 (the same pin as `ci.yml`).
       - name: Checkout
@@ -89,10 +91,16 @@ jobs:
           restore-keys: |
             rust-release-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-
 
+      - name: Cache MPVKit downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: packaging/vendor/mpvkit
+          key: mpvkit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/mpvkit.lock.json') }}
+
       - name: Fetch and audit the pinned MPVKit libmpv
         run: |
           bash scripts/fetch_libmpv.sh \
-            --cache-dir "$RUNNER_TEMP/mpvkit-cache" \
+            --cache-dir "${{ github.workspace }}/packaging/vendor/mpvkit" \
             --out-dir "$RUNNER_TEMP/mpvkit-lib" \
             --arch arm64
           bash scripts/audit_dylib_deps.sh \
@@ -111,11 +119,14 @@ jobs:
           nsh test --junit "$RUNNER_TEMP/test-results.xml"
           cargo test --locked --manifest-path ext/player-core/Cargo.toml
 
-      - name: Packaging helper tests
+      - name: Packaging and release helper tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          # 45 unit/integration tests over the MPVKit fetch, the dylib audit,
-          # bundling, signing and the DMG: real cc/ar/codesign/hdiutil, local
-          # loopback HTTP only, no GitHub download and no credentials.
+          # Unit/integration tests over the MPVKit fetch, the dylib audit,
+          # bundling, signing, the DMG, and release scripts/workflows: real
+          # cc/ar/codesign/hdiutil, local loopback HTTP only, no credentials.
+          python3 scripts/test_release_scripts.py
           python3 scripts/test_macos_packaging.py
 
       - name: Compute release metadata
@@ -248,10 +259,16 @@ jobs:
           restore-keys: |
             rust-release-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-
 
+      - name: Cache MPVKit downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: packaging/vendor/mpvkit
+          key: mpvkit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/mpvkit.lock.json') }}
+
       - name: Fetch and audit the pinned MPVKit libmpv
         run: |
           bash scripts/fetch_libmpv.sh \
-            --cache-dir "$RUNNER_TEMP/mpvkit-cache" \
+            --cache-dir "${{ github.workspace }}/packaging/vendor/mpvkit" \
             --out-dir "$RUNNER_TEMP/mpvkit-lib" \
             --arch arm64
           bash scripts/audit_dylib_deps.sh \
@@ -265,11 +282,6 @@ jobs:
         run: |
           echo "::error::Tag release requires maintainer signing/notarization secrets (use workflow_dispatch for an ad-hoc artifact build)."
           exit 1
-
-      - name: Packaging helper tests
-        if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}
-        run: |
-          python3 scripts/test_macos_packaging.py
 
       - name: Compute release metadata
         if: ${{ env.HAS_RELEASE_SECRETS == 'true' }}

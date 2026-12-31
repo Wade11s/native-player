@@ -264,135 +264,159 @@ function savedState(app: App): string {
 
 test("the grid starts in Auto Rows First with the videos in the snapshot", async () => {
   const app = await openGrid();
-  const line = status(app);
-  expect(line).toContain("mode=auto_rows");
-  expect(line).toContain("resolved=auto_rows");
-  expect(line).toContain("lineSize=2");
-  expect(line).toContain("cells=4");
-  expect(line).toContain("placeholders=0");
-  expect(line).toContain("order=abcd");
+  try {
+    const line = status(app);
+    expect(line).toContain("mode=auto_rows");
+    expect(line).toContain("resolved=auto_rows");
+    expect(line).toContain("lineSize=2");
+    expect(line).toContain("cells=4");
+    expect(line).toContain("placeholders=0");
+    expect(line).toContain("order=abcd");
 
-  // Every video's cell is drawn at its Rust rectangle, and they tile the
-  // surface exactly: two columns, two rows of a 1280 x 720-ish area.
-  const a = app.layout("id:cell-a");
-  const b = app.layout("id:cell-b");
-  const c = app.layout("id:cell-c");
-  expect(a).not.toBe(null);
-  expect(b).not.toBe(null);
-  expect(c).not.toBe(null);
-  if (a && b && c) {
-    expect(a.y).toBe(b.y);
-    expect(b.x > a.x).toBe(true);
-    expect(c.y > a.y).toBe(true);
-    expect(c.x).toBe(a.x);
+    // Every video's cell is drawn at its Rust rectangle, and they tile the
+    // surface exactly: two columns, two rows of a 1280 x 720-ish area.
+    const a = app.layout("id:cell-a");
+    const b = app.layout("id:cell-b");
+    const c = app.layout("id:cell-c");
+    expect(a).not.toBe(null);
+    expect(b).not.toBe(null);
+    expect(c).not.toBe(null);
+    if (a && b && c) {
+      expect(a.y).toBe(b.y);
+      expect(b.x > a.x).toBe(true);
+      expect(c.y > a.y).toBe(true);
+      expect(c.x).toBe(a.x);
+    }
+  } finally {
+    app.dispose();
   }
 });
 
 test("the mode buttons switch the layout and keep the cells stable", async () => {
   const app = await openGrid();
-  await app.press("id:mode-cols");
-  await app.waitFor("text:/lineSize=2 isColumns=true/");
-  expect(status(app)).toContain("resolved=auto_cols");
+  try {
+    await app.press("id:mode-cols");
+    await app.waitFor("text:/lineSize=2 isColumns=true/");
+    expect(status(app)).toContain("resolved=auto_cols");
 
-  await app.press("id:mode-fixed");
-  await app.waitFor("text:/mode=fixed/");
-  expect(status(app)).toContain("cells=4");
+    await app.press("id:mode-fixed");
+    await app.waitFor("text:/mode=fixed/");
+    expect(status(app)).toContain("cells=4");
 
-  // A 2x2 grid of four videos fills every place; showing all cells then
-  // shows no extra one until the grid grows or a video goes.
-  await app.press("id:fixed-2x2");
-  await app.press("id:preallocate");
-  await app.waitFor("text:/placeholders=0/");
+    // A 2x2 grid of four videos fills every place; showing all cells then
+    // shows no extra one until the grid grows or a video goes.
+    await app.press("id:fixed-2x2");
+    await app.press("id:preallocate");
+    await app.waitFor("text:/placeholders=0/");
 
-  // Six videos in a 2x2 fixed grid: two do not fit, are kept, and a notice
-  // says so instead of losing them (the four places still draw).
-  await app.press("id:six");
-  await app.waitFor("id:notice-fixed_grid_overflow");
-  expect(status(app)).toContain("cells=4");
-  expect(app.texts().join("\n")).toContain("2 video(s) do not fit this fixed grid");
+    // Six videos in a 2x2 fixed grid: two do not fit, are kept, and a notice
+    // says so instead of losing them (the four places still draw).
+    await app.press("id:six");
+    await app.waitFor("id:notice-fixed_grid_overflow");
+    expect(status(app)).toContain("cells=4");
+    expect(app.texts().join("\n")).toContain("2 video(s) do not fit this fixed grid");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("an unsupported mode opens as a grid with a visible notice", async () => {
   const app = await openGrid();
-  await app.press("id:mode-mosaic");
-  await app.waitFor("id:notice-unsupported_mode");
-  expect(app.texts().join("\n")).toContain(
-    "Layout mode 'mosaic' opens as grid in this version",
-  );
-  expect(status(app)).toContain("mode=mosaic");
-  expect(status(app)).toContain("resolved=auto_cols");
-  expect(status(app)).toContain("cells=4");
+  try {
+    await app.press("id:mode-mosaic");
+    await app.waitFor("id:notice-unsupported_mode");
+    expect(app.texts().join("\n")).toContain(
+      "Layout mode 'mosaic' opens as grid in this version",
+    );
+    expect(status(app)).toContain("mode=mosaic");
+    expect(status(app)).toContain("resolved=auto_cols");
+    expect(status(app)).toContain("cells=4");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("the size buttons step the line size and go back to Auto", async () => {
   const app = await openGrid();
-  expect(status(app)).toContain("lineSize=2");
-  await app.press("id:size-up");
-  await app.waitFor("text:/lineSize=3/");
-  await app.press("id:size-up");
-  await app.waitFor("text:/lineSize=4/");
-  await app.press("id:size-down");
-  await app.press("id:size-down");
-  await app.waitFor("text:/lineSize=2/");
-  await app.press("id:size-down");
-  await app.waitFor("text:/lineSize=1/");
-  await app.press("id:size-down");
-  // At one, another step is Auto again, which picks the square grid.
-  await app.waitFor("text:/lineSize=2/");
+  try {
+    expect(status(app)).toContain("lineSize=2");
+    await app.press("id:size-up");
+    await app.waitFor("text:/lineSize=3/");
+    await app.press("id:size-up");
+    await app.waitFor("text:/lineSize=4/");
+    await app.press("id:size-down");
+    await app.press("id:size-down");
+    await app.waitFor("text:/lineSize=2/");
+    await app.press("id:size-down");
+    await app.waitFor("text:/lineSize=1/");
+    await app.press("id:size-down");
+    // At one, another step is Auto again, which picks the square grid.
+    await app.waitFor("text:/lineSize=2/");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("dragging a divider moves the line and persists the weights", async () => {
   const app = await openGrid();
-  // The two dividers cross at the surface's middle, which is where a drag on
-  // either one starts; move the row line away first so the column line's
-  // middle is its own.
-  await app.press("id:row-weights");
-  await app.waitFor("text:/colRight=0.5000/");
-  const before = status(app);
-  const start = Number(/divider0=(-?\d+)/.exec(before)?.[1] ?? "-1");
-  expect(start > 0).toBe(true);
+  try {
+    // The two dividers cross at the surface's middle, which is where a drag on
+    // either one starts; move the row line away first so the column line's
+    // middle is its own.
+    await app.press("id:row-weights");
+    await app.waitFor("text:/colRight=0.5000/");
+    const before = status(app);
+    const start = Number(/divider0=(-?\d+)/.exec(before)?.[1] ?? "-1");
+    expect(start > 0).toBe(true);
 
-  // The divider's own hit target is 8 pt thick: drag from its middle.
-  await app.drag("id:divider-col-divider-0", { x: 60, y: 0 });
-  await app.waitFor("text:/drag:idle/");
-  const after = status(app);
-  const moved = Number(/divider0=(-?\d+)/.exec(after)?.[1] ?? "-1");
-  expect(moved > start).toBe(true);
+    // The divider's own hit target is 8 pt thick: drag from its middle.
+    await app.drag("id:divider-col-divider-0", { x: 60, y: 0 });
+    await app.waitFor("text:/drag:idle/");
+    const after = status(app);
+    const moved = Number(/divider0=(-?\d+)/.exec(after)?.[1] ?? "-1");
+    expect(moved > start).toBe(true);
 
-  // The moved weights are in the saved grid state (they round-trip to .gpls).
-  const state = savedState(app);
-  expect(state).toContain("col_weights");
-  expect(state).toContain("mode");
+    // The moved weights are in the saved grid state (they round-trip to .gpls).
+    const state = savedState(app);
+    expect(state).toContain("col_weights");
+    expect(state).toContain("mode");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("a double click enters single mode and leaving restores the layout", async () => {
   const app = await openGrid();
-  await app.press("id:strip-swap");
-  const before = status(app);
-  const cellsBefore = cells(app);
+  try {
+    await app.press("id:strip-swap");
+    const before = status(app);
+    const cellsBefore = cells(app);
 
-  // A double click (two presses within 500 ms) shows the video big.
-  await app.press("id:cell-a");
-  await app.press("id:cell-a");
-  await app.waitFor("text:/single=true/");
-  expect(status(app)).toContain("singleVideo=a");
-  expect(status(app)).toContain("strip=3");
-  expect(app.shows("id:divider-strip-divider")).toBe(true);
+    // A double click (two presses within 500 ms) shows the video big.
+    await app.press("id:cell-a");
+    await app.press("id:cell-a");
+    await app.waitFor("text:/single=true/");
+    expect(status(app)).toContain("singleVideo=a");
+    expect(status(app)).toContain("strip=3");
+    expect(app.shows("id:divider-strip-divider")).toBe(true);
 
-  // A double click on one of the strip's videos shows that one big...
-  await app.press("id:cell-b");
-  await app.press("id:cell-b");
-  await app.waitFor("text:/singleVideo=b/");
-  expect(status(app)).toContain("single=true");
-  expect(status(app)).toContain("strip=3");
+    // A double click on one of the strip's videos shows that one big...
+    await app.press("id:cell-b");
+    await app.press("id:cell-b");
+    await app.waitFor("text:/singleVideo=b/");
+    expect(status(app)).toContain("single=true");
+    expect(status(app)).toContain("strip=3");
 
-  // ...and a double click on the big video leaves Single Mode...
-  await app.press("id:cell-b");
-  await app.press("id:cell-b");
-  await app.waitFor("text:/single=false/");
-  // ...and the layout is exactly what it was.
-  expect(status(app)).toBe(before);
-  expect(cells(app)).toBe(cellsBefore);
+    // ...and a double click on the big video leaves Single Mode...
+    await app.press("id:cell-b");
+    await app.press("id:cell-b");
+    await app.waitFor("text:/single=false/");
+    // ...and the layout is exactly what it was.
+    expect(status(app)).toBe(before);
+    expect(cells(app)).toBe(cellsBefore);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("Escape cancels a tile drag with the layout unchanged (headless only)", async () => {
@@ -402,69 +426,85 @@ test("Escape cancels a tile drag with the layout unchanged (headless only)", asy
     return;
   }
   const app = await openGrid();
-  const before = cells(app);
-  await app.dragAndHold("id:cell-a", { x: 80, y: 20 });
-  await app.waitFor("text:/drag:dragging/");
-  await app.keyboard.press("escape");
-  await app.waitFor("text:/drag:idle/");
-  await app.drop();
-  expect(cells(app)).toBe(before);
-  expect(status(app)).toContain("order=abcd");
+  try {
+    const before = cells(app);
+    await app.dragAndHold("id:cell-a", { x: 80, y: 20 });
+    await app.waitFor("text:/drag:dragging/");
+    await app.keyboard.press("escape");
+    await app.waitFor("text:/drag:idle/");
+    await app.drop();
+    expect(cells(app)).toBe(before);
+    expect(status(app)).toContain("order=abcd");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("a divider drag cancelled by Escape keeps its weights (headless only)", async () => {
   if (!headlessModuleAccess()) return;
   const app = await openGrid();
-  // Move the row line off the crossing so the column line's middle is its
-  // own, then hold a drag on it and press Escape.
-  await app.press("id:row-weights");
-  await app.waitFor("text:/colRight=0.5000/");
-  const before = status(app);
-  await app.dragAndHold("id:divider-col-divider-0", { x: 80, y: 0 });
-  // The line followed the pointer: its saved weights are not the start ones.
-  await app.waitFor("text:/colRight/");
-  expect(status(app)).not.toBe(before);
-  await app.keyboard.press("escape");
-  await app.drop();
-  await app.waitFor("text:/drag:idle/");
-  expect(status(app)).toBe(before);
+  try {
+    // Move the row line off the crossing so the column line's middle is its
+    // own, then hold a drag on it and press Escape.
+    await app.press("id:row-weights");
+    await app.waitFor("text:/colRight=0.5000/");
+    const before = status(app);
+    await app.dragAndHold("id:divider-col-divider-0", { x: 80, y: 0 });
+    // The line followed the pointer: its saved weights are not the start ones.
+    await app.waitFor("text:/colRight/");
+    expect(status(app)).not.toBe(before);
+    await app.keyboard.press("escape");
+    await app.drop();
+    await app.waitFor("text:/drag:idle/");
+    expect(status(app)).toBe(before);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("a tile dropped on another swaps, and Replace replaces", async () => {
   const app = await openGrid();
-  // The default internal drop action is Insert, and a drop on a cell's
-  // middle swaps (upstream `_drop_internal`, DropZone.CENTER).
-  await app.press("id:drop-insert");
-  await app.drag("id:cell-a", "id:cell-b");
-  await app.waitFor("text:/order=bacd/");
+  try {
+    // The default internal drop action is Insert, and a drop on a cell's
+    // middle swaps (upstream `_drop_internal`, DropZone.CENTER).
+    await app.press("id:drop-insert");
+    await app.drag("id:cell-a", "id:cell-b");
+    await app.waitFor("text:/order=bacd/");
 
-  // With `drop_action_internal` set to Replace, the same drop replaces: the
-  // dropped video takes the target's cell and the target's video leaves the
-  // grid (upstream's `ids[dst] = src`).
-  await app.press("id:drop-replace");
-  await app.drag("id:cell-c", "id:cell-b");
-  await app.waitFor("text:/cells=3/");
-  expect(status(app)).toContain("order=");
+    // With `drop_action_internal` set to Replace, the same drop replaces: the
+    // dropped video takes the target's cell and the target's video leaves the
+    // grid (upstream's `ids[dst] = src`).
+    await app.press("id:drop-replace");
+    await app.drag("id:cell-c", "id:cell-b");
+    await app.waitFor("text:/cells=3/");
+    expect(status(app)).toContain("order=");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("the grid renders dark in both appearances from the video-bg token", async () => {
   const app = await openGrid();
-  const surface = app.viewStyle("id:grid-surface");
-  expect(surface).not.toBe(null);
-  // `video-bg` is near-black in both appearances (DESIGN.md), and the
-  // app-scoped theme toggle is what flips the tokens: the macOS appearance
-  // is never touched. The button offers the other scheme, so the test waits
-  // for whichever word it did not show.
-  const before = surface?.backgroundColor ?? "";
-  expect(/^#[0-9a-f]{6}/i.test(before)).toBe(true);
-  expect(Number.parseInt(before.slice(1, 3), 16) < 90).toBe(true);
-  const offered = app.texts().includes("Light") ? "Light" : "Dark";
-  const next = offered === "Light" ? "Dark" : "Light";
-  expect(app.shows(`text:${offered}`)).toBe(true);
-  await app.press("id:grid-theme");
-  await app.waitFor(`text:${next}`);
-  const after = app.viewStyle("id:grid-surface")?.backgroundColor ?? "";
-  expect(Number.parseInt(after.slice(1, 3), 16) < 90).toBe(true);
+  try {
+    const surface = app.viewStyle("id:grid-surface");
+    expect(surface).not.toBe(null);
+    // `video-bg` is near-black in both appearances (DESIGN.md), and the
+    // app-scoped theme toggle is what flips the tokens: the macOS appearance
+    // is never touched. The button offers the other scheme, so the test waits
+    // for whichever word it did not show.
+    const before = surface?.backgroundColor ?? "";
+    expect(/^#[0-9a-f]{6}/i.test(before)).toBe(true);
+    expect(Number.parseInt(before.slice(1, 3), 16) < 90).toBe(true);
+    const offered = app.texts().includes("Light") ? "Light" : "Dark";
+    const next = offered === "Light" ? "Dark" : "Light";
+    expect(app.shows(`text:${offered}`)).toBe(true);
+    await app.press("id:grid-theme");
+    await app.waitFor(`text:${next}`);
+    const after = app.viewStyle("id:grid-surface")?.backgroundColor ?? "";
+    expect(Number.parseInt(after.slice(1, 3), 16) < 90).toBe(true);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("curated off-screen screenshots (native target only)", async () => {
@@ -474,38 +514,42 @@ test("curated off-screen screenshots (native target only)", async () => {
     return;
   }
   const app = await openGrid();
-  await app.waitFor("id:grid-status");
+  try {
+    await app.waitFor("id:grid-status");
 
-  /** Put the app in `scheme` through its own toggle, never the OS. */
-  const useScheme = async (scheme: "light" | "dark") => {
-    const offersLight = app.texts().includes("Light");
-    if (offersLight !== (scheme === "dark")) {
-      await app.press("id:grid-theme");
-      await app.waitFor(offersLight ? "text:Dark" : "text:Light");
-    }
-  };
+    /** Put the app in `scheme` through its own toggle, never the OS. */
+    const useScheme = async (scheme: "light" | "dark") => {
+      const offersLight = app.texts().includes("Light");
+      if (offersLight !== (scheme === "dark")) {
+        await app.press("id:grid-theme");
+        await app.waitFor(offersLight ? "text:Dark" : "text:Light");
+      }
+    };
 
-  // A Fixed grid with a merged cell (a .gpls file can carry spans; P1.4
-  // renders them, the span editor is Phase 3.2).
-  await useScheme("dark");
-  await app.press("id:merged");
-  await app.waitFor("text:/mode=fixed/");
-  expect(status(app)).toContain("cells=2");
-  // `.nsh/` is gitignored: the curated, 1200 px copies are committed under
-  // `docs/screenshots/p1.4/` (see `docs/DEVELOPMENT.md`).
-  await app.screenshot(".nsh/p1.4-grid-fixed-merged-dark.png");
+    // A Fixed grid with a merged cell (a .gpls file can carry spans; P1.4
+    // renders them, the span editor is Phase 3.2).
+    await useScheme("dark");
+    await app.press("id:merged");
+    await app.waitFor("text:/mode=fixed/");
+    expect(status(app)).toContain("cells=2");
+    // `.nsh/` is gitignored: the curated, 1200 px copies are committed under
+    // `docs/screenshots/p1.4/` (see `docs/DEVELOPMENT.md`).
+    await app.screenshot(".nsh/p1.4-grid-fixed-merged-dark.png");
 
-  // The same grid showing every cell: the empty place is a labelled slot.
-  await app.press("id:preallocate");
-  await app.waitFor("id:placeholder-slot-1-1");
-  await app.screenshot(".nsh/p1.4-grid-placeholders-dark.png");
+    // The same grid showing every cell: the empty place is a labelled slot.
+    await app.press("id:preallocate");
+    await app.waitFor("id:placeholder-slot-1-1");
+    await app.screenshot(".nsh/p1.4-grid-placeholders-dark.png");
 
-  // Single Mode with the strip on the right, in light.
-  await app.press("id:preallocate");
-  await app.press("id:strip-swap");
-  await app.press("id:cell-a");
-  await app.press("id:cell-a");
-  await app.waitFor("text:/single=true/");
-  await useScheme("light");
-  await app.screenshot(".nsh/p1.4-grid-single-mode-strip-light.png");
+    // Single Mode with the strip on the right, in light.
+    await app.press("id:preallocate");
+    await app.press("id:strip-swap");
+    await app.press("id:cell-a");
+    await app.press("id:cell-a");
+    await app.waitFor("text:/single=true/");
+    await useScheme("light");
+    await app.screenshot(".nsh/p1.4-grid-single-mode-strip-light.png");
+  } finally {
+    app.dispose();
+  }
 });

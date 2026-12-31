@@ -110,6 +110,23 @@ impl SettingsStore {
         handle
     }
 
+    /// Re-read `settings.json` from disk into this handle's store (used after
+    /// an external writer such as `LegacyImport.applyImport`).
+    pub fn reload(handle: String) -> String {
+        let mut stores = match stores().lock() {
+            Ok(stores) => stores,
+            Err(_) => return failure("the settings store lock is poisoned"),
+        };
+        let Some(existing) = stores.by_handle.get(&handle) else {
+            return failure(format!("unknown settings handle: {handle}"));
+        };
+        let dir = existing.directory().to_path_buf();
+        let reloaded = Store::open(dir);
+        let answer = store::snapshot_json(&reloaded).to_string();
+        stores.by_handle.insert(handle, reloaded);
+        answer
+    }
+
     /// The snapshot: resolved settings, the file path, and any warning or
     /// corrupt-file recovery from the load.
     pub fn snapshot(handle: String) -> String {
@@ -707,5 +724,56 @@ mod tests {
         let scoped: Value =
             serde_json::from_str(&PlaylistSettings::playlist_scoped_keys()).unwrap();
         assert_eq!(scoped["keys"].as_array().unwrap().len(), 60 + 53);
+    }
+
+    #[test]
+    fn reload_picks_up_external_settings_write_and_prevents_overwrite() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let handle = SettingsStore::create(dir.path().to_string_lossy().into_owned());
+        let path = dir.path().join("settings.json");
+
+        // Simulate LegacyImport writing through a separate Store instance.
+        std::fs::write(
+            &path,
+            serde_json::json!({
+                "player/language": "zh_CN",
+                "misc/mouse_hide_timeout": 12
+            })
+            .to_string(),
+        )
+        .expect("write external settings.json");
+
+        let reloaded: Value =
+            serde_json::from_str(&SettingsStore::reload(handle.clone())).expect("reload json");
+        assert_eq!(reloaded["settings"]["player/language"], json!("zh_CN"));
+        assert_eq!(reloaded["settings"]["misc/mouse_hide_timeout"], json!(12));
+
+        // A subsequent write must preserve the reloaded external values.
+        let mutated: Value = serde_json::from_str(&SettingsStore::set(
+            handle.clone(),
+            "playlist/grid_fit".to_owned(),
+            "false".to_owned(),
+        ))
+        .expect("set json");
+        assert_eq!(mutated["ok"], json!(true));
+        assert_eq!(
+            mutated["snapshot"]["settings"]["player/language"],
+            json!("zh_CN")
+        );
+        assert_eq!(
+            mutated["snapshot"]["settings"]["misc/mouse_hide_timeout"],
+            json!(12)
+        );
+        assert_eq!(
+            mutated["snapshot"]["settings"]["playlist/grid_fit"],
+            json!(false)
+        );
+
+        let disk: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read disk"))
+                .expect("disk json");
+        assert_eq!(disk["player/language"], json!("zh_CN"));
+        assert_eq!(disk["misc/mouse_hide_timeout"], json!(12));
+        SettingsStore::destroy(handle);
     }
 }

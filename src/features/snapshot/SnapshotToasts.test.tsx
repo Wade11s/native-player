@@ -36,102 +36,134 @@ function line(app: App, prefix: string): string {
 test("a save shows a non-modal toast with a Show in Finder action", async () => {
   const app = await openPreview();
 
-  await app.press("id:snapshot-take-file");
+  try {
+    await app.press("id:snapshot-take-file");
 
-  expect(app.shows("text:Screenshot saved")).toBe(true);
-  expect(app.shows("text:Show in Finder")).toBe(true);
-  expect(app.shows("text:Dismiss")).toBe(true);
-  expect(line(app, "captures=")).toBe("captures=cell-a");
-  // The toast carries the saved path as its detail, never a modal.
-  expect(app.texts()).toContain(PREVIEW_SHOT_PATH);
+    expect(app.shows("text:Screenshot saved")).toBe(true);
+    expect(app.shows("text:Show in Finder")).toBe(true);
+    expect(app.shows("text:Dismiss")).toBe(true);
+    expect(line(app, "captures=")).toBe("captures=cell-a");
+    // The toast carries the saved path as its detail, never a modal.
+    expect(app.texts()).toContain(PREVIEW_SHOT_PATH);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("Show in Finder reveals the exact path, spaces and non-ASCII intact", async () => {
   const app = await openPreview();
 
-  await app.press("id:snapshot-take-file");
-  await app.press("text:Show in Finder");
+  try {
+    await app.press("id:snapshot-take-file");
+    await app.press("text:Show in Finder");
 
-  expect(line(app, "revealed=")).toBe(`revealed=${PREVIEW_SHOT_PATH}`);
-  // The folder action was not run, and no toast was raised in its place.
-  expect(line(app, "opened=")).toBe("opened=");
+    expect(line(app, "revealed=")).toBe(`revealed=${PREVIEW_SHOT_PATH}`);
+    // The folder action was not run, and no toast was raised in its place.
+    expect(line(app, "opened=")).toBe("opened=");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("Copy Frame to Clipboard records the PNG file and says so", async () => {
   const app = await openPreview();
 
-  await app.press("id:snapshot-copy");
+  try {
+    await app.press("id:snapshot-copy");
 
-  expect(line(app, "copied=")).toBe(`copied=${PREVIEW_SHOT_PATH}`);
-  expect(app.shows("text:Frame copied to the clipboard")).toBe(true);
+    expect(line(app, "copied=")).toBe(`copied=${PREVIEW_SHOT_PATH}`);
+    expect(app.shows("text:Frame copied to the clipboard")).toBe(true);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("Open Screenshots Folder opens the resolved folder", async () => {
   const app = await openPreview();
 
-  await app.press("id:snapshot-open-folder");
+  try {
+    await app.press("id:snapshot-open-folder");
 
-  expect(line(app, "opened=")).toBe(`opened=${PREVIEW_FOLDER_PATH}`);
-  expect(app.shows("text:Opened the screenshots folder")).toBe(true);
+    expect(line(app, "opened=")).toBe(`opened=${PREVIEW_FOLDER_PATH}`);
+    expect(app.shows("text:Opened the screenshots folder")).toBe(true);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("a failed save is an error toast with the detail, never a throw", async () => {
   const app = await openPreview();
 
-  await app.press("id:snapshot-fail-next");
-  await app.press("id:snapshot-take-file");
+  try {
+    await app.press("id:snapshot-fail-next");
+    await app.press("id:snapshot-take-file");
 
-  expect(app.shows("text:Could not save the screenshot")).toBe(true);
-  expect(app.shows("text:/permission denied/")).toBe(true);
-  // The app is still alive: the next press works.
-  await app.press("id:snapshot-take-file");
-  expect(app.shows("text:Screenshot saved")).toBe(true);
+    expect(app.shows("text:Could not save the screenshot")).toBe(true);
+    expect(app.shows("text:/permission denied/")).toBe(true);
+    // The app is still alive: the next press works.
+    await app.press("id:snapshot-take-file");
+    expect(app.shows("text:Screenshot saved")).toBe(true);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("the [ALL] batch reports one quiet warning, not a modal per cell", async () => {
   const app = await openPreview();
 
-  await app.press("id:snapshot-fail-next");
-  await app.press("id:snapshot-take-all");
+  try {
+    await app.press("id:snapshot-fail-next");
+    await app.press("id:snapshot-take-all");
 
-  // The first cell failed quietly, the second saved.
-  expect(app.shows("text:Screenshot failed")).toBe(true);
-  expect(app.shows("text:Screenshot saved")).toBe(true);
-  expect(app.shows("text:Could not save the screenshot")).toBe(false);
-  expect(line(app, "captures=")).toBe("captures=cell-a,cell-b");
+    // The first cell failed quietly, the second saved.
+    expect(app.shows("text:Screenshot failed")).toBe(true);
+    expect(app.shows("text:Screenshot saved")).toBe(true);
+    expect(app.shows("text:Could not save the screenshot")).toBe(false);
+    expect(line(app, "captures=")).toBe("captures=cell-a,cell-b");
+  } finally {
+    app.dispose();
+  }
 });
 
 test("a toast dismisses by its button and by the clock's lifetime", async () => {
   const app = await openPreview();
 
-  await app.press("id:snapshot-take-file");
-  expect(app.shows("text:Screenshot saved")).toBe(true);
+  try {
+    await app.press("id:snapshot-take-file");
+    expect(app.shows("text:Screenshot saved")).toBe(true);
 
-  await app.press("id:snapshot-dismiss-snapshot-1");
-  expect(app.shows("text:Screenshot saved")).toBe(false);
+    await app.press("id:snapshot-dismiss-snapshot-1");
+    expect(app.shows("text:Screenshot saved")).toBe(false);
 
-  await app.press("id:snapshot-take-file");
-  expect(app.shows("text:Screenshot saved")).toBe(true);
+    await app.press("id:snapshot-take-file");
+    expect(app.shows("text:Screenshot saved")).toBe(true);
 
-  const clock = app.clock;
-  if (clock === null) throw new Error("the manual clock was not installed");
-  await clock.runFor(6000);
-  expect(app.shows("text:Screenshot saved")).toBe(false);
+    const clock = app.clock;
+    if (clock === null) throw new Error("the manual clock was not installed");
+    await clock.runFor(6000);
+    expect(app.shows("text:Screenshot saved")).toBe(false);
+  } finally {
+    app.dispose();
+  }
 });
 
 test("alt+s takes a screenshot, and the disposer stops the shortcut", async () => {
   const app = await openPreview();
 
-  await app.keyboard.press("alt+s");
-  expect(line(app, "captures=")).toBe("captures=cell-a");
+  try {
+    await app.keyboard.press("alt+s");
+    expect(line(app, "captures=")).toBe("captures=cell-a");
 
-  await app.press("id:snapshot-unbind");
-  expect(line(app, "files=")).toContain("keymap=unbound");
+    await app.press("id:snapshot-unbind");
+    expect(line(app, "files=")).toContain("keymap=unbound");
 
-  await app.keyboard.press("alt+s");
-  expect(line(app, "captures=")).toBe("captures=cell-a");
+    await app.keyboard.press("alt+s");
+    expect(line(app, "captures=")).toBe("captures=cell-a");
 
-  // The disposer removed every binding, not just the one that was pressed.
-  await app.keyboard.press("shift+alt+s");
-  expect(line(app, "captures=")).toBe("captures=cell-a");
+    // The disposer removed every binding, not just the one that was pressed.
+    await app.keyboard.press("shift+alt+s");
+    expect(line(app, "captures=")).toBe("captures=cell-a");
+  } finally {
+    app.dispose();
+  }
 });

@@ -128,59 +128,75 @@ async function openPreview(isDeferred = false): Promise<App | null> {
 
 test("the panel starts idle and returns to it when cleared", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.press("label:Clear intake");
-  await app.waitFor("text:Nothing to add yet");
+    await app.press("label:Clear intake");
+    await app.waitFor("text:Nothing to add yet");
 
-  expect(app.shows("id:intake-panel")).toBe(true);
-  expect(app.shows("text:Media intake")).toBe(true);
+    expect(app.shows("id:intake-panel")).toBe(true);
+    expect(app.shows("text:Media intake")).toBe(true);
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("adding files shows the cells ready and the refused link", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.press("label:Clear intake");
-  await app.press("label:Add files");
+    await app.press("label:Clear intake");
+    await app.press("label:Add files");
 
-  await app.waitFor("text:1 cell ready");
-  await app.waitFor(`text:Warning: ${STREAMING_MESSAGE}`);
-  // The refused link is named, and the local file beside it still counted.
-  await app.waitFor("text:Not added: https://example.com/live.m3u8");
-  expect(app.texts()).toContain("1 cell ready");
+    await app.waitFor("text:1 cell ready");
+    await app.waitFor(`text:Warning: ${STREAMING_MESSAGE}`);
+    // The refused link is named, and the local file beside it still counted.
+    await app.waitFor("text:Not added: https://example.com/live.m3u8");
+    expect(app.texts()).toContain("1 cell ready");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("dismissing the notice clears it and the plan stays", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.press("label:Clear intake");
-  await app.press("label:Add files");
-  await app.waitFor(`text:Warning: ${STREAMING_MESSAGE}`);
+    await app.press("label:Clear intake");
+    await app.press("label:Add files");
+    await app.waitFor(`text:Warning: ${STREAMING_MESSAGE}`);
 
-  await app.press("label:Dismiss notices");
-  // The count is the plan's, not the notice's: it stays while the notice
-  // goes (pressing Dismiss cannot undo the plan).
-  await app.waitFor("text:1 cell ready");
-  await app.waitUntil(
-    () => !app.shows(`text:Warning: ${STREAMING_MESSAGE}`),
-    { timeout: 5_000 },
-  );
+    await app.press("label:Dismiss notices");
+    // The count is the plan's, not the notice's: it stays while the notice
+    // goes (pressing Dismiss cannot undo the plan).
+    await app.waitFor("text:1 cell ready");
+    await app.waitUntil(
+      () => !app.shows(`text:Warning: ${STREAMING_MESSAGE}`),
+      { timeout: 5_000 },
+    );
 
-  expect(app.shows("id:intake-notice")).toBe(false);
-  expect(app.texts()).toContain("1 cell ready");
+    expect(app.shows("id:intake-notice")).toBe(false);
+    expect(app.texts()).toContain("1 cell ready");
+  } finally {
+    app?.dispose();
+  }
 });
 
 test("a folder scan shows how many files it found", async () => {
   const app = await openPreview();
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  await app.press("label:Clear intake");
-  await app.press("label:Scan fixture folder");
+    await app.press("label:Clear intake");
+    await app.press("label:Scan fixture folder");
 
-  await app.waitFor("text:3 files");
-  expect(app.shows("id:intake-status")).toBe(true);
+    await app.waitFor("text:3 files");
+    expect(app.shows("id:intake-status")).toBe(true);
+  } finally {
+    app?.dispose();
+  }
 });
 
 // These deferred-race tests drive overlapping native-bridge calls and assert
@@ -220,64 +236,72 @@ const settlePresses = (presses: readonly Promise<unknown>[]) =>
 
 test("a slower scan cannot overwrite a newer one", async () => {
   const app = await openPreview(true);
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  // A freshly opened store is already idle.
-  expect(app.shows("text:Nothing to add yet")).toBe(true);
+    // A freshly opened store is already idle.
+    expect(app.shows("text:Nothing to add yet")).toBe(true);
 
-  const scan1 = app.press("label:Scan fixture folder").catch(() => {});
-  await untilLocal(app, () => pendingCalls.length === 1, 15_000, "first scan call");
-  const scan2 = app.press("label:Scan fixture folder recursively").catch(() => {});
-  await untilLocal(app, () => pendingCalls.length === 2, 15_000, "second scan call");
-  expect(pendingCalls.map((call) => call.isRecursive)).toEqual([false, true]);
+    const scan1 = app.press("label:Scan fixture folder").catch(() => {});
+    await untilLocal(app, () => pendingCalls.length === 1, 15_000, "first scan call");
+    const scan2 = app.press("label:Scan fixture folder recursively").catch(() => {});
+    await untilLocal(app, () => pendingCalls.length === 2, 15_000, "second scan call");
+    expect(pendingCalls.map((call) => call.isRecursive)).toEqual([false, true]);
 
-  // The newer scan answers first: three files.
-  pendingCalls[1].resolve(scanJson(3));
-  await untilLocal(app, () => app.texts().includes("3 files"), 15_000, "newer scan (3 files)");
+    // The newer scan answers first: three files.
+    pendingCalls[1].resolve(scanJson(3));
+    await untilLocal(app, () => app.texts().includes("3 files"), 15_000, "newer scan (3 files)");
 
-  // The older one answers afterwards. Its answer belongs to its own caller;
-  // the store must not go back to it, so the panel keeps the newer count.
-  pendingCalls[0].resolve(scanJson(1));
-  await localPause(100);
+    // The older one answers afterwards. Its answer belongs to its own caller;
+    // the store must not go back to it, so the panel keeps the newer count.
+    pendingCalls[0].resolve(scanJson(1));
+    await localPause(100);
 
-  expect(app.texts()).toContain("3 files");
-  expect(app.shows("text:1 file")).toBe(false);
-  expect(app.shows("text:The intake could not finish")).toBe(false);
-  await settlePresses([scan1, scan2]);
+    expect(app.texts()).toContain("3 files");
+    expect(app.shows("text:1 file")).toBe(false);
+    expect(app.shows("text:The intake could not finish")).toBe(false);
+    await settlePresses([scan1, scan2]);
+  } finally {
+    app?.dispose();
+  }
 }, 60_000);
 
 test("a slower failure cannot overwrite a newer plan or undo a dismissal", async () => {
   const app = await openPreview(true);
-  if (app === null) return;
+  try {
+    if (app === null) return;
 
-  // A freshly opened store is already idle.
-  expect(app.shows("text:Nothing to add yet")).toBe(true);
+    // A freshly opened store is already idle.
+    expect(app.shows("text:Nothing to add yet")).toBe(true);
 
-  const label = "label:Intake demo with a link";
-  const press1 = app.press(label).catch(() => {});
-  await untilLocal(app, () => pendingCalls.length === 1, 15_000, "first intake call");
-  const press2 = app.press(label).catch(() => {});
-  await untilLocal(app, () => pendingCalls.length === 2, 15_000, "second intake call");
-  expect(pendingCalls.map((call) => call.kind)).toEqual(["intake", "intake"]);
+    const label = "label:Intake demo with a link";
+    const press1 = app.press(label).catch(() => {});
+    await untilLocal(app, () => pendingCalls.length === 1, 15_000, "first intake call");
+    const press2 = app.press(label).catch(() => {});
+    await untilLocal(app, () => pendingCalls.length === 2, 15_000, "second intake call");
+    expect(pendingCalls.map((call) => call.kind)).toEqual(["intake", "intake"]);
 
-  pendingCalls[1].resolve(JSON.stringify(PLAN));
-  await untilLocal(app, () => app.texts().includes("1 cell ready"), 15_000, "newer plan on screen");
+    pendingCalls[1].resolve(JSON.stringify(PLAN));
+    await untilLocal(app, () => app.texts().includes("1 cell ready"), 15_000, "newer plan on screen");
 
-  const dismissPress = app.press("label:Dismiss notices").catch(() => {});
-  await untilLocal(
-    app,
-    () => !app.shows(`text:Warning: ${STREAMING_MESSAGE}`),
-    15_000,
-    "notice dismissed",
-  );
+    const dismissPress = app.press("label:Dismiss notices").catch(() => {});
+    await untilLocal(
+      app,
+      () => !app.shows(`text:Warning: ${STREAMING_MESSAGE}`),
+      15_000,
+      "notice dismissed",
+    );
 
-  // The older call fails after the newer one succeeded and the notice was
-  // dismissed: no failure state, and the notice stays dismissed.
-  pendingCalls[0].reject(new Error("the older intake failed"));
-  await localPause(100);
+    // The older call fails after the newer one succeeded and the notice was
+    // dismissed: no failure state, and the notice stays dismissed.
+    pendingCalls[0].reject(new Error("the older intake failed"));
+    await localPause(100);
 
-  expect(app.texts()).toContain("1 cell ready");
-  expect(app.shows("text:The intake could not finish")).toBe(false);
-  expect(app.shows("id:intake-notice")).toBe(false);
-  await settlePresses([press1, press2, dismissPress]);
+    expect(app.texts()).toContain("1 cell ready");
+    expect(app.shows("text:The intake could not finish")).toBe(false);
+    expect(app.shows("id:intake-notice")).toBe(false);
+    await settlePresses([press1, press2, dismissPress]);
+  } finally {
+    app?.dispose();
+  }
 }, 60_000);

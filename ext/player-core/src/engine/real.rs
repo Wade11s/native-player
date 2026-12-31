@@ -711,7 +711,9 @@ fn event_worker(handle: Arc<MpvHandle>, state: Arc<Shared>) {
     const EOF_REACHED: u64 = 7;
     const WIDTH: u64 = 8;
     const HEIGHT: u64 = 9;
-    const HWDEC_CURRENT: u64 = 10;
+    const AID: u64 = 10;
+    const SID: u64 = 11;
+    const HWDEC_CURRENT: u64 = 12;
     for (id, name, format) in [
         (TIME_POS, "time-pos", abi::format::DOUBLE),
         (DURATION, "duration", abi::format::DOUBLE),
@@ -722,6 +724,8 @@ fn event_worker(handle: Arc<MpvHandle>, state: Arc<Shared>) {
         (EOF_REACHED, "eof-reached", abi::format::FLAG),
         (WIDTH, "width", abi::format::INT64),
         (HEIGHT, "height", abi::format::INT64),
+        (AID, "aid", abi::format::STRING),
+        (SID, "sid", abi::format::STRING),
         (HWDEC_CURRENT, "hwdec-current", abi::format::STRING),
     ] {
         // Failures are not fatal: a property this libmpv does not have simply
@@ -756,8 +760,10 @@ fn event_worker(handle: Arc<MpvHandle>, state: Arc<Shared>) {
                 }
             }
             abi::event::FILE_LOADED => state.emit(BackendEventKind::FileLoaded),
-            abi::event::PLAYBACK_RESTART => state.emit(BackendEventKind::PlaybackRestart),
-            abi::event::SEEK => state.emit(BackendEventKind::SeekCompleted),
+            abi::event::PLAYBACK_RESTART => {
+                state.emit(BackendEventKind::PlaybackRestart);
+                state.emit(BackendEventKind::SeekCompleted);
+            }
             abi::event::END_FILE => {
                 if let Some(end) = event.end_file() {
                     state.emit(BackendEventKind::EndFile(end_file_event(end)));
@@ -843,6 +849,24 @@ fn property_event(event: &MpvEventSnapshot) -> Option<BackendEventKind> {
                     "height" => Some(BackendEventKind::VideoHeight(
                         u32::try_from(value.max(0)).unwrap_or(0),
                     )),
+                    _ => None,
+                }
+            }
+            abi::format::STRING => {
+                let ptr = *(property.data.cast::<*const std::ffi::c_char>());
+                let text = if ptr.is_null() {
+                    String::new()
+                } else {
+                    std::ffi::CStr::from_ptr(ptr).to_string_lossy().into_owned()
+                };
+                let parsed = if text.is_empty() || text == "no" {
+                    None
+                } else {
+                    text.parse::<i64>().ok()
+                };
+                match property.name {
+                    "aid" => Some(BackendEventKind::AudioTrack(parsed)),
+                    "sid" => Some(BackendEventKind::SubtitleTrack(parsed)),
                     _ => None,
                 }
             }

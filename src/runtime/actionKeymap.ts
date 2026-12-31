@@ -101,7 +101,13 @@ export function bindActionKeymap(
         () => {
           dispatchAction(binding.actionId, ctx);
         },
-        { when: "notEditing", repeat: binding.repeat },
+        {
+          when: "notEditing",
+          repeat: binding.repeat,
+          ...(binding.keystroke.toLowerCase() === "space"
+            ? { overFocused: "pointer" as const }
+            : {}),
+        },
       );
       unbinds.push(unbind);
     } catch (error) {

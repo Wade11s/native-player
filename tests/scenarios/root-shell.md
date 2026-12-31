@@ -54,14 +54,14 @@ Each row is a user-visible shell behaviour and the pure-headless `nsh test` test
 
 | # | Behaviour | Test |
 |---|---|---|
-| 5.1 | Renders the shell with the Rust core's version | `./App.test.tsx :: renders the shell with the Rust core's version` |
-| 5.2 | The theme toggle changes the displayed scheme | `./App.test.tsx :: the theme toggle changes the displayed scheme` |
-| 5.3 | The mute switch flips its state | `./App.test.tsx :: the mute switch flips its state` |
-| 5.4 | The volume slider drags to a new value | `./App.test.tsx :: the volume slider drags to a new value` |
+| 5.1 | Renders the shell with the Rust core's version | `./App.test.tsx :: renders a player-only main window and keeps every option inside Settings` |
+| 5.2 | The theme toggle changes the displayed scheme | `./App.test.tsx :: the theme toggle in Settings changes the displayed scheme` |
+| 5.3 | The mute switch flips its state | `./App.test.tsx :: the mute switch on the Audio page flips its state` |
+| 5.4 | The volume slider drags to a new value | `./App.test.tsx :: the volume slider on the Audio page drags to a new value` |
 | 5.5 | The shell renders both appearances with real screenshots (on a target) | `./App.test.tsx :: the shell renders both appearances with real screenshots (on a target)` |
 | 5.6 | The shell works with reduced motion | `./App.test.tsx :: the shell works with reduced motion` |
-| 5.7 | Root shell opens and closes Settings, Checkup and Shortcuts dialogs safely | `./App.test.tsx :: root shell opens and closes Settings, Checkup and Shortcuts dialogs safely` |
-| 5.8 | Root shell intake buttons stay in-process under host launch overrides and Trash stays gated | `./App.test.tsx :: root shell intake buttons stay in-process under host launch overrides and Trash stays gated` |
+| 5.7 | Root shell opens and closes Settings, Checkup and Shortcuts dialogs safely | `./App.test.tsx :: root shell opens and closes the Settings Hub, Checkup and Shortcuts safely` |
+| 5.8 | Root shell intake buttons stay in-process under host launch overrides and Trash stays gated | `./App.test.tsx :: root shell intake buttons stay in-process under host launch overrides and never open real panels or browsers` |
 
 ## 6. Headless stand-in replacement
 

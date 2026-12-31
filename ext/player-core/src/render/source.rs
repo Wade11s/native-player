@@ -215,8 +215,8 @@ struct Shared {
     eof: AtomicBool,
     failed: Mutex<Option<String>>,
     requested: Mutex<Requested>,
-    /// `(view id, waker)` for every `gpuView` currently showing this source.
-    wakers: Mutex<Vec<(u64, GpuWaker)>>,
+    /// `(view id, waker, visible)` for every `gpuView` currently showing this source.
+    wakers: Mutex<Vec<(u64, GpuWaker, bool)>>,
     signal: Arc<Signal>,
 }
 
@@ -569,17 +569,33 @@ impl VideoSource {
     /// schedules exactly one frame of that view (`GpuRenderer::animating()`
     /// stays `false`).
     pub fn attach(&self, view_id: u64, waker: GpuWaker) {
-        let mut wakers = self.wakers();
-        if let Some(slot) = wakers.iter_mut().find(|(id, _)| *id == view_id) {
-            slot.1 = waker;
-        } else {
-            wakers.push((view_id, waker));
-        }
+        self.attach_visible(view_id, waker, true);
     }
 
-    /// Unregister the waker of a view that is going away.
+    /// Register (or update) a view's waker and visibility. Aggregate source
+    /// visibility is true if ANY attached view is visible, so dropping an old
+    /// view during a remount never freezes the live view.
+    pub fn attach_visible(&self, view_id: u64, waker: GpuWaker, visible: bool) {
+        let mut wakers = self.wakers();
+        if let Some(slot) = wakers.iter_mut().find(|(id, _, _)| *id == view_id) {
+            slot.1 = waker;
+            slot.2 = visible;
+        } else {
+            wakers.push((view_id, waker, visible));
+        }
+        let any_visible = wakers.iter().any(|(_, _, v)| *v);
+        drop(wakers);
+        self.set_visible(any_visible);
+    }
+
+    /// Unregister the waker of a view that is going away and recompute
+    /// visibility from any remaining attached views.
     pub fn detach(&self, view_id: u64) {
-        self.wakers().retain(|(id, _)| *id != view_id);
+        let mut wakers = self.wakers();
+        wakers.retain(|(id, _, _)| *id != view_id);
+        let any_visible = wakers.iter().any(|(_, _, v)| *v);
+        drop(wakers);
+        self.set_visible(any_visible);
     }
 
     /// Whether the cell is on screen: `skip_rendering` when it is not, so a
@@ -680,12 +696,18 @@ impl VideoSource {
     }
 
     /// Send one `command_async` argument array, or answer `false` when the
-    /// source is closing or gone. Never blocks (SPEC §7.3, AGENTS.md §5).
+    /// source is closing or gone. Holds the handle lock across the closing
+    /// check and non-blocking `command_async` so `shutdown` cannot drop the
+    /// last `Arc<MpvHandle>` on the JS thread.
     fn run_async(&self, args: &[&str]) -> bool {
+        let guard = self
+            .handle
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if self.is_closing() {
             return false;
         }
-        let Some(handle) = self.handle() else {
+        let Some(handle) = guard.as_ref() else {
             return false;
         };
         handle.command_async(0, args).is_ok()
@@ -941,7 +963,7 @@ impl VideoSource {
             .clone()
     }
 
-    fn wakers(&self) -> std::sync::MutexGuard<'_, Vec<(u64, GpuWaker)>> {
+    fn wakers(&self) -> std::sync::MutexGuard<'_, Vec<(u64, GpuWaker, bool)>> {
         self.shared
             .wakers
             .lock()
@@ -1093,7 +1115,7 @@ fn render_worker(
 ) {
     let mut params = RenderParams::new();
     params.push_api_type(abi::RENDER_API_TYPE_SW);
-    let context = match MpvRenderContext::create(&handle, &mut params) {
+    let mut context = match MpvRenderContext::create(&handle, &mut params) {
         Ok(context) => context,
         Err(error) => {
             let _ = ready.send(Err(format!("mpv_render_context_create(sw): {error}")));
@@ -1120,12 +1142,12 @@ fn render_worker(
         }
         let flags = context.update();
         let redraw = shared.redraw.swap(false, Ordering::SeqCst);
-        if flags & abi::RENDER_UPDATE_FRAME == 0 && !redraw {
+        let size = choose_target(&shared, applied);
+        let size_changed = applied != Some(size);
+        if flags & abi::RENDER_UPDATE_FRAME == 0 && !redraw && !size_changed {
             continue;
         }
-
-        let size = choose_target(&shared, applied);
-        if applied != Some(size) {
+        if size_changed {
             applied = Some(size);
         }
         let (width, height) = size;
@@ -1188,7 +1210,7 @@ fn render_worker(
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .clone();
-                for (_, waker) in wakers {
+                for (_, waker, _) in wakers {
                     waker.wake();
                 }
             }
@@ -1404,17 +1426,25 @@ fn read_property(event: &MpvEventSnapshot, shared: &Shared) {
             abi::format::INT64 if property.name == "width" => {
                 let width = *(property.data.cast::<i64>());
                 if width > 0 {
-                    shared
+                    let prev = shared
                         .source_width
-                        .store(u32::try_from(width).unwrap_or(0), Ordering::SeqCst);
+                        .swap(u32::try_from(width).unwrap_or(0), Ordering::SeqCst);
+                    if prev == 0 {
+                        shared.redraw.store(true, Ordering::SeqCst);
+                        shared.signal.notify();
+                    }
                 }
             }
             abi::format::INT64 if property.name == "height" => {
                 let height = *(property.data.cast::<i64>());
                 if height > 0 {
-                    shared
+                    let prev = shared
                         .source_height
-                        .store(u32::try_from(height).unwrap_or(0), Ordering::SeqCst);
+                        .swap(u32::try_from(height).unwrap_or(0), Ordering::SeqCst);
+                    if prev == 0 {
+                        shared.redraw.store(true, Ordering::SeqCst);
+                        shared.signal.notify();
+                    }
                 }
             }
             _ => {}

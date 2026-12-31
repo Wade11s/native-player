@@ -26,6 +26,8 @@ const STOP_WAIT: Duration = Duration::from_secs(5);
 pub trait RenderSurface: Send + Sync {
     /// Register the waker of a view showing this surface.
     fn attach(&self, view_id: u64, waker: GpuWaker);
+    /// Register the waker and visibility of a view showing this surface.
+    fn attach_visible(&self, view_id: u64, waker: GpuWaker, visible: bool);
     /// Unregister the waker of a view leaving this surface.
     fn detach(&self, view_id: u64);
     /// Whether the surface is currently visible on screen.
@@ -45,6 +47,10 @@ pub trait RenderSurface: Send + Sync {
 impl RenderSurface for VideoSource {
     fn attach(&self, view_id: u64, waker: GpuWaker) {
         VideoSource::attach(self, view_id, waker);
+    }
+
+    fn attach_visible(&self, view_id: u64, waker: GpuWaker, visible: bool) {
+        VideoSource::attach_visible(self, view_id, waker, visible);
     }
 
     fn detach(&self, view_id: u64) {
@@ -145,7 +151,7 @@ struct Shared {
     source_width: AtomicU32,
     source_height: AtomicU32,
     requested: Mutex<Requested>,
-    wakers: Mutex<Vec<(u64, GpuWaker)>>,
+    wakers: Mutex<Vec<(u64, GpuWaker, bool)>>,
     signal: Arc<Signal>,
     recovery_tx: Mutex<Option<std::sync::mpsc::Sender<RecoveryCmd>>>,
 }
@@ -321,20 +327,28 @@ impl RenderPipeline {
 
 impl RenderSurface for RenderPipeline {
     fn attach(&self, view_id: u64, waker: GpuWaker) {
+        self.attach_visible(view_id, waker, true);
+    }
+
+    fn attach_visible(&self, view_id: u64, waker: GpuWaker, visible: bool) {
         let mut wakers = self.shared.wakers.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = wakers.iter_mut().find(|(id, _)| *id == view_id) {
+        if let Some(slot) = wakers.iter_mut().find(|(id, _, _)| *id == view_id) {
             slot.1 = waker;
+            slot.2 = visible;
         } else {
-            wakers.push((view_id, waker));
+            wakers.push((view_id, waker, visible));
         }
+        let any_visible = wakers.iter().any(|(_, _, v)| *v);
+        drop(wakers);
+        self.set_visible(any_visible);
     }
 
     fn detach(&self, view_id: u64) {
-        self.shared
-            .wakers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|(id, _)| *id != view_id);
+        let mut wakers = self.shared.wakers.lock().unwrap_or_else(|e| e.into_inner());
+        wakers.retain(|(id, _, _)| *id != view_id);
+        let any_visible = wakers.iter().any(|(_, _, v)| *v);
+        drop(wakers);
+        self.set_visible(any_visible);
     }
 
     fn set_visible(&self, visible: bool) {
@@ -389,7 +403,7 @@ impl OwnedContext {
             .map_err(|error| format!("mpv_render_context_create(sw): {error}"))?;
         // SAFETY: `OwnedContext` is always freed on this worker via
         // `free_owned_context` before `handle` is terminated (`RenderPipeline::shutdown`).
-        let context: MpvRenderContext<'static> = unsafe { std::mem::transmute(raw_ctx) };
+        let mut context: MpvRenderContext<'static> = unsafe { std::mem::transmute(raw_ctx) };
         let callback = Arc::into_raw(Arc::clone(signal));
         unsafe {
             context.set_update_callback(
@@ -402,7 +416,7 @@ impl OwnedContext {
 }
 
 fn free_owned_context(mut owned: Option<OwnedContext>) {
-    if let Some(OwnedContext { context, callback }) = owned.take() {
+    if let Some(OwnedContext { mut context, callback }) = owned.take() {
         // SAFETY: clear callback first, drop `context` on the render thread,
         // then release the leaked `Arc<Signal>` exactly once.
         unsafe {
@@ -458,7 +472,7 @@ fn pipeline_worker(
             }
         }
 
-        let Some(owned) = ctx.as_ref() else {
+        let Some(owned) = ctx.as_mut() else {
             continue;
         };
         let flags = owned.context.update();
@@ -510,7 +524,7 @@ fn pipeline_worker(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clone();
-            for (_, waker) in wakers {
+            for (_, waker, _) in wakers {
                 waker.wake();
             }
         }

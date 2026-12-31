@@ -315,8 +315,10 @@ impl Engine {
         for id in doomed {
             crate::render::sources().unregister_surface(&id);
             if let Some(session) = self.sessions().remove(&id) {
-                // Already closing in the `close` case; idempotent when not.
-                session.close();
+                // Close off the engine/JS thread so reaping never stalls UI.
+                let _ = std::thread::Builder::new()
+                    .name("mpv-reap".to_owned())
+                    .spawn(move || session.close());
                 self.bump_revision();
             }
         }
