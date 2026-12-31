@@ -147,6 +147,8 @@ export interface ShellDeps {
   installLogging: (dataDir: string) => void;
   logStartup: (dataDir: string, decodeMode: string) => void;
   intake: IntakeActionsPort;
+  /** Optional external subtitle file picker used by `loadExternalSubtitle`. */
+  pickExternalSubtitle?: () => Promise<string | null> | string | null;
   /**
    * The playback canvas's bridge. Optional so an external `ShellDeps` literal
    * keeps compiling; a missing one falls back to the in-memory simulation,
@@ -337,6 +339,11 @@ export function createProductionShellDeps(
       : () => {},
 
     intake,
+    ...(launch.nativeIntake
+      ? {
+          pickExternalSubtitle: async () => (await Panel.pickSubtitle(null))[0] ?? null,
+        }
+      : {}),
     // The real bridge is chosen by the launch flag only: constructing it loads
     // no libmpv, and an idle shell (zero cells) never opens a source.
     playback: launch.nativePlayback ? new RustPlaybackBridge() : new InMemoryPlaybackBridge(),

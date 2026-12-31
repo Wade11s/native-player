@@ -838,7 +838,8 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     menuPath: ["Playback", "Seek"],
     isEnabled: (state) => isSeekable(activeCell(state)),
     run: (run) => {
-      onVideos(run, (engine, id) => engine.seekRelative?.(id, SEEK_STEP_MS.short));
+      const step = run.ctx.seekStepsMs?.().short ?? SEEK_STEP_MS.short;
+      onVideos(run, (engine, id) => engine.seekRelative?.(id, step));
     },
   },
   {
@@ -854,7 +855,8 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     menuPath: ["Playback", "Seek"],
     isEnabled: (state) => isSeekable(activeCell(state)),
     run: (run) => {
-      onVideos(run, (engine, id) => engine.seekRelative?.(id, -SEEK_STEP_MS.short));
+      const step = run.ctx.seekStepsMs?.().short ?? SEEK_STEP_MS.short;
+      onVideos(run, (engine, id) => engine.seekRelative?.(id, -step));
     },
   },
   {
@@ -870,7 +872,8 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     menuPath: ["Playback", "Seek"],
     isEnabled: (state) => isSeekable(activeCell(state)),
     run: (run) => {
-      onVideos(run, (engine, id) => engine.seekRelative?.(id, SEEK_STEP_MS.medium));
+      const step = run.ctx.seekStepsMs?.().medium ?? SEEK_STEP_MS.medium;
+      onVideos(run, (engine, id) => engine.seekRelative?.(id, step));
     },
   },
   {
@@ -886,7 +889,8 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     menuPath: ["Playback", "Seek"],
     isEnabled: (state) => isSeekable(activeCell(state)),
     run: (run) => {
-      onVideos(run, (engine, id) => engine.seekRelative?.(id, -SEEK_STEP_MS.medium));
+      const step = run.ctx.seekStepsMs?.().medium ?? SEEK_STEP_MS.medium;
+      onVideos(run, (engine, id) => engine.seekRelative?.(id, -step));
     },
   },
   {
@@ -902,7 +906,8 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     menuPath: ["Playback", "Seek"],
     isEnabled: (state) => isSeekable(activeCell(state)),
     run: (run) => {
-      onVideos(run, (engine, id) => engine.seekRelative?.(id, SEEK_STEP_MS.long));
+      const step = run.ctx.seekStepsMs?.().long ?? SEEK_STEP_MS.long;
+      onVideos(run, (engine, id) => engine.seekRelative?.(id, step));
     },
   },
   {
@@ -918,7 +923,8 @@ const BASE_ACTIONS: readonly ActionDef[] = [
     menuPath: ["Playback", "Seek"],
     isEnabled: (state) => isSeekable(activeCell(state)),
     run: (run) => {
-      onVideos(run, (engine, id) => engine.seekRelative?.(id, -SEEK_STEP_MS.long));
+      const step = run.ctx.seekStepsMs?.().long ?? SEEK_STEP_MS.long;
+      onVideos(run, (engine, id) => engine.seekRelative?.(id, -step));
     },
   },
   {

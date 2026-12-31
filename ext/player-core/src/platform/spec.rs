@@ -140,6 +140,29 @@ impl PanelSpec {
         }
     }
 
+    /// `Panel.pickSubtitle()`: one external subtitle file.
+    pub fn open_subtitle(directory: Option<String>) -> Self {
+        Self {
+            kind: PanelKind::Open,
+            title: "Open Subtitle".to_owned(),
+            message: "Choose an external subtitle file.".to_owned(),
+            prompt: "Open".to_owned(),
+            can_choose_files: true,
+            can_choose_directories: false,
+            allows_multiple_selection: false,
+            allowed_file_types: ["srt", "ass", "ssa", "vtt", "sub", "idx", "sup", "smi", "lrc"]
+                .iter()
+                .map(|extension| (*extension).to_owned())
+                .collect(),
+            allows_other_file_types: false,
+            can_create_directories: false,
+            can_select_hidden_extension: false,
+            default_name: String::new(),
+            directory: clean_directory(directory),
+            required_extension: None,
+        }
+    }
+
     /// `Panel.savePlaylist(name)`: a new `.gpls` file, the extension appended
     /// if the user leaves it out and hidden in the name field (macOS's own
     /// behavior for a save panel with one allowed type).

@@ -648,6 +648,27 @@ test("the manifest's upstream key names all exist and deviations are documented"
   }
 });
 
+test("live seekStepsMs overrides the default seek-step durations", () => {
+  const state = stateWith(
+    { cells: { a: cell("a", { hasVideo: true, seekable: true, durationMs: 60_000 }) }, order: ["a"] },
+    "a",
+  );
+  const { ctx, recorded } = recordingContext(state);
+  ctx.seekStepsMs = () => ({ short: 2_000, medium: 10_000, long: 45_000 });
+
+  dispatchAction("playback.seekForwardShort", ctx);
+  dispatchAction("playback.seekBackwardShort", ctx);
+  dispatchAction("playback.seekForwardMedium", ctx);
+  dispatchAction("playback.seekBackwardLong", ctx);
+
+  expect(recorded.calls).toEqual([
+    "seek:a:2000",
+    "seek:a:-2000",
+    "seek:a:10000",
+    "seek:a:-45000",
+  ]);
+});
+
 test("the sync broadcast excludes its origin and never echoes back", () => {
   let sync = emptySyncBroadcastState();
 

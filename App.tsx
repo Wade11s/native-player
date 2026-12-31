@@ -9,6 +9,20 @@ let mainWindowCloseHandler: (() => void) | null = null;
 
 function App() {
   const win = currentWindow();
+  const windowControls = {
+    setFullscreen: (enabled: boolean) => {
+      win.setMode(enabled ? "fullScreen" : "normal");
+    },
+    setAlwaysOnTop: (enabled: boolean) => {
+      win.set({ level: enabled ? "floating" : "normal" });
+    },
+    minimize: () => {
+      win.minimize();
+    },
+    toggleMaximize: () => {
+      win.setMode(win.state()?.mode === "maximized" ? "normal" : "maximized");
+    },
+  };
   return (
     <ErrorBoundary
       fallback={(error, reset) => (
@@ -27,6 +41,7 @@ function App() {
     >
       <AppShell
         windowDragStripPt={WINDOW_TITLE_BAR_PT}
+        windowControls={windowControls}
         registerCloseHandler={(handler) => {
           mainWindowCloseHandler = handler === null ? null : () => handler(() => win.close());
         }}
