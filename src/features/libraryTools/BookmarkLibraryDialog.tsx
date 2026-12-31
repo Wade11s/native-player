@@ -191,7 +191,7 @@ export function BookmarkLibraryDialog(props: BookmarkLibraryDialogProps) {
               accessibilityLabel="Reverse the sort direction"
               onPress={() => direction.set(direction() === "asc" ? "desc" : "asc")}
             >
-              {direction() === "asc" ? "Ascending" : "Descending"}
+              <Text>{direction() === "asc" ? "Ascending" : "Descending"}</Text>
             </Button>
           </View>
 
@@ -231,13 +231,13 @@ export function BookmarkLibraryDialog(props: BookmarkLibraryDialogProps) {
                 <Text class="flex-1 text-sm text-foreground">{item().label}</Text>
                 <Text class="w-40 text-xs text-muted-foreground">{item().fileName}</Text>
                 <Button size="sm" onPress={() => props.onGoTo(item())}>
-                  Open &amp; Play Bookmark
+                  <Text>Open &amp; Play Bookmark</Text>
                 </Button>
                 <Button size="sm" onPress={() => renaming.set(item())}>
-                  Rename
+                  <Text>Rename</Text>
                 </Button>
                 <Button variant="ghost" size="sm" onPress={() => props.onDelete([item()])}>
-                  Delete
+                  <Text>Delete</Text>
                 </Button>
               </View>
             )}

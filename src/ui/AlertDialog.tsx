@@ -61,6 +61,45 @@ export interface AlertDialogOutcome {
   cancelled: boolean;
 }
 
+/** One action inside a custom multi-button platform alert. */
+export interface AlertDialogAction {
+  /** Stable id returned in `action` (keep stable across languages). */
+  id: string;
+  /** Visible button label. */
+  label: string;
+  /** Platform button emphasis role. */
+  role?: "default" | "cancel" | "destructive";
+}
+
+/** Request for a custom multi-action platform alert (e.g. Save/Discard/Cancel). */
+export interface CustomAlertDialogRequest {
+  title: string;
+  description?: string;
+  actions: AlertDialogAction[];
+  closeOnEscape?: boolean;
+  closeOnBackdropPress?: boolean;
+}
+
+/**
+ * Shows a platform alert with caller-defined actions (for three-button flows
+ * such as Save/Discard/Cancel that need more than `showAlert`'s confirm/cancel pair).
+ */
+export async function showCustomAlert(
+  request: CustomAlertDialogRequest,
+): Promise<{ action: string | null; value: string | null }> {
+  const result = await BaseAlertDialog.show({
+    title: request.title,
+    description: request.description,
+    actions: request.actions,
+    closeOnEscape: request.closeOnEscape ?? true,
+    closeOnBackdropPress: request.closeOnBackdropPress ?? false,
+  });
+  return {
+    action: result.action ?? null,
+    value: result.value ?? null,
+  };
+}
+
 /**
  * Shows the platform alert and resolves once the user answers it (or it is
  * dismissed when that is allowed). Rejects only for the app's own bugs

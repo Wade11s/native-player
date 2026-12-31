@@ -158,11 +158,11 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
                 testID="bookmarks-undo"
                 onPress={() => props.onUndo()}
               >
-                Undo
+                <Text>Undo</Text>
               </Button>
             </If>
             <Button variant="primary" size="md" testID="bookmarks-done" onPress={() => props.onOpenChange(false)}>
-              Done
+              <Text>Done</Text>
             </Button>
           </>
         }
@@ -229,14 +229,14 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
                 <Text class="flex-1 text-sm text-foreground">{item().label}</Text>
                 <Text class="w-28 text-xs text-muted-foreground">{item().fileName}</Text>
                 <Button size="sm" testID={`bookmarks-go-${rowTestId(item())}`} onPress={() => props.onGoTo(item())}>
-                  Go To
+                  <Text>Go To</Text>
                 </Button>
                 <Button
                   size="sm"
                   testID={`bookmarks-rename-${rowTestId(item())}`}
                   onPress={() => renaming.set(item())}
                 >
-                  Rename
+                  <Text>Rename</Text>
                 </Button>
                 <Button
                   variant="ghost"
@@ -244,7 +244,7 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
                   testID={`bookmarks-delete-${rowTestId(item())}`}
                   onPress={() => props.onDelete(item())}
                 >
-                  Delete
+                  <Text>Delete</Text>
                 </Button>
               </View>
             )}
@@ -282,7 +282,7 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
           footer={
             <>
               <Button size="md" testID="bookmarks-share-cancel" onPress={() => answerShare(false)}>
-                {pendingShare()?.prompt.cancel ?? "Cancel"}
+                <Text>{pendingShare()?.prompt.cancel ?? "Cancel"}</Text>
               </Button>
               <Button
                 variant="primary"
@@ -290,7 +290,7 @@ export function BookmarksDialog(props: BookmarksDialogProps) {
                 testID="bookmarks-share-confirm"
                 onPress={() => answerShare(true)}
               >
-                {pendingShare()?.prompt.confirm ?? "OK"}
+                <Text>{pendingShare()?.prompt.confirm ?? "OK"}</Text>
               </Button>
             </>
           }

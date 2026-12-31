@@ -71,6 +71,7 @@ import {
   type UpdateController,
 } from "../updates";
 
+import { AboutDialog } from "./AboutDialog";
 import { APP_VERSION, NSH_VERSION } from "./appInfo";
 import { createProductionShellDeps, shellExtraIntents, type ShellDeps } from "./shellDeps";
 import { jsonSettingsPort } from "./shellPorts";
@@ -159,6 +160,7 @@ export function AppShell(props: AppShellProps) {
   const libraryOpen = signal(false);
   const templatesOpen = signal(false);
   const creditsOpen = signal(false);
+  const aboutOpen = signal(false);
 
   const statusNotice = signal("ready");
   const lastIntent = signal("none");
@@ -337,7 +339,7 @@ export function AppShell(props: AppShellProps) {
       }),
       openFiles: () => void openFiles(),
       openFolder: () => void openFolder(),
-      openAbout: () => creditsOpen.set(true),
+      openAbout: () => aboutOpen.set(true),
       // The canvas intents come last: they own the cells that are playing.
       closeCell: (cellId) => playback.closeCell(cellId),
       closeAllCells: () => {
@@ -725,11 +727,6 @@ export function AppShell(props: AppShellProps) {
     note(`Open folder: ${describeIntakeOutcome(outcome)}`);
   };
 
-  const openBookmarks = () => {
-    lastIntent.set("toolbar:bookmarks");
-    bookmarksOpen.set(true);
-  };
-
   const scopeContext = () => ({
     currentUri: null,
     openCells: deps.bookmarkCells(),
@@ -978,6 +975,8 @@ export function AppShell(props: AppShellProps) {
           open={checkupOpen()}
           onOpenChange={({ open }) => checkupOpen.set(open)}
           controller={checkup}
+          translate={tSource}
+          disposeOnUnmount={false}
         />
         <KeymapEditor
           open={shortcutsOpen()}
@@ -1058,6 +1057,18 @@ export function AppShell(props: AppShellProps) {
         />
         <LegacyImportPrompt controller={legacyImport} canChooseFile={deps.legacyChooseFile !== undefined} />
         <LegacyImportDialog controller={legacyImport} canChooseFile={deps.legacyChooseFile !== undefined} />
+        <AboutDialog
+          open={aboutOpen()}
+          onOpenChange={(open) => aboutOpen.set(open)}
+          appVersion={APP_VERSION}
+          coreVersion={CORE_VERSION}
+          nshVersion={NSH_VERSION}
+          translate={tSource}
+          onOpenCredits={() => {
+            aboutOpen.set(false);
+            creditsOpen.set(true);
+          }}
+        />
         <TranslationsCredits
           open={creditsOpen()}
           onOpenChange={({ open }) => creditsOpen.set(open)}

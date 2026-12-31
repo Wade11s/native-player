@@ -143,7 +143,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
       footer={
         <>
           <Button size="md" testID="grid-templates-close" onPress={close}>
-            Done
+            <Text>Done</Text>
           </Button>
           <Button
             variant="primary"
@@ -152,7 +152,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
             disabled={props.suggestedName === null}
             onPress={beginSave}
           >
-            Save Current Grid…
+            <Text>Save Current Grid…</Text>
           </Button>
         </>
       }
@@ -174,7 +174,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
           />
           <View class="flex-row justify-end gap-2">
             <Button size="sm" testID="grid-template-save-cancel" onPress={() => saving.set(false)}>
-              Cancel
+              <Text>Cancel</Text>
             </Button>
             <Button
               variant="primary"
@@ -183,7 +183,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
               disabled={saveError() !== null}
               onPress={save}
             >
-              Save
+              <Text>Save</Text>
             </Button>
           </View>
         </View>
@@ -204,7 +204,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
               testID={`grid-preset-${preset.name.replace(/ \+ /g, "-")}`}
               onPress={() => props.onApplyBuiltIn(preset.name)}
             >
-              Apply
+              <Text>Apply</Text>
             </Button>
           </View>
         ))}
@@ -240,21 +240,21 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
                   testID={`grid-own-apply-${item().index}`}
                   onPress={() => props.onApplyOwn(item().index)}
                 >
-                  Apply
+                  <Text>Apply</Text>
                 </Button>
                 <Button
                   size="sm"
                   testID={`grid-own-rename-${item().index}`}
                   onPress={() => beginRename(item())}
                 >
-                  Rename
+                  <Text>Rename</Text>
                 </Button>
                 <Button
                   size="sm"
                   testID={`grid-own-delete-${item().index}`}
                   onPress={() => props.onDelete(item().index)}
                 >
-                  Delete
+                  <Text>Delete</Text>
                 </Button>
               </View>
             </View>
@@ -275,7 +275,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
                     testID="grid-rename-cancel"
                     onPress={() => renaming.set(null)}
                   >
-                    Cancel
+                    <Text>Cancel</Text>
                   </Button>
                   <Button
                     variant="primary"
@@ -284,7 +284,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
                     disabled={renameError() !== null}
                     onPress={rename}
                   >
-                    Rename
+                    <Text>Rename</Text>
                   </Button>
                 </View>
               </View>
@@ -296,7 +296,7 @@ export function GridTemplateManagerDialog(props: GridTemplateManagerDialogProps)
       <If when={props.view.own.length > 0}>
         <View class="flex-row justify-end">
           <Button size="sm" variant="destructive" testID="grid-templates-delete-all" onPress={props.onDeleteAll}>
-            Delete All
+            <Text>Delete All</Text>
           </Button>
         </View>
       </If>

@@ -411,7 +411,6 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   /** The cell ids whose open is queued, in order. */
   let pendingOpens: string[] = [];
   let openTimer: number | null = null;
-  let generation = 0;
   let disposed = false;
   let startupDone = false;
   let lastSignature = "";
@@ -587,7 +586,6 @@ export function createPlaybackController(deps: PlaybackControllerDeps): Playback
   }
 
   function cancelOpens(): void {
-    generation += 1;
     pendingOpens = [];
     if (openTimer !== null) {
       clearTimeout(openTimer);

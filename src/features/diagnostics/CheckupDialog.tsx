@@ -50,6 +50,9 @@ export interface CheckupDialogProps {
   controller: CheckupController;
   /** Optional translation of the dialog's own strings. */
   translate?: CheckupTranslate;
+  /** Whether unmounting the dialog disposes `controller` (default `true`).
+   * Pass `false` when a parent shell already owns `controller.dispose()`. */
+  disposeOnUnmount?: boolean;
   /** A stable id for tests. */
   testID?: string;
 }
@@ -110,7 +113,7 @@ export function ExportSupportBundleSection(props: {
             void controller.exportBundle();
           }}
         >
-          {t("Export Support Bundle…")}
+          <Text>{t("Export Support Bundle…")}</Text>
         </Button>
 
         <If when={state().kind === "done"}>
@@ -121,7 +124,7 @@ export function ExportSupportBundleSection(props: {
               void controller.revealBundle();
             }}
           >
-            {t("Reveal in Finder")}
+            <Text>{t("Reveal in Finder")}</Text>
           </Button>
         </If>
       </View>
@@ -157,8 +160,10 @@ export function ExportSupportBundleSection(props: {
 export function CheckupDialog(props: CheckupDialogProps) {
   const t = (text: string): string => (props.translate ? props.translate(text) : text);
   const controller = props.controller;
-  // The elapsed timer belongs to this mount: closing the dialog stops it.
-  cleanup(() => controller.dispose());
+  // The elapsed timer belongs to this mount when the dialog owns disposal.
+  if (props.disposeOnUnmount !== false) {
+    cleanup(() => controller.dispose());
+  }
 
   const rows = () => controller.rows();
   const constants = () => controller.constants();
@@ -183,7 +188,7 @@ export function CheckupDialog(props: CheckupDialogProps) {
             variant="ghost"
             onPress={close}
           >
-            {t("Close")}
+            <Text>{t("Close")}</Text>
           </Button>
           <Button
             testID="checkup-run"
@@ -193,7 +198,7 @@ export function CheckupDialog(props: CheckupDialogProps) {
               void controller.run();
             }}
           >
-            {hasRun() ? t("Run Again") : t("Run Checks")}
+            <Text>{hasRun() ? t("Run Again") : t("Run Checks")}</Text>
           </Button>
         </>
       }
@@ -285,7 +290,7 @@ export function CheckupDialog(props: CheckupDialogProps) {
               void controller.copyReport();
             }}
           >
-            {t("Copy Report to Clipboard")}
+            <Text>{t("Copy Report to Clipboard")}</Text>
           </Button>
           <Button
             testID="checkup-open-logs"
@@ -294,7 +299,7 @@ export function CheckupDialog(props: CheckupDialogProps) {
               void controller.openLogsFolder();
             }}
           >
-            {t("Open Logs Folder")}
+            <Text>{t("Open Logs Folder")}</Text>
           </Button>
           <Button
             testID="checkup-open-data"
@@ -303,7 +308,7 @@ export function CheckupDialog(props: CheckupDialogProps) {
               void controller.openDataFolder();
             }}
           >
-            {t("Open Data Folder")}
+            <Text>{t("Open Data Folder")}</Text>
           </Button>
         </View>
 
