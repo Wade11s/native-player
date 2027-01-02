@@ -548,8 +548,8 @@ impl MediaSession {
     /// Create a session on the **real** macOS Now Playing center. Production
     /// only: constructing this takes the machine's media keys and shows this app
     /// in Control Center (ADR 0018). Answers a refusal envelope when
-    /// MediaPlayer cannot be loaded, so the shell can keep running without it.
-    #[cfg(target_os = "macos")]
+    /// MediaPlayer cannot be loaded (or on non-macOS platforms), so the shell
+    /// can keep running without it.
     pub fn create_native(config_json: String) -> String {
         match serde_json::from_str::<CreateConfig>(&config_json) {
             Ok(cfg) => insert(cfg, true),
