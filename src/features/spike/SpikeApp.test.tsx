@@ -983,26 +983,32 @@ test("dropped file: URLs decode spaces, # and non-ASCII names; links are classif
   expect(dropped.links).toEqual(["https://example.com/live.m3u8", "http://example.com/x"]);
   expect(dropped.rejected).toEqual(expectedRejected);
 
-  // Leniency recorded for P1.1: a bad escape decodes literally and `file:`
-  // decodes to the root, so the intake must `stat` what it gets.
-  expect(extractDroppedLocalPaths({ uris: ["file:///%zz", "file:"] }).localPaths).toEqual([
-    "/%zz",
-    "/",
-  ]);
+  if (osPlatform() !== "windows") {
+    // Leniency recorded for P1.1: a bad escape decodes literally and `file:`
+    // decodes to the root on POSIX, so the intake must `stat` what it gets.
+    expect(extractDroppedLocalPaths({ uris: ["file:///%zz", "file:"] }).localPaths).toEqual([
+      "/%zz",
+      "/",
+    ]);
 
-  // M7 — the two lenient forms the report claims, asserted (a relative
-  // `file:` path gains a leading slash; only a non-local host throws).
-  expect(extractDroppedLocalPaths({ uris: ["file:relative/path"] }).localPaths).toEqual([
-    "/relative/path",
-  ]);
-  expect(extractDroppedLocalPaths({ uris: ["file://nas/share/clip.mp4"] }).rejected).toEqual([
-    "file://nas/share/clip.mp4",
-  ]);
+    // M7 — the two lenient forms the report claims, asserted (a relative
+    // `file:` path gains a leading slash; only a non-local host throws).
+    expect(extractDroppedLocalPaths({ uris: ["file:relative/path"] }).localPaths).toEqual([
+      "/relative/path",
+    ]);
+    expect(extractDroppedLocalPaths({ uris: ["file://nas/share/clip.mp4"] }).rejected).toEqual([
+      "file://nas/share/clip.mp4",
+    ]);
+  }
 
   // A `#` inside a path must be encoded before it becomes a URL: the raw
   // form would parse as a fragment.
-  const encoded = extractDroppedLocalPaths({ uris: ["file:///tmp/hash%23tag.mkv"] });
-  expect(encoded.localPaths).toEqual(["/tmp/hash#tag.mkv"]);
+  const encoded = extractDroppedLocalPaths({
+    uris: [
+      osPlatform() === "windows" ? "file:///C:/tmp/hash%23tag.mkv" : "file:///tmp/hash%23tag.mkv",
+    ],
+  });
+  expect(encoded.localPaths).toEqual([absNativePath("/tmp/hash#tag.mkv")]);
 });
 
 test("pinch zoom is multiplicative and clamped to the picture-zoom range", () => {

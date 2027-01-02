@@ -152,6 +152,7 @@ export function toLocalPath(uri: string): string | null {
   } catch {
     // A malformed escape is kept as it came: the file check will refuse it.
   }
+  if (/^\/[A-Za-z]:\//.test(rest)) return rest.slice(1);
   if (rest.startsWith("/")) return rest;
   // `file://host/path` is not local playback either.
   return rest.length > 0 && !rest.includes("/") ? rest : `/${rest}`;
@@ -160,7 +161,7 @@ export function toLocalPath(uri: string): string | null {
 /** A cell's title from its URI: the last path component, decoded. */
 export function titleFromUri(uri: string): string {
   const path = toLocalPath(uri) ?? uri;
-  const parts = path.split("/");
+  const parts = path.split(/[\\/]/);
   const name = parts[parts.length - 1] ?? path;
   return name === "" ? path : name;
 }
