@@ -160,7 +160,12 @@ def build_latest_manifest(
         },
     }
     if extra_assets:
+        allowed_keys = frozenset({"linux_x86_64", "windows_x86_64"})
         for key, (filename, digest) in sorted(extra_assets.items()):
+            if key not in allowed_keys:
+                raise ValueError(
+                    f"unsupported platform asset key {key!r} (allowed: {', '.join(sorted(allowed_keys))})"
+                )
             if not filename or "/" in filename or "\\" in filename:
                 raise ValueError(f"{key} filename must be a bare file name: {filename!r}")
             if f"-{version}-" not in filename:

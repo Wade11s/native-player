@@ -92,7 +92,7 @@ NSH_DIGESTS = {
     "nsh-windows-x86_64.zip": "d2301b25c0356f74ff3fdbcf738a527f0eaec168ede43b5263639e7460073430",
 }
 
-APPIMAGETOOL_DIGEST = "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03"
+APPIMAGETOOL_DIGEST = "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 
 
 def load_script(name: str):
@@ -523,7 +523,7 @@ class GenerateManifestTests(unittest.TestCase):
         invalid = run_python("generate_update_manifest.py", "--print-is-prerelease", "latest")
         self.assertNotEqual(invalid.returncode, 0)
 
-    def test_manifest_rejects_mismatched_dmg_version(self):
+    def test_manifest_rejects_mismatched_dmg_version_and_unknown_asset_keys(self):
         with self.assertRaises(ValueError):
             self.module.build_latest_manifest(
                 "v0.2.0",
@@ -531,6 +531,15 @@ class GenerateManifestTests(unittest.TestCase):
                 "NativePlayer-0.1.0-arm64.dmg",
                 "a" * 64,
             )
+        for bad_key in ("linux-x86_64", "macos_arm64", "version", "notes_url"):
+            with self.assertRaises(ValueError, msg=bad_key):
+                self.module.build_latest_manifest(
+                    "v0.2.0",
+                    "Wade11s/native-player",
+                    "NativePlayer-0.2.0-arm64.dmg",
+                    "a" * 64,
+                    extra_assets={bad_key: ("NativePlayer-0.2.0-x.zip", "b" * 64)},
+                )
 
 
 class BumpVersionTests(unittest.TestCase):
@@ -547,6 +556,10 @@ class BumpVersionTests(unittest.TestCase):
         )
         (root / "ext/player-core/Cargo.toml").write_text(
             f'[package]\nname = "player-core"\nversion = "{version}"\nedition = "2024"\n',
+            encoding="utf-8",
+        )
+        (root / "ext/player-core/Cargo.lock").write_text(
+            f'version = 4\n\n[[package]]\nname = "player-core"\nversion = "{version}"\n',
             encoding="utf-8",
         )
         (root / "src/features/shell/appInfo.ts").write_text(
@@ -572,6 +585,8 @@ class BumpVersionTests(unittest.TestCase):
                 self.module.check_versions(root, tag="v0.1.0")
             with self.assertRaises(ValueError):
                 self.module.set_version("not-a-semver", root)
+            with self.assertRaises(ValueError):
+                self.module.set_version("0.1.0-01", root)
 
     def test_mismatch_across_manifests_is_rejected(self):
         with tempfile.TemporaryDirectory(prefix="np-bump-mismatch-") as tmp:
@@ -640,6 +655,40 @@ class PackageWindowsTests(unittest.TestCase):
         self.module.validate_download_url(asset["url"])
         self.assertRegex(asset["sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual(asset["dll_name"], "libmpv-2.dll")
+
+        with tempfile.TemporaryDirectory(prefix="np-win-badlock-") as tmp:
+            bad = Path(tmp) / "lock.json"
+            bad.write_text(
+                json.dumps(
+                    {
+                        "asset": {
+                            "name": "../escape.7z",
+                            "url": "https://example.com/a.7z",
+                            "sha256": "a" * 64,
+                            "dll_name": "libmpv-2.dll",
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(self.module.WindowsPackagingError):
+                self.module.load_lock(bad)
+
+            bad.write_text(
+                json.dumps(
+                    {
+                        "asset": {
+                            "name": "ok.7z",
+                            "url": "https://example.com/a.7z",
+                            "sha256": "not-hex",
+                            "dll_name": "libmpv-2.dll",
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(self.module.WindowsPackagingError):
+                self.module.load_lock(bad)
 
     def test_non_https_url_is_rejected(self):
         with self.assertRaises(self.module.WindowsPackagingError):
@@ -890,6 +939,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn(archive, self.text)
             self.assertIn(digest, self.text)
         self.assertIn(APPIMAGETOOL_DIGEST, self.text)
+        self.assertIn("gh release download 1.9.1 --repo AppImage/appimagetool", self.text)
+        self.assertNotIn("gh release download continuous --repo AppImage/appimagetool", self.text)
+        self.assertNotRegex(self.text, r"gh release edit[^\n]*--generate-notes")
         self.assertIn("python3 scripts/test_release_scripts.py", self.text)
         self.assertIn("python3 scripts/test_macos_packaging.py", self.text)
         self.assertIn("*0.12.0*", self.text)

@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCK = REPO_ROOT / "packaging" / "mpv-windows.lock.json"
+SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 
 
 class WindowsPackagingError(RuntimeError):
@@ -52,6 +54,11 @@ def validate_download_url(url: str, allow_loopback_http: bool = False) -> None:
     raise WindowsPackagingError(f"refusing non-HTTPS download URL: {url!r}")
 
 
+def _validate_bare_filename(name: str, field: str) -> None:
+    if not name or "/" in name or "\\" in name or name in (".", "..") or ".." in name:
+        raise WindowsPackagingError(f"mpv-windows.lock.json invalid bare filename for {field}: {name!r}")
+
+
 def load_lock(lock_path: Path) -> dict:
     data = json.loads(lock_path.read_text(encoding="utf-8"))
     asset = data.get("asset")
@@ -60,6 +67,12 @@ def load_lock(lock_path: Path) -> dict:
     for field in ("name", "url", "sha256", "dll_name"):
         if not isinstance(asset.get(field), str) or not asset[field]:
             raise WindowsPackagingError(f"mpv-windows.lock.json missing asset.{field}")
+    _validate_bare_filename(asset["name"], "asset.name")
+    _validate_bare_filename(asset["dll_name"], "asset.dll_name")
+    if not SHA256_HEX.match(asset["sha256"].lower()):
+        raise WindowsPackagingError(
+            f"mpv-windows.lock.json asset.sha256 must be 64 hex chars: {asset['sha256']!r}"
+        )
     return data
 
 
@@ -110,7 +123,7 @@ def extract_dll(archive: Path, dll_name: str, work_dir: Path) -> Path:
         raise WindowsPackagingError("7z executable not found on PATH")
 
     proc = subprocess.run(
-        [seven_z, "x", "-y", f"-o{extract_dir}", str(archive), dll_name],
+        [seven_z, "x", "-y", "-r", f"-o{extract_dir}", str(archive), dll_name],
         capture_output=True,
         text=True,
         check=False,

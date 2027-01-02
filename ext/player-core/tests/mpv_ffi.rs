@@ -132,7 +132,7 @@ fn loads_libmpv_and_reports_versions() {
         "client API {} is below the required floor",
         library.client_api_string()
     );
-    if cfg!(target_os = "macos") && library.source().contains("homebrew") {
+    if cfg!(target_os = "macos") && library.source().to_ascii_lowercase().contains("homebrew") {
         assert_eq!(
             library.client_api_version(),
             abi::DEV_CLIENT_API_VERSION,

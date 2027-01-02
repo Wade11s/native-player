@@ -212,6 +212,65 @@ mod tests {
         value["extra"] = serde_json::json!({"windows": "ignored"});
         let manifest = parse_latest_manifest(&value).unwrap();
         assert_eq!(manifest.notes.as_deref(), Some("Fixed a decoder crash."));
+        assert_eq!(manifest.linux_x86_64, None);
+        assert_eq!(manifest.windows_x86_64, None);
+        let serialized = serde_json::to_string(&manifest).unwrap();
+        assert!(!serialized.contains("\"linux_x86_64\""));
+        assert!(!serialized.contains("\"windows_x86_64\""));
+    }
+
+    #[test]
+    fn optional_linux_and_windows_assets_are_validated_and_round_trip() {
+        let mut value = valid();
+        value["linux_x86_64"] = serde_json::json!({
+            "url": "https://github.com/Wade11s/native-player/releases/download/v0.2.0/NativePlayer-0.2.0-linux-x86_64.AppImage",
+            "sha256": "b".repeat(64)
+        });
+        value["windows_x86_64"] = serde_json::json!({
+            "url": "https://github.com/Wade11s/native-player/releases/download/v0.2.0/NativePlayer-0.2.0-windows-x86_64.zip",
+            "sha256": "c".repeat(64)
+        });
+        let manifest = parse_latest_manifest(&value).unwrap();
+        assert_eq!(
+            manifest.linux_x86_64.as_ref().unwrap().sha256,
+            "b".repeat(64)
+        );
+        assert_eq!(
+            manifest.windows_x86_64.as_ref().unwrap().sha256,
+            "c".repeat(64)
+        );
+        let serialized = serde_json::to_string(&manifest).unwrap();
+        assert!(serialized.contains("\"linux_x86_64\""));
+        assert!(serialized.contains("\"windows_x86_64\""));
+
+        // Explicit null is treated as absent.
+        let mut nulled = valid();
+        nulled["linux_x86_64"] = serde_json::json!(null);
+        nulled["windows_x86_64"] = serde_json::json!(null);
+        let parsed_null = parse_latest_manifest(&nulled).unwrap();
+        assert_eq!(parsed_null.linux_x86_64, None);
+        assert_eq!(parsed_null.windows_x86_64, None);
+
+        // Non-object, non-https URL, and invalid SHA-256 are rejected for each optional asset.
+        for key in ["linux_x86_64", "windows_x86_64"] {
+            let mut non_obj = valid();
+            non_obj[key] = serde_json::json!("not-an-object");
+            assert!(parse_latest_manifest(&non_obj).is_err(), "{key} non-object");
+
+            let mut http_url = valid();
+            http_url[key] = serde_json::json!({
+                "url": "http://example.com/asset.zip",
+                "sha256": "b".repeat(64)
+            });
+            assert!(parse_latest_manifest(&http_url).is_err(), "{key} http URL");
+
+            let mut bad_sha = valid();
+            bad_sha[key] = serde_json::json!({
+                "url": "https://example.com/asset.zip",
+                "sha256": "B".repeat(64)
+            });
+            assert!(parse_latest_manifest(&bad_sha).is_err(), "{key} uppercase sha");
+        }
     }
 
     #[test]

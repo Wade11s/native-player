@@ -273,13 +273,13 @@ jobs:
             *) echo "::error::nsh --version did not report 0.12.0"; exit 1 ;;
           esac
 
-      - name: Install appimagetool (pinned SHA-256)
+      - name: Install appimagetool 1.9.1 (pinned immutable tag and SHA-256)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download continuous --repo AppImage/appimagetool \
+          gh release download 1.9.1 --repo AppImage/appimagetool \
             --pattern 'appimagetool-x86_64.AppImage' --dir "$RUNNER_TEMP/tools"
-          printf '%s  %s\n' "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03" "$RUNNER_TEMP/tools/appimagetool-x86_64.AppImage" | sha256sum -c -
+          printf '%s  %s\n' "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0" "$RUNNER_TEMP/tools/appimagetool-x86_64.AppImage" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/tools/appimagetool-x86_64.AppImage"
           echo "NSH_APPIMAGETOOL=$RUNNER_TEMP/tools/appimagetool-x86_64.AppImage" >> "$GITHUB_ENV"
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
@@ -453,12 +453,18 @@ jobs:
 
       - name: Generate release files (SHA256SUMS.txt and latest.json)
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
           python3 scripts/extract_changelog.py "$VERSION" > dist/release-notes.md
+          if [ ! -s dist/release-notes.md ] && [ "$EVENT_NAME" = "push" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              --jq '.body // ""' > dist/release-notes.md || true
+          fi
           if [ "$EVENT_NAME" != "push" ] || [ "${HAS_APPLE_SIGNING:-false}" != "true" ]; then
             cat >> dist/release-notes.md <<'NOTES'
 
@@ -525,19 +531,26 @@ jobs:
           else
             ASSETS+=(dist/latest.json)
           fi
-          if [ -s dist/release-notes.md ]; then
-            NOTES=(--notes-file dist/release-notes.md)
-          else
-            NOTES=(--generate-notes)
-          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
-            gh release edit "$TAG" --title "$TITLE" "${NOTES[@]}"
+            if [ -s dist/release-notes.md ]; then
+              gh release edit "$TAG" --title "$TITLE" --notes-file dist/release-notes.md
+            else
+              gh release edit "$TAG" --title "$TITLE"
+            fi
             if [ "$IS_PRE" = "1" ]; then
               gh release edit "$TAG" --prerelease
             fi
           elif [ "$IS_PRE" = "1" ]; then
-            gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" --prerelease "${NOTES[@]}"
+            if [ -s dist/release-notes.md ]; then
+              gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" --prerelease --notes-file dist/release-notes.md
+            else
+              gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" --prerelease --generate-notes
+            fi
           else
-            gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" "${NOTES[@]}"
+            if [ -s dist/release-notes.md ]; then
+              gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" --notes-file dist/release-notes.md
+            else
+              gh release create "$TAG" "${ASSETS[@]}" --title "$TITLE" --generate-notes
+            fi
           fi

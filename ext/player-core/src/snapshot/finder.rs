@@ -40,6 +40,7 @@ impl FinderLauncher for OpenCommandLauncher {
                     .get(1)
                     .map(Path::new)
                     .and_then(|p| p.parent())
+                    .filter(|p| !p.as_os_str().is_empty())
                     .map(|p| p.as_os_str().to_owned())
                     .unwrap_or_else(|| argv.get(1).cloned().unwrap_or_default());
                 ("xdg-open", vec![target])
@@ -51,11 +52,11 @@ impl FinderLauncher for OpenCommandLauncher {
         #[cfg(target_os = "windows")]
         let (program, args): (&str, Vec<OsString>) = {
             if argv.first().is_some_and(|arg| arg == "-R") {
-                let mut select = OsString::from("/select,");
+                let mut select_args = vec![OsString::from("/select,")];
                 if let Some(path) = argv.get(1) {
-                    select.push(path);
+                    select_args.push(path.clone());
                 }
-                ("explorer.exe", vec![select])
+                ("explorer.exe", select_args)
             } else {
                 ("explorer.exe", argv.to_vec())
             }

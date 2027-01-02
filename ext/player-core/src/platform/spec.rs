@@ -229,7 +229,7 @@ impl PanelSpec {
     pub fn finish(&self, paths: Vec<String>) -> Vec<String> {
         paths
             .into_iter()
-            .filter(|path| paths::is_absolute_posix_path(path))
+            .filter(|path| paths::is_absolute_native_path(path))
             .map(|path| match &self.required_extension {
                 Some(extension) => paths::ensure_extension(&path, extension),
                 None => path,
@@ -269,7 +269,7 @@ impl PanelSpec {
 /// A directory the panel may start in: an absolute path, else the system's
 /// choice.
 fn clean_directory(directory: Option<String>) -> Option<String> {
-    directory.filter(|path| paths::is_absolute_posix_path(path))
+    directory.filter(|path| paths::is_absolute_native_path(path))
 }
 
 /// What a configured panel reports: the read-back the native test asserts and
