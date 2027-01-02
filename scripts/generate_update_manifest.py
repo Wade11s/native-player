@@ -136,6 +136,7 @@ def build_latest_manifest(
     dmg_filename: str,
     dmg_sha256: str,
     notes: str = "",
+    extra_assets: dict[str, tuple[str, str]] | None = None,
 ) -> dict:
     """The exact `latest.json` document for one release."""
     version = version_from_tag(tag)
@@ -158,6 +159,20 @@ def build_latest_manifest(
             "sha256": dmg_sha256,
         },
     }
+    if extra_assets:
+        for key, (filename, digest) in sorted(extra_assets.items()):
+            if not filename or "/" in filename or "\\" in filename:
+                raise ValueError(f"{key} filename must be a bare file name: {filename!r}")
+            if f"-{version}-" not in filename:
+                raise ValueError(
+                    f"{key} filename {filename!r} does not match tag version {version!r}"
+                )
+            if not SHA256_HEX.match(digest):
+                raise ValueError(f"{key} sha256 must be 64 lowercase hex characters")
+            manifest[key] = {
+                "url": f"https://github.com/{repo}/releases/download/{tag}/{filename}",
+                "sha256": digest,
+            }
     notes = notes.strip()
     if notes:
         manifest["notes"] = notes
@@ -204,6 +219,17 @@ def validate_manifest(value) -> tuple[bool, str]:
     sha256 = asset.get("sha256")
     if not isinstance(sha256, str) or not SHA256_HEX.match(sha256):
         return False, "macos_arm64.sha256 must be 64 lowercase hex characters"
+    for key in ("linux_x86_64", "windows_x86_64"):
+        if key in value and value[key] is not None:
+            extra = value[key]
+            if not isinstance(extra, dict):
+                return False, f"latest.json.{key} must be an object"
+            eurl = extra.get("url")
+            if not isinstance(eurl, str) or not eurl.startswith("https://"):
+                return False, f"{key}.url must be an https URL"
+            esha = extra.get("sha256")
+            if not isinstance(esha, str) or not SHA256_HEX.match(esha):
+                return False, f"{key}.sha256 must be 64 lowercase hex characters"
     return True, ""
 
 
@@ -219,6 +245,8 @@ def write_release_files(
     out_dir: Path,
     notes: str = "",
     write_latest_json: bool = True,
+    extra_files: list[Path] | None = None,
+    platform_assets: dict[str, Path] | None = None,
 ) -> dict:
     """Write the sums and (when eligible) the manifest; return what was written.
 
@@ -231,9 +259,24 @@ def write_release_files(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    all_files: dict[str, Path] = {dmg.name: dmg}
+    for path in extra_files or []:
+        p = Path(path)
+        if not p.is_file():
+            raise ValueError(f"release file not found: {p}")
+        all_files[p.name] = p
+
+    extra_manifest_assets: dict[str, tuple[str, str]] = {}
+    for key, path in (platform_assets or {}).items():
+        p = Path(path)
+        if not p.is_file():
+            raise ValueError(f"platform asset {key} not found: {p}")
+        all_files[p.name] = p
+        extra_manifest_assets[key] = (p.name, sha256_file(p))
+
     version = version_from_tag(tag)
     sums = out_dir / "SHA256SUMS.txt"
-    write_sha256sums([dmg], sums)
+    write_sha256sums([all_files[name] for name in sorted(all_files)], sums)
 
     latest = out_dir / "latest.json"
     skipped = ""
@@ -247,7 +290,14 @@ def write_release_files(
         if latest.exists():
             latest.unlink()
     else:
-        manifest = build_latest_manifest(tag, repo, dmg.name, sha256_file(dmg), notes)
+        manifest = build_latest_manifest(
+            tag,
+            repo,
+            dmg.name,
+            sha256_file(dmg),
+            notes,
+            extra_assets=extra_manifest_assets or None,
+        )
         latest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     return {"version": version, "sums": sums, "manifest": manifest, "skipped": skipped}
@@ -260,7 +310,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--tag", help="release tag, e.g. v0.2.0 or v0.2.0-rc.1")
     parser.add_argument("--repo", help="GitHub repository, owner/name")
-    parser.add_argument("--dmg", help="the built DMG")
+    parser.add_argument("--dmg", help="the built macOS DMG")
+    parser.add_argument(
+        "--extra-file",
+        action="append",
+        default=[],
+        help="additional release file to include in SHA256SUMS.txt (repeatable)",
+    )
+    parser.add_argument(
+        "--asset",
+        action="append",
+        default=[],
+        metavar="KEY=PATH",
+        help="additional platform asset for latest.json and SHA256SUMS.txt (e.g. linux_x86_64=path)",
+    )
     parser.add_argument("--out-dir", help="directory for SHA256SUMS.txt and latest.json")
     parser.add_argument("--notes-file", default=None, help="release notes excerpt (optional)")
     parser.add_argument(
@@ -302,6 +365,13 @@ def main(argv: list[str] | None = None) -> int:
             notes = Path(args.notes_file).read_text(encoding="utf-8")
         except OSError:
             notes = ""
+    platform_assets: dict[str, Path] = {}
+    for entry in args.asset:
+        if "=" not in entry:
+            parser.error(f"--asset must be KEY=PATH, got: {entry!r}")
+        key, raw_path = entry.split("=", 1)
+        platform_assets[key.strip()] = Path(raw_path.strip())
+
     try:
         written = write_release_files(
             tag=args.tag,
@@ -310,6 +380,8 @@ def main(argv: list[str] | None = None) -> int:
             out_dir=Path(args.out_dir),
             notes=notes,
             write_latest_json=not args.no_latest_json,
+            extra_files=[Path(p) for p in args.extra_file],
+            platform_assets=platform_assets,
         )
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)

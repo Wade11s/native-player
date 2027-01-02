@@ -1,0 +1,12 @@
+{
+  "source": "https://github.com/shinchiro/mpv-winbuild-cmake",
+  "tag": "20261210",
+  "arch": "x86_64",
+  "license": "GPL-3.0-or-later",
+  "asset": {
+    "name": "mpv-dev-x86_64-20261210-git-afd386480c.7z",
+    "url": "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z",
+    "sha256": "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5",
+    "dll_name": "libmpv-2.dll"
+  }
+}
