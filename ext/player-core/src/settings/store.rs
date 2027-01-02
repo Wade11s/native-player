@@ -601,16 +601,13 @@ mod tests {
         let mut store = Store::open(&directory);
         store.set("video_defaults/rate", json!(1.5)).unwrap();
 
-        // The settings path is a directory now: every write must fail without
-        // touching the last good file's content elsewhere.
-        let path = store.path();
-        let good = std::fs::read_to_string(&path).unwrap();
-
         // Simulate the failure by making the data directory read-only so any
         // uniquely-named temporary file fails to create.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
+            let path = store.path();
+            let good = std::fs::read_to_string(&path).unwrap();
             let orig_mode = std::fs::metadata(&directory).unwrap().permissions().mode();
             let mut ro = std::fs::metadata(&directory).unwrap().permissions();
             ro.set_mode(0o555);

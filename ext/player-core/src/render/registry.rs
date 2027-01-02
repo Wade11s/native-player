@@ -398,18 +398,25 @@ fn probe_zimg(library: &LoadedLibmpv) -> bool {
 /// `getrusage(RUSAGE_SELF)` user plus system time in milliseconds — the whole
 /// process, every thread (each source runs an event and a render thread).
 fn process_cpu_ms() -> u64 {
-    // SAFETY: `getrusage` initializes the struct it is handed and takes no
-    // other pointer; the arguments are the documented constants.
-    unsafe {
-        let mut usage: libc::rusage = std::mem::zeroed();
-        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) != 0 {
-            return 0;
+    #[cfg(unix)]
+    {
+        // SAFETY: `getrusage` initializes the struct it is handed and takes no
+        // other pointer; the arguments are the documented constants.
+        unsafe {
+            let mut usage: libc::rusage = std::mem::zeroed();
+            if libc::getrusage(libc::RUSAGE_SELF, &mut usage) != 0 {
+                return 0;
+            }
+            let time_ms = |time: libc::timeval| {
+                i64::from(time.tv_sec) * 1000 + i64::from(time.tv_usec) / 1000
+            };
+            let total = time_ms(usage.ru_utime) + time_ms(usage.ru_stime);
+            u64::try_from(total).unwrap_or(0)
         }
-        let time_ms = |time: libc::timeval| {
-            i64::from(time.tv_sec) * 1000 + i64::from(time.tv_usec) / 1000
-        };
-        let total = time_ms(usage.ru_utime) + time_ms(usage.ru_stime);
-        u64::try_from(total).unwrap_or(0)
+    }
+    #[cfg(not(unix))]
+    {
+        0
     }
 }
 

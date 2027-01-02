@@ -956,13 +956,15 @@ fn reload_all_puts_every_field_back_exactly() {
     assert_eq!(outcome.restored(), 2);
     assert_eq!(outcome.failed(), 0);
 
+    let expected_hwdec = DecodeMode::Auto.software_render_hwdec();
+    let expected_option = format!("option hwdec={expected_hwdec}");
     let playing = host
         .sessions
         .get("playing")
         .expect("the playing cell")
         .inner
         .borrow();
-    assert_eq!(playing.hwdec, "videotoolbox-copy");
+    assert_eq!(playing.hwdec, expected_hwdec);
     assert_eq!(playing.reloads, 1);
     assert_eq!(playing.closes, 0);
     assert!(
@@ -974,7 +976,7 @@ fn reload_all_puts_every_field_back_exactly() {
     assert_eq!(
         playing.log,
         vec![
-            "option hwdec=videotoolbox-copy",
+            expected_option.as_str(),
             "option hwdec-extra-frames=0",
             "reload",
             "seek 12345 exact=true",
@@ -997,7 +999,7 @@ fn reload_all_puts_every_field_back_exactly() {
     assert_eq!(
         paused.log,
         vec![
-            "option hwdec=videotoolbox-copy",
+            expected_option.as_str(),
             "option hwdec-extra-frames=0",
             "reload",
             "seek 12345 exact=true",
@@ -1217,7 +1219,7 @@ fn the_bridge_classifies_the_decoder_truthfully() {
 #[test]
 fn the_bridge_publishes_the_policy_for_both_modes() {
     let auto = parse(&Decoding::policy("auto".to_owned()));
-    assert_eq!(auto["hwdec"], "videotoolbox-copy");
+    assert_eq!(auto["hwdec"], DecodeMode::Auto.software_render_hwdec());
     assert_eq!(auto["hwdec_extra_frames"], "0");
     assert_eq!(auto["vd_lavc_threads"], "4");
     assert_eq!(auto["software_render"], true);
@@ -1310,7 +1312,7 @@ fn the_bridge_merges_a_callers_options_with_the_policy_authoritative() {
 fn the_bridge_applies_the_four_k_budget_to_new_files() {
     let first = parse(&Decoding::apply_to_new_file("auto".to_owned(), 2160, 0));
     assert_eq!(first["mode"], "auto");
-    assert_eq!(first["hwdec"], "videotoolbox-copy");
+    assert_eq!(first["hwdec"], DecodeMode::Auto.software_render_hwdec());
     assert_eq!(first["budget_applied"], false);
 
     let third = parse(&Decoding::apply_to_new_file("auto".to_owned(), 2160, 2));
@@ -1353,7 +1355,7 @@ fn the_bridge_plans_reload_all_as_json_steps() {
     ));
     assert_eq!(answer["ok"], true);
     assert_eq!(answer["cell_count"], 1);
-    assert_eq!(answer["hwdec"], "videotoolbox-copy");
+    assert_eq!(answer["hwdec"], DecodeMode::Auto.software_render_hwdec());
 
     let steps = answer["plan"]["cells"][0]["steps"].as_array().expect("steps");
     let kinds: Vec<&str> = steps

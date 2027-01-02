@@ -25,7 +25,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::platform::macos::videotoolbox;
+use crate::platform::videotoolbox;
 
 /// The global setting key (`settings.json`), upstream's own `player/` prefix.
 pub const DECODE_MODE_KEY: &str = "player/decode_mode";
@@ -217,10 +217,11 @@ mod tests {
 
     #[test]
     fn the_software_renderer_is_only_ever_asked_for_copy_back_or_no() {
+        let expected_auto = videotoolbox::request_for_software_render(true);
         for mode in DecodeMode::ALL {
             let requested = mode.software_render_hwdec();
             assert!(
-                requested == videotoolbox::VIDEOTOOLBOX_COPY || requested == videotoolbox::SOFTWARE,
+                requested == expected_auto || requested == videotoolbox::SOFTWARE,
                 "{} asked for {requested}",
                 mode.as_str()
             );
@@ -230,10 +231,11 @@ mod tests {
                 "videotoolbox does nothing on the software path (ADR 0006)"
             );
         }
-        assert_eq!(
-            DecodeMode::Auto.software_render_hwdec(),
-            videotoolbox::VIDEOTOOLBOX_COPY
-        );
+        assert_eq!(DecodeMode::Auto.software_render_hwdec(), expected_auto);
+        #[cfg(target_os = "macos")]
+        assert_eq!(expected_auto, videotoolbox::VIDEOTOOLBOX_COPY);
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(expected_auto, videotoolbox::AUTO_COPY);
         assert_eq!(DecodeMode::Software.software_render_hwdec(), "no");
     }
 
@@ -243,7 +245,7 @@ mod tests {
         assert_eq!(
             options,
             vec![
-                ("hwdec", "videotoolbox-copy"),
+                ("hwdec", DecodeMode::Auto.software_render_hwdec()),
                 ("hwdec-extra-frames", "0")
             ]
         );

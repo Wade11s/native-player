@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release tooling and workflow tests (P3.8, issue #32).
+"""Release tooling and workflow tests (P3.8, issue #32; cross-platform ADR 0038).
 
 Runs offline with the Python standard library (`python3
 scripts/test_release_scripts.py`), plus `bash -n` syntax checks of every
@@ -12,31 +12,49 @@ What is covered:
 
 * `extract_changelog.py`: exact version headings, `v` prefix, prerelease
   boundaries, empty and missing sections (zero bytes, exit 0), CRLF, and the
-  real `CHANGELOG.md`'s `0.1.0` section;
+  real `CHANGELOG.md`'s current version section;
 * `generate_update_manifest.py`: every tag rule against the committed oracle
-  (13 cases), the strict SemVer parse (11 cases), the `latest.json` schema
-  against the oracle's 15 manifest cases, `SHA256SUMS.txt` verified with the
-  real `shasum -a 256 -c` on temporary fake DMGs (including a corrupted copy
-  that must fail), the prerelease skip and `--no-latest-json`;
-* `.github/workflows/release.yml`: triggers, job permissions, no `secrets` in
-  any `if:`, every `run:` block parses with `bash -n`, the final keychain
-  cleanup step, `set +x` in secret steps, the packaging helper invoked with
-  only real flags, no `nsh update-manifest`/`nsh run`/`--run`/`curl`/`wget`,
-  the upload artifact's `if-no-files-found: error`, and the six secret names
-  matching `packaging/release-secrets.env.example` and `docs/RELEASING.md`.
+  (13 cases), strict SemVer parse (11 cases), `latest.json` schema against the
+  oracle's 15 manifest cases, multi-platform assets (`macos_arm64`,
+  `linux_x86_64`, `windows_x86_64`) and `--extra-file`, `SHA256SUMS.txt`
+  verified with `shasum -a 256 -c` (including corrupted copy rejection), and
+  the prerelease / `--no-latest-json` skip;
+* `bump_version.py`: reading, validating, and updating `nsh.json`,
+  `ext/player-core/Cargo.toml`, and `src/features/shell/appInfo.ts` atomically,
+  tag matching, and mismatch/SemVer rejection;
+* `package_linux.py`: collecting `.tar.gz` (with `LICENSE`), `.deb`, and
+  executable `.AppImage` from NSH's Linux output directory;
+* `package_windows.py`: HTTPS URL validation, `mpv-windows.lock.json` schema,
+  verified loopback download + SHA-256 mismatch rejection + cache reuse, and
+  `.zip` bundling (`NativePlayer.exe` + `libmpv-2.dll` + `LICENSE`);
+* `.github/workflows/release.yml`: 4-job cross-platform pipeline
+  (`build-macos`, `build-linux`, `build-windows`, `publish`), triggers,
+  permissions, no `secrets` in any `if:`, every `run:` block parses with
+  `bash -n`, SHA-pinned actions, all 3 NSH 0.12.0 platform archive SHA-256s
+  and pinned `appimagetool` SHA-256, keychain `always()` cleanup, `set +x` in
+  secret steps, real packaging flags, forbidden-command checks, ad-hoc default
+  with optional Developer ID signing, prerelease `latest.json` exclusion, and
+  secret-name parity across `release.yml`, `release-secrets.env.example`, and
+  `docs/RELEASING.md`.
 """
 
 from __future__ import annotations
 
+import hashlib
+import http.server
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import textwrap
+import threading
 import unittest
+import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +63,7 @@ CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 ORACLE = REPO_ROOT / "ext" / "player-core" / "tests" / "fixtures" / "update" / "update_oracle.json"
 ENV_EXAMPLE = REPO_ROOT / "packaging" / "release-secrets.env.example"
 RELEASING_DOC = REPO_ROOT / "docs" / "RELEASING.md"
+WIN_LOCK = REPO_ROOT / "packaging" / "mpv-windows.lock.json"
 
 SECRETS = {
     "MACOS_CERTIFICATE_P12",
@@ -55,7 +74,25 @@ SECRETS = {
     "ASC_ISSUER_ID",
 }
 
-PACKAGING_SCRIPTS = ("scripts/package_macos.sh", "scripts/fetch_libmpv.sh", "scripts/audit_dylib_deps.sh")
+EXPECTED_JOBS = ("build-macos", "build-linux", "build-windows", "publish")
+
+PACKAGING_SCRIPTS = (
+    "scripts/package_macos.sh",
+    "scripts/fetch_libmpv.sh",
+    "scripts/audit_dylib_deps.sh",
+    "scripts/package_linux.py",
+    "scripts/package_windows.py",
+    "scripts/bump_version.py",
+    "scripts/generate_update_manifest.py",
+)
+
+NSH_DIGESTS = {
+    "nsh-macos-arm64.tar.gz": "630bf19f5a5c056029a3d6d87053ba3432773b0d5abc936663c8932dd75ed5b2",
+    "nsh-linux-x86_64.tar.gz": "51bfac1ad4a0cda659142aa786fb90de2f141ef26c8c93571348c13a9a693cb0",
+    "nsh-windows-x86_64.zip": "d2301b25c0356f74ff3fdbcf738a527f0eaec168ede43b5263639e7460073430",
+}
+
+APPIMAGETOOL_DIGEST = "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 
 
 def load_script(name: str):
@@ -345,6 +382,62 @@ class GenerateManifestTests(unittest.TestCase):
             )
             self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
 
+    def test_multi_platform_assets_and_extra_files(self):
+        with tempfile.TemporaryDirectory(prefix="np-release-multi-") as temporary:
+            out = Path(temporary) / "dist"
+            out.mkdir()
+            dmg = out / "NativePlayer-0.2.0-arm64.dmg"
+            appimage = out / "NativePlayer-0.2.0-linux-x86_64.AppImage"
+            winzip = out / "NativePlayer-0.2.0-windows-x86_64.zip"
+            targz = out / "NativePlayer-0.2.0-linux-x86_64.tar.gz"
+            deb = out / "NativePlayer-0.2.0-linux-x86_64.deb"
+            for idx, path in enumerate((dmg, appimage, winzip, targz, deb)):
+                path.write_bytes(f"asset-{idx}".encode() * 128)
+
+            result = run_python(
+                "generate_update_manifest.py",
+                "--tag",
+                "v0.2.0",
+                "--repo",
+                "Wade11s/native-player",
+                "--dmg",
+                str(dmg),
+                "--asset",
+                f"linux_x86_64={appimage}",
+                "--asset",
+                f"windows_x86_64={winzip}",
+                "--extra-file",
+                str(targz),
+                "--extra-file",
+                str(deb),
+                "--out-dir",
+                str(out),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = json.loads((out / "latest.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                manifest["linux_x86_64"]["url"],
+                "https://github.com/Wade11s/native-player/releases/download/v0.2.0/NativePlayer-0.2.0-linux-x86_64.AppImage",
+            )
+            self.assertEqual(
+                manifest["windows_x86_64"]["url"],
+                "https://github.com/Wade11s/native-player/releases/download/v0.2.0/NativePlayer-0.2.0-windows-x86_64.zip",
+            )
+            ok, reason = self.module.validate_manifest(manifest)
+            self.assertTrue(ok, reason)
+
+            sums = (out / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(sums), 5, "all 5 release assets are checksummed")
+            verified = subprocess.run(
+                ["/usr/bin/shasum", "-a", "256", "-c", "SHA256SUMS.txt"],
+                cwd=out,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            self.assertEqual(verified.returncode, 0, verified.stdout + verified.stderr)
+
     def test_a_corrupted_dmg_fails_shasum(self):
         with tempfile.TemporaryDirectory(prefix="np-release-scripts-") as temporary:
             root = Path(temporary)
@@ -370,9 +463,10 @@ class GenerateManifestTests(unittest.TestCase):
         cases = [("v0.2.0-rc.1", []), ("v0.2.0", ["--no-latest-json"])]
         with tempfile.TemporaryDirectory(prefix="np-release-scripts-") as temporary:
             root = Path(temporary)
-            dmg = root / "NativePlayer-0.2.0-arm64.dmg"
-            dmg.write_bytes(b"fake dmg bytes" * 64)
             for tag, extra in cases:
+                ver = tag[1:]
+                dmg = root / f"NativePlayer-{ver}-arm64.dmg"
+                dmg.write_bytes(b"fake dmg bytes" * 64)
                 out = root / tag.replace(".", "_").replace("/", "_")
                 result = run_python(
                     "generate_update_manifest.py",
@@ -429,14 +523,271 @@ class GenerateManifestTests(unittest.TestCase):
         invalid = run_python("generate_update_manifest.py", "--print-is-prerelease", "latest")
         self.assertNotEqual(invalid.returncode, 0)
 
+    def test_manifest_rejects_mismatched_dmg_version_and_unknown_asset_keys(self):
+        with self.assertRaises(ValueError):
+            self.module.build_latest_manifest(
+                "v0.2.0",
+                "Wade11s/native-player",
+                "NativePlayer-0.1.0-arm64.dmg",
+                "a" * 64,
+            )
+        for bad_key in ("linux-x86_64", "macos_arm64", "version", "notes_url"):
+            with self.assertRaises(ValueError, msg=bad_key):
+                self.module.build_latest_manifest(
+                    "v0.2.0",
+                    "Wade11s/native-player",
+                    "NativePlayer-0.2.0-arm64.dmg",
+                    "a" * 64,
+                    extra_assets={bad_key: ("NativePlayer-0.2.0-x.zip", "b" * 64)},
+                )
+
+
+class BumpVersionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_script("bump_version.py")
+
+    def _seed_tree(self, root: Path, version: str = "0.1.0") -> None:
+        (root / "ext/player-core").mkdir(parents=True)
+        (root / "src/features/shell").mkdir(parents=True)
+        (root / "nsh.json").write_text(
+            json.dumps({"name": "NativePlayer", "version": version}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        (root / "ext/player-core/Cargo.toml").write_text(
+            f'[package]\nname = "player-core"\nversion = "{version}"\nedition = "2024"\n',
+            encoding="utf-8",
+        )
+        (root / "ext/player-core/Cargo.lock").write_text(
+            f'version = 4\n\n[[package]]\nname = "player-core"\nversion = "{version}"\n',
+            encoding="utf-8",
+        )
+        (root / "src/features/shell/appInfo.ts").write_text(
+            f'export const APP_VERSION = "{version}";\n',
+            encoding="utf-8",
+        )
+
+    def test_real_repo_versions_agree(self):
+        result = run_python("bump_version.py", "--check")
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertIn(b"OK version:", result.stdout)
+
+    def test_set_version_updates_all_three_files_and_validates_tags(self):
+        with tempfile.TemporaryDirectory(prefix="np-bump-") as tmp:
+            root = Path(tmp)
+            self._seed_tree(root, "0.1.0")
+            self.assertEqual(self.module.check_versions(root, tag="v0.1.0"), "0.1.0")
+
+            self.module.set_version("0.1.0-rc.1", root)
+            self.assertEqual(self.module.check_versions(root, tag="v0.1.0-rc.1"), "0.1.0-rc.1")
+
+            with self.assertRaises(ValueError):
+                self.module.check_versions(root, tag="v0.1.0")
+            with self.assertRaises(ValueError):
+                self.module.set_version("not-a-semver", root)
+            with self.assertRaises(ValueError):
+                self.module.set_version("0.1.0-01", root)
+
+    def test_mismatch_across_manifests_is_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="np-bump-mismatch-") as tmp:
+            root = Path(tmp)
+            self._seed_tree(root, "0.1.0")
+            (root / "src/features/shell/appInfo.ts").write_text(
+                'export const APP_VERSION = "0.2.0";\n', encoding="utf-8"
+            )
+            with self.assertRaises(ValueError):
+                self.module.check_versions(root)
+
+
+class PackageLinuxTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_script("package_linux.py")
+
+    def test_collect_linux_artifacts_creates_tar_deb_and_appimage(self):
+        with tempfile.TemporaryDirectory(prefix="np-linux-pkg-") as tmp:
+            root = Path(tmp)
+            nsh_out = root / "nsh-out"
+            app_dir = nsh_out / "NativePlayer"
+            (app_dir / "nsh").mkdir(parents=True)
+            (app_dir / "NativePlayer").write_bytes(b"fake-elf")
+            (app_dir / "nsh/index.js").write_text("console.log('ok');\n", encoding="utf-8")
+            (nsh_out / "nativeplayer_0.1.0_amd64.deb").write_bytes(b"fake-deb")
+            (nsh_out / "NativePlayer-0.1.0-x86_64.AppImage").write_bytes(b"fake-appimage")
+            license_path = root / "LICENSE"
+            license_path.write_text("GPL-3.0\n", encoding="utf-8")
+
+            dist = root / "dist"
+            artifacts = self.module.collect_linux_artifacts(
+                nsh_out=nsh_out,
+                out_dir=dist,
+                app_name="NativePlayer",
+                version="0.1.0-rc.1",
+                license_file=license_path,
+            )
+            self.assertEqual(artifacts["tar_gz"].name, "NativePlayer-0.1.0-rc.1-linux-x86_64.tar.gz")
+            self.assertEqual(artifacts["deb"].name, "NativePlayer-0.1.0-rc.1-linux-x86_64.deb")
+            self.assertEqual(artifacts["appimage"].name, "NativePlayer-0.1.0-rc.1-linux-x86_64.AppImage")
+            self.assertTrue(os.access(artifacts["appimage"], os.X_OK))
+
+            with tarfile.open(artifacts["tar_gz"], "r:gz") as tf:
+                names = set(tf.getnames())
+                self.assertIn("NativePlayer/NativePlayer", names)
+                self.assertIn("NativePlayer/LICENSE", names)
+
+    def test_missing_deb_raises_linux_packaging_error(self):
+        with tempfile.TemporaryDirectory(prefix="np-linux-err-") as tmp:
+            root = Path(tmp)
+            nsh_out = root / "nsh-out"
+            (nsh_out / "NativePlayer").mkdir(parents=True)
+            with self.assertRaises(self.module.LinuxPackagingError):
+                self.module.collect_linux_artifacts(nsh_out, root / "dist", "NativePlayer", "0.1.0")
+
+
+class PackageWindowsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_script("package_windows.py")
+
+    def test_real_windows_lock_file_is_valid_and_https(self):
+        lock = self.module.load_lock(WIN_LOCK)
+        asset = lock["asset"]
+        self.module.validate_download_url(asset["url"])
+        self.assertRegex(asset["sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(asset["dll_name"], "libmpv-2.dll")
+
+        with tempfile.TemporaryDirectory(prefix="np-win-badlock-") as tmp:
+            bad = Path(tmp) / "lock.json"
+            bad.write_text(
+                json.dumps(
+                    {
+                        "asset": {
+                            "name": "../escape.7z",
+                            "url": "https://example.com/a.7z",
+                            "sha256": "a" * 64,
+                            "dll_name": "libmpv-2.dll",
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(self.module.WindowsPackagingError):
+                self.module.load_lock(bad)
+
+            bad.write_text(
+                json.dumps(
+                    {
+                        "asset": {
+                            "name": "ok.7z",
+                            "url": "https://example.com/a.7z",
+                            "sha256": "not-hex",
+                            "dll_name": "libmpv-2.dll",
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(self.module.WindowsPackagingError):
+                self.module.load_lock(bad)
+
+    def test_non_https_url_is_rejected(self):
+        with self.assertRaises(self.module.WindowsPackagingError):
+            self.module.validate_download_url("http://example.com/mpv.7z")
+        with self.assertRaises(self.module.WindowsPackagingError):
+            self.module.validate_download_url("file:///etc/passwd")
+
+    def test_fetch_verified_archive_checks_sha256_and_uses_cache(self):
+        payload = b"mock-mpv-7z-archive-bytes" * 64
+        good_sha = hashlib.sha256(payload).hexdigest()
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            hits = 0
+
+            def do_GET(self):
+                Handler.hits += 1
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="np-win-fetch-") as tmp:
+                cache = Path(tmp) / "cache"
+                lock = {
+                    "asset": {
+                        "name": "mpv-dev.7z",
+                        "url": f"http://127.0.0.1:{port}/mpv-dev.7z",
+                        "sha256": good_sha,
+                        "dll_name": "libmpv-2.dll",
+                    }
+                }
+                path = self.module.fetch_verified_archive(lock, cache, allow_loopback_http=True)
+                self.assertEqual(path.read_bytes(), payload)
+                self.assertEqual(Handler.hits, 1)
+
+                # Cache hit skips network fetch.
+                again = self.module.fetch_verified_archive(lock, cache, allow_loopback_http=True)
+                self.assertEqual(again, path)
+                self.assertEqual(Handler.hits, 1)
+
+                # Tampered digest fails loudly and leaves no archive.
+                bad_lock = {
+                    "asset": {
+                        **lock["asset"],
+                        "name": "bad.7z",
+                        "sha256": "0" * 64,
+                    }
+                }
+                with self.assertRaises(self.module.WindowsPackagingError):
+                    self.module.fetch_verified_archive(bad_lock, cache, allow_loopback_http=True)
+                self.assertFalse((cache / "bad.7z").exists())
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_package_windows_bundles_dll_and_license_into_zip(self):
+        with tempfile.TemporaryDirectory(prefix="np-win-pkg-") as tmp:
+            root = Path(tmp)
+            prebuilt = root / "prebuilt"
+            (prebuilt / "nsh").mkdir(parents=True)
+            (prebuilt / "NativePlayer.exe").write_bytes(b"MZ-fake-exe")
+            (prebuilt / "nsh/index.js").write_text("console.log('win');\n", encoding="utf-8")
+            fake_dll = root / "libmpv-2.dll"
+            fake_dll.write_bytes(b"MZ-fake-mpv-dll")
+            dist = root / "dist"
+
+            zip_path = self.module.package_windows(
+                repo_root=REPO_ROOT,
+                out_dir=dist,
+                cache_dir=root / "cache",
+                prebuilt_app_dir=prebuilt,
+                dll_override=fake_dll,
+            )
+            nsh = json.loads((REPO_ROOT / "nsh.json").read_text(encoding="utf-8"))
+            self.assertEqual(zip_path.name, f"NativePlayer-{nsh['version']}-windows-x86_64.zip")
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("NativePlayer/NativePlayer.exe", names)
+                self.assertIn("NativePlayer/libmpv-2.dll", names)
+                self.assertIn("NativePlayer/LICENSE", names)
+
 
 class ReleaseWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.text = workflow_text()
         cls.jobs = parse_jobs(cls.text)
-        cls.build_steps = parse_steps(cls.jobs["build"])
-        cls.release_steps = parse_steps(cls.jobs["release"])
+        cls.job_steps = {name: parse_steps(lines) for name, lines in cls.jobs.items()}
+
+    def test_expected_cross_platform_jobs_exist(self):
+        self.assertEqual(tuple(self.jobs.keys()), EXPECTED_JOBS)
 
     def test_triggers_and_concurrency(self):
         self.assertRegex(self.text, r"(?m)^on:\s*$")
@@ -444,26 +795,28 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertRegex(self.text, r"(?m)^  workflow_dispatch:\s*$")
         self.assertIn("cancel-in-progress: false", self.text)
 
-    def test_job_permissions(self):
-        build = "\n".join(self.jobs["build"])
-        release = "\n".join(self.jobs["release"])
-        self.assertRegex(build, r"permissions:\s*\n\s+contents: read")
-        self.assertRegex(release, r"permissions:\s*\n\s+contents: write")
+    def test_job_permissions_and_publish_dependencies(self):
+        for job in ("build-macos", "build-linux", "build-windows"):
+            body = "\n".join(self.jobs[job])
+            self.assertRegex(body, r"permissions:\s*\n\s+contents: read", job)
+        publish = "\n".join(self.jobs["publish"])
+        self.assertRegex(publish, r"permissions:\s*\n\s+contents: write")
+        self.assertIn("needs: [build-macos, build-linux, build-windows]", publish)
 
     def test_no_if_condition_reads_a_secret(self):
         conditions = re.findall(r"(?m)^\s*(?:-\s+)?if:\s*(.+)$", self.text)
-        self.assertGreater(len(conditions), 10)
+        self.assertGreaterEqual(len(conditions), 5)
         for condition in conditions:
             self.assertNotIn("secrets", condition, condition)
 
     def test_every_run_block_parses_with_bash_n(self):
         blocks = []
-        for steps in (self.build_steps, self.release_steps):
+        for job_name, steps in self.job_steps.items():
             for step in steps:
                 run = step_run(step)
                 if run is not None:
-                    blocks.append((step_name(step), run))
-        self.assertGreaterEqual(len(blocks), 8, "the workflow has its expected run blocks")
+                    blocks.append((f"{job_name}/{step_name(step)}", run))
+        self.assertGreaterEqual(len(blocks), 16, "the workflow has its expected run blocks")
         for name, run in blocks:
             checked = subprocess.run(
                 ["bash", "-n"],
@@ -475,8 +828,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
             )
             self.assertEqual(checked.returncode, 0, f"{name}: {checked.stderr}")
 
-    def test_the_cleanup_step_is_last_and_deletes_the_keychain(self):
-        last = self.release_steps[-1]
+    def test_the_cleanup_step_is_last_in_build_macos_and_deletes_the_keychain(self):
+        last = self.job_steps["build-macos"][-1]
         condition = step_if(last)
         self.assertIsNotNone(condition)
         self.assertIn("always()", condition)
@@ -489,24 +842,22 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_secret_steps_turn_off_tracing(self):
         touching = 0
-        for steps in (self.build_steps, self.release_steps):
+        for steps in self.job_steps.values():
             for step in steps:
                 references = "secrets." in "\n".join(step) or bool(step_env_names(step) & SECRETS)
                 if references:
                     touching += 1
                     run = step_run(step) or ""
                     self.assertIn("set +x", run, step_name(step))
-        self.assertGreaterEqual(touching, 2, "the keychain and package steps read secrets")
+        self.assertGreaterEqual(touching, 2, "the keychain and signing steps read secrets")
 
     def test_packaging_scripts_are_called_with_real_flags(self):
         sources = {
-            "scripts/package_macos.sh": (REPO_ROOT / "scripts" / "package_macos.sh").read_text(encoding="utf-8"),
-            "scripts/fetch_libmpv.sh": (REPO_ROOT / "scripts" / "fetch_libmpv.sh").read_text(encoding="utf-8"),
-            "scripts/audit_dylib_deps.sh": (REPO_ROOT / "scripts" / "audit_dylib_deps.sh").read_text(encoding="utf-8"),
-            "scripts/macos_packaging.py": (REPO_ROOT / "scripts" / "macos_packaging.py").read_text(encoding="utf-8"),
+            path: (REPO_ROOT / path).read_text(encoding="utf-8")
+            for path in (*PACKAGING_SCRIPTS, "scripts/macos_packaging.py")
         }
         checked = 0
-        for steps in (self.build_steps, self.release_steps):
+        for steps in self.job_steps.values():
             for step in steps:
                 run = step_run(step)
                 if not run:
@@ -521,7 +872,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                                 any(f"--{flag}" in source for source in sources.values()),
                                 f"{script} is passed --{flag}, which no packaging script defines",
                             )
-        self.assertGreater(checked, 5, "the workflow passes the packaging flags")
+        self.assertGreater(checked, 10, "the workflow passes the packaging flags")
 
     def test_the_workflow_never_uses_the_forbidden_commands(self):
         for token in ("nsh update-manifest", "nsh run", "nsh test --target"):
@@ -532,23 +883,38 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for match in re.finditer(r"(?m)^\s*(?:-\s*)?open\s+\S", self.text):
             self.fail(f"the workflow opens something: {match.group(0)!r}")
 
-    def test_the_ad_hoc_path_is_safe_and_uploads_with_a_missing_file_error(self):
-        package = next(step for step in self.build_steps if "Package ad-hoc" in step_name(step))
-        run = step_run(package)
+    def test_ad_hoc_default_and_upload_steps_require_files(self):
+        macos_steps = self.job_steps["build-macos"]
+        package = next(step for step in macos_steps if "Package ad-hoc macOS DMG" in step_name(step))
+        run = step_run(package) or ""
         self.assertIn('SIGN_IDENTITY="-"', run)
         self.assertIn('REQUIRE_NOTARIZATION="0"', run)
         self.assertNotIn("REQUIRE_NOTARIZATION=1", run)
 
-        upload = next(step for step in self.build_steps if "Upload ad-hoc" in step_name(step))
-        upload_text = "\n".join(upload)
-        self.assertIn("if-no-files-found: error", upload_text)
-        self.assertIn("dist/*.dmg", upload_text)
-        self.assertIn("dist/SHA256SUMS.txt", upload_text)
+        # Every upload-artifact step must error when files are missing.
+        upload_steps = [
+            step
+            for steps in self.job_steps.values()
+            for step in steps
+            if "actions/upload-artifact@" in "\n".join(step)
+        ]
+        self.assertEqual(len(upload_steps), 4)
+        for step in upload_steps:
+            self.assertIn("if-no-files-found: error", "\n".join(step), step_name(step))
+
+        dry_run_upload = next(
+            step for step in self.job_steps["publish"] if "Upload combined dry-run" in step_name(step)
+        )
+        upload_text = "\n".join(dry_run_upload)
+        for ext in ("*.dmg", "*.tar.gz", "*.deb", "*.AppImage", "*.zip", "SHA256SUMS.txt"):
+            self.assertIn(ext, upload_text)
         self.assertNotIn("latest.json", upload_text)
 
     def test_the_publish_step_never_attaches_latest_json_to_a_prerelease(self):
-        publish = next(step for step in self.release_steps if "Publish the GitHub Release" in step_name(step))
-        run = step_run(publish)
+        publish = next(
+            step for step in self.job_steps["publish"] if "Publish the GitHub Release" in step_name(step)
+        )
+        run = step_run(publish) or ""
         self.assertIn("--prerelease", run)
         lines = run.splitlines()
         prerelease_if = next(
@@ -568,20 +934,29 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 "latest.json is only added on the stable branch",
             )
 
-    def test_packaging_helper_tests_and_the_pinned_nsh_are_present(self):
+    def test_pinned_nsh_archives_appimagetool_and_tests_are_present(self):
+        for archive, digest in NSH_DIGESTS.items():
+            self.assertIn(archive, self.text)
+            self.assertIn(digest, self.text)
+        self.assertIn(APPIMAGETOOL_DIGEST, self.text)
+        self.assertIn("gh release download 1.9.1 --repo AppImage/appimagetool", self.text)
+        self.assertNotIn("gh release download continuous --repo AppImage/appimagetool", self.text)
+        self.assertNotRegex(self.text, r"gh release edit[^\n]*--generate-notes")
+        self.assertIn("python3 scripts/test_release_scripts.py", self.text)
         self.assertIn("python3 scripts/test_macos_packaging.py", self.text)
-        self.assertIn("nsh-macos-arm64.tar.gz", self.text)
         self.assertIn("*0.12.0*", self.text)
         self.assertIn("nsh check", self.text)
         self.assertIn("nsh build", self.text)
         self.assertIn("nsh test --junit", self.text)
         self.assertIn("cargo test --locked", self.text)
 
-    def test_no_manifest_is_written_for_the_ad_hoc_build(self):
-        generate = next(step for step in self.build_steps if "Generate ad-hoc release files" in step_name(step))
-        run = step_run(generate)
+    def test_no_manifest_is_written_for_workflow_dispatch(self):
+        generate = next(
+            step for step in self.job_steps["publish"] if "Generate release files" in step_name(step)
+        )
+        run = step_run(generate) or ""
         self.assertIn("--no-latest-json", run)
-        self.assertIn("shasum -a 256 -c SHA256SUMS.txt", run)
+        self.assertIn("sha256sum -c SHA256SUMS.txt", run)
 
     def test_the_secret_name_sets_are_identical_across_the_three_files(self):
         workflow_secrets = set(re.findall(r"secrets\.([A-Za-z_][A-Za-z0-9_]*)", self.text))
@@ -601,16 +976,18 @@ class ReleaseWorkflowTests(unittest.TestCase):
         documented = set(re.findall(r"`([A-Z][A-Z0-9_]*)`", block.group(1)))
         self.assertEqual(documented, SECRETS, "docs/RELEASING.md")
 
-    def test_the_release_job_requires_the_secrets_before_publishing(self):
-        run_text = "\n".join(step_run(step) or "" for step in self.release_steps)
-        self.assertIn("Tag release requires maintainer signing/notarization secrets", run_text)
+    def test_optional_apple_signing_path_is_guarded_and_complete(self):
+        run_text = "\n".join(step_run(step) or "" for step in self.job_steps["build-macos"])
         self.assertIn("notarytool store-credentials", run_text)
         self.assertIn("--keychain", run_text)
         self.assertIn("REQUIRE_NOTARIZATION=1", run_text)
+        self.assertIn("xcrun stapler validate", run_text)
+        self.assertNotIn('echo "KP=$KP" >> "$GITHUB_ENV"', self.text)
+        self.assertIn('echo "::add-mask::$KP"', self.text)
 
     def test_all_actions_are_sha_pinned(self):
         uses = re.findall(r"(?m)^\s*(?:-\s+)?uses:\s*(\S+)", self.text)
-        self.assertGreater(len(uses), 5)
+        self.assertGreater(len(uses), 8)
         for target in uses:
             self.assertRegex(
                 target,
@@ -618,59 +995,49 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 f"workflow action is not pinned to a 40-char SHA: {target}",
             )
 
-    def test_nsh_archive_sha256_is_verified_and_kp_is_not_exported(self):
-        digest = "630bf19f5a5c056029a3d6d87053ba3432773b0d5abc936663c8932dd75ed5b2"
-        self.assertGreaterEqual(self.text.count(digest), 2)
-        self.assertNotIn('echo "KP=$KP" >> "$GITHUB_ENV"', self.text)
-        self.assertIn('echo "::add-mask::$KP"', self.text)
-
-    def test_release_metadata_checks_tag_and_cargo_version(self):
-        meta = next(step for step in self.release_steps if "Compute release metadata" in step_name(step))
+    def test_version_consistency_check_runs_on_push_with_tag(self):
+        meta = next(
+            step for step in self.job_steps["publish"] if "Compute release metadata" in step_name(step)
+        )
         run = step_run(meta) or ""
-        self.assertIn('ref_name != f"v{version}"', run)
-        self.assertIn("ext/player-core/Cargo.toml", run)
-
-    def test_manifest_rejects_mismatched_dmg_version(self):
-        mod = load_script("generate_update_manifest.py")
-        with self.assertRaises(ValueError):
-            mod.build_latest_manifest(
-                "v0.2.0",
-                "Wade11s/native-player",
-                "NativePlayer-0.1.0-arm64.dmg",
-                "a" * 64,
-            )
+        self.assertIn('python3 scripts/bump_version.py --check --tag "$REF_NAME"', run)
 
 
 class SourceAuditTests(unittest.TestCase):
-    """No new script invokes a forbidden tool or shells out with a string."""
+    """No release script invokes a forbidden tool or shells out with a string."""
 
     def test_release_scripts_do_not_use_forbidden_tools(self):
-        scripts = [
+        no_package_scripts = [
             REPO_ROOT / "scripts" / "extract_changelog.py",
             REPO_ROOT / "scripts" / "generate_update_manifest.py",
+            REPO_ROOT / "scripts" / "bump_version.py",
         ]
-        for path in scripts:
+        all_scripts = [
+            *no_package_scripts,
+            REPO_ROOT / "scripts" / "package_linux.py",
+            REPO_ROOT / "scripts" / "package_windows.py",
+        ]
+        for path in all_scripts:
             text = path.read_text(encoding="utf-8")
             self.assertNotIn("curl", text, path.name)
             self.assertNotIn("wget", text, path.name)
             self.assertNotIn("shell=True", text, path.name)
             self.assertNotIn("nsh update-manifest", text, path.name)
-            self.assertNotIn("nsh package", text, path.name)
             for match in re.finditer(r"(?m)^\s*open\s+\S", text):
                 self.fail(f"{path.name} opens something: {match.group(0)!r}")
+        for path in no_package_scripts:
+            self.assertNotIn("nsh package", path.read_text(encoding="utf-8"), path.name)
 
     def test_release_scripts_only_run_parse_safe_commands(self):
         text = (REPO_ROOT / "scripts" / "test_release_scripts.py").read_text(encoding="utf-8")
         # The suite itself is offline: actionlint is skipped unless a binary is
-        # supplied, and nothing downloads.
+        # supplied, and nothing downloads from the internet.
         self.assertIn('["bash", "-n"]', text)
         self.assertNotIn("urllib" + ".request", text)
 
 
 class ActionlintTests(unittest.TestCase):
     def test_release_workflow_is_actionlint_clean(self):
-        import os
-
         binary = os.environ.get("ACTIONLINT_BIN", "") or shutil.which("actionlint")
         if not binary:
             self.skipTest("actionlint is not installed; set ACTIONLINT_BIN to run this check")

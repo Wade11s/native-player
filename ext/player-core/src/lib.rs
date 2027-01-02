@@ -283,11 +283,8 @@ mod tests {
     fn version_is_a_non_empty_semver_string() {
         let version = super::crate_version();
         assert!(!version.is_empty(), "version must not be empty");
-        assert_eq!(
-            version.split('.').count(),
-            3,
-            "version must be semver: {version}"
-        );
+        crate::updates::version::parse_semver(&version)
+            .unwrap_or_else(|error| panic!("version must be strict semver ({version}): {error}"));
     }
 
     #[cfg(target_os = "macos")]

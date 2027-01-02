@@ -18,6 +18,42 @@ pub fn is_absolute_posix_path(path: &str) -> bool {
     path.starts_with('/') && !path.contains('\0')
 }
 
+/// Whether `path` is an absolute Windows path (drive-letter `C:\…` / `C:/…`
+/// or UNC `\\server\share…`) with no NUL byte.
+pub fn is_absolute_windows_path(path: &str) -> bool {
+    if path.is_empty() || path.contains('\0') {
+        return false;
+    }
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        return true;
+    }
+    if let Some(rest) = path.strip_prefix(r"\\") {
+        if let Some((host, share)) = rest.split_once('\\') {
+            return !host.is_empty() && !share.is_empty();
+        }
+    }
+    false
+}
+
+/// Whether `path` is an absolute filesystem path for the current platform
+/// (POSIX `/…` on macOS/Linux; drive-letter or UNC path on Windows) with no
+/// NUL byte.
+pub fn is_absolute_native_path(path: &str) -> bool {
+    #[cfg(windows)]
+    {
+        is_absolute_windows_path(path)
+    }
+    #[cfg(not(windows))]
+    {
+        is_absolute_posix_path(path)
+    }
+}
+
 /// The `file://` URI of the absolute POSIX `path`, percent-encoded.
 ///
 /// A path that is not absolute is returned as it came: the panels only ever
@@ -254,6 +290,18 @@ mod tests {
         assert_eq!(ensure_extension("/a/b.GPLS", "gpls"), "/a/b.GPLS");
         assert_eq!(ensure_extension("/a/b.v2", "gpls"), "/a/b.v2.gpls");
         assert_eq!(ensure_extension("/a/b", ""), "/a/b");
+    }
+
+    #[test]
+    fn windows_absolute_paths_accept_drive_and_unc_and_reject_relative() {
+        assert!(is_absolute_windows_path(r"C:\Users\alice\clip.mp4"));
+        assert!(is_absolute_windows_path("D:/Movies/clip.mp4"));
+        assert!(is_absolute_windows_path(r"\\fileserver\media\clip.mp4"));
+        assert!(!is_absolute_windows_path(r"relative\clip.mp4"));
+        assert!(!is_absolute_windows_path("C:relative.mp4"));
+        assert!(!is_absolute_windows_path(r"\\onlyhost"));
+        assert!(!is_absolute_windows_path("C:\\bad\0.mp4"));
+        assert!(!is_absolute_windows_path(""));
     }
 
     #[test]

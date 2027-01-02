@@ -341,6 +341,10 @@ fn is_folder_to_enter(path: &Path, seen: &mut HashSet<(u64, u64)>) -> bool {
             return false;
         }
     }
+    #[cfg(not(unix))]
+    {
+        let _ = seen;
+    }
 
     true
 }
@@ -454,7 +458,7 @@ mod tests {
                 path.strip_prefix(dir.path().join("root"))
                     .unwrap()
                     .to_string_lossy()
-                    .into_owned()
+                    .replace('\\', "/")
             })
             .collect();
 

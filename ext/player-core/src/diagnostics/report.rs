@@ -40,29 +40,32 @@ pub type ReportRow = (String, Option<CheckResult>);
 /// clock in the Dock, not UTC; a machine whose time zone cannot be read falls
 /// back to the UTC text rather than failing the export.
 pub fn local_minutes(now: SystemTime) -> String {
-    let seconds = now
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs())
-        .unwrap_or_default();
-    let seconds = libc::time_t::try_from(seconds).unwrap_or(0);
+    #[cfg(unix)]
+    {
+        let seconds = now
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or_default();
+        let seconds = libc::time_t::try_from(seconds).unwrap_or(0);
 
-    // SAFETY: `localtime_r` fills the `tm` it is given and returns a pointer to
-    // it (or NULL); the struct is zeroed and owned by this frame.
-    let mut parts: libc::tm = unsafe { std::mem::zeroed() };
-    let converted = unsafe { libc::localtime_r(&seconds, &mut parts) };
-    if converted.is_null() {
-        let utc = super::logging::format_timestamp_utc(now);
-        return utc.get(0..16).unwrap_or_default().replace('T', " ");
+        // SAFETY: `localtime_r` fills the `tm` it is given and returns a pointer to
+        // it (or NULL); the struct is zeroed and owned by this frame.
+        let mut parts: libc::tm = unsafe { std::mem::zeroed() };
+        let converted = unsafe { libc::localtime_r(&seconds, &mut parts) };
+        if !converted.is_null() {
+            return format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}",
+                parts.tm_year + 1900,
+                parts.tm_mon + 1,
+                parts.tm_mday,
+                parts.tm_hour,
+                parts.tm_min
+            );
+        }
     }
 
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
-        parts.tm_year + 1900,
-        parts.tm_mon + 1,
-        parts.tm_mday,
-        parts.tm_hour,
-        parts.tm_min
-    )
+    let utc = super::logging::format_timestamp_utc(now);
+    utc.get(0..16).unwrap_or_default().replace('T', " ")
 }
 
 /// The whole report at `now`.

@@ -148,11 +148,11 @@ fn a_failed_write_keeps_the_last_known_good_value_on_disk_and_in_memory() {
     let directory = temp_dir("write-failure");
     let mut store = Store::open(&directory);
     store.set("video_defaults/volume", json!(0.5)).unwrap();
-    let good = std::fs::read_to_string(directory.join(SETTINGS_FILE)).unwrap();
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let good = std::fs::read_to_string(directory.join(SETTINGS_FILE)).unwrap();
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o555)).unwrap();
 
         let error = store.set("video_defaults/volume", json!(0.9)).unwrap_err();

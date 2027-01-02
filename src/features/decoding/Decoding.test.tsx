@@ -12,6 +12,7 @@
 // member is not callable from the test file, so these skip themselves. Nothing
 // here opens a window beyond the app's root, a panel, a dialog or libmpv.
 
+import { platform as osPlatform } from "os";
 import { type App, expect, open, test } from "nsh/test";
 
 import { decodingAvailable } from "./bridge";
@@ -166,9 +167,10 @@ test("a new cell's create-session options carry the pool cap", async () => {
 
     // The exact `options_json` shape `PlayerEngine.create_session` parses: an
     // object of strings, with the pool cap in place from the first load.
+    const expectedAutoHwdec = osPlatform() === "macos" ? "videotoolbox-copy" : "auto-copy";
     expect(Object.keys(auto).sort()).toEqual(["hwdec", "hwdec-extra-frames"]);
     expect(auto["hwdec-extra-frames"]).toBe("0");
-    expect(auto["hwdec"]).toBe("videotoolbox-copy");
+    expect(auto["hwdec"]).toBe(expectedAutoHwdec);
     expect(software["hwdec-extra-frames"]).toBe("0");
     expect(software["hwdec"]).toBe("no");
     expect(Object.values(auto).some((value) => value === "videotoolbox")).toBe(false);
