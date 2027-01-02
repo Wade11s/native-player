@@ -312,16 +312,28 @@ pub struct PanelConfig {
 mod tests {
     use super::*;
 
+    fn abs(relative: &str) -> String {
+        #[cfg(windows)]
+        {
+            format!(r"C:\{}", relative.replace('/', r"\"))
+        }
+        #[cfg(not(windows))]
+        {
+            format!("/{relative}")
+        }
+    }
+
     #[test]
     fn open_videos_enables_video_containers_only() {
-        let spec = PanelSpec::open_videos(true, Some("/tmp".to_owned()));
+        let dir = abs("tmp");
+        let spec = PanelSpec::open_videos(true, Some(dir.clone()));
         assert_eq!(spec.kind, PanelKind::Open);
         assert!(spec.can_choose_files && !spec.can_choose_directories);
         assert!(spec.allows_multiple_selection);
         assert!(spec.allowed_file_types.contains(&"mp4".to_owned()));
         assert!(spec.allowed_file_types.contains(&"mkv".to_owned()));
         assert!(!spec.allowed_file_types.contains(&"gpls".to_owned()));
-        assert_eq!(spec.directory.as_deref(), Some("/tmp"));
+        assert_eq!(spec.directory.as_deref(), Some(dir.as_str()));
         // Single selection is what the user asked for, not a default.
         assert!(!PanelSpec::open_videos(false, None).allows_multiple_selection);
         assert_eq!(PanelSpec::open_videos(false, None).directory, None);
@@ -343,10 +355,8 @@ mod tests {
         let playlist = PanelSpec::open_playlist(None);
         assert!(playlist.can_choose_files && !playlist.can_choose_directories);
         assert_eq!(playlist.allowed_file_types, ["gpls"]);
-        assert_eq!(
-            playlist.finish(vec!["/a/list.GPLS".to_owned()]),
-            ["/a/list.GPLS"]
-        );
+        let sample = abs("a/list.GPLS");
+        assert_eq!(playlist.finish(vec![sample.clone()]), [sample]);
     }
 
     #[test]
@@ -385,10 +395,12 @@ mod tests {
 
     #[test]
     fn answers_are_normalized_and_never_an_error() {
+        let one = abs("a/one.mp4");
+        let two = abs("a/two.mkv");
         let open = PanelSpec::open_videos(true, None);
         assert_eq!(
-            open.finish(vec!["/a/one.mp4".to_owned(), "/a/two.mkv".to_owned()]),
-            ["/a/one.mp4", "/a/two.mkv"],
+            open.finish(vec![one.clone(), two.clone()]),
+            [one, two],
             "selection order is kept"
         );
         assert!(open.finish(Vec::new()).is_empty(), "cancel is empty");
@@ -397,12 +409,11 @@ mod tests {
             "a relative answer is dropped, not invented"
         );
 
+        let list_base = abs("a/list");
+        let list_gpls = abs("a/list.gpls");
         let save = PanelSpec::save_playlist("list", None);
-        assert_eq!(save.finish(vec!["/a/list".to_owned()]), ["/a/list.gpls"]);
-        assert_eq!(
-            save.finish(vec!["/a/list.gpls".to_owned()]),
-            ["/a/list.gpls"]
-        );
+        assert_eq!(save.finish(vec![list_base]), [list_gpls.clone()]);
+        assert_eq!(save.finish(vec![list_gpls.clone()]), [list_gpls]);
         assert!(save.finish(Vec::new()).is_empty());
     }
 
