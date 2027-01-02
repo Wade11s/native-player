@@ -214,10 +214,9 @@ fn videotoolbox_answers_for_this_mac_and_agrees_with_the_documented_fourcc() {
     assert!(row.summary.contains("H.264"), "{}", row.summary);
     assert!(row.summary.contains("HEVC"), "{}", row.summary);
 
-    // Apple Silicon decodes both; an Intel CI machine may not do HEVC.
-    if cfg!(target_arch = "aarch64") {
-        assert!(support.h264, "H.264 hardware decode on Apple Silicon");
-    }
+    // Apple Silicon macOS decodes both; other platforms / VMs may not.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    assert!(support.h264, "H.264 hardware decode on Apple Silicon");
 }
 
 #[test]
@@ -244,9 +243,14 @@ fn the_library_probe_names_the_rule_that_resolved_the_dylib() {
         [
             "explicit override (NATIVEPLAYER_LIBMPV)",
             "app bundle Contents/Frameworks",
+            "app directory",
+            "app lib directory",
+            "app directory (mpv-2.dll)",
             "Homebrew (Apple Silicon)",
             "Homebrew (Intel) or MacPorts",
             "loader default search path",
+            "loader default search path (unversioned)",
+            "loader default search path (mpv-2.dll)",
         ]
         .contains(&loaded.source.as_str()),
         "the loader's own source string: {:?}",
@@ -264,7 +268,12 @@ fn the_app_probe_names_this_mac() {
         info.app_version, info.os_version, info.cpu_brand, info.arch
     );
     assert_eq!(info.arch, std::env::consts::ARCH);
-    assert!(info.os_version.starts_with("macOS "), "{}", info.os_version);
-    assert_ne!(info.cpu_brand, "unknown", "the CPU brand string on a Mac");
+    #[cfg(target_os = "macos")]
+    {
+        assert!(info.os_version.starts_with("macOS "), "{}", info.os_version);
+        assert_ne!(info.cpu_brand, "unknown", "the CPU brand string on a Mac");
+    }
+    #[cfg(not(target_os = "macos"))]
+    assert!(!info.os_version.is_empty());
     assert!(!info.nsh_version.is_empty());
 }

@@ -45,7 +45,7 @@ use player_core::ffi::{
 use player_core::hwdec::policy::{DecodeMode, session_open_options};
 use player_core::hwdec::reload::SessionControl;
 use player_core::hwdec::session::PlayerSessionControl;
-use player_core::platform::macos::videotoolbox::{self, DecodePath};
+use player_core::platform::videotoolbox::{self, DecodePath};
 use player_core::render::pixels::{AlignedBuffer, BYTES_PER_PIXEL};
 use player_core::render::source::playback_options;
 
@@ -296,61 +296,49 @@ impl Clips {
 
 // -- process measurement -------------------------------------------------
 
-/// `struct timeval` on macOS: a 64-bit seconds field and a 32-bit
-/// microseconds field, padded to 16 bytes (the layout `getrusage` fills).
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct Timeval {
-    seconds: i64,
-    microseconds: i32,
-    _padding: i32,
+#[cfg(unix)]
+mod proc_usage {
+    /// This process's CPU time (user + system) in seconds.
+    pub fn cpu_seconds() -> f64 {
+        // SAFETY: `getrusage(RUSAGE_SELF)` initializes `usage`.
+        let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+        let code = unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) };
+        assert_eq!(code, 0, "getrusage(RUSAGE_SELF) failed");
+        let seconds = |value: libc::timeval| {
+            value.tv_sec as f64 + value.tv_usec as f64 / 1e6
+        };
+        seconds(usage.ru_utime) + seconds(usage.ru_stime)
+    }
+
+    /// This process's resident set size in MB, read from `ps` with an argument
+    /// array.
+    pub fn rss_mb() -> f64 {
+        let pid = std::process::id().to_string();
+        let output = std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid])
+            .output()
+            .expect("run ps");
+        let text = String::from_utf8_lossy(&output.stdout);
+        let kb: f64 = text
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("ps rss output {text:?} is not a number"));
+        kb / 1024.0
+    }
 }
 
-/// The prefix of `struct rusage` this probe reads: only the two CPU times.
-/// The full structure is larger, so a generously sized opaque tail follows it.
-#[repr(C)]
-struct Rusage {
-    user: Timeval,
-    system: Timeval,
-    _rest: [u64; 20],
+#[cfg(not(unix))]
+mod proc_usage {
+    pub fn cpu_seconds() -> f64 {
+        0.0
+    }
+
+    pub fn rss_mb() -> f64 {
+        0.0
+    }
 }
 
-unsafe extern "C" {
-    fn getrusage(who: i32, usage: *mut Rusage) -> i32;
-}
-
-const RUSAGE_SELF: i32 = 0;
-
-/// This process's CPU time (user + system) in seconds.
-fn cpu_seconds() -> f64 {
-    let mut usage = Rusage {
-        user: Timeval::default(),
-        system: Timeval::default(),
-        _rest: [0; 20],
-    };
-    // SAFETY: `usage` is a writable, correctly sized `struct rusage` prefix
-    // (RUSAGE_SELF fills it), and the call cannot fail for RUSAGE_SELF.
-    let code = unsafe { getrusage(RUSAGE_SELF, &mut usage) };
-    assert_eq!(code, 0, "getrusage(RUSAGE_SELF) failed");
-    let seconds = |value: Timeval| value.seconds as f64 + f64::from(value.microseconds) / 1e6;
-    seconds(usage.user) + seconds(usage.system)
-}
-
-/// This process's resident set size in MB, read from `ps` with an argument
-/// array.
-fn rss_mb() -> f64 {
-    let pid = std::process::id().to_string();
-    let output = Command::new("ps")
-        .args(["-o", "rss=", "-p", &pid])
-        .output()
-        .expect("run ps");
-    let text = String::from_utf8_lossy(&output.stdout);
-    let kb: f64 = text
-        .trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("ps rss output {text:?} is not a number"));
-    kb / 1024.0
-}
+use proc_usage::{cpu_seconds, rss_mb};
 
 // -- the off-screen probe ------------------------------------------------
 
@@ -723,9 +711,10 @@ fn the_production_session_handle_reads_the_pool_cap_back_as_zero() {
     );
     assert_eq!(opened, "0", "a new production session carries the pool cap");
 
-    let decoder = wait_property_string(&session, "hwdec", "videotoolbox-copy");
+    let expected_auto_hwdec = DecodeMode::Auto.software_render_hwdec();
+    let decoder = wait_property_string(&session, "hwdec", expected_auto_hwdec);
     assert_eq!(
-        decoder, "videotoolbox-copy",
+        decoder, expected_auto_hwdec,
         "auto asks the software renderer for copy-back, never `videotoolbox`: {decoder}"
     );
 

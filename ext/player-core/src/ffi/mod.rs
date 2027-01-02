@@ -390,7 +390,10 @@ mod abi_layout_tests {
         };
         expect("char", size_of::<c_char>());
         expect("int", size_of::<c_int>());
+        #[cfg(not(target_os = "windows"))]
         expect("unsigned_long", size_of::<c_ulong>());
+        #[cfg(target_os = "windows")]
+        assert_eq!(size_of::<c_ulong>(), 4, "Windows LLP64 unsigned long size");
         expect("size_t", size_of::<usize>());
         expect("void_ptr", size_of::<*mut c_void>());
         expect("int64_t", size_of::<i64>());

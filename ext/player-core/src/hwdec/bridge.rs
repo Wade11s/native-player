@@ -36,7 +36,7 @@ use super::policy::{
 };
 use super::reload::{ReloadPlan, SessionControlSnapshot, plan_reload_all};
 
-use crate::platform::macos::videotoolbox::{DecodePath, classify};
+use crate::platform::videotoolbox::{DecodePath, classify};
 
 /// A failure envelope: never an exception across the bridge.
 fn failure(error: impl Into<String>) -> String {

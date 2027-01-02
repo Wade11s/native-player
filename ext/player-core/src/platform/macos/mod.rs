@@ -10,4 +10,4 @@
 pub mod cursor;
 pub mod panels;
 pub mod power;
-pub mod videotoolbox;
+pub use super::videotoolbox;

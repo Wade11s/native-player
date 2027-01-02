@@ -28,9 +28,16 @@ use crate::ffi::symbols::MpvSymbolTable;
 /// Environment variable that overrides the library path (SPEC §7.1).
 pub const ENV_OVERRIDE: &str = "NATIVEPLAYER_LIBMPV";
 
-/// The dylib file name bundled in `Contents/Frameworks` and found by the
+/// The shared library file name bundled beside the app and found by the
 /// loader's default search.
+#[cfg(target_os = "macos")]
 pub const DYLIB_FILE_NAME: &str = "libmpv.2.dylib";
+#[cfg(target_os = "linux")]
+pub const DYLIB_FILE_NAME: &str = "libmpv.so.2";
+#[cfg(target_os = "windows")]
+pub const DYLIB_FILE_NAME: &str = "libmpv-2.dll";
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+pub const DYLIB_FILE_NAME: &str = "libmpv.so.2";
 
 /// Apple Silicon Homebrew location.
 pub const HOMEBREW_APPLE_SILICON: &str = "/opt/homebrew/lib/libmpv.2.dylib";
@@ -53,9 +60,9 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    /// Whether this candidate is a bare name handled by `dlopen` itself.
+    /// Whether this candidate is a bare name handled by the OS dynamic loader itself.
     pub fn is_name_lookup(&self) -> bool {
-        !self.path.contains('/')
+        !self.path.contains('/') && !self.path.contains('\\')
     }
 }
 
@@ -64,7 +71,7 @@ impl Candidate {
 /// `override_path` is the explicit request; when it is `None` the
 /// `NATIVEPLAYER_LIBMPV` environment variable is consulted at call time.
 pub fn search_candidates(override_path: Option<&Path>) -> Vec<Candidate> {
-    let mut candidates = Vec::with_capacity(5);
+    let mut candidates = Vec::with_capacity(6);
 
     let override_value = match override_path {
         Some(path) => Some(path.to_path_buf()),
@@ -78,28 +85,109 @@ pub fn search_candidates(override_path: Option<&Path>) -> Vec<Candidate> {
         });
     }
 
-    if let Some(bundle) = bundle_dylib_path() {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(bundle) = bundle_dylib_path() {
+            candidates.push(Candidate {
+                path: bundle.display().to_string(),
+                source: "app bundle Contents/Frameworks",
+                explicit: false,
+            });
+        }
         candidates.push(Candidate {
-            path: bundle.display().to_string(),
-            source: "app bundle Contents/Frameworks",
+            path: HOMEBREW_APPLE_SILICON.to_owned(),
+            source: "Homebrew (Apple Silicon)",
+            explicit: false,
+        });
+        candidates.push(Candidate {
+            path: HOMEBREW_INTEL.to_owned(),
+            source: "Homebrew (Intel) or MacPorts",
+            explicit: false,
+        });
+        candidates.push(Candidate {
+            path: DYLIB_FILE_NAME.to_owned(),
+            source: "loader default search path",
             explicit: false,
         });
     }
-    candidates.push(Candidate {
-        path: HOMEBREW_APPLE_SILICON.to_owned(),
-        source: "Homebrew (Apple Silicon)",
-        explicit: false,
-    });
-    candidates.push(Candidate {
-        path: HOMEBREW_INTEL.to_owned(),
-        source: "Homebrew (Intel) or MacPorts",
-        explicit: false,
-    });
-    candidates.push(Candidate {
-        path: DYLIB_FILE_NAME.to_owned(),
-        source: "loader default search path",
-        explicit: false,
-    });
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(bundle) = bundle_dylib_path() {
+            candidates.push(Candidate {
+                path: bundle.display().to_string(),
+                source: "app directory",
+                explicit: false,
+            });
+        }
+        if let Some(exe) = std::env::current_exe().ok()
+            && let Some(parent) = exe.parent().and_then(|dir| dir.parent())
+        {
+            candidates.push(Candidate {
+                path: parent.join("lib").join(DYLIB_FILE_NAME).display().to_string(),
+                source: "app lib directory",
+                explicit: false,
+            });
+        }
+        candidates.push(Candidate {
+            path: DYLIB_FILE_NAME.to_owned(),
+            source: "loader default search path",
+            explicit: false,
+        });
+        candidates.push(Candidate {
+            path: "libmpv.so".to_owned(),
+            source: "loader default search path (unversioned)",
+            explicit: false,
+        });
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(bundle) = bundle_dylib_path() {
+            candidates.push(Candidate {
+                path: bundle.display().to_string(),
+                source: "app directory",
+                explicit: false,
+            });
+        }
+        if let Some(exe_dir) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        {
+            candidates.push(Candidate {
+                path: exe_dir.join("mpv-2.dll").display().to_string(),
+                source: "app directory (mpv-2.dll)",
+                explicit: false,
+            });
+        }
+        candidates.push(Candidate {
+            path: DYLIB_FILE_NAME.to_owned(),
+            source: "loader default search path",
+            explicit: false,
+        });
+        candidates.push(Candidate {
+            path: "mpv-2.dll".to_owned(),
+            source: "loader default search path (mpv-2.dll)",
+            explicit: false,
+        });
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        if let Some(bundle) = bundle_dylib_path() {
+            candidates.push(Candidate {
+                path: bundle.display().to_string(),
+                source: "app directory",
+                explicit: false,
+            });
+        }
+        candidates.push(Candidate {
+            path: DYLIB_FILE_NAME.to_owned(),
+            source: "loader default search path",
+            explicit: false,
+        });
+    }
+
     candidates
 }
 
@@ -112,14 +200,21 @@ pub fn env_override_path() -> Option<PathBuf> {
     Some(PathBuf::from(value))
 }
 
-/// The bundled dylib path derived from the running executable:
-/// `<exe dir>/../Frameworks/libmpv.2.dylib` (`Contents/MacOS` →
-/// `Contents/Frameworks`).
+/// The bundled libmpv path derived from the running executable:
+/// - macOS: `<exe dir>/../Frameworks/libmpv.2.dylib`
+/// - Linux/Windows: `<exe dir>/<DYLIB_FILE_NAME>`
 pub fn bundle_dylib_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let macos_dir = exe.parent()?;
-    let contents_dir = macos_dir.parent()?;
-    Some(contents_dir.join("Frameworks").join(DYLIB_FILE_NAME))
+    let exe_dir = exe.parent()?;
+    #[cfg(target_os = "macos")]
+    {
+        let contents_dir = exe_dir.parent()?;
+        Some(contents_dir.join("Frameworks").join(DYLIB_FILE_NAME))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Some(exe_dir.join(DYLIB_FILE_NAME))
+    }
 }
 
 /// A libmpv that was located on disk but not loaded.
@@ -441,20 +536,28 @@ pub fn check_client_api_version(version: u32) -> Result<(), LibLoadError> {
     }
 }
 
-/// `dlopen` one candidate with `RTLD_NOW | RTLD_LOCAL`.
+/// Open one dynamic library candidate.
 ///
-/// `RTLD_LOCAL` was verified on this machine: libmpv 0.42 initializes and
-/// renders under local scope, so its FFmpeg symbols do not leak into the
-/// host process (NSH links its own media stack).
+/// On Unix, uses `RTLD_NOW | RTLD_LOCAL` so libmpv's FFmpeg symbols stay in
+/// local scope and never collide with the host runtime.
 fn open_dylib(path: &str) -> Result<libloading::Library, String> {
-    // SAFETY: loading a dylib runs its initialisers; libmpv has none that
-    // require host invariants, and a failure is reported, never ignored.
-    let result = unsafe {
-        libloading::os::unix::Library::open(Some(path), libc::RTLD_NOW | libc::RTLD_LOCAL)
-    };
-    match result {
-        Ok(library) => Ok(library.into()),
-        Err(error) => Err(error.to_string()),
+    #[cfg(unix)]
+    {
+        // SAFETY: loading a shared library runs its initialisers; libmpv has
+        // none that require host invariants, and a failure is reported.
+        let result = unsafe {
+            libloading::os::unix::Library::open(Some(path), libc::RTLD_NOW | libc::RTLD_LOCAL)
+        };
+        match result {
+            Ok(library) => Ok(library.into()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        // SAFETY: loading a DLL runs DllMain; libmpv has no special host
+        // invariants, and a failure is reported.
+        unsafe { libloading::Library::new(path) }.map_err(|error| error.to_string())
     }
 }
 
@@ -467,11 +570,19 @@ mod tests {
         let candidates = search_candidates(Some(Path::new("/tmp/mpv.dylib")));
         assert!(candidates[0].explicit, "override must come first");
         assert_eq!(candidates[0].path, "/tmp/mpv.dylib");
-        assert_eq!(candidates[1].source, "app bundle Contents/Frameworks");
-        assert_eq!(candidates[2].path, HOMEBREW_APPLE_SILICON);
-        assert_eq!(candidates[3].path, HOMEBREW_INTEL);
-        assert!(candidates[4].is_name_lookup());
-        assert_eq!(candidates.len(), 5);
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(candidates[1].source, "app bundle Contents/Frameworks");
+            assert_eq!(candidates[2].path, HOMEBREW_APPLE_SILICON);
+            assert_eq!(candidates[3].path, HOMEBREW_INTEL);
+            assert!(candidates[4].is_name_lookup());
+            assert_eq!(candidates.len(), 5);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(candidates[1].source, "app directory");
+            assert!(candidates.iter().any(|c| c.is_name_lookup() && c.path == DYLIB_FILE_NAME));
+        }
         assert!(
             candidates[1..].iter().all(|candidate| !candidate.explicit),
             "only the override candidate is explicit"
@@ -481,6 +592,7 @@ mod tests {
     #[test]
     fn bundle_path_is_frameworks_beside_the_exe() {
         let bundle = bundle_dylib_path().expect("current_exe is available in tests");
+        #[cfg(target_os = "macos")]
         assert!(bundle.ends_with(format!("Frameworks/{DYLIB_FILE_NAME}")));
         assert_eq!(
             bundle.file_name().and_then(|name| name.to_str()),
@@ -548,6 +660,7 @@ mod tests {
         assert!(check_client_api_version(0).is_err(), "no version at all");
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn symbols_missing_from_a_foreign_dylib_are_reported() {
         // /usr/lib/libSystem.B.dylib exists on every macOS host (CI

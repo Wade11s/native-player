@@ -32,15 +32,56 @@ use super::spec::PanelSpec;
 #[cfg(not(target_os = "macos"))]
 use fallback as native;
 
-/// What the panels do where AppKit does not exist: nothing is picked, and the
-/// configuration probe reports that no app is running instead of inventing a
-/// panel.
+/// Cross-platform native open/save dialogs via NSH 0.12's `file_dialog()`
+/// (GTK on Linux, Win32 on Windows). `inspect` remains macOS-only.
 #[cfg(not(target_os = "macos"))]
 mod fallback {
-    use super::super::spec::{PanelConfig, PanelSpec};
+    use nsh_core::prelude::{FileFilter, file_dialog};
 
-    pub(crate) async fn pick(_spec: PanelSpec) -> Vec<String> {
-        Vec::new()
+    use super::super::spec::{PanelConfig, PanelKind, PanelSpec};
+
+    pub(crate) async fn pick(spec: PanelSpec) -> Vec<String> {
+        let mut dialog = file_dialog().title(spec.title.clone());
+        if !spec.prompt.is_empty() {
+            dialog = dialog.button_label(spec.prompt.clone());
+        }
+        if let Some(dir) = &spec.directory {
+            dialog = dialog.directory(dir);
+        }
+        if !spec.default_name.is_empty() {
+            dialog = dialog.file_name(spec.default_name.clone());
+        }
+        if !spec.allowed_file_types.is_empty() {
+            dialog = dialog.filter(FileFilter::new(
+                spec.title.clone(),
+                spec.allowed_file_types.clone(),
+            ));
+        }
+
+        let raw: Vec<String> = match spec.kind {
+            PanelKind::Save => match dialog.save_file().await {
+                Ok(Some(path)) => vec![path.to_string_lossy().into_owned()],
+                _ => Vec::new(),
+            },
+            PanelKind::Open if spec.can_choose_directories && !spec.can_choose_files => {
+                match dialog.open_folder().await {
+                    Ok(Some(path)) => vec![path.to_string_lossy().into_owned()],
+                    _ => Vec::new(),
+                }
+            }
+            PanelKind::Open if spec.allows_multiple_selection => match dialog.open_files().await {
+                Ok(paths) => paths
+                    .into_iter()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect(),
+                Err(_) => Vec::new(),
+            },
+            PanelKind::Open => match dialog.open_file().await {
+                Ok(Some(path)) => vec![path.to_string_lossy().into_owned()],
+                _ => Vec::new(),
+            },
+        };
+        spec.finish(raw)
     }
 
     pub(crate) async fn inspect(_spec: PanelSpec) -> PanelConfig {

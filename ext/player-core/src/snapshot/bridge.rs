@@ -337,6 +337,13 @@ impl Snapshot {
             .unwrap_or_else(|error| failure(format!("the clipboard task failed: {error}")))
     }
 
+    /// Clipboard image copy is macOS-specific in `player-core`; other targets
+    /// return a clean failure envelope so the generated TS module matches.
+    #[cfg(not(target_os = "macos"))]
+    pub async fn write_clipboard_file(_path: String) -> String {
+        failure("copying snapshot images to the clipboard is not yet supported on this platform")
+    }
+
     /// Show `path` in a Finder window (production; no test calls this).
     pub fn reveal_in_finder(path: String) -> String {
         let target = std::path::Path::new(&path);

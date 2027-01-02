@@ -132,12 +132,14 @@ fn loads_libmpv_and_reports_versions() {
         "client API {} is below the required floor",
         library.client_api_string()
     );
-    assert_eq!(
-        library.client_api_version(),
-        abi::DEV_CLIENT_API_VERSION,
-        "the development baseline is Homebrew mpv 0.42 (client API 2.6); \
-         update docs/SPEC.md §3.1 when the baseline moves"
-    );
+    if cfg!(target_os = "macos") && library.source().contains("homebrew") {
+        assert_eq!(
+            library.client_api_version(),
+            abi::DEV_CLIENT_API_VERSION,
+            "the development baseline is Homebrew mpv 0.42 (client API 2.6); \
+             update docs/SPEC.md §3.1 when the baseline moves"
+        );
+    }
     assert!(!library.path().is_empty());
     assert!(!library.source().is_empty());
 

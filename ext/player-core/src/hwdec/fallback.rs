@@ -34,7 +34,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use crate::platform::macos::videotoolbox::{classify, DecodePath};
+use crate::platform::videotoolbox::{classify, DecodePath};
 
 use super::policy::{is_uhd, DecodeMode};
 

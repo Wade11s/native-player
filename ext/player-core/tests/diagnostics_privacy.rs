@@ -178,11 +178,21 @@ fn a_directory_that_refuses_a_write_is_a_failed_row_with_the_os_reason() {
         std::fs::set_permissions(&locked, restore).expect("chmod 0o700");
     }
 
-    // SAFETY: `geteuid` takes no arguments and cannot fail.
-    let is_root = unsafe { libc::geteuid() } == 0;
-    if is_root {
-        eprintln!("SKIP the 0o500 assertion: this process is root, which ignores the mode");
+    #[cfg(not(unix))]
+    {
+        eprintln!("SKIP the 0o500 assertion: POSIX directory mode bits do not apply on non-Unix");
+        let _ = (probe, rows);
         return;
+    }
+
+    #[cfg(unix)]
+    {
+        // SAFETY: `geteuid` takes no arguments and cannot fail.
+        let is_root = unsafe { libc::geteuid() } == 0;
+        if is_root {
+            eprintln!("SKIP the 0o500 assertion: this process is root, which ignores the mode");
+            return;
+        }
     }
 
     let error = probe.expect_err("a 0o500 directory refuses a write");

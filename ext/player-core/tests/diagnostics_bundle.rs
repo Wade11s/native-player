@@ -124,8 +124,9 @@ fn the_archive_is_read_by_rust_python_and_macos_unzip() {
 
     // 2. Python's stdlib reader — an independent zlib implementation and CRC
     //    check, with no third-party package involved.
+    let python = if cfg!(windows) { "python" } else { "python3" };
     let (python_ok, python_out) = run(
-        "/usr/bin/python3",
+        python,
         &[
             "-c",
             "import sys, zipfile\n\
@@ -139,18 +140,21 @@ fn the_archive_is_read_by_rust_python_and_macos_unzip() {
     );
     assert!(python_ok, "Python's zipfile reads the archive: {python_out}");
 
-    // 3. macOS's own `unzip -t`: what a user's terminal would run.
-    let (unzip_ok, unzip_out) = run("/usr/bin/unzip", &["-t", &dest.display().to_string()]);
-    assert!(unzip_ok, "/usr/bin/unzip -t accepts the archive: {unzip_out}");
-    assert!(
-        unzip_out.contains("No errors detected"),
-        "unzip reports no errors: {unzip_out}"
-    );
+    // 3. System `unzip -t`: what a user's terminal would run on Unix/macOS.
+    #[cfg(unix)]
+    if Path::new("/usr/bin/unzip").is_file() {
+        let (unzip_ok, unzip_out) = run("/usr/bin/unzip", &["-t", &dest.display().to_string()]);
+        assert!(unzip_ok, "/usr/bin/unzip -t accepts the archive: {unzip_out}");
+        assert!(
+            unzip_out.contains("No errors detected"),
+            "unzip reports no errors: {unzip_out}"
+        );
 
-    let (list_ok, list_out) = run("/usr/bin/unzip", &["-l", &dest.display().to_string()]);
-    assert!(list_ok, "/usr/bin/unzip -l lists it: {list_out}");
-    for name in &summary.entries {
-        assert!(list_out.contains(name.as_str()), "{name} is listed: {list_out}");
+        let (list_ok, list_out) = run("/usr/bin/unzip", &["-l", &dest.display().to_string()]);
+        assert!(list_ok, "/usr/bin/unzip -l lists it: {list_out}");
+        for name in &summary.entries {
+            assert!(list_out.contains(name.as_str()), "{name} is listed: {list_out}");
+        }
     }
 }
 
@@ -214,9 +218,10 @@ fn the_playlists_paths_are_absent_until_the_opt_in_and_then_byte_identical() {
     assert_eq!(included, playlist_text);
     assert!(included.contains(marker));
 
-    // And the three readers still agree on the archive with the playlist in it.
+    // And the independent readers still agree on the archive with the playlist in it.
+    let python = if cfg!(windows) { "python" } else { "python3" };
     let (python_ok, python_out) = run(
-        "/usr/bin/python3",
+        python,
         &[
             "-c",
             "import sys, zipfile\n\
@@ -225,8 +230,11 @@ fn the_playlists_paths_are_absent_until_the_opt_in_and_then_byte_identical() {
         ],
     );
     assert!(python_ok, "{python_out}");
-    let (unzip_ok, unzip_out) = run("/usr/bin/unzip", &["-t", &with.display().to_string()]);
-    assert!(unzip_ok, "{unzip_out}");
+    #[cfg(unix)]
+    if Path::new("/usr/bin/unzip").is_file() {
+        let (unzip_ok, unzip_out) = run("/usr/bin/unzip", &["-t", &with.display().to_string()]);
+        assert!(unzip_ok, "{unzip_out}");
+    }
 }
 
 #[test]
@@ -246,6 +254,9 @@ fn an_archive_of_an_empty_data_directory_still_has_the_report() {
     .expect("the bundle");
     assert_eq!(summary.entries, vec!["report.txt".to_owned()]);
 
-    let (unzip_ok, unzip_out) = run("/usr/bin/unzip", &["-t", &dest.display().to_string()]);
-    assert!(unzip_ok, "{unzip_out}");
+    #[cfg(unix)]
+    if Path::new("/usr/bin/unzip").is_file() {
+        let (unzip_ok, unzip_out) = run("/usr/bin/unzip", &["-t", &dest.display().to_string()]);
+        assert!(unzip_ok, "{unzip_out}");
+    }
 }

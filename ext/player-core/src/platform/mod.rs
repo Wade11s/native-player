@@ -26,6 +26,7 @@ pub mod media;
 pub mod panel;
 pub mod paths;
 pub mod spec;
+pub mod videotoolbox;
 
 #[cfg(target_os = "macos")]
 pub mod macos;

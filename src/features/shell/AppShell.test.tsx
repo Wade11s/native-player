@@ -3,6 +3,7 @@
 // and every observation goes through rendered `<Text>` testIDs in the app VM
 // (`app.texts()` / `app.shows()`), never cross-VM spy imports.
 
+import { platform as osPlatform } from "os";
 import { type App, expect, open, test } from "nsh/test";
 
 import { fileKeyOf } from "../libraryTools";
@@ -122,7 +123,8 @@ test("integrated shell mounts clean with dialogs closed, decode pool cap set and
     expect(app.shows("id:intake-panel")).toBe(false);
     expect(app.shows("id:shell-move-to-trash")).toBe(false);
     // The developer probes stay readable in the test host's overlay.
-    expect(lineOf(app, "shell-decode-options")).toContain('"hwdec":"videotoolbox-copy"');
+    const expectedAutoHwdec = osPlatform() === "macos" ? "videotoolbox-copy" : "auto-copy";
+    expect(lineOf(app, "shell-decode-options")).toContain(`"hwdec":"${expectedAutoHwdec}"`);
     expect(lineOf(app, "shell-decode-options")).toContain('"hwdec-extra-frames":"0"');
     expect(lineOf(app, "shell-state-details")).toContain("dialogs=none");
     expect(lineOf(app, "shell-probe")).toContain("fetches=0");

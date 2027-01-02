@@ -30,11 +30,45 @@ pub struct OpenCommandLauncher;
 
 impl FinderLauncher for OpenCommandLauncher {
     fn launch(&self, argv: &[OsString]) -> Result<(), String> {
-        let mut child = Command::new("/usr/bin/open")
-            .args(argv)
+        #[cfg(target_os = "macos")]
+        let (program, args): (&str, Vec<OsString>) = ("/usr/bin/open", argv.to_vec());
+
+        #[cfg(target_os = "linux")]
+        let (program, args): (&str, Vec<OsString>) = {
+            if argv.first().is_some_and(|arg| arg == "-R") {
+                let target = argv
+                    .get(1)
+                    .map(Path::new)
+                    .and_then(|p| p.parent())
+                    .map(|p| p.as_os_str().to_owned())
+                    .unwrap_or_else(|| argv.get(1).cloned().unwrap_or_default());
+                ("xdg-open", vec![target])
+            } else {
+                ("xdg-open", argv.to_vec())
+            }
+        };
+
+        #[cfg(target_os = "windows")]
+        let (program, args): (&str, Vec<OsString>) = {
+            if argv.first().is_some_and(|arg| arg == "-R") {
+                let mut select = OsString::from("/select,");
+                if let Some(path) = argv.get(1) {
+                    select.push(path);
+                }
+                ("explorer.exe", vec![select])
+            } else {
+                ("explorer.exe", argv.to_vec())
+            }
+        };
+
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+        let (program, args): (&str, Vec<OsString>) = ("/usr/bin/open", argv.to_vec());
+
+        let mut child = Command::new(program)
+            .args(&args)
             .spawn()
-            .map_err(|error| format!("could not run /usr/bin/open: {error}"))?;
-        // Reap off the JS thread so launching Finder never blocks UI and leaves no zombie.
+            .map_err(|error| format!("could not run {program}: {error}"))?;
+        // Reap off the JS thread so launching the file manager never blocks UI and leaves no zombie.
         std::thread::spawn(move || {
             let _ = child.wait();
         });

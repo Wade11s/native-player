@@ -264,7 +264,7 @@ pub struct CouplingConfig {
 impl Default for CouplingConfig {
     fn default() -> Self {
         Self {
-            base_hwdec: crate::platform::macos::videotoolbox::VIDEOTOOLBOX_COPY.to_owned(),
+            base_hwdec: crate::platform::videotoolbox::request_for_software_render(true).to_owned(),
             has_auto_deinterlace: true,
             picture_filters: PictureFilters::default(),
             conf_names: BTreeSet::new(),

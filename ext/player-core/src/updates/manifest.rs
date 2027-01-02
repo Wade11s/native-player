@@ -27,14 +27,17 @@ use serde_json::Value;
 
 use super::version::{parse_semver, strip_v_tag};
 
-/// The macOS arm64 asset of a release.
+/// One platform release asset entry in `latest.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MacosAsset {
-    /// The DMG's `https://` URL.
+    /// The archive/installer `https://` URL.
     pub url: String,
-    /// The DMG's SHA-256, lowercase hex.
+    /// The file's SHA-256, lowercase hex.
     pub sha256: String,
 }
+
+/// Alias for platform-neutral asset entries (`linux_x86_64`, `windows_x86_64`).
+pub type ReleaseAsset = MacosAsset;
 
 /// A validated `latest.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +53,49 @@ pub struct LatestManifest {
     pub notes: Option<String>,
     /// The macOS arm64 DMG.
     pub macos_arm64: MacosAsset,
+    /// Optional Linux x86_64 release asset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_x86_64: Option<ReleaseAsset>,
+    /// Optional Windows x86_64 release asset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub windows_x86_64: Option<ReleaseAsset>,
+}
+
+fn parse_asset_entry(object: &serde_json::Map<String, Value>, key: &str) -> Result<ReleaseAsset, String> {
+    let asset = object
+        .get(key)
+        .ok_or_else(|| format!("latest.json.{key} is missing"))?
+        .as_object()
+        .ok_or_else(|| format!("latest.json.{key} must be an object"))?;
+    let url = asset
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("latest.json.{key}.url must be a string"))?
+        .to_owned();
+    if !url.starts_with("https://") {
+        return Err(format!("latest.json.{key}.url must start with https://"));
+    }
+    let sha256 = asset
+        .get("sha256")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("latest.json.{key}.sha256 must be a string"))?
+        .to_owned();
+    if !is_sha256_hex(&sha256) {
+        return Err(format!(
+            "latest.json.{key}.sha256 must be 64 lowercase hex characters"
+        ));
+    }
+    Ok(ReleaseAsset { url, sha256 })
+}
+
+fn parse_optional_asset(
+    object: &serde_json::Map<String, Value>,
+    key: &str,
+) -> Result<Option<ReleaseAsset>, String> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => parse_asset_entry(object, key).map(Some),
+    }
 }
 
 /// Whether `text` is exactly 64 lowercase hexadecimal characters — the only
@@ -110,34 +156,18 @@ pub fn parse_latest_manifest(value: &Value) -> Result<LatestManifest, String> {
         Some(_) => return Err("latest.json.notes must be a string".to_owned()),
     };
 
-    let asset = object
-        .get("macos_arm64")
-        .ok_or("latest.json.macos_arm64 is missing")?
-        .as_object()
-        .ok_or("latest.json.macos_arm64 must be an object")?;
-    let url = asset
-        .get("url")
-        .and_then(Value::as_str)
-        .ok_or("latest.json.macos_arm64.url must be a string")?
-        .to_owned();
-    if !url.starts_with("https://") {
-        return Err("latest.json.macos_arm64.url must start with https://".to_owned());
-    }
-    let sha256 = asset
-        .get("sha256")
-        .and_then(Value::as_str)
-        .ok_or("latest.json.macos_arm64.sha256 must be a string")?
-        .to_owned();
-    if !is_sha256_hex(&sha256) {
-        return Err("latest.json.macos_arm64.sha256 must be 64 lowercase hex characters".to_owned());
-    }
+    let macos_arm64 = parse_asset_entry(object, "macos_arm64")?;
+    let linux_x86_64 = parse_optional_asset(object, "linux_x86_64")?;
+    let windows_x86_64 = parse_optional_asset(object, "windows_x86_64")?;
 
     Ok(LatestManifest {
         version,
         tag,
         notes_url,
         notes,
-        macos_arm64: MacosAsset { url, sha256 },
+        macos_arm64,
+        linux_x86_64,
+        windows_x86_64,
     })
 }
 

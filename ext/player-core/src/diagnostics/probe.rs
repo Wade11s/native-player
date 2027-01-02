@@ -173,61 +173,125 @@ pub fn app_info() -> AppInfo {
     }
 }
 
-/// `macOS <product version>` from `kern.osproductversion`.
+/// Operating system label (`macOS <ver>`, Linux distro `PRETTY_NAME`, or `Windows`).
 pub fn macos_version() -> String {
-    match sysctl_string("kern.osproductversion") {
-        Some(version) => format!("macOS {version}"),
-        None => "macOS (version unavailable)".to_owned(),
+    #[cfg(target_os = "macos")]
+    {
+        match sysctl_string("kern.osproductversion") {
+            Some(version) => format!("macOS {version}"),
+            None => "macOS (version unavailable)".to_owned(),
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(text) = std::fs::read_to_string("/etc/os-release") {
+            for line in text.lines() {
+                if let Some(rest) = line.strip_prefix("PRETTY_NAME=") {
+                    let trimmed = rest.trim().trim_matches('"');
+                    if !trimmed.is_empty() {
+                        return trimmed.to_owned();
+                    }
+                }
+            }
+        }
+        "Linux".to_owned()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "Windows".to_owned()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        std::env::consts::OS.to_owned()
     }
 }
 
-/// The CPU's brand string from `machdep.cpu.brand_string`.
+/// The CPU's brand string (`machdep.cpu.brand_string` on macOS, `/proc/cpuinfo`
+/// on Linux, `PROCESSOR_IDENTIFIER` on Windows).
 pub fn cpu_brand() -> String {
-    sysctl_string("machdep.cpu.brand_string").unwrap_or_else(|| "unknown".to_owned())
+    #[cfg(target_os = "macos")]
+    {
+        sysctl_string("machdep.cpu.brand_string").unwrap_or_else(|| "unknown".to_owned())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(text) = std::fs::read_to_string("/proc/cpuinfo") {
+            for line in text.lines() {
+                if let Some((_, value)) = line.split_once(':') {
+                    if line.trim_start().starts_with("model name") {
+                        let name = value.trim();
+                        if !name.is_empty() {
+                            return name.to_owned();
+                        }
+                    }
+                }
+            }
+        }
+        "unknown".to_owned()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var("PROCESSOR_IDENTIFIER")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "unknown".to_owned())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        "unknown".to_owned()
+    }
 }
 
 /// One `sysctl` string by name (`ctype` left at its default), trimmed.
 ///
 /// Two calls: the first asks for the size with a null buffer, the second fills
 /// it. A name the kernel does not have answers `None`, so the row says
-/// `unknown` rather than inventing a value.
+/// `unknown` rather than inventing a value. On non-macOS targets, returns `None`.
 pub fn sysctl_string(name: &str) -> Option<String> {
-    let name = std::ffi::CString::new(name).ok()?;
-    let mut size: libc::size_t = 0;
-    // SAFETY: a null value with a valid size pointer is how `sysctlbyname`
-    // asks for the length; it writes only to `size`.
-    let code = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr(),
-            std::ptr::null_mut(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if code != 0 || size == 0 {
-        return None;
+    #[cfg(target_os = "macos")]
+    {
+        let name = std::ffi::CString::new(name).ok()?;
+        let mut size: libc::size_t = 0;
+        // SAFETY: a null value with a valid size pointer is how `sysctlbyname`
+        // asks for the length; it writes only to `size`.
+        let code = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if code != 0 || size == 0 {
+            return None;
+        }
+        let mut buffer = vec![0u8; size];
+        // SAFETY: `buffer` has exactly the size the kernel just asked for.
+        let code = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                buffer.as_mut_ptr().cast::<libc::c_void>(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if code != 0 {
+            return None;
+        }
+        buffer.truncate(size);
+        // The buffer carries a trailing NUL.
+        while buffer.last() == Some(&0) {
+            buffer.pop();
+        }
+        Some(String::from_utf8_lossy(&buffer).trim().to_owned())
     }
-    let mut buffer = vec![0u8; size];
-    // SAFETY: `buffer` has exactly the size the kernel just asked for.
-    let code = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr(),
-            buffer.as_mut_ptr().cast::<libc::c_void>(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if code != 0 {
-        return None;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = name;
+        None
     }
-    buffer.truncate(size);
-    // The buffer carries a trailing NUL.
-    while buffer.last() == Some(&0) {
-        buffer.pop();
-    }
-    Some(String::from_utf8_lossy(&buffer).trim().to_owned())
 }
 
 /// A display as the shell reports it (`nsh/desktop`'s `displays()`).
@@ -702,6 +766,7 @@ pub const fn fourcc(bytes: [u8; 4]) -> u32 {
     u32::from_be_bytes(bytes)
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "VideoToolbox", kind = "framework")]
 unsafe extern "C" {
     /// `VTIsHardwareDecodeSupported(CMVideoCodecType)`: whether this Mac can
@@ -709,11 +774,20 @@ unsafe extern "C" {
     fn VTIsHardwareDecodeSupported(codec_type: u32) -> bool;
 }
 
-/// Whether VideoToolbox can hardware-decode a codec on this Mac.
+/// Whether VideoToolbox can hardware-decode a codec on this Mac (`false` on
+/// non-macOS platforms).
 pub fn videotoolbox_supports(codec_type: u32) -> bool {
-    // SAFETY: `VTIsHardwareDecodeSupported` takes a FourCC and returns a bool;
-    // it needs no session, no window and no memory the caller owns.
-    unsafe { VTIsHardwareDecodeSupported(codec_type) }
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: `VTIsHardwareDecodeSupported` takes a FourCC and returns a
+        // bool; it needs no session, no window and no memory the caller owns.
+        unsafe { VTIsHardwareDecodeSupported(codec_type) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = codec_type;
+        false
+    }
 }
 
 /// What VideoToolbox supports here.
@@ -864,24 +938,57 @@ pub fn write_permission(dir: &Path) -> Result<(), String> {
     result
 }
 
-/// The bytes free on the volume holding `path`, from `statvfs` (the same
-/// `f_bavail × f_frsize` figure `df` prints).
+/// The bytes free on the volume holding `path`.
 pub fn free_disk_bytes(path: &Path) -> Result<u64, String> {
-    let c_path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes())
-        .map_err(|_| "the path contains a NUL byte".to_owned())?;
-    // SAFETY: `statvfs` fills the struct it is given; the path is a valid
-    // NUL-terminated C string.
-    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
-    let code = unsafe { libc::statvfs(c_path.as_ptr(), &mut stats) };
-    if code != 0 {
-        return Err(std::io::Error::last_os_error().to_string());
+    #[cfg(unix)]
+    {
+        let c_path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes())
+            .map_err(|_| "the path contains a NUL byte".to_owned())?;
+        // SAFETY: `statvfs` fills the struct it is given; the path is a valid
+        // NUL-terminated C string.
+        let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+        let code = unsafe { libc::statvfs(c_path.as_ptr(), &mut stats) };
+        if code != 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        let fragment = if stats.f_frsize > 0 {
+            stats.f_frsize
+        } else {
+            stats.f_bsize
+        } as u64;
+        Ok(stats.f_bavail as u64 * fragment)
     }
-    let fragment = if stats.f_frsize > 0 {
-        stats.f_frsize
-    } else {
-        stats.f_bsize
-    } as u64;
-    Ok(stats.f_bavail as u64 * fragment)
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetDiskFreeSpaceExW(
+                directory_name: *const u16,
+                free_bytes_available: *mut u64,
+                total_number_of_bytes: *mut u64,
+                total_number_of_free_bytes: *mut u64,
+            ) -> i32;
+        }
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut avail: u64 = 0;
+        let mut total: u64 = 0;
+        let mut free: u64 = 0;
+        // SAFETY: `wide` is NUL-terminated UTF-16 and the three out pointers
+        // are valid stack locals.
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut free)
+        };
+        if ok == 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        Ok(avail)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = path;
+        Err("free disk space probe is unavailable on this platform".to_owned())
+    }
 }
 
 /// A byte count as `12.3 GB`, `512 MB`, `4 KB`.
@@ -1289,8 +1396,15 @@ mod tests {
     fn this_mac_reports_a_real_os_and_cpu() {
         let info = app_info();
         assert_eq!(info.arch, std::env::consts::ARCH);
-        assert!(info.os_version.starts_with("macOS "), "{}", info.os_version);
-        assert!(info.os_version.len() > "macOS ".len(), "{}", info.os_version);
+        #[cfg(target_os = "macos")]
+        {
+            assert!(info.os_version.starts_with("macOS "), "{}", info.os_version);
+            assert!(info.os_version.len() > "macOS ".len(), "{}", info.os_version);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert!(!info.os_version.is_empty(), "{}", info.os_version);
+        }
         assert!(!info.cpu_brand.is_empty());
         assert_eq!(sysctl_string("does.not.exist"), None);
     }

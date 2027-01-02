@@ -1,24 +1,19 @@
-//! VideoToolbox decode: what the app requests and what libmpv actually
-//! engaged (P0.5 research, the decision input for P2.8 / issue #23).
+//! Hardware decode classification and software-render `hwdec` requests
+//! (P0.5 research, the decision input for P2.8 / issue #23; extended to
+//! cross-platform copy-back defaults for Linux and Windows releases).
 //!
 //! mpv's `hwdec-current` is the only truthful answer to "is this frame
-//! hardware decoded?". The three values this app must tell apart are:
+//! hardware decoded?". On macOS the three primary values are:
 //!
-//! - `no` — software decode: the MVP path, always available;
+//! - `no` — software decode: always available;
 //! - `videotoolbox-copy` — VideoToolbox decoded, frames copied back to CPU
-//!   memory: works with the software renderer (the P0.3 baseline), costs the
-//!   copy;
-//! - `videotoolbox` — VideoToolbox decoded with the frames kept on the GPU:
-//!   only possible with the OpenGL 3.2 Core render context (SPEC §8.7;
-//!   measured in `docs/spike/p0.5-videotoolbox-notes.md` and decided in
-//!   `docs/decisions/0006-macos-video-pipeline.md`).
+//!   memory: works with the software renderer (ADR `0006`);
+//! - `videotoolbox` — VideoToolbox decoded with frames kept on the GPU:
+//!   only possible with an OpenGL render context.
 //!
-//! [`classify`] maps that property (plus what was requested) into the small
-//! decision the engine needs: whether hardware decode is active, whether
-//! frames stay on the GPU, and the one notice to show if the request could not
-//! be honored. Pure and unit-tested, so P2.8's fallback logic (SPEC §8.7) can
-//! be written against it without a video in reach — and so the probe in
-//! `examples/vt_probe.rs` and the eventual session engine classify identically.
+//! On Linux and Windows, [`AUTO_COPY`] (`auto-copy`) asks mpv to select the
+//! platform's copy-back hardware decoder (VAAPI / D3D11VA / NVDEC) and fall
+//! back cleanly to software decoding when unavailable.
 
 /// mpv's `hwdec=no`: software decoding, always available.
 pub const SOFTWARE: &str = "no";
@@ -29,7 +24,10 @@ pub const VIDEOTOOLBOX: &str = "videotoolbox";
 /// mpv's `hwdec=videotoolbox-copy`: VideoToolbox decode with CPU copy-back.
 pub const VIDEOTOOLBOX_COPY: &str = "videotoolbox-copy";
 
-/// Which decoder/libmpv actually used for a frame.
+/// mpv's `hwdec=auto-copy`: platform copy-back hardware decode on Linux/Windows.
+pub const AUTO_COPY: &str = "auto-copy";
+
+/// Which decoder libmpv actually used for a frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecodePath {
     /// `hwdec-current` is `no` (or empty before the first frame): the CPU
@@ -38,11 +36,10 @@ pub enum DecodePath {
     /// `hwdec-current` is `videotoolbox`: VideoToolbox decodes and the picture
     /// stays on the GPU, so a renderer can sample it without a copy.
     HardwareOnGpu,
-    /// `hwdec-current` is `videotoolbox-copy`: VideoToolbox decodes, then the
-    /// frames are copied into CPU memory for the renderer.
+    /// `hwdec-current` is a copy-back hardware decoder (`videotoolbox-copy`,
+    /// `vaapi-copy`, `d3d11va-copy`, `nvdec-copy`, `dxva2-copy`, …).
     HardwareCopyBack,
-    /// Any other value libmpv reports (a platform decoder this app does not
-    /// ship, or a future name): kept verbatim for the diagnostics screen.
+    /// Any other value libmpv reports (kept verbatim for the diagnostics screen).
     Other(String),
 }
 
@@ -55,7 +52,7 @@ pub struct DecodeReport {
     pub current: String,
     /// What that means.
     pub path: DecodePath,
-    /// Whether the decoder is a hardware one (either VideoToolbox mode).
+    /// Whether the decoder is a hardware one.
     pub hardware_decode: bool,
     /// Whether decoded frames stay on the GPU (no CPU copy per frame).
     pub frames_on_gpu: bool,
@@ -66,16 +63,17 @@ pub struct DecodeReport {
 
 /// Classifies `current` (`hwdec-current`) against what the app requested.
 ///
-/// `requested` is the `hwdec` option value (`no`, `videotoolbox`, …) and only
-/// decides whether a fallback notice is due; the active decoder always comes
-/// from `current`, never from what was asked (SPEC §8.7: never claim hardware
-/// decode that did not engage).
+/// `requested` is the `hwdec` option value (`no`, `videotoolbox-copy`,
+/// `auto-copy`, …) and only decides whether a fallback notice is due; the
+/// active decoder always comes from `current`, never from what was asked
+/// (SPEC §8.7: never claim hardware decode that did not engage).
 pub fn classify(requested: &str, current: &str) -> DecodeReport {
     let current = current.trim();
     let path = match current {
         "" | SOFTWARE => DecodePath::Software,
         VIDEOTOOLBOX => DecodePath::HardwareOnGpu,
         VIDEOTOOLBOX_COPY => DecodePath::HardwareCopyBack,
+        other if other.ends_with("-copy") => DecodePath::HardwareCopyBack,
         other => DecodePath::Other(other.to_owned()),
     };
     let hardware_decode = matches!(
@@ -83,11 +81,15 @@ pub fn classify(requested: &str, current: &str) -> DecodeReport {
         DecodePath::HardwareOnGpu | DecodePath::HardwareCopyBack
     );
     let frames_on_gpu = path == DecodePath::HardwareOnGpu;
-    let notice = if requested.trim() == current || requested.trim() == SOFTWARE {
+    let req = requested.trim();
+    let notice = if req == current
+        || req == SOFTWARE
+        || (req == AUTO_COPY && path == DecodePath::HardwareCopyBack)
+    {
         // The request and the active decoder agree (or software was asked
         // for): nothing to tell the user.
         String::new()
-    } else if requested.trim() == VIDEOTOOLBOX && !hardware_decode {
+    } else if req == VIDEOTOOLBOX && !hardware_decode {
         "VideoToolbox is unavailable for this file: playing with software decoding.".to_owned()
     } else if !hardware_decode {
         format!(
@@ -106,23 +108,26 @@ pub fn classify(requested: &str, current: &str) -> DecodeReport {
     }
 }
 
-/// The `hwdec` value to request for a software render context (the P0.3/P0.5
-/// baseline and the SPEC §8.7 fallback): `hwdec=no` pins software decode so a
-/// user's `mpv.conf` cannot switch on a path the renderer cannot take, and
-/// `videotoolbox-copy` is the only hardware mode that feeds a CPU buffer.
+/// The `hwdec` value to request for a software render context: `hwdec=no` pins
+/// software decode so a user's `mpv.conf` cannot switch on a path the renderer
+/// cannot take; `videotoolbox-copy` on macOS (ADR `0006`) and `auto-copy` on
+/// Linux/Windows are the copy-back hardware modes that feed a CPU buffer.
 pub fn request_for_software_render(hardware: bool) -> &'static str {
-    if hardware {
+    if !hardware {
+        return SOFTWARE;
+    }
+    #[cfg(target_os = "macos")]
+    {
         VIDEOTOOLBOX_COPY
-    } else {
-        SOFTWARE
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        AUTO_COPY
     }
 }
 
 /// The `hwdec` value to request for an OpenGL render context (P2.8's
-/// zero-copy candidate): `videotoolbox` is only honored with the 3.2 Core
-/// profile (SPEC §8.7), so the same request degrades to
-/// `videotoolbox-copy`/`no` in other contexts and must be classified after
-/// the first frame wherever it is used.
+/// zero-copy candidate).
 pub fn request_for_opengl_render(hardware: bool) -> &'static str {
     if hardware { VIDEOTOOLBOX } else { SOFTWARE }
 }
@@ -163,6 +168,16 @@ mod tests {
     }
 
     #[test]
+    fn auto_copy_matches_cross_platform_copy_back_backends() {
+        for current in ["vaapi-copy", "d3d11va-copy", "nvdec-copy"] {
+            let report = classify(AUTO_COPY, current);
+            assert_eq!(report.path, DecodePath::HardwareCopyBack);
+            assert!(report.hardware_decode && !report.frames_on_gpu);
+            assert!(report.notice.is_empty(), "{current}: {}", report.notice);
+        }
+    }
+
+    #[test]
     fn a_hardware_request_that_falls_back_says_so() {
         let report = classify(VIDEOTOOLBOX, "no");
         assert_eq!(report.path, DecodePath::Software);
@@ -183,7 +198,10 @@ mod tests {
     #[test]
     fn the_requests_match_the_render_mode() {
         assert_eq!(request_for_software_render(false), SOFTWARE);
+        #[cfg(target_os = "macos")]
         assert_eq!(request_for_software_render(true), VIDEOTOOLBOX_COPY);
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(request_for_software_render(true), AUTO_COPY);
         assert_eq!(request_for_opengl_render(false), SOFTWARE);
         assert_eq!(request_for_opengl_render(true), VIDEOTOOLBOX);
         // A software-render request can never claim GPU-resident frames.

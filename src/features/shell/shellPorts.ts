@@ -2,6 +2,7 @@
 // No test-support imports live here.
 
 import { readFile, writeFile } from "fs/promises";
+import { platform } from "nsh";
 import { FileDialog, type OpenFileOptions, type SaveFileOptions } from "nsh/desktop";
 import { PlayerEngine } from "player-core";
 
@@ -252,7 +253,8 @@ export function createEngineDecodeSessionDriver(): DecodeSessionDriver {
               }
               break;
             case "set_decode_mode": {
-              const hwdec = step.mode === "auto" ? "videotoolbox-copy" : "no";
+              const autoHwdec = platform.os === "macos" ? "videotoolbox-copy" : "auto-copy";
+              const hwdec = step.mode === "auto" ? autoHwdec : "no";
               PlayerEngine.setDecodeMode(planned.id, hwdec, "0");
               break;
             }
