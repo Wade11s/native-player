@@ -9,11 +9,11 @@ publish = false
 [dependencies]
 # Exact pins: the crates must match the `nsh` CLI's version, and the NSH
 # host fails to build if platform crates diverge (see AGENTS.md §5).
-nsh-core = "=0.10.1"
-nsh-base = { version = "=0.10.1", default-features = false }
+nsh-core = "=0.12.0"
+nsh-base = { version = "=0.12.0", default-features = false }
 # GPU views: the same `wgpu` version the NSH host draws with (never a second
 # one), re-exported as `nsh_gpu::wgpu` (SPEC §8.2).
-nsh-gpu = { version = "=0.10.1", default-features = false }
+nsh-gpu = { version = "=0.12.0", default-features = false }
 
 # libmpv is loaded at runtime with `dlsym` — never linked (SPEC §7.1).
 libloading = "0.8"
@@ -43,7 +43,7 @@ zip = { version = "2.4", default-features = false, features = ["deflate"] }
 # Target-only, pinned to the same exact NSH version: the native components,
 # panels and dialogs of the later phases register through it.
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "=0.10.1", default-features = false }
+nsh-platform-macos = { version = "=0.12.0", default-features = false }
 # Native open/save panels (P0.5, issue #6). These are the exact `objc2`
 # versions the pinned `nsh-platform-macos` already resolves (`cargo tree -p
 # nsh-platform-macos`), so the workspace has one Objective-C runtime and the

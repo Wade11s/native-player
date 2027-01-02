@@ -14,6 +14,8 @@ import {
   extractLocalPaths,
   fallbackDropPlan,
   findDroppedPlaylistPath,
+  flipDropAction,
+  isDropSwitchModifierHeld,
   resolveDropAction,
   summarizeDropPlan,
   type CanvasDropDeps,
@@ -406,4 +408,76 @@ test("after dispose nothing changes state and no timer survives", async () => {
   expect(await drop.handleDrop({ uris: ["file:///tmp/a.mp4"], links: [] })).toBe("disposed");
   expect(calls.drops).toEqual([]);
   expect(calls.notices).toEqual([]);
+});
+
+test("flipDropAction and isDropSwitchModifierHeld match configured hold keys", () => {
+  expect(flipDropAction("insert")).toBe("replace");
+  expect(flipDropAction("replace")).toBe("insert");
+
+  expect(isDropSwitchModifierHeld(["Hold Shift"], { shift: true })).toBe(true);
+  expect(isDropSwitchModifierHeld(["Hold Shift"], { alt: true })).toBe(false);
+  expect(isDropSwitchModifierHeld(["Hold Alt"], { alt: true })).toBe(true);
+  expect(isDropSwitchModifierHeld(["Hold Ctrl"], { platform: true })).toBe(true);
+  expect(isDropSwitchModifierHeld(["Hold Ctrl"], { control: true })).toBe(false);
+  expect(isDropSwitchModifierHeld(["Hold Ctrl"], { shift: true })).toBe(false);
+  expect(isDropSwitchModifierHeld([], { shift: true })).toBe(false);
+  expect(isDropSwitchModifierHeld(["Hold Shift"], undefined)).toBe(false);
+});
+
+test("handleDragOver and handleDrop flip dropAction when the switch modifier is held", async () => {
+  const { deps, calls } = makeDeps({
+    getDropAction: () => "insert",
+    isDropSwitchHeld: (modifiers) => isDropSwitchModifierHeld(["Hold Shift"], modifiers),
+  });
+  const drop = createCanvasDropController(deps);
+
+  // Ignored while inactive.
+  drop.handleDragOver({ modifiers: { shift: true } });
+  expect(drop.view().active).toBe(false);
+
+  drop.handleDragEnter({ uris: ["file:///tmp/a.mp4"], links: [] });
+  expect(drop.view().dropAction).toBe("insert");
+
+  // Pending leave timer is cancelled by drag-over, and modifier flips preview.
+  drop.handleDragLeave();
+  drop.handleDragOver({ modifiers: { shift: true } });
+  expect(drop.view().dropAction).toBe("replace");
+  await localPause(DROP_LEAVE_GRACE_MS + 30);
+  expect(drop.view().active).toBe(true);
+
+  drop.handleDragOver({ modifiers: { shift: false } });
+  expect(drop.view().dropAction).toBe("insert");
+
+  // Dropping with Shift held flips insert -> replace and targets the hit cell.
+  await drop.handleDrop({
+    uris: ["file:///tmp/a.mp4"],
+    links: [],
+    pagePosition: { x: 450, y: 20 },
+    modifiers: { shift: true },
+  });
+  expect(calls.drops[0]).toEqual({
+    paths: ["/tmp/a.mp4"],
+    targetCellId: "c2",
+    dropAction: "replace",
+  });
+  drop.dispose();
+
+  // Base action "replace" flipped to "insert" drops targetCellId.
+  const replaceBase = makeDeps({
+    getDropAction: () => "replace",
+    isDropSwitchHeld: (modifiers) => isDropSwitchModifierHeld(["Hold Alt"], modifiers),
+  });
+  const drop2 = createCanvasDropController(replaceBase.deps);
+  await drop2.handleDrop({
+    uris: ["file:///tmp/b.mp4"],
+    links: [],
+    pagePosition: { x: 100, y: 20 },
+    modifiers: { alt: true },
+  });
+  expect(replaceBase.calls.drops[0]).toEqual({
+    paths: ["/tmp/b.mp4"],
+    targetCellId: null,
+    dropAction: "insert",
+  });
+  drop2.dispose();
 });

@@ -242,6 +242,13 @@ function CanvasCell(props: {
   // Reuse the controller's already unit-tested per-cell action callbacks.
   const actions = props.controller.overlayActions(props.cellId);
   const scrubbingValue = signal<number | null>(null);
+  const gpuError = signal<{ sourceId: string; message: string } | null>(null);
+
+  const activeGpuError = (): string | null => {
+    const err = gpuError();
+    const currentId = cellNow()?.sourceId ?? "";
+    return err !== null && err.sourceId === currentId ? err.message : null;
+  };
 
   const displayedSliderValue = (): number => {
     const pending = scrubbingValue();
@@ -284,12 +291,12 @@ function CanvasCell(props: {
       style={cellStyle(props.controller, props.cellId)}
     >
       <If
-        when={props.nativeViews && (cellNow()?.sourceId ?? "") !== ""}
+        when={props.nativeViews && (cellNow()?.sourceId ?? "") !== "" && activeGpuError() === null}
         else={
           <Surface
             testID={`canvas-surface-${props.cellId}`}
             title={cellNow()?.title ?? ""}
-            note={cellErrorNote(props.controller, props.cellId)}
+            note={activeGpuError() ?? cellErrorNote(props.controller, props.cellId)}
           />
         }
       >
@@ -302,6 +309,9 @@ function CanvasCell(props: {
               cells={[]}
               visible={true}
               class="absolute inset-0 w-full h-full"
+              onError={({ message }) => {
+                gpuError.set({ sourceId: cellNow()?.sourceId ?? "", message });
+              }}
             />
           );
         }}

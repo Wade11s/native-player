@@ -24,13 +24,13 @@ Scripts live in `scripts/`:
 
 ## Prerequisites
 
-- macOS 14 or later. NSH 0.10.1 packages macOS apps with
+- macOS 14 or later. NSH 0.12.0 packages macOS apps with
   `LSMinimumSystemVersion = 14.0`; the MPVKit dylib itself is built for
   macOS 12.0, so the app requirement is the stricter one.
 - Xcode Command Line Tools (`xcode-select --install`) for `clang`, `codesign`,
   `sips`, `iconutil`, `hdiutil`, `otool`, `lipo`, `install_name_tool`,
   `plutil`.
-- `nsh` 0.10.1 (the project pin) and a Rust toolchain for the app's crate.
+- `nsh` 0.12.0 (the project pin) and a Rust toolchain for the app's crate.
 - No Homebrew packages are required at runtime; the app loads the dylib it
   carries first.
 

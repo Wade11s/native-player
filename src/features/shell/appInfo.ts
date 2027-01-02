@@ -4,6 +4,6 @@
 // `NSH_VERSION` mirrors the pinned NSH toolchain (`ci.yml` and `AGENTS.md`).
 
 export const APP_VERSION = "0.1.0";
-export const NSH_VERSION = "0.10.1";
+export const NSH_VERSION = "0.12.0";
 export const ISSUES_URL = "https://github.com/Wade11s/native-player/issues";
 export const REPOSITORY_URL = "https://github.com/Wade11s/native-player";

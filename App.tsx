@@ -66,6 +66,7 @@ mount(() => (
     title="NativePlayer"
     defaultSize={{ width: 1440, height: 900 }}
     titleBar={{ style: "hidden", height: WINDOW_TITLE_BAR_PT }}
+    smoothWheel={true}
     closeOnPress={false}
     onClosePress={() => {
       if (mainWindowCloseHandler !== null) {

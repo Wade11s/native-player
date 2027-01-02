@@ -6,9 +6,9 @@ the bare specifier `player-core`. All commands run from the repository root.
 
 Toolchain baseline (pinned; see `AGENTS.md` §5 before upgrading anything):
 
-- `nsh` **0.10.1** (`nsh --version`)
-- Rust stable; `nsh-core`/`nsh-base` **0.10.1**, target-only
-  `nsh-platform-macos` **=0.10.1** (must match `nsh-core`)
+- `nsh` **0.12.0** (`nsh --version`)
+- Rust stable; `nsh-core`/`nsh-base` **0.12.0**, target-only
+  `nsh-platform-macos` **=0.12.0** (must match `nsh-core`)
 
 ## The local loop
 
@@ -386,7 +386,7 @@ in [`DESIGN.md`](DESIGN.md); the product/engineering specification in
 ## CI
 
 `.github/workflows/ci.yml` runs one job (`check`) on an arm64 `macos-15`
-runner on every branch push (PR heads; branch-protection `check` matches by name on the commit SHA) and on push to `main`. It installs `nsh` 0.10.1
+runner on every branch push (PR heads; branch-protection `check` matches by name on the commit SHA) and on push to `main`. It installs `nsh` 0.12.0
 from the upstream release archive (asserting both `uname -m` = `arm64` and
 the version), restores the `CARGO_TARGET_DIR` cache (the NSH host builds),
 and runs everything through `scripts/ci-verify.sh` — which runs `nsh check`,

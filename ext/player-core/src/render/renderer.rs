@@ -339,6 +339,11 @@ fn upload(
 
 impl GpuRenderer for VideoGpuRenderer {
     fn prepare(&mut self, cx: &GpuContext<'_>) {
+        // NSH 0.11+ may close and reopen the window's GPU device once no GPU
+        // views remain. Drop any device-bound caches before the first frame.
+        self.gpu = None;
+        self.draws.clear();
+        self.cell_uniforms.clear();
         // The waker schedules a frame when a source publishes one; a clone
         // per render is cheap and keeps up with hot reloads.
         self.waker = Some(cx.waker());
