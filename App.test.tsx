@@ -461,9 +461,11 @@ test("production window shows one clean human status line and no developer probe
 /** This checkout's root, from the test module's own absolute path. */
 function repoRoot(): string {
   const url = import.meta.url;
-  const path = url.startsWith("file://")
+  const raw = url.startsWith("file://")
     ? decodeURIComponent(url.slice("file://".length))
     : decodeURIComponent(url.replace(/^asset:/, ""));
+  // On Windows `file:///D:/...` leaves a leading `/` before the drive letter.
+  const path = raw.replace(/^\/([A-Za-z]:\/)/, "$1");
   const marker = "/src/features/";
   const at = path.indexOf(marker);
   return at >= 0 ? path.slice(0, at) : path.slice(0, path.lastIndexOf("/"));

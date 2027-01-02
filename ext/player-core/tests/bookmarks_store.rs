@@ -272,7 +272,7 @@ fn the_playlist_carries_bookmarks_back_with_its_own_paths_and_no_extra_keys() {
     );
     assert_eq!(reopened.get(&clip, None).len(), 2);
     assert_eq!(
-        reopened.get(&dir.path().join("gone.mp4").to_string_lossy(), None),
+        reopened.get(&player_core::playlist::uri::path_to_uri(&dir.path().join("gone.mp4")), None),
         vec![bookmark(2_000)]
     );
 }

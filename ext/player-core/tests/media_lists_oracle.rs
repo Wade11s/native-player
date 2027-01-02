@@ -443,14 +443,14 @@ fn written_list_paths_are_relative_to_the_list_file() {
 
     let items = vec![
         M3uItem {
-            uri: media.join("a b.mp4").to_string_lossy().into_owned(),
+            uri: player_core::playlist::uri::path_to_uri(&media.join("a b.mp4")),
             uri_is_path: true,
             title: Some("A B".to_owned()),
             duration_ms: Some(12_500),
             ..M3uItem::default()
         },
         M3uItem {
-            uri: media.join("sub/#é.mp4").to_string_lossy().into_owned(),
+            uri: player_core::playlist::uri::path_to_uri(&media.join("sub/#é.mp4")),
             uri_is_path: true,
             ..M3uItem::default()
         },

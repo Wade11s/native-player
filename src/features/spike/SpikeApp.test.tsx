@@ -966,14 +966,22 @@ test("dropped file: URLs decode spaces, # and non-ASCII names; links are classif
     ],
     links: ["https://example.com/live.m3u8", "http://example.com/x", "file:///tmp/ignored"],
   });
-  expect(dropped.localPaths).toEqual([p1, p2, p3, folderExpected]);
+  const expectedLocal =
+    osPlatform() === "windows"
+      ? [p1, p2, p3, folderExpected, "\\\\nas\\share\\clip.mp4"]
+      : [p1, p2, p3, folderExpected];
+  const expectedRejected =
+    osPlatform() === "windows"
+      ? ["https://example.com/a.mp4", "ftp://example.com/a.mp4", "file:///tmp/ignored"]
+      : [
+          "https://example.com/a.mp4",
+          "ftp://example.com/a.mp4",
+          "file://nas/share/clip.mp4",
+          "file:///tmp/ignored",
+        ];
+  expect(dropped.localPaths).toEqual(expectedLocal);
   expect(dropped.links).toEqual(["https://example.com/live.m3u8", "http://example.com/x"]);
-  expect(dropped.rejected).toEqual([
-    "https://example.com/a.mp4",
-    "ftp://example.com/a.mp4",
-    "file://nas/share/clip.mp4",
-    "file:///tmp/ignored",
-  ]);
+  expect(dropped.rejected).toEqual(expectedRejected);
 
   // Leniency recorded for P1.1: a bad escape decodes literally and `file:`
   // decodes to the root, so the intake must `stat` what it gets.

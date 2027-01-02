@@ -456,7 +456,7 @@ mod tests {
         );
         assert_eq!(
             resolved_uris(&saved_as),
-            vec![absolute.clone()],
+            vec![crate::playlist::uri::path_to_uri(Path::new(&absolute))],
             "the reloaded path is the very same file on disk",
         );
 

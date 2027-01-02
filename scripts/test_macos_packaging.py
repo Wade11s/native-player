@@ -1550,9 +1550,9 @@ class AdHocEndToEndTests(TempDirTest):
                 adhoc=True,
                 work_dir=mount_exhaust,
             )
-        self.assertEqual(sum(1 for c in ex_calls if c[:2] == ["hdiutil", "attach"]), 5)
+        self.assertEqual(sum(1 for c in ex_calls if c[:2] == ["hdiutil", "attach"]), 10)
         self.assertEqual(sum(1 for c in ex_calls if c[:2] == ["hdiutil", "detach"]), 0)
-        self.assertEqual(ex_sleeps, [2, 4, 6, 8])
+        self.assertEqual(ex_sleeps, [2, 4, 6, 8, 10, 10, 10, 10, 10])
 
     @unittest.skipUnless(
         real_mpvkit_dylib_path() is not None,
