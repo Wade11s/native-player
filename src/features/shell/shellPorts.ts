@@ -81,24 +81,21 @@ function ensureExtension(path: string, ext: string): string {
  * Native Checkup support-bundle save dialog using NSH 0.11+ `FileDialog`.
  *
  * Replaces `Panel.saveSnapshot` (which appended `.png` instead of `.zip`).
- * Returns `null` on cancel or error so Checkup never throws on cancellation.
+ * Returns `null` on cancel and lets dialog rejections propagate so
+ * `checkupController.exportBundle()` surfaces real failures.
  */
 export function createZipSaveDialog(
   fileDialog: Pick<FileDialogPort, "saveFile"> = FileDialog,
 ): { saveZipPath: (defaultName: string) => Promise<string | null> } {
   return {
     async saveZipPath(defaultName: string): Promise<string | null> {
-      try {
-        const picked = await fileDialog.saveFile({
-          title: "Save Support Bundle",
-          fileName: defaultName,
-          filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
-        });
-        if (picked === null || picked === "") return null;
-        return ensureExtension(picked, ".zip");
-      } catch {
-        return null;
-      }
+      const picked = await fileDialog.saveFile({
+        title: "Save Support Bundle",
+        fileName: defaultName,
+        filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
+      });
+      if (picked === null || picked === "") return null;
+      return ensureExtension(picked, ".zip");
     },
   };
 }

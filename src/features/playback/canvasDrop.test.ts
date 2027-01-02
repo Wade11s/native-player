@@ -418,7 +418,7 @@ test("flipDropAction and isDropSwitchModifierHeld match configured hold keys", (
   expect(isDropSwitchModifierHeld(["Hold Shift"], { alt: true })).toBe(false);
   expect(isDropSwitchModifierHeld(["Hold Alt"], { alt: true })).toBe(true);
   expect(isDropSwitchModifierHeld(["Hold Ctrl"], { platform: true })).toBe(true);
-  expect(isDropSwitchModifierHeld(["Hold Ctrl"], { control: true })).toBe(true);
+  expect(isDropSwitchModifierHeld(["Hold Ctrl"], { control: true })).toBe(false);
   expect(isDropSwitchModifierHeld(["Hold Ctrl"], { shift: true })).toBe(false);
   expect(isDropSwitchModifierHeld([], { shift: true })).toBe(false);
   expect(isDropSwitchModifierHeld(["Hold Shift"], undefined)).toBe(false);

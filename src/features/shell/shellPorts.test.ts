@@ -69,7 +69,7 @@ test("production engine decode session driver handles empty plans without touchi
   expect(run.pending).toEqual([]);
 });
 
-test("createZipSaveDialog preserves or appends .zip and handles cancel or error", async () => {
+test("createZipSaveDialog preserves or appends .zip, returns null on cancel, and propagates errors", async () => {
   const calls: unknown[] = [];
   const dialog = createZipSaveDialog({
     saveFile: async (opts) => {
@@ -91,7 +91,7 @@ test("createZipSaveDialog preserves or appends .zip and handles cancel or error"
   expect(await cancelled.saveZipPath("support.zip")).toBe(null);
 
   const failing = createZipSaveDialog({ saveFile: async () => { throw new Error("denied"); } });
-  expect(await failing.saveZipPath("support.zip")).toBe(null);
+  await expect(failing.saveZipPath("support.zip")).rejects.toThrow("denied");
 });
 
 test("createNativeKeymapFileDialogs round-trips JSON text and handles cancel and fs errors", async () => {

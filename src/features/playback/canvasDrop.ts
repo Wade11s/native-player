@@ -122,6 +122,10 @@ export function flipDropAction(action: DropAction): DropAction {
 /**
  * Whether any configured `gesture:drop_switch` hold key matches the modifiers
  * currently held during a file drag (`"Hold Shift"`, `"Hold Alt"`, `"Hold Ctrl"`).
+ *
+ * Follows this app's Qt/GridPlayer macOS modifier mapping (`shortcutRecorder.ts`):
+ * `"Hold Ctrl"` maps to Command (`modifiers.platform`), while physical Control
+ * (`modifiers.control`, Qt `Meta`) is excluded from `HOLD_KEYS`.
  */
 export function isDropSwitchModifierHeld(
   holdKeys: readonly string[],
@@ -131,9 +135,7 @@ export function isDropSwitchModifierHeld(
   for (const key of holdKeys) {
     if (key === "Hold Shift" && modifiers.shift === true) return true;
     if (key === "Hold Alt" && modifiers.alt === true) return true;
-    if (key === "Hold Ctrl" && (modifiers.platform === true || modifiers.control === true)) {
-      return true;
-    }
+    if (key === "Hold Ctrl" && modifiers.platform === true) return true;
   }
   return false;
 }
