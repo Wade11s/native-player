@@ -66,8 +66,8 @@ fn discover_then_analyze_then_apply_imports_the_real_qt_ini() {
     assert_eq!(candidates[0]["kind"], json!("ini"));
     assert_eq!(candidates[0]["origin"], json!("macOS application support"));
     assert_eq!(
-        candidates[0]["path"],
-        json!(legacy_path.display().to_string())
+        candidates[0]["path"].as_str().unwrap().replace('\\', "/"),
+        legacy_path.display().to_string().replace('\\', "/")
     );
 
     let plan = parse(LegacyImport::analyze(legacy_path.display().to_string()));

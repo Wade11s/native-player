@@ -30,7 +30,12 @@ fn working_dir(count: usize) -> tempfile::TempDir {
 
 fn playlist_with_merged_cell(directory: &Path) -> String {
     let videos: Vec<String> = (0..5)
-        .map(|index| format!("{{\"uri\": \"{}\"}}", directory.join(format!("clip-{index}.mp4")).display()))
+        .map(|index| {
+            let uri = player_core::playlist::uri::path_to_uri(
+                &directory.join(format!("clip-{index}.mp4")),
+            );
+            format!("{{\"uri\": \"{uri}\"}}")
+        })
         .collect();
     format!(
         r#"{{

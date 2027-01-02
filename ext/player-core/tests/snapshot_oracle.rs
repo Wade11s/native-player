@@ -287,7 +287,11 @@ fn every_screenshots_dir_case_resolves() {
             Path::new(MOCK_DATA_DIR),
             Some(Path::new("/mock/home")),
         );
-        assert_eq!(resolved.display().to_string(), text(&row["path_str"]), "row {index}");
+        assert_eq!(
+            resolved.display().to_string().replace('\\', "/"),
+            text(&row["path_str"]),
+            "row {index}"
+        );
     }
 }
 

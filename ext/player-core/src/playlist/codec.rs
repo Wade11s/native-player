@@ -110,13 +110,16 @@ mod tests {
         let file = dir.path().join("a.mp4");
         std::fs::write(&file, b"fixture").unwrap();
 
-        let summary = PlaylistCodec::inspect(format!(
-            r#"{{"format": "gridplayer-playlist", "videos": [
-                {{"uri": "{}"}},
-                {{"uri": "https://example.com/live.m3u8"}}
-            ]}}"#,
-            file.display(),
-        ));
+        let summary = PlaylistCodec::inspect(
+            serde_json::json!({
+                "format": "gridplayer-playlist",
+                "videos": [
+                    { "uri": file.to_string_lossy().into_owned() },
+                    { "uri": "https://example.com/live.m3u8" }
+                ]
+            })
+            .to_string(),
+        );
 
         let value: serde_json::Value = serde_json::from_str(&summary).unwrap();
 

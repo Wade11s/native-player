@@ -194,9 +194,18 @@ fn a_saved_file_reads_back_through_the_codec_with_its_videos() {
     for name in ["clip-a.mp4", "clip-b.mp4", "clip-c.mp4"] {
         std::fs::write(base.join(name), b"not a video, only a file that is there").expect("a file");
     }
-    let text = FREE_MOSAIC.replace("clip-a.mp4", base.join("clip-a.mp4").to_str().unwrap());
-    let text = text.replace("clip-b.mp4", base.join("clip-b.mp4").to_str().unwrap());
-    let text = text.replace("clip-c.mp4", base.join("clip-c.mp4").to_str().unwrap());
+    let text = FREE_MOSAIC.replace(
+        "clip-a.mp4",
+        &player_core::playlist::uri::path_to_uri(&base.join("clip-a.mp4")),
+    );
+    let text = text.replace(
+        "clip-b.mp4",
+        &player_core::playlist::uri::path_to_uri(&base.join("clip-b.mp4")),
+    );
+    let text = text.replace(
+        "clip-c.mp4",
+        &player_core::playlist::uri::path_to_uri(&base.join("clip-c.mp4")),
+    );
 
     let path = base.join("free-tiles.gpls");
     let document = parse_playlist_text(&text, Some(base)).expect("the fixture loads");

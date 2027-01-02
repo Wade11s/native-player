@@ -207,7 +207,7 @@ mod tests {
 
         let paths: Vec<String> = candidates(&input)
             .into_iter()
-            .map(|candidate| candidate.path.display().to_string())
+            .map(|candidate| candidate.path.display().to_string().replace('\\', "/"))
             .collect();
 
         assert_eq!(

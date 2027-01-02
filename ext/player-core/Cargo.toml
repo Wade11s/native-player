@@ -40,6 +40,11 @@ semver = "1"
 log = "0.4"
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 
+# Work around gtk-rs pango 0.22.12 changing AttrList::insert(&self) to &mut self,
+# which breaks nsh-platform-linux 0.12.0; pin to the exact pango version from nsh v0.12.0.
+[target.'cfg(target_os = "linux")'.dependencies]
+pango = "=0.22.9"
+
 # Target-only, pinned to the same exact NSH version: the native components,
 # panels and dialogs of the later phases register through it.
 [target.'cfg(target_os = "macos")'.dependencies]

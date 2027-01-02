@@ -1,0 +1,19 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.icns binary
+*.ico binary
+*.mp4 binary
+*.mkv binary
+*.mov binary
+*.wav binary
+*.zip binary
+*.7z binary
+*.dmg binary
+*.tar.gz binary
+*.deb binary
+*.AppImage binary
+*.dylib binary
+*.dll binary
+*.so binary

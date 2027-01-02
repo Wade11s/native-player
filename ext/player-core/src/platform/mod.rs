@@ -33,6 +33,7 @@ pub mod macos;
 
 /// A one-shot answer from a platform callback to an async module function
 /// (the panels' completion handlers; see [`macos::panels`]).
+#[cfg(target_os = "macos")]
 mod oneshot;
 
 pub use panel::Panel;

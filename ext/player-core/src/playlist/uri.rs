@@ -73,9 +73,15 @@ pub fn normalize_path(path: &Path) -> PathBuf {
     out
 }
 
+/// Whether `path` is absolute on this OS OR a POSIX-rooted path (`/…`) from a
+/// playlist created on macOS/Linux.
+fn is_absolute_or_posix_root(path: &Path) -> bool {
+    path.is_absolute() || path.to_string_lossy().starts_with('/')
+}
+
 /// Make `path` absolute without resolving symlinks: `os.path.abspath`.
 fn absolute_path(path: &Path) -> PathBuf {
-    if path.is_absolute() {
+    if is_absolute_or_posix_root(path) {
         return normalize_path(path);
     }
 
@@ -101,7 +107,7 @@ pub fn parse_uri(uri: &str, base_dir: Option<&Path>) -> String {
 
     let path = Path::new(uri);
 
-    if path.is_absolute() {
+    if is_absolute_or_posix_root(path) {
         return path_to_uri(&normalize_path(path));
     }
 
@@ -111,9 +117,17 @@ pub fn parse_uri(uri: &str, base_dir: Option<&Path>) -> String {
     }
 }
 
-/// A local path as the `.gpls` writes it: a plain POSIX path string.
+/// A local path as the `.gpls` writes it: a plain POSIX-slash path string
+/// (matching upstream `Path.as_posix()` across platforms).
 pub fn path_to_uri(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+    #[cfg(windows)]
+    {
+        path.to_string_lossy().replace('\\', "/")
+    }
+    #[cfg(not(windows))]
+    {
+        path.to_string_lossy().into_owned()
+    }
 }
 
 /// Rewrite an absolute path relative to `base_dir`, as `os.path.relpath` +
@@ -128,6 +142,14 @@ pub fn relativize_uri(uri: &str, base_dir: &Path) -> String {
 
     let target_parts: Vec<Component<'_>> = target.components().collect();
     let base_parts: Vec<Component<'_>> = base.components().collect();
+
+    // On Windows, two paths on different drives (or one Windows drive path and
+    // one POSIX-rooted path) cannot be relativized; keep the absolute path.
+    let target_prefix = target_parts.first().filter(|c| matches!(c, Component::Prefix(_)));
+    let base_prefix = base_parts.first().filter(|c| matches!(c, Component::Prefix(_)));
+    if target_prefix != base_prefix {
+        return path_to_uri(&target);
+    }
 
     let shared = target_parts
         .iter()
@@ -165,7 +187,9 @@ pub fn dump_uri(uri: &str, relative: bool, base_dir: Option<&Path>) -> String {
     }
 
     match base_dir {
-        Some(base_dir) if relative && Path::new(uri).is_absolute() => relativize_uri(uri, base_dir),
+        Some(base_dir) if relative && is_absolute_or_posix_root(Path::new(uri)) => {
+            relativize_uri(uri, base_dir)
+        }
         _ => uri.to_owned(),
     }
 }
@@ -175,10 +199,17 @@ pub fn dump_uri(uri: &str, relative: bool, base_dir: Option<&Path>) -> String {
 pub fn playlist_base_dir(filename: &Path) -> PathBuf {
     let absolute = absolute_path(filename);
 
-    absolute
+    let parent = absolute
         .parent()
         .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("/"))
+        .unwrap_or_else(|| PathBuf::from("/"));
+    #[cfg(windows)]
+    {
+        if filename.to_string_lossy().starts_with('/') {
+            return PathBuf::from(path_to_uri(&parent));
+        }
+    }
+    parent
 }
 
 #[cfg(test)]

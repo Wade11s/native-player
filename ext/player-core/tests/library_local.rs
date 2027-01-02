@@ -429,11 +429,20 @@ fn a_streaming_url_is_refused_while_local_files_beside_it_are_placed() {
 #[test]
 fn odd_file_names_intake_as_the_paths_they_are() {
     let dir = tempfile::tempdir().expect("a temp dir");
+    #[cfg(not(windows))]
     let names_written = [
         "a clip with spaces.mp4",
         "100% done.mp4",
         "take#2.mp4",
         "why?.mp4",
+        "-leading-dash.mp4",
+        "字幕 日本語.mp4",
+    ];
+    #[cfg(windows)]
+    let names_written = [
+        "a clip with spaces.mp4",
+        "100% done.mp4",
+        "take#2.mp4",
         "-leading-dash.mp4",
         "字幕 日本語.mp4",
     ];

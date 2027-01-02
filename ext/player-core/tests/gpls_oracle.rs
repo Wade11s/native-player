@@ -73,15 +73,19 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-/// The fixture text with `${BASE_DIR}` replaced by the working directory.
+/// The fixture text with `${BASE_DIR}` replaced by the working directory
+/// (using forward slashes on Windows so embedded JSON strings stay valid).
 fn substitute(text: &str, base: &Path) -> String {
-    text.replace("${BASE_DIR}", &base.to_string_lossy())
+    let base_uri = player_core::playlist::uri::path_to_uri(base);
+    text.replace("${BASE_DIR}", &base_uri)
 }
 
 /// The same text with the working directory put back to `${BASE_DIR}`, so it
 /// lines up with the fixture again.
 fn unsubstitute(text: &str, base: &Path) -> String {
-    text.replace(&base.to_string_lossy().into_owned(), "${BASE_DIR}")
+    let base_uri = player_core::playlist::uri::path_to_uri(base);
+    text.replace(&base_uri, "${BASE_DIR}")
+        .replace(&base.to_string_lossy().into_owned(), "${BASE_DIR}")
 }
 
 /// Compare two JSON values the way the oracle means them.

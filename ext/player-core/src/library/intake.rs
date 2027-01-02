@@ -818,7 +818,10 @@ mod tests {
 
         assert_eq!(plan.placements.len(), 1);
         assert!(plan.placements[0].is_list);
-        let group_name = plan.placements[0].uri.rsplit('/').next().unwrap();
+        let group_name = Path::new(&plan.placements[0].uri)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap();
         assert_eq!(group_name, "clip2.mp4", "the list starts at its first file");
     }
 
@@ -856,11 +859,20 @@ mod tests {
     #[test]
     fn paths_with_spaces_percent_hash_question_and_leading_dash_intake() {
         let dir = tempfile::tempdir().expect("temp dir");
+        #[cfg(not(windows))]
         let names = [
             "a clip with spaces.mp4",
             "100% done.mp4",
             "take#2.mp4",
             "why?.mp4",
+            "-leading-dash.mp4",
+            "字幕 日本語.mp4",
+        ];
+        #[cfg(windows)]
+        let names = [
+            "a clip with spaces.mp4",
+            "100% done.mp4",
+            "take#2.mp4",
             "-leading-dash.mp4",
             "字幕 日本語.mp4",
         ];

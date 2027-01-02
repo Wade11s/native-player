@@ -166,7 +166,10 @@ fn a_missing_local_file_is_kept_and_flagged() {
     assert_eq!(list.items.len(), 2, "the missing one is not stripped");
     assert_eq!(list.items[0].is_local_missing(), false);
     assert_eq!(list.items[1].is_local_missing(), true);
-    assert_eq!(list.items[1].uri, dir.path().join("missing.mp4").to_string_lossy());
+    assert_eq!(
+        list.items[1].uri,
+        player_core::playlist::uri::path_to_uri(&dir.path().join("missing.mp4"))
+    );
 }
 
 /// Three local files and two links: the three import, the two are counted and
@@ -356,7 +359,7 @@ fn gpls_list_items_export_to_m3u_and_back() {
     let items: Vec<M3uItem> = names
         .iter()
         .map(|name| M3uItem {
-            uri: media.join(name).to_string_lossy().into_owned(),
+            uri: player_core::playlist::uri::path_to_uri(&media.join(name)),
             uri_is_path: true,
             ..M3uItem::default()
         })

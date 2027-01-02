@@ -1269,7 +1269,7 @@ def verify_dmg_mount(dmg, app_name, *, arch, adhoc, work_dir):
         # GitHub macos-15 run 51944402947). Retry only those exact transient
         # messages with bounded backoff; any other failure aborts at once.
         transient_markers = ("Resource temporarily unavailable", "Resource busy")
-        max_attempts = 5
+        max_attempts = 10
         for attempt in range(max_attempts):
             res = run(attach_argv, check=False, timeout=180)
             if res.returncode == 0:
@@ -1283,11 +1283,12 @@ def verify_dmg_mount(dmg, app_name, *, arch, adhoc, work_dir):
                         res.returncode, " ".join(attach_argv), res.stdout, res.stderr
                     )
                 )
+            delay = min(2 * (attempt + 1), 10)
             log(
                 f"  hdiutil attach busy (attempt {attempt + 1}/{max_attempts}); "
-                f"retrying after {2 * (attempt + 1)}s"
+                f"retrying after {delay}s"
             )
-            time.sleep(2 * (attempt + 1))
+            time.sleep(delay)
         if not attached:
             raise PackagingError("hdiutil attach did not mount the DMG")
         app = mount / app_name

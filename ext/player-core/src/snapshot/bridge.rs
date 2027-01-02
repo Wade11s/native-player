@@ -567,7 +567,10 @@ mod tests {
             "/mock/appdata".to_owned(),
         ))
         .expect("json");
-        assert_eq!(answer["value"], "/mock/appdata/screenshots");
+        assert_eq!(
+            answer["value"].as_str().unwrap().replace('\\', "/"),
+            "/mock/appdata/screenshots"
+        );
 
         let answer: Value = serde_json::from_str(&Snapshot::screenshots_dir(
             "/shots".to_owned(),

@@ -172,6 +172,11 @@ pub fn uri_name(uri: &str, uri_is_path: bool) -> String {
 
 /// A path's last component (Python `Path.name`).
 pub fn file_name_of(uri: &str) -> String {
+    #[cfg(windows)]
+    let normalized = uri.replace('\\', "/");
+    #[cfg(windows)]
+    let uri = normalized.as_str();
+
     let trimmed = uri.trim_end_matches('/');
 
     match trimmed.rsplit('/').next() {
@@ -260,18 +265,54 @@ pub fn pure_path(path: &str) -> String {
     }
 }
 
+fn normalize_m3u_sep(path: &str) -> std::borrow::Cow<'_, str> {
+    #[cfg(windows)]
+    {
+        if path.contains('\\') {
+            return std::borrow::Cow::Owned(path.replace('\\', "/"));
+        }
+    }
+    std::borrow::Cow::Borrowed(path)
+}
+
+fn is_windows_drive_or_unc(path: &str) -> bool {
+    #[cfg(windows)]
+    {
+        let bytes = path.as_bytes();
+        if bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && bytes[2] == b'/'
+        {
+            return true;
+        }
+        if let Some(rest) = path.strip_prefix("//") {
+            if let Some((host, share)) = rest.split_once('/') {
+                return !host.is_empty() && !share.is_empty();
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+    }
+    false
+}
+
 /// Where a plain (not-`file:`, not-link) entry is: an absolute path as
 /// written, else one resolved against the list's own folder (upstream
 /// `models/video_uri.py::parse_uri`).
 pub fn parse_uri(entry: &str, base_dir: Option<&Path>) -> String {
-    let pure = pure_path(entry);
+    let normalized = normalize_m3u_sep(entry);
+    let pure = pure_path(&normalized);
 
-    if pure.starts_with('/') {
+    if pure.starts_with('/') || is_windows_drive_or_unc(&pure) {
         return posix_normpath(&pure);
     }
 
     if let Some(base_dir) = base_dir {
-        let base = base_dir.to_string_lossy();
+        let base_raw = base_dir.to_string_lossy();
+        let base = normalize_m3u_sep(&base_raw);
         return posix_normpath(&format!("{}/{}", base.trim_end_matches('/'), pure));
     }
 
@@ -281,8 +322,8 @@ pub fn parse_uri(entry: &str, base_dir: Option<&Path>) -> String {
 /// The path a relative URI makes of `base_dir` when written under it, as
 /// `os.path.relpath(uri, base_dir).as_posix()` (upstream `relativize_uri`).
 pub fn relativize_uri(uri: &str, base_dir: &str) -> String {
-    let uri = posix_normpath(&pure_path(uri));
-    let base_dir = posix_normpath(&pure_path(base_dir));
+    let uri = posix_normpath(&pure_path(&normalize_m3u_sep(uri)));
+    let base_dir = posix_normpath(&pure_path(&normalize_m3u_sep(base_dir)));
 
     let uri_parts: Vec<&str> = uri.split('/').filter(|part| !part.is_empty()).collect();
     let base_parts: Vec<&str> = base_dir
