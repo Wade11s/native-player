@@ -231,11 +231,7 @@ mod tests {
             "#V2's parameters belong to the third path, not the second",
         );
         assert_eq!(entries.skipped_missing_local.len(), 1);
-        let missing = dir
-            .path()
-            .join("missing.mp4")
-            .to_string_lossy()
-            .into_owned();
+        let missing = crate::playlist::uri::path_to_uri(&dir.path().join("missing.mp4"));
         assert_eq!(
             entries.skipped_missing_local_raw,
             vec![serde_json::json!({"uri": missing})],
@@ -295,6 +291,9 @@ mod tests {
             parse_legacy(&text, Some(dir.path()), Defaults::global()).expect("parses");
 
         assert_eq!(playlist.videos.len(), 1);
-        assert_eq!(playlist.videos[0].uri, file.to_string_lossy());
+        assert_eq!(
+            playlist.videos[0].uri,
+            crate::playlist::uri::path_to_uri(&file)
+        );
     }
 }

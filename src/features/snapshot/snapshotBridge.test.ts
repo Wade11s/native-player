@@ -82,8 +82,8 @@ test("the real Rust folder and specifier rules answer upstream's values", () => 
 
   const naming = rustSnapshotPorts(Snapshot).naming;
 
-  expect(naming.screenshotsDir("", "/mock/appdata")).toBe("/mock/appdata/screenshots");
-  expect(naming.screenshotsDir("   ", "/mock/appdata")).toBe("/mock/appdata/screenshots");
+  expect(naming.screenshotsDir("", "/mock/appdata").replace(/\\/g, "/")).toBe("/mock/appdata/screenshots");
+  expect(naming.screenshotsDir("   ", "/mock/appdata").replace(/\\/g, "/")).toBe("/mock/appdata/screenshots");
   expect(naming.screenshotsDir("/custom/shots dir", "/mock/appdata")).toBe(
     "/custom/shots dir",
   );
@@ -230,7 +230,7 @@ test("the real capture port asks Rust for the session's frame", async () => {
   expect(requests[0].body.template).toBe("%F_%P");
   // An empty `screenshots/dir` goes to the data folder's `screenshots`, as
   // upstream's default does.
-  expect(requests[0].body.directory).toBe("/mock/appdata/screenshots");
+  expect(String(requests[0].body.directory).replace(/\\/g, "/")).toBe("/mock/appdata/screenshots");
   expect(requests[0].body.format).toBe("png");
   expect(requests[0].body.jpg_quality).toBe(90);
   expect(requests[0].body.now).toEqual({

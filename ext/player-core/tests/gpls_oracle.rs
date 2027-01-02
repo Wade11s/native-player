@@ -784,7 +784,7 @@ fn a_preserved_missing_entry_is_rewritten_with_absolute_paths() {
     let preserved = &document.skipped_missing_local_raw[0];
     assert_eq!(
         preserved["uri"],
-        json!(base.join("videos").join("gone.mp4").to_string_lossy()),
+        json!(player_core::playlist::uri::path_to_uri(&base.join("videos").join("gone.mp4"))),
         "the preserved entry holds the resolved path, not `../../videos/gone.mp4`",
     );
 

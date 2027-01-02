@@ -75,7 +75,7 @@ fn save_as_into_another_folder_keeps_the_same_files_on_disk() {
 
     let clip = videos.join("a.mp4");
     std::fs::write(&clip, b"a real file on disk").unwrap();
-    let absolute = clip.to_string_lossy().into_owned();
+    let absolute = player_core::playlist::uri::path_to_uri(&clip);
 
     // A playlist saved in folderA with a relative path to ../videos/a.mp4.
     let original = folder_a.join("list.gpls");

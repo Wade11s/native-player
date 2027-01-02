@@ -614,7 +614,7 @@ mod tests {
         );
         assert_eq!(
             document.playlist.videos[0].uri,
-            nested.join("a.mkv").to_string_lossy(),
+            crate::playlist::uri::path_to_uri(&nested.join("a.mkv")),
         );
         assert_eq!(document.base_dir.as_deref(), Some(nested.as_path()));
     }
@@ -625,13 +625,14 @@ mod tests {
         let here = dir.path().join("here.mp4");
         std::fs::write(&here, b"fixture").unwrap();
         let gone = dir.path().join("unplugged.mp4");
-        let gone_uri = gone.to_string_lossy().into_owned();
+        let gone_uri = crate::playlist::uri::path_to_uri(&gone);
 
-        let text = format!(
-            r#"{{"format": "gridplayer-playlist",
-                "settings": {{"save_paths_relative": true}},
-                "videos": [{{"uri": "{gone_uri}"}}, {{"uri": "here.mp4"}}]}}"#,
-        );
+        let text = serde_json::json!({
+            "format": "gridplayer-playlist",
+            "settings": { "save_paths_relative": true },
+            "videos": [{ "uri": gone_uri }, { "uri": "here.mp4" }]
+        })
+        .to_string();
 
         let document = parse_playlist_text(&text, Some(dir.path())).expect("parses");
 
@@ -687,7 +688,7 @@ mod tests {
         assert_eq!(document.playlist.videos.len(), 1, "the video still loads");
         assert_eq!(
             document.playlist.videos[0].external_audio,
-            vec![work.path().join("dub.mka").to_string_lossy().into_owned()],
+            vec![crate::playlist::uri::path_to_uri(&work.path().join("dub.mka"))],
             "the real path is kept, the nonsense is dropped",
         );
         assert!(document.playlist.videos[0].external_subtitles.is_empty());

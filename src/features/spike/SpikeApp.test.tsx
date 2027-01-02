@@ -22,8 +22,12 @@
 // - M7/M8: folds, right-click counters, `dropAt`/`files`, folder drops and
 //   empty-space drops are asserted at event level.
 // - M9: the app-owned light/dark theme is asserted on real token colors.
+import { platform as osPlatform } from "os";
 import { type App, expect, open, test } from "nsh/test";
 import { pathToFileURL } from "url";
+
+const absNativePath = (posixPath: string): string =>
+  osPlatform() === "windows" ? `C:${posixPath.replace(/\//g, "\\")}` : posixPath;
 import { createClickDisambiguator } from "./clickDisambiguator";
 import { extractDroppedLocalPaths } from "./dropPaths";
 import { applyPinchZoom, MAX_PICTURE_ZOOM } from "./zoom";
@@ -766,7 +770,7 @@ test("dragging one cell onto another swaps them and fires the destination's drag
 test("a Finder file drop on a cell reports that cell and the decoded absolute path", async () => {
   const app = await openSpike();
   try {
-    const path = "/tmp/np-p0.4 drop #1 测试.mp4";
+    const path = absNativePath("/tmp/np-p0.4 drop #1 测试.mp4");
     const url = pathToFileURL(path).href;
     expect(url).toContain("%20");
     expect(url).toContain("%23");
@@ -796,8 +800,9 @@ test("a Finder file drop on a cell reports that cell and the decoded absolute pa
 test("a folder dropped on a cell arrives as a decoded directory path", async () => {
   const app = await openSpike();
   try {
-    const folder = "/tmp/My Folder #2/日本語";
-    const url = pathToFileURL(`${folder}/`).href;
+    const folder = absNativePath("/tmp/My Folder #2/日本語");
+    const sep = osPlatform() === "windows" ? "\\" : "/";
+    const url = pathToFileURL(`${folder}${sep}`).href;
     // NSH 0.10.1's `pathToFileURL` drops a directory's trailing slash (Node
     // keeps it), so the drop carries the folder's path without one. Recorded
     // here and in the report: P1.1's intake must `stat`, not rely on the slash.
@@ -816,7 +821,7 @@ test("a folder dropped on a cell arrives as a decoded directory path", async () 
 test("a drop on the grid's empty space reports the grid target, not a cell", async () => {
   const app = await openSpike();
   try {
-    const path = "/tmp/empty space drop #3.mkv";
+    const path = absNativePath("/tmp/empty space drop #3.mkv");
     await app.dropFiles("id:grid-empty", [pathToFileURL(path).href]);
     const dropped = statsOf(app, "grid");
     expect(Number(dropped.fileDrop)).toBe(1);
@@ -939,12 +944,21 @@ test("the app-owned light and dark themes change the surface tokens, without tou
 });
 
 test("dropped file: URLs decode spaces, # and non-ASCII names; links are classified apart", () => {
+  const p1 = absNativePath("/tmp/a b.mp4");
+  const p2 = absNativePath("/tmp/hash#tag.mkv");
+  const p3 = absNativePath("/tmp/日本語 テスト.mov");
+  const folderUrl =
+    osPlatform() === "windows"
+      ? "file:///C:/tmp/folder%20with%20space/"
+      : "file:///tmp/folder%20with%20space/";
+  const folderExpected =
+    osPlatform() === "windows" ? "C:\\tmp\\folder with space\\" : "/tmp/folder with space/";
   const dropped = extractDroppedLocalPaths({
     uris: [
-      pathToFileURL("/tmp/a b.mp4").href,
-      pathToFileURL("/tmp/hash#tag.mkv").href,
-      pathToFileURL("/tmp/日本語 テスト.mov").href,
-      "file:///tmp/folder%20with%20space/",
+      pathToFileURL(p1).href,
+      pathToFileURL(p2).href,
+      pathToFileURL(p3).href,
+      folderUrl,
       "https://example.com/a.mp4",
       "ftp://example.com/a.mp4",
       // `fileURLToPath` rejects only a non-local host (verified).
@@ -952,12 +966,7 @@ test("dropped file: URLs decode spaces, # and non-ASCII names; links are classif
     ],
     links: ["https://example.com/live.m3u8", "http://example.com/x", "file:///tmp/ignored"],
   });
-  expect(dropped.localPaths).toEqual([
-    "/tmp/a b.mp4",
-    "/tmp/hash#tag.mkv",
-    "/tmp/日本語 テスト.mov",
-    "/tmp/folder with space/",
-  ]);
+  expect(dropped.localPaths).toEqual([p1, p2, p3, folderExpected]);
   expect(dropped.links).toEqual(["https://example.com/live.m3u8", "http://example.com/x"]);
   expect(dropped.rejected).toEqual([
     "https://example.com/a.mp4",

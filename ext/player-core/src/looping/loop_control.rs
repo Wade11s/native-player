@@ -327,10 +327,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp dir");
         let file = dir.path().join("clip.mp4");
         std::fs::write(&file, b"fixture").expect("the fixture file");
-        let text = format!(
-            r#"{{"format": "gridplayer-playlist", "videos": [{{"uri": "{}"}}]}}"#,
-            file.display()
-        );
+        let text = serde_json::json!({
+            "format": "gridplayer-playlist",
+            "videos": [{ "uri": crate::playlist::uri::path_to_uri(&file) }]
+        })
+        .to_string();
         let document = crate::playlist::codec::inspect_text(&text).expect("a playlist");
         let mut video = document
             .playlist

@@ -141,7 +141,7 @@ fn fifty_file_list_survives_a_moved_folder() {
         reimported.items.iter().map(|item| item.uri.clone()).collect::<Vec<_>>(),
         new_paths
             .iter()
-            .map(|path| path.to_string_lossy().into_owned())
+            .map(|path| player_core::playlist::uri::path_to_uri(path))
             .collect::<Vec<_>>(),
         "identical order"
     );

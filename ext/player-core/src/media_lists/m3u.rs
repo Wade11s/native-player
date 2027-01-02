@@ -1065,8 +1065,9 @@ fn m3u_location(item: &M3uItem, base_dir: Option<&Path>) -> String {
     }
 
     if let Some(base_dir) = base_dir {
-        let base = posix_normpath(&pure_path(&base_dir.to_string_lossy()));
-        let uri = posix_normpath(&pure_path(&item.uri));
+        let base_raw = base_dir.to_string_lossy();
+        let base = posix_normpath(&pure_path(&normalize_m3u_sep(&base_raw)));
+        let uri = posix_normpath(&pure_path(&normalize_m3u_sep(&item.uri)));
 
         if let Some(relative) = relative_to(&uri, &base) {
             return relative;

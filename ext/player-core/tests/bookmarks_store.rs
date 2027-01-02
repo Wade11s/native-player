@@ -222,7 +222,7 @@ fn the_playlist_carries_bookmarks_back_with_its_own_paths_and_no_extra_keys() {
         &[],
     );
 
-    let clip = dir.path().join("clip.mp4").to_string_lossy().into_owned();
+    let clip = player_core::playlist::uri::path_to_uri(&dir.path().join("clip.mp4"));
     assert_eq!(registry.get(&clip, None).len(), 1);
 
     // Add one in the player, then save the playlist again.

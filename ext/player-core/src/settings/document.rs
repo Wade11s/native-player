@@ -440,7 +440,7 @@ mod tests {
 
         assert_eq!(
             resolved_uris(&original),
-            vec![absolute.clone()],
+            vec![crate::playlist::uri::path_to_uri(Path::new(&absolute))],
             "reloading folderA/list.gpls resolves the original file",
         );
 
