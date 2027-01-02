@@ -43,7 +43,7 @@ use super::checkup::{
 /// The app's NSH version, as `nsh.json` pins it. Read from `Cargo.toml`'s NSH
 /// dependency would be a second source of truth; the shell passes its own
 /// `appInfo()` version alongside, and a mismatch shows in the row.
-pub const NSH_VERSION: &str = "0.10.1";
+pub const NSH_VERSION: &str = "0.12.0";
 
 /// How long the decode self-check may take: 10 s for a one-second clip is ten
 /// times the work, and a hang becomes an honest `FAILED` row.

@@ -39,7 +39,7 @@ Inspired by — and behaviorally compatible with local playback features of — 
 
 ## Development Quick Start
 
-Requires macOS 14+, the pinned `nsh` **0.10.1** CLI and a Rust stable toolchain (see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for the full loop):
+Requires macOS 14+, the pinned `nsh` **0.12.0** CLI and a Rust stable toolchain (see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for the full loop):
 
 ```sh
 nsh check   # type checks TSX against the declarations generated from Rust

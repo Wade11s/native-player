@@ -55,10 +55,28 @@ export interface FileDragEnterPayload {
   links: readonly string[];
 }
 
+/** Modifier keys reported by NSH 0.12.0's `onFileDragOver` and `onFileDrop`. */
+export interface FileDropModifiers {
+  shift?: boolean;
+  control?: boolean;
+  alt?: boolean;
+  platform?: boolean;
+}
+
+/** `onFileDragOver`'s payload (the fields this feature reads). */
+export interface FileDragOverPayload {
+  /** Modifier keys held as the drag moves or keys toggle over the canvas. */
+  modifiers?: FileDropModifiers;
+  /** Where the drag is, in the window's coordinates (macOS). */
+  pagePosition?: { x: number; y: number };
+}
+
 /** `onFileDrop`'s payload (the fields this feature reads). */
 export interface FileDropPayload extends FileDragEnterPayload {
   /** Where the drop landed, in the window's coordinates (macOS). */
   pagePosition?: { x: number; y: number };
+  /** Modifier keys held when the drop was released (NSH 0.12.0+). */
+  modifiers?: FileDropModifiers;
 }
 
 /** What the drop overlay shows. */
@@ -94,6 +112,30 @@ export const DROP_LEAVE_GRACE_MS = 60;
 /** The stored setting's value as a drop action (`insert` unless `replace`). */
 export function resolveDropAction(value: unknown): DropAction {
   return value === "replace" ? "replace" : "insert";
+}
+
+/** Invert a drop action (`insert` ↔ `replace`) while the drop-switch key is held. */
+export function flipDropAction(action: DropAction): DropAction {
+  return action === "replace" ? "insert" : "replace";
+}
+
+/**
+ * Whether any configured `gesture:drop_switch` hold key matches the modifiers
+ * currently held during a file drag (`"Hold Shift"`, `"Hold Alt"`, `"Hold Ctrl"`).
+ */
+export function isDropSwitchModifierHeld(
+  holdKeys: readonly string[],
+  modifiers: FileDropModifiers | undefined,
+): boolean {
+  if (modifiers === undefined || holdKeys.length === 0) return false;
+  for (const key of holdKeys) {
+    if (key === "Hold Shift" && modifiers.shift === true) return true;
+    if (key === "Hold Alt" && modifiers.alt === true) return true;
+    if (key === "Hold Ctrl" && (modifiers.platform === true || modifiers.control === true)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -260,6 +302,8 @@ export function fallbackDropPlan(
 export interface CanvasDropDeps {
   /** `playlist/drop_action_external` as it stands now (read at drop time). */
   getDropAction: () => DropAction;
+  /** Whether the configured `gesture:drop_switch` modifier is held (NSH 0.12.0). */
+  isDropSwitchHeld?: (modifiers: FileDropModifiers | undefined) => boolean;
   /** The canvas's active cell (`null` with nothing focused). */
   getActiveCellId: () => string | null;
   /** `PlaybackController.view().grid` (the laid-out rectangles). */
@@ -289,6 +333,8 @@ export interface CanvasDropController {
   view: () => CanvasDropVisual;
   /** `onFileDragEnter`: a drag is over the canvas. */
   handleDragEnter: (event: FileDragEnterPayload) => void;
+  /** `onFileDragOver`: update the drop preview when modifier keys toggle mid-drag. */
+  handleDragOver: (event: FileDragOverPayload) => void;
   /** `onFileDragLeave`: the drag left (clears after the grace period). */
   handleDragLeave: () => void;
   /** `onFileDrop`: open the playlist, or plan and place the dropped media. */
@@ -358,8 +404,12 @@ export function createCanvasDropController(deps: CanvasDropDeps): CanvasDropCont
       return "empty";
     }
 
-    // Read at drop time: a setting changed while the drag was up still counts.
-    const dropAction = deps.getDropAction();
+    // Read at drop time: a setting changed while the drag was up still counts,
+    // and holding the configured `gesture:drop_switch` key flips the action.
+    const baseAction = deps.getDropAction();
+    const dropAction = deps.isDropSwitchHeld?.(event.modifiers)
+      ? flipDropAction(baseAction)
+      : baseAction;
     const targetCellId = targetCellIdFor(dropAction, event.pagePosition);
     try {
       const plan = await deps.dropPaths(inputs, { targetCellId, dropAction });
@@ -394,6 +444,20 @@ export function createCanvasDropController(deps: CanvasDropDeps): CanvasDropCont
         dropAction: deps.getDropAction(),
         kind: findDroppedPlaylistPath(localPaths) !== null ? "playlist" : "add",
       });
+    },
+
+    handleDragOver(event) {
+      if (disposed) return;
+      clearLeaveTimer();
+      const current = state();
+      if (!current.active || current.kind === "playlist") return;
+      const baseAction = deps.getDropAction();
+      const nextAction = deps.isDropSwitchHeld?.(event.modifiers)
+        ? flipDropAction(baseAction)
+        : baseAction;
+      if (nextAction !== current.dropAction) {
+        state.set({ ...current, dropAction: nextAction });
+      }
     },
 
     handleDragLeave() {

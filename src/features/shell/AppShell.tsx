@@ -42,6 +42,7 @@ import { CanvasDropOverlay } from "../playback/CanvasDropOverlay";
 import {
   createCanvasDropController,
   fallbackDropPlan,
+  isDropSwitchModifierHeld,
   resolveDropAction,
 } from "../playback/canvasDrop";
 import { BookmarkLibraryDialog, deleteActionEnabled } from "../libraryTools";
@@ -300,8 +301,10 @@ export function AppShell(props: AppShellProps) {
   //     drives. The wrapper's origin is captured by its `onLayout` (a plain
   //     local: a drop reads it at drop time, so no re-render is needed).
   let canvasOrigin = { x: 0, y: 0 };
+  let getDropSwitchKeys: () => readonly string[] = () => ["Hold Shift"];
   const drop = createCanvasDropController({
     getDropAction: () => resolveDropAction(settings.value("playlist/drop_action_external")),
+    isDropSwitchHeld: (modifiers) => isDropSwitchModifierHeld(getDropSwitchKeys(), modifiers),
     getActiveCellId: () => actionStateSnapshot().activeCellId,
     getGrid: () => playback.view().grid,
     getCanvasOrigin: () => canvasOrigin,
@@ -462,6 +465,7 @@ export function AppShell(props: AppShellProps) {
   });
   keymapStore.load();
   keymapStore.applyLive();
+  getDropSwitchKeys = () => keymapStore.effectiveMap()["gesture:drop_switch"] ?? [];
 
   const anyModalOpen = (): boolean =>
     settingsOpen() ||
@@ -961,6 +965,7 @@ export function AppShell(props: AppShellProps) {
             playback.setContainerSize(event.bounds.size.width, event.bounds.size.height);
           }}
           onFileDragEnter={(event) => drop.handleDragEnter(event)}
+          onFileDragOver={(event) => drop.handleDragOver(event)}
           onFileDragLeave={() => drop.handleDragLeave()}
           onFileDrop={(event) => {
             void drop.handleDrop(event);

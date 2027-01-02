@@ -102,7 +102,7 @@ test("the app and storage probes answer real values for this machine", async () 
   );
   expect(app.result.status).toBe("passed");
   expect(app.result.summary).toContain(process.arch);
-  expect(app.result.summary).toContain("NSH 0.10.1");
+  expect(app.result.summary).toContain("NSH 0.12.0");
   expect(app.result.summary).toContain("1 display at 2x");
 
   const dir = await scratch("storage");

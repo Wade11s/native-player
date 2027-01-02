@@ -1,12 +1,15 @@
 // Small shared adapters over ports the shell already owns (ADR `0028` §5–§7).
 // No test-support imports live here.
 
+import { readFile, writeFile } from "fs/promises";
+import { FileDialog, type OpenFileOptions, type SaveFileOptions } from "nsh/desktop";
 import { PlayerEngine } from "player-core";
 
 import type { DecodeSessionDriver, ReloadPlanWire, ReloadRunWire, SessionSnapshotWire } from "../decoding";
 import type { DecodeControllerDeps } from "../decoding";
 import type { SettingsPort } from "../settings/settingsBridge";
 import type { PlaylistPanelPort } from "../settings/types";
+import type { KeymapFileDialogs } from "../shortcuts/KeymapEditor";
 import type { UpdateControllerDeps } from "../updates";
 
 /** Both `DecodeSettingsPort` and `UpdateSettingsPort` use this JSON-text pair. */
@@ -55,6 +58,94 @@ export function playlistPanelFromPicker(picker: {
       return paths.length > 0 ? paths[0] : null;
     },
     savePlaylist: (defaultName: string) => picker.savePlaylist(defaultName, null),
+  };
+}
+
+/** The subset of `nsh/desktop`'s `FileDialog` used by the shell adapters. */
+export interface FileDialogPort {
+  openFile(options?: OpenFileOptions | null): Promise<string | null>;
+  saveFile(options?: SaveFileOptions | null): Promise<string | null>;
+}
+
+/** The subset of `fs/promises` used by keymap export/import. */
+export interface TextFileFsPort {
+  readFile(path: string, encoding: "utf8"): Promise<string>;
+  writeFile(path: string, data: string): Promise<void>;
+}
+
+function ensureExtension(path: string, ext: string): string {
+  return path.toLowerCase().endsWith(ext.toLowerCase()) ? path : `${path}${ext}`;
+}
+
+/**
+ * Native Checkup support-bundle save dialog using NSH 0.11+ `FileDialog`.
+ *
+ * Replaces `Panel.saveSnapshot` (which appended `.png` instead of `.zip`).
+ * Returns `null` on cancel or error so Checkup never throws on cancellation.
+ */
+export function createZipSaveDialog(
+  fileDialog: Pick<FileDialogPort, "saveFile"> = FileDialog,
+): { saveZipPath: (defaultName: string) => Promise<string | null> } {
+  return {
+    async saveZipPath(defaultName: string): Promise<string | null> {
+      try {
+        const picked = await fileDialog.saveFile({
+          title: "Save Support Bundle",
+          fileName: defaultName,
+          filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
+        });
+        if (picked === null || picked === "") return null;
+        return ensureExtension(picked, ".zip");
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+/**
+ * Native Keymap Export/Import dialogs using NSH 0.11+ `FileDialog` and
+ * `fs/promises` (closes the gap noted in ADR `0019` §10).
+ */
+export function createNativeKeymapFileDialogs(deps?: {
+  fileDialog?: FileDialogPort;
+  fs?: TextFileFsPort;
+}): KeymapFileDialogs {
+  const fileDialog = deps?.fileDialog ?? FileDialog;
+  const fs = deps?.fs ?? {
+    readFile: (path: string, encoding: "utf8") => readFile(path, encoding),
+    writeFile: (path: string, data: string) => writeFile(path, data),
+  };
+
+  return {
+    async saveTextFile(defaultName: string, text: string) {
+      try {
+        const picked = await fileDialog.saveFile({
+          title: "Export Keymap",
+          fileName: defaultName,
+          filters: [{ name: "JSON", extensions: ["json"] }],
+        });
+        if (picked === null || picked === "") return { ok: false };
+        const path = ensureExtension(picked, ".json");
+        await fs.writeFile(path, text);
+        return { ok: true, path };
+      } catch (error) {
+        return { ok: false, error: String(error) };
+      }
+    },
+    async openTextFile() {
+      try {
+        const picked = await fileDialog.openFile({
+          title: "Import Keymap",
+          filters: [{ name: "JSON", extensions: ["json"] }],
+        });
+        if (picked === null || picked === "") return { ok: false };
+        const text = await fs.readFile(picked, "utf8");
+        return { ok: true, text, path: picked };
+      } catch (error) {
+        return { ok: false, error: String(error) };
+      }
+    },
   };
 }
 

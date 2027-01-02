@@ -1015,7 +1015,7 @@ mod tests {
     fn the_startup_summary_names_the_versions_and_the_backend() {
         let lines = startup_summary_lines(
             "0.1.0",
-            "0.10.1",
+            "0.12.0",
             Some(("/opt/homebrew/lib/libmpv.2.dylib", "mpv 0.42.0")),
             "auto",
             "videotoolbox-copy",
@@ -1026,12 +1026,12 @@ mod tests {
             .map(|(_, line)| line.as_str())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(joined.contains("NativePlayer 0.1.0 (NSH 0.10.1) starting"), "{joined}");
+        assert!(joined.contains("NativePlayer 0.1.0 (NSH 0.12.0) starting"), "{joined}");
         assert!(joined.contains("libmpv mpv 0.42.0 at /opt/homebrew/lib/libmpv.2.dylib"), "{joined}");
         assert!(joined.contains("decode mode auto, active backend videotoolbox-copy"), "{joined}");
         assert!(joined.contains("data directory /tmp/np-data"), "{joined}");
 
-        let without = startup_summary_lines("0.1.0", "0.10.1", None, "software", "software", Path::new("/tmp/x"));
+        let without = startup_summary_lines("0.1.0", "0.12.0", None, "software", "software", Path::new("/tmp/x"));
         assert!(without[1].1.contains("libmpv unknown at not loaded"), "{:?}", without[1].1);
     }
 

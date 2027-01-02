@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Install NSH 0.10.1 (pinned release archive, arm64)
+      - name: Install NSH 0.12.0 (pinned release archive, arm64)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -39,17 +39,17 @@ jobs:
             echo "::error::this job needs an arm64 runner (got $(uname -m)): the pinned nsh-macos-arm64.tar.gz cannot run"
             exit 1
           fi
-          gh release download v0.10.1 --repo longbridge/nsh \
+          gh release download v0.12.0 --repo longbridge/nsh \
             --pattern 'nsh-macos-arm64.tar.gz' --dir "$RUNNER_TEMP/nsh-dist"
-          printf '%s  %s\n' "cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678" "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" | shasum -a 256 -c -
+          printf '%s  %s\n' "630bf19f5a5c056029a3d6d87053ba3432773b0d5abc936663c8932dd75ed5b2" "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" | shasum -a 256 -c -
           # The archive holds nsh/bin/nsh plus nsh/runtime/macos/*; the CLI
           # finds its runtime relative to itself, so keep the layout intact.
           tar -xzf "$RUNNER_TEMP/nsh-dist/nsh-macos-arm64.tar.gz" -C "$RUNNER_TEMP/nsh-dist"
           echo "$RUNNER_TEMP/nsh-dist/nsh/bin" >> "$GITHUB_PATH"
           NSH_BIN="$RUNNER_TEMP/nsh-dist/nsh/bin/nsh"
           case "$("$NSH_BIN" --version)" in
-            *0.10.1*) echo "nsh $("$NSH_BIN" --version) installed" ;;
-            *) echo "::error::nsh --version did not report 0.10.1"; exit 1 ;;
+            *0.12.0*) echo "nsh $("$NSH_BIN" --version) installed" ;;
+            *) echo "::error::nsh --version did not report 0.12.0"; exit 1 ;;
           esac
 
       # dtolnay/rust-toolchain @ master (no releases; pinned by commit)
@@ -67,9 +67,9 @@ jobs:
           path: |
             .nsh/cargo-target
             ~/.cargo/registry
-          key: rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-${{ hashFiles('ext/player-core/Cargo.lock', 'ext/player-core/Cargo.toml', 'nsh.lock') }}
+          key: rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.12.0-${{ hashFiles('ext/player-core/Cargo.lock', 'ext/player-core/Cargo.toml', 'nsh.lock') }}
           restore-keys: |
-            rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.10.1-
+            rust-${{ runner.os }}-${{ runner.arch }}-nsh-0.12.0-
 
       - name: Prepare test media and run off-screen native tests (cloud VM only)
         shell: bash

@@ -34,7 +34,7 @@ export function result(
 
 /** The row answers the fake gives, by title. */
 export const DEFAULT_RESULTS: Record<string, CheckResult> = {
-  "App and hardware": result("passed", "0.1.0 on macOS 26.3 Apple M2 (aarch64), NSH 0.10.1, 1 display at 2x"),
+  "App and hardware": result("passed", "0.1.0 on macOS 26.3 Apple M2 (aarch64), NSH 0.12.0, 1 display at 2x"),
   "Data directory": result("passed", "/tmp/np-data (shell and store agree)"),
   "libmpv library": result(
     "passed",
@@ -53,7 +53,7 @@ export const DEFAULT_RESULTS: Record<string, CheckResult> = {
 /** The constants the fake answers (the real ones, as Rust sends them). */
 export const FAKE_CONSTANTS: DiagnosticsConstants = {
   reportTitle: "NativePlayer Checkup",
-  nshVersion: "0.10.1",
+  nshVersion: "0.12.0",
   privacyNotice:
     "Logs and settings may contain local file paths. The current playlist is only included when you tick the box.",
   includePlaylistLabel: "Include current playlist (contains local file paths)",

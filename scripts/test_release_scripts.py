@@ -571,7 +571,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_packaging_helper_tests_and_the_pinned_nsh_are_present(self):
         self.assertIn("python3 scripts/test_macos_packaging.py", self.text)
         self.assertIn("nsh-macos-arm64.tar.gz", self.text)
-        self.assertIn("*0.10.1*", self.text)
+        self.assertIn("*0.12.0*", self.text)
         self.assertIn("nsh check", self.text)
         self.assertIn("nsh build", self.text)
         self.assertIn("nsh test --junit", self.text)
@@ -619,7 +619,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             )
 
     def test_nsh_archive_sha256_is_verified_and_kp_is_not_exported(self):
-        digest = "cc5d47a2b914517ccf87d1077562daf8c4f1849ae2bd5a885290642f1aa50678"
+        digest = "630bf19f5a5c056029a3d6d87053ba3432773b0d5abc936663c8932dd75ed5b2"
         self.assertGreaterEqual(self.text.count(digest), 2)
         self.assertNotIn('echo "KP=$KP" >> "$GITHUB_ENV"', self.text)
         self.assertIn('echo "::add-mask::$KP"', self.text)

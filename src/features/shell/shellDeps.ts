@@ -64,6 +64,8 @@ import type { ShellLaunchOverrides } from "./shellLaunch";
 import { readShellLaunchConfig, type ResolvedShellLaunchConfig } from "./shellLaunch";
 import {
   createEngineDecodeSessionDriver,
+  createNativeKeymapFileDialogs,
+  createZipSaveDialog,
   playlistPanelFromPicker,
 } from "./shellPorts";
 
@@ -305,9 +307,10 @@ export function createProductionShellDeps(
         await Clipboard.writeText(text);
       },
     },
-    checkupSaveDialog: {
-      saveZipPath: (defaultName: string) => Panel.saveSnapshot(defaultName),
-    },
+    checkupSaveDialog: launch.nativeIntake
+      ? createZipSaveDialog()
+      : { saveZipPath: () => Promise.resolve(null) },
+    ...(launch.nativeIntake ? { keymapFileDialogs: createNativeKeymapFileDialogs() } : {}),
     checkupFinder: {
       revealInFinder: (path: string) => {
         Snapshot.revealInFinder(path);
